@@ -202,6 +202,14 @@ def draw_couch(cv, ctx, inst):
         sx = x0 + arm + k * cw
         cv.capsule(sx, st, sx, y - h * .14, max(u * .45, h * .012), dark)
     cv.poly(quad(x0 + arm * .7, sf, x1 - arm * .7, sf + max(u * .6, h * .02)), L.shade(lighter(c, .2), 0, -.5, .8))
+    # rule: two contrasting throw pillows propped in the corners: the cosiest "sofa" cue, and it survives at 15 px
+    # where the cushion seams vanish
+    pil = (238, 214, 150) if not (c[0] > 200 and c[1] > 170) else (200, 85, 70)
+    ps = h * .2
+    for px, s in ((x0 + arm + ps * .75, 1), (x1 - arm - ps * .75, -1)):
+        pts = rot_pts(rrect(px - ps * .6, st - ps * 1.05, px + ps * .6, st + ps * .1, ps * .25), px, st - ps * .45, s * .3)
+        cv.poly([(qx, qy + u * .4) for qx, qy in pts], scale(pil, .6))
+        cv.poly(pts, L.shade(pil, -s * .3, -.2, .9))
     # arms: rounded tall blocks with a lit top
     for ax, s in ((x0, -1), (x1 - arm, 1)):
         lit = .95 if s == side else .65
@@ -268,7 +276,7 @@ def draw_dining_table(cv, ctx, inst):
     # rule: table seen a little from above: a thin top face, a thick coloured edge band and four legs
     # (far legs shorter and darker); `on_top` .97 lands riders on the top face
     sk = w * .05 * lit_side(ctx)
-    tf, tb = y - h * .9, y - h
+    tf, tb = y - h * .82, y - h
     x0, x1 = x - w / 2, x + w / 2
     leg = max(u * 1.0, w * .035)
     dark = scale(c, .55)
@@ -281,6 +289,17 @@ def draw_dining_table(cv, ctx, inst):
     cv.poly(quad(x0, tf, x1, tf + max(u * .5, h * .012)), L.shade(lighter(c, .3), 0, -.5, .8))
     for lx in (x0 + w * .07, x1 - w * .07):
         lit_capsule(cv, L, lx, tf + h * .06, lx, y - leg * .3, leg, scale(c, .9))
+    if not getattr(inst, "implicit", False):
+        # rule: three set places (round plates with a rim) on the top face say DINING table, not desk or bench;
+        # skipped on a support table the framework added under other things
+        my = (tf + tb) / 2
+        pc = (248, 248, 244) if sum(c) < 640 else (235, 205, 120)
+        for t in (.22, .5, .78):
+            px = x0 + w * t + sk * .5
+            rx, ry = w * .1, (tf - tb) * .36
+            cv.ellipse(px, my + ry * .15, rx * 1.08, ry * 1.15, scale(c, .45))
+            cv.ellipse(px, my, rx, ry, pc)
+            cv.ellipse(px, my + ry * .08, rx * .62, ry * .58, mix(pc, (200, 200, 195), .35))
 
 
 def draw_toilet(cv, ctx, inst):
@@ -338,40 +357,55 @@ def draw_laptop(cv, ctx, inst):
     L, u = ctx.L, unit(cv)
     c = color_of(inst)
     f = -1 if inst.facing == "left" else 1
-    # rule: open laptop seen from the front and above, turned a little: the lid screen faces the viewer,
-    # the keyboard deck recedes; deck + lid frame carry the colour
-    lid_back, lid_up = .1, .62
-    fit = [(-.5, -.35, 0), (.5, -.35, 0), (.5, .35, 0), (-.5, .35, 0), (-.5, -.35 - lid_back, lid_up), (.5, -.35 - lid_back, lid_up), (.5, .35, -.03), (-.5, .35, -.03)]
-    fl = Flat(inst, f * .18, math.radians(38), fit)
+    # rule: open laptop seen from the front and above, turned a third: the lid stands up behind a keyboard deck
+    # that recedes as a wedge; the deck + lid rim carry the colour. The deck must be big and visible: lid alone = TV
+    lid_back, lid_up = .14, .6
+    fit = [(-.5, -.35, 0), (.5, -.35, 0), (.5, .35, 0), (-.5, .35, 0), (-.5, -.35 - lid_back, lid_up), (.5, -.35 - lid_back, lid_up), (.5, .35, -.035), (-.5, .35, -.035)]
+    fl = Flat(inst, f * .2, math.radians(46), fit)
     deck = [(-.5, -.35), (.5, -.35), (.5, .35), (-.5, .35)]
-    # lid: back of the hinge first, then screen face
-    hinge = [fl.p(-.5, -.35, .02), fl.p(.5, -.35, .02)]
-    top = [fl.p(.5, -.35 - lid_back, lid_up), fl.p(-.5, -.35 - lid_back, lid_up)]
-    cv.poly([hinge[0], hinge[1], top[0], top[1]], L.shade(scale(c, .9), 0, -.2, 1))
-    # screen inset: interpolate inside the lid
-    def lid(a, b):
+
+    def lid(a, b, z=.0):
         return fl.p(-.5 + a, -.35 - lid_back * b, .02 + (lid_up - .02) * b)
-    sp = [lid(.07, .1), lid(.93, .1), lid(.93, .92), lid(.07, .92)]
-    xs, ys = [p[0] for p in sp], [p[1] for p in sp]
+    # lid: a thin edge (lid thickness, visible because the laptop is turned) then the coloured rim
+    rim = [lid(0, 0), lid(1, 0), lid(1, 1), lid(0, 1)]
+    off = (fl.s * .025 * f, -fl.s * .01)
+    cv.poly([(px - off[0], py - off[1]) for px, py in rim], scale(c, .55))
+    cv.poly(rim, L.shade(scale(c, .92), 0, -.2, 1))
+    # rule: black bezel inside the rim, then a dark-blue desktop screen with a taskbar along the bottom and a couple
+    # of window panes: says "computer screen"; a landscape picture made it read as a photo or a TV
+    bz = [lid(.045, .05), lid(.955, .05), lid(.955, .95), lid(.045, .95)]
+    cv.poly(bz, (22, 24, 30))
+    sp = [lid(.09, .14), lid(.91, .14), lid(.91, .9), lid(.09, .9)]
+    ys = [p[1] for p in sp]
+    sy0, sy1 = min(ys), max(ys)
     night = ctx.time == "night"
-    # screen as a gradient polygon (rule: same soft scene as other screens, clipped to the tilted panel)
-    sx0, sx1, sy0, sy1 = min(xs), max(xs), min(ys), max(ys)
-    top_c, bot_c = ((70, 120, 220), (150, 215, 240)) if not night else ((100, 150, 255), (200, 240, 255))
-    cv.poly(sp, lambda px, py: (60, 150, 110) if (py - sy0) / ((sy1 - sy0) or 1) > .66 + .1 * math.sin((px - sx0) / ((sx1 - sx0) or 1) * 4)
-            else mix(top_c, bot_c, (py - sy0) / ((sy1 - sy0) or 1) / .7))
+    # rule: screen blues stay below ~.55 saturation so the colour-fidelity pass treats them as glass, not paint
+    top_c, bot_c = ((100, 148, 212), (150, 200, 238)) if not night else ((110, 160, 240), (170, 220, 255))
+    cv.poly(sp, lambda px, py: mix(top_c, bot_c, (py - sy0) / ((sy1 - sy0) or 1)))
+    cv.poly([lid(.09, .14), lid(.91, .14), lid(.91, .24), lid(.09, .24)], (30, 40, 70))
+    # one small window pane on the glowing blue desktop (big white panes made the lid read as a box of stuff)
+    cv.poly([lid(.3, .45), lid(.62, .45), lid(.62, .75), lid(.3, .75)], (215, 230, 245))
+    cv.poly([lid(.3, .68), lid(.62, .68), lid(.62, .75), lid(.3, .75)], (95, 125, 170))
     if night:
-        cv.ellipse((sx0 + sx1) / 2, (sy0 + sy1) / 2, (sx1 - sx0) * .8, (sy1 - sy0) * .9, (170, 215, 255), alpha=.15)
+        xs = [p[0] for p in sp]
+        cv.ellipse((min(xs) + max(xs)) / 2, (sy0 + sy1) / 2, (max(xs) - min(xs)) * .8, (sy1 - sy0) * .9, (170, 215, 255), alpha=.15)
     # deck slab
-    slab(cv, L, fl, deck, -.03, 0, L.shade(lighter(c, .08), 0, -1, .55), scale(c, .7))
-    # keyboard field: plain key squares (no letters), then trackpad
-    keyc = scale(c, .45) if sum(c) > 300 else lighter(c, .45)
+    slab(cv, L, fl, deck, -.035, 0, L.shade(c, 0, -1, .55), scale(c, .62))
+    # rule: keyboard = one dark well with an aligned grid of keys (dark keys on a light deck, light on a dark one)
+    dark_deck = sum(c) < 240
+    well = (25, 25, 30) if not dark_deck else (15, 15, 18)
+    keyc = (70, 72, 80) if not dark_deck else (95, 98, 108)
+    cv.poly(fl.poly([(-.44, -.31), (.44, -.31), (.44, .06), (-.44, .06)]), well)
     for r in range(4):
-        for k in range(10):
-            u0 = -.42 + k * .084
-            v0 = -.3 + r * .085
-            cv.poly(fl.poly([(u0, v0), (u0 + .066, v0), (u0 + .066, v0 + .066), (u0, v0 + .066)]), keyc)
-    cv.poly(fl.poly([(-.25, -.3 + 4 * .085), (.25, -.3 + 4 * .085), (.25, -.3 + 4 * .085 + .066), (-.25, -.3 + 4 * .085 + .066)]), keyc)
-    cv.poly(fl.poly([(-.14, .14), (.14, .14), (.14, .31), (-.14, .31)]), L.shade(scale(c, .85), 0, -1, .5))
+        for k in range(11):
+            u0 = -.425 + k * .078
+            v0 = -.295 + r * .088
+            if r == 3 and 3 <= k <= 7:
+                continue
+            cv.poly(fl.poly([(u0, v0), (u0 + .06, v0), (u0 + .06, v0 + .066), (u0, v0 + .066)]), keyc)
+    cv.poly(fl.poly([(-.19, -.295 + 3 * .088), (.19, -.295 + 3 * .088), (.19, -.295 + 3 * .088 + .066), (-.19, -.295 + 3 * .088 + .066)]), keyc)
+    # trackpad
+    cv.poly(fl.poly([(-.15, .12), (.15, .12), (.15, .3), (-.15, .3)]), L.shade(scale(c, .8), 0, -1, .5))
 
 
 def draw_mouse(cv, ctx, inst):
@@ -379,30 +413,45 @@ def draw_mouse(cv, ctx, inst):
     c = color_of(inst)
     u = unit(cv)
     f = -1 if inst.facing == "left" else 1
-    # rule: computer mouse = elongated egg seen from above, nose turned up-and-away, with a dark button split,
-    # a scroll wheel and a curly cable leaving the nose; the cable is what separates it from a pebble
-    bw, bh = h * .3, h * .46                     # half width across, half length along the axis
-    bx, by = x - f * w * .15, y - bh - h * .03
-    ang = f * .45                                 # nose points up and toward `facing`
-    ax, ay = math.sin(ang), -math.cos(ang)        # unit axis toward the nose
-    nose = (bx + ax * bh * .95, by + ay * bh * .95)
+    # rule: computer mouse = low egg lying flat on the desk, seen from above at an angle: a visible dark side wall
+    # (it is a flat device, not a standing egg), two buttons split by a dark line at the nose, a scroll wheel,
+    # and a thin cable that lies FLAT on the desk and wanders off sideways (an arching cable reads as a fruit stem)
+    bw, bh = h * .28, h * .4                      # half width, half length (foreshortened)
+    bx, by = x - f * w * .2, y - bh - h * .14
+    ang = f * .22
+    ax, ay = math.sin(ang), -math.cos(ang)
+    nose = (bx + ax * bh * .96, by + ay * bh * .96)
     cab = [nose]
-    for k in range(1, 10):
-        t = k / 9
-        cab.append((nose[0] + f * w * .4 * t, nose[1] - h * .1 * math.sin(t * 3.2) + h * .55 * t * t))
+    for k in range(1, 13):
+        t = k / 12
+        cab.append((nose[0] + ax * h * .12 * math.sin(t * 2) + f * w * .6 * t * t,
+                    nose[1] + ay * h * .1 * math.sin(t * 2.5) + h * .04 * math.sin(t * 8)))
+    cr = max(u * .5, h * .03)
     for a, b in zip(cab, cab[1:]):
-        cv.capsule(a[0], a[1], b[0], b[1], max(u * .6, h * .035), (40, 40, 46))
-    cv.ellipse(bx, by + h * .05, bw * 1.04, bh * 1.01, L.shade(scale(c, .6), 0, .6, .6), rot=ang)   # side wall
-    lit_ellipse(cv, L, bx, by, bw, bh, c, rot=ang)
-    # rule: the split between the two buttons runs from the nose to the middle; the wheel sits on it
-    line = scale(c, .35) if sum(c) > 200 else lighter(c, .5)
+        cv.capsule(a[0], a[1], b[0], b[1], cr, (38, 38, 44))
+
+    def egg(cx, cy, sx, sy, n=20):
+        pts = []
+        for i in range(n):
+            t = 2 * math.pi * i / n
+            # rule: narrower at the nose than at the palm end: the egg asymmetry is the mouse silhouette
+            r = 1 - .1 * math.cos(t)
+            lx, ly = math.sin(t) * sx * r, -math.cos(t) * sy
+            pts.append((cx + lx * math.cos(ang) - ly * math.sin(ang), cy + lx * math.sin(ang) + ly * math.cos(ang)))
+        return pts
+    wall = h * .12
+    cv.poly(egg(bx, by + wall, bw * 1.02, bh), scale(c, .5) if sum(c) > 150 else (18, 18, 22))   # side wall
+    cv.poly(egg(bx, by, bw, bh), lambda px, py: L.shade(c, (px - bx) / (bw * 2.2), (py - by) / (bh * 2.6), .85))
+    # buttons: lighter front third, a dark split line along the axis and a cross line closing the buttons
+    line = scale(c, .3) if sum(c) > 200 else lighter(c, .5)
+    lw = max(u * .5, h * .025)
     s0 = (bx + ax * bh * .98, by + ay * bh * .98)
-    s1 = (bx + ax * bh * .02, by + ay * bh * .02)
-    cv.capsule(s0[0], s0[1], s1[0], s1[1], max(u * .45, h * .02), line)
+    s1 = (bx + ax * bh * .05, by + ay * bh * .05)
+    cv.capsule(s0[0], s0[1], s1[0], s1[1], lw, line)
     nx, ny = -ay, ax
-    cv.capsule(s1[0] - nx * bw * .9, s1[1] - ny * bw * .9, s1[0] + nx * bw * .9, s1[1] + ny * bw * .9, max(u * .35, h * .015), line, alpha=.7)
+    cv.capsule(s1[0] - nx * bw * .92, s1[1] - ny * bw * .92, s1[0] + nx * bw * .92, s1[1] + ny * bw * .92, lw, line)
     wx, wy = bx + ax * bh * .55, by + ay * bh * .55
-    cv.capsule(wx - ax * bh * .14, wy - ay * bh * .14, wx + ax * bh * .14, wy + ay * bh * .14, max(u * .8, bw * .16), (35, 35, 40))
+    cv.capsule(wx - ax * bh * .13, wy - ay * bh * .13, wx + ax * bh * .13, wy + ay * bh * .13, max(u * .8, bw * .14), (35, 35, 40))
 
 
 def draw_remote(cv, ctx, inst):
@@ -436,26 +485,60 @@ def draw_remote(cv, ctx, inst):
 def draw_keyboard(cv, ctx, inst):
     L, u = ctx.L, unit(cv)
     c = color_of(inst)
-    # rule: keyboard = wide low slab seen from above with a dense grid of plain key squares and a long spacebar;
-    # keys are a light tint of the body colour so both colour and grid read
-    fit = [(-.5, -.17, 0), (.5, -.17, 0), (.5, .17, 0), (-.5, .17, 0), (-.5, -.17, .05), (.5, -.17, .05)]
-    fl = Flat(inst, -.06 * (1 if inst.facing == "right" else -1), math.radians(48), fit)
-    zt = .04
-    slab(cv, L, fl, [(-.5, -.17), (.5, -.17), (.5, .17), (-.5, .17)], 0, zt, L.shade(c, 0, -1, .55), scale(c, .65))
-    key = lighter(c, .55) if sum(c) < 520 else scale(c, .62)
+    f = 1 if inst.facing == "right" else -1
+    # rule: keyboard = low slab seen steeply from above (so the key rows have room), keys on an ALIGNED grid with
+    # dark gaps: staggered rows of light keys read as a brick wall at 20 px, an aligned grid of caps reads as keys
+    fit = [(-.5, -.2, 0), (.5, -.2, 0), (.5, .2, 0), (-.5, .2, 0), (-.5, -.2, .06), (.5, -.2, .06)]
+    fl = Flat(inst, -.04 * f, math.radians(58), fit)
+    zt = .05
+    dark_body = sum(c) < 200
+    # rule: body = darker shade of the prompt colour, key caps = the prompt colour itself, so "a purple keyboard"
+    # is purple where the eye lands (the caps) and the dark frame + gaps outline every key
+    frame = scale(c, .55) if not dark_body else (22, 22, 26)
+    gap = scale(c, .4) if not dark_body else (12, 12, 15)
+    cap = c if not dark_body else mix(c, (110, 112, 120), .25)
+    # rule: a cable leaving the middle of the back edge and wiggling away is the strongest "computer" cue
+    b0 = fl.p(.2 * f, -.2, .02)
+    pts = [b0]
+    for k in range(1, 11):
+        t = k / 10
+        pts.append(fl.p(.2 * f + .45 * f * t, -.2 - .12 * math.sin(t * 2.2) + .05 * t, 0))
+    for q0, q1 in zip(pts, pts[1:]):
+        cv.capsule(q0[0], q0[1], q1[0], q1[1], max(u * .55, fl.s * .012), (35, 35, 40))
+    out = rrect(-.5, -.2, .5, .2, .03, 2)
+    slab(cv, L, fl, out, 0, zt, L.shade(frame, 0, -1, .55), scale(frame, .75))
+    # key well (dark) then caps
+    cv.poly(fl.poly([(-.465, -.165), (.465, -.165), (.465, .17), (-.465, .17)], zt), gap)
     kz = zt + .012
-    cols = 13
-    kw = .9 / cols
+    capt = L.shade(cap, 0, -1, .6)
+    capf = scale(cap, .62)
+    hi = lighter(cap, .3)
+
+    def key(u0, v0, u1, v1):
+        # rule: each cap shows a darker front lip below its top face: tiny 3D keys, not flat tiles
+        cv.poly(fl.poly([(u0, v1 - .012), (u1, v1 - .012), (u1, v1 + .012), (u0, v1 + .012)], kz - .012), capf)
+        cv.poly(fl.poly([(u0, v0), (u1, v0), (u1, v1), (u0, v1)], kz), capt)
+        cv.poly(fl.poly([(u0, v0), (u1, v0), (u1, v0 + .012), (u0, v0 + .012)], kz), hi)
+    # main block: 4 aligned rows of 11 keys + a numpad block (3 cols) after a gap: the gap is a keyboard signature
+    cols, kw, ku0 = 11, .062, -.45
+    rv = [-.15, -.07, .01, .09]
+    kh = .058
+    for r in range(3):
+        for k in range(cols):
+            u0 = ku0 + k * kw
+            key(u0, rv[r], u0 + kw * .78, rv[r] + kh)
+    # bottom row: short keys + a long spacebar
+    v0 = rv[3]
+    key(ku0, v0, ku0 + kw * 1.7, v0 + kh)
+    key(ku0 + kw * 2.2, v0, ku0 + kw * 8.2, v0 + kh)
+    key(ku0 + kw * 8.7, v0, ku0 + kw * 10.8, v0 + kh)
+    nu0 = ku0 + cols * kw + .045
     for r in range(4):
-        off = (r % 2) * kw * .3
-        for k in range(cols - (1 if r % 2 else 0)):
-            u0 = -.45 + off + k * kw
-            v0 = -.14 + r * .062
-            cv.poly(fl.poly([(u0, v0), (u0 + kw * .78, v0), (u0 + kw * .78, v0 + .048), (u0, v0 + .048)], kz), key)
-    v0 = -.14 + 4 * .062
-    cv.poly(fl.poly([(-.45, v0), (-.3, v0), (-.3, v0 + .048), (-.45, v0 + .048)], kz), key)
-    cv.poly(fl.poly([(-.25, v0), (.2, v0), (.2, v0 + .048), (-.25, v0 + .048)], kz), key)
-    cv.poly(fl.poly([(.25, v0), (.45, v0), (.45, v0 + .048), (.25, v0 + .048)], kz), key)
+        for k in range(3):
+            u0 = nu0 + k * kw
+            if u0 + kw * .78 > .462:
+                break
+            key(u0, rv[r], u0 + kw * .78, rv[r] + kh)
 
 
 def draw_phone(cv, ctx, inst):
@@ -851,7 +934,7 @@ concept("computer mouse", height=.08, aspect=1.25, row="front", setting="table",
         synonyms=["mouse", "pc mouse"], plurals={"computer mouse": "computer mice", "mouse": "mice"})(draw_mouse)
 concept("tv remote", height=.09, aspect=1.8, row="front", setting="table", on_top=.8, default_color=(48, 48, 54),
         synonyms=["remote", "remote control", "television remote"])(draw_remote)
-concept("computer keyboard", height=.07, aspect=3.0, row="front", setting="table", on_top=.8, default_color=(55, 57, 64),
+concept("computer keyboard", height=.09, aspect=3.0, row="front", setting="table", on_top=.8, default_color=(55, 57, 64),
         synonyms=["keyboard"])(draw_keyboard)
 concept("cell phone", height=.15, aspect=.56, row="front", setting="table", on_top=1.0, default_color=(38, 38, 44),
         synonyms=["phone", "cellphone", "smartphone", "smart phone", "mobile phone", "mobile", "iphone", "telephone"])(draw_phone)

@@ -433,6 +433,8 @@ def draw_traffic_light(cv, ctx, inst):
     # rule: all three lamps readable (red top, amber, green bottom); one is 'on' with a glow
     lamps = [(255, 45, 40), (255, 190, 30), (40, 220, 90)]
     on = inst.k % 3 if inst.k else 0
+    # rule: a coloured traffic light lights the matching lamp ("a green traffic light" shows green)
+    on = {"red": 0, "yellow": 1, "orange": 1, "amber": 1, "green": 2}.get(inst.color, on)
     for i, c in enumerate(lamps):
         ly = ht + (hb - ht) * (i * 2 + 1) / 6
         cv.ellipse(x, ly, lr * 1.12, lr * 1.12, (20, 20, 22))
@@ -480,7 +482,7 @@ def draw_fire_hydrant(cv, ctx, inst):
 
 
 # ---------------------------------------------------------------- stop sign
-@concept("stop sign", height=2.2, aspect=.45, row="front", setting="street",
+@concept("stop sign", height=2.2, aspect=.5, row="front", setting="street",
          synonyms=["stopsign", "stop signs", "stop board"],
          default_color=(205, 30, 35))
 def draw_stop_sign(cv, ctx, inst):
@@ -492,10 +494,14 @@ def draw_stop_sign(cv, ctx, inst):
     cv.poly(rrect(x - w * .12, y - h * .02, x + w * .12, y + 1, 1), (110, 112, 118))
     # rule: octagon with flat top (rotated 22.5 deg), white border then colour field - the shape alone says STOP
     oct_ = lambda rr: [(x + rr * math.cos(math.pi / 8 + k * math.pi / 4), cy + rr * math.sin(math.pi / 8 + k * math.pi / 4)) for k in range(8)]
+    u = cv.h / 128
     cv.poly(oct_(rad), (60, 60, 64))                 # thin dark rim so the white border shows on pale skies
     border = (250, 250, 250) if inst.color != "white" else (205, 30, 35)
-    cv.poly(oct_(rad * .95), border)
-    cv.poly(oct_(rad * .8), lambda px, py: L.shade(paint, 0, -.35 + .7 * (py - (cy - rad)) / (2 * rad), .9))
+    # rule: rim and white border never thinner than ~1 px, so a small far sign is still a bordered octagon
+    r1 = rad - max(rad * .05, u * .6)
+    r2 = r1 - max(rad * .15, u * 1.0)
+    cv.poly(oct_(r1), border)
+    cv.poly(oct_(max(r2, rad * .45)), lambda px, py: L.shade(paint, 0, -.35 + .7 * (py - (cy - rad)) / (2 * rad), .9))
     cv.ellipse(x - rad * .3, cy - rad * .35, rad * .3, rad * .15, (255, 255, 255), alpha=.18)
 
 

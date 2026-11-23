@@ -1064,31 +1064,40 @@ def draw_frisbee(cv, ctx, inst):
 def draw_skis(cv, ctx, inst):
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
     c = color_of(inst)
-    _ground_shadow(cv, x, y, w * .7, h * .02)
-    # rule: poles behind the skis, crossed in an X with snow baskets: says "ski gear" even at 20 px
-    pr = max(.5, w * .025)
+    u = cv.h / 128
+    _ground_shadow(cv, x, y, w * .6, h * .02)
+    pc = (175, 178, 188) if sum(c) < 500 else (70, 72, 80)
+    # rule: poles lean across the skis in an X, each with a dark grip on top and a round snow basket near the
+    # tip: says "ski gear" even at 20 px
+    pr = max(u * .5, w * .025)
     for s in (-1, 1):
-        cv.capsule(x + s * w * .44, y - h * .02, x - s * w * .3, y - h * .82, pr, (150, 150, 158))
-        cv.ellipse(x + s * w * .41, y - h * .08, w * .07, w * .03, (40, 40, 45))
-        cv.capsule(x - s * w * .3, y - h * .82, x - s * w * .33, y - h * .9, pr * 1.8, (40, 40, 45))
-    # rule: the pair stands upright side by side, tails in the snow, tips curled outward at the top
-    sr = w * .1
-    for s, col in ((-1, scale(c, .85)), (1, c)):
-        bx, by = x + s * w * .14, y
-        tx, ty = x + s * w * .12, y - h * .86
+        gx, gy = x - s * w * .44, y - h * .8
+        bx_, by_ = x + s * w * .4, y - h * .01
+        cv.capsule(bx_, by_, gx, gy, pr, pc)
+        kx, ky = bx_ + (gx - bx_) * .08, by_ + (gy - by_) * .08
+        cv.ellipse(kx, ky, max(u * 1.2, w * .09), max(u * .6, w * .035), (40, 40, 45))
+        cv.capsule(gx, gy, gx - s * w * .01, gy - h * .07, pr * 1.9, (35, 35, 40))
+    # rule: the pair stands in the snow splayed in a narrow V (tails together, tips apart): two separate long
+    # flat boards, each ending in a fat upturned tip that curls back toward the viewer
+    sr = max(u * .9, w * .085)
+    for s, col in ((-1, scale(c, .82)), (1, c)):
+        bx, by = x + s * w * .07, y
+        tx, ty = x + s * w * .22, y - h * .82
         lit_capsule(cv, L, bx, by, tx, ty, sr, col)
-        # curled tip: short segments bending outward
+        # curled tip: wider, bending outward then back down
         px, py = tx, ty
-        for k in range(1, 4):
-            a = k * .45
-            nx_, ny_ = tx + s * w * .12 * (1 - math.cos(a)), ty - h * .1 * math.sin(a) / math.sin(1.35)
-            lit_capsule(cv, L, px, py, nx_, ny_, sr * (1 - .1 * k), col)
+        for k in range(1, 5):
+            a = k * .42
+            nx_ = tx + s * w * .16 * (1 - math.cos(a))
+            ny_ = ty - h * .12 * math.sin(a) / math.sin(1.68)
+            lit_capsule(cv, L, px, py, nx_, ny_, sr * (1.05 - .05 * k), col)
             px, py = nx_, ny_
-        # binding + a light racing stripe
-        my = y - h * .4
-        cv.poly([(bx - sr * 1.2, my - h * .05), (bx + sr * 1.2, my - h * .05), (bx + sr * 1.2, my + h * .04), (bx - sr * 1.2, my + h * .04)],
-                L.shade((45, 45, 50), 0, 0, 1))
-        cv.capsule(bx, y - h * .55, tx, y - h * .78, max(.5, sr * .35), lighter(col, .55))
+        # rule: a dark binding block across each ski at boot height + a light stripe running up the ski
+        my = y - h * .36
+        mx = bx + (tx - bx) * .36 / .82
+        cv.poly([(mx - sr * 1.35, my - h * .05), (mx + sr * 1.35, my - h * .05), (mx + sr * 1.35, my + h * .04), (mx - sr * 1.35, my + h * .04)],
+                L.shade((40, 40, 46), 0, 0, 1))
+        cv.capsule(bx + (tx - bx) * .55, y - h * .45 - h * .01, bx + (tx - bx) * .92, ty + h * .06, max(u * .45, sr * .3), lighter(col, .55))
 
 
 # ---------------------------------------------------------------- snowboard
@@ -1119,6 +1128,8 @@ def draw_snowboard(cv, ctx, inst):
         a = math.pi + math.pi * i / 8
         pts.append((cx + math.cos(a) * hw, cy - hl + hw * .9 + math.sin(a) * hw * .9))
     pts = rot_pts(pts, cx, cy, ang)
+    # rule: a dark rim around the deck keeps the outline against white snow
+    cv.poly([(cx + (px - cx) * 1.06, cy + (py - cy) * 1.02) for px, py in pts], scale(c, .45))
 
     def col(px, py):
         # rule: one bold diagonal graphic band across the deck (snowboards are graphic, surfboards plain)
@@ -1126,15 +1137,21 @@ def draw_snowboard(cv, ctx, inst):
         b = accent if abs(u) < hw * .35 else c
         return L.shade(b, (px - cx) / (hw * 1.8), 0, .95)
     cv.poly(pts, col)
-    # bindings: dark highback trays across the board, splayed
-    for t, sa in ((-.4, -.25), (.4, .25)):
+    # rule: bindings are the snowboard signature: two CHUNKY dark binding plates across the board (as wide as the
+    # board, a third of its width tall), each with two light straps; thin lines vanished at 20 px
+    u = cv.h / 128
+    for t, sa in ((-.36, -.22), (.36, .22)):
         bx, by = rot_pts([(cx, cy + t * hl)], cx, cy, ang)[0]
-        tray = rot_pts([(bx - hw * .75, by - hl * .07), (bx + hw * .75, by - hl * .07), (bx + hw * .75, by + hl * .07),
-                        (bx - hw * .75, by + hl * .07)], bx, by, ang + sa)
-        cv.poly(tray, L.shade((38, 38, 44), 0, 0, 1))
-        sx0, sy0 = rot_pts([(bx - hw * .7, by)], bx, by, ang + sa)[0]
-        sx1, sy1 = rot_pts([(bx + hw * .7, by)], bx, by, ang + sa)[0]
-        cv.capsule(sx0, sy0, sx1, sy1, max(.5, hl * .018), (120, 120, 130))
+        bh_ = max(u * 1.8, hl * .13)
+        tray = rot_pts([(bx - hw * .92, by - bh_), (bx + hw * .92, by - bh_), (bx + hw * .92, by + bh_),
+                        (bx - hw * .92, by + bh_)], bx, by, ang + sa)
+        cv.poly(tray, L.shade((30, 30, 36), 0, 0, 1))
+        # highback: a rounded dark cup rising from the heel side of each plate
+        hx, hy = rot_pts([(bx, by - bh_ * .9 * (1 if t < 0 else -1))], bx, by, ang + sa)[0]
+        cv.ellipse(hx, hy, hw * .85, bh_ * .75, (22, 22, 28), rot=ang + sa)
+        sx0, sy0 = rot_pts([(bx - hw * .95, by + bh_ * .25)], bx, by, ang + sa)[0]
+        sx1, sy1 = rot_pts([(bx + hw * .95, by + bh_ * .25)], bx, by, ang + sa)[0]
+        cv.capsule(sx0, sy0, sx1, sy1, max(u * .45, hl * .018), (120, 120, 132))
 
 
 # ---------------------------------------------------------------- kite
@@ -1201,49 +1218,80 @@ def draw_baseball_glove(cv, ctx, inst):
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
     c = color_of(inst, (160, 95, 45))
     f = -1 if inst.facing == "left" else 1
-    edge = scale(c, .45)
-    palm = scale(c, .78)
-    lace = (235, 215, 180)
+    light = sum(c) > 430
+    edge = scale(c, .42) if not light else mix(c, (60, 45, 35), .72)
+    # rule: rawhide laces contrast with the leather (brown on a pale glove, tan on a dark one): lacing is what
+    # makes a white or yellow glove read as a stitched leather mitt rather than a cartoon hand
+    lace = (120, 70, 38) if light else (232, 205, 160)
     _ground_shadow(cv, x, y, w * .5, h * .04)
-    px0, py0 = x + f * w * .06, y - h * .4           # palm centre
-    fr = w * .1
-    # rule: four long separate fingers fanned upward, each with a dark outline so the gaps survive pixelation
+    # local frame: glove tilted toward `facing`, palm toward the viewer
+    ang = f * .28
+    pcx, pcy = x - f * w * .03, y - h * .4
+
+    def P(a, b):
+        co, si = math.cos(ang), math.sin(ang)
+        return pcx + (a * f * w) * co - (b * h) * si, pcy + (a * f * w) * si + (b * h) * co
+    fr = h * .088
+    # rule: fingers are FAT padded tubes packed side by side (one dark seam between each), short and rounded:
+    # separated thin fingers read as a hand, a fused padded block reads as a mitt
     fingers = []
-    for i, a in enumerate((-.05, .2, .45, .72)):
-        aa = f * a
-        bx, by = px0 + math.sin(aa) * h * .12, py0 - math.cos(aa) * h * .08
-        tx, ty = px0 + math.sin(aa) * h * .5, py0 - math.cos(aa) * h * .52
+    for i, (a0, ln) in enumerate(((-.1, .43), (.06, .46), (.21, .43), (.34, .36))):
+        bx, by = P(a0 * .8, -.05)
+        tx, ty = P(a0 * 1.05 + .02, -.05 - ln)
         fingers.append((bx, by, tx, ty))
-    thumb = (px0 - f * w * .2, py0 + h * .05, px0 - f * w * .5, py0 - h * .28)
-    # web between thumb and index finger: laced lattice
-    web = [(thumb[2], thumb[3]), (fingers[0][2] - f * fr * .5, fingers[0][3] + h * .1), (px0, py0 - h * .05), (thumb[0], thumb[1] - h * .05)]
-    cv.poly(web, scale(c, .6))
-    for k in range(3):
-        t = (k + 1) / 4
-        ax_, ay_ = web[0][0] + (web[1][0] - web[0][0]) * t, web[0][1] + (web[1][1] - web[0][1]) * t
-        cv.capsule(ax_, ay_, px0 - f * w * .05, py0 - h * .02, max(.4, h * .01), lace, alpha=.8)
-    for bx, by, tx, ty in [thumb] + fingers[::-1]:
-        cv.capsule(bx, by, tx, ty, fr * 1.25, edge)
-    for i, (bx, by, tx, ty) in enumerate([thumb] + fingers[::-1]):
-        lit_capsule(cv, L, bx, by, tx, ty, fr, c if i % 2 else scale(c, .92))
-        cv.capsule(bx + (tx - bx) * .3, by + (ty - by) * .3, tx, ty, max(.4, h * .008), lace, alpha=.6)
-    # palm / heel of the glove + darker pocket
-    cv.ellipse(px0, py0 + h * .1, w * .38, h * .3, edge)
-    lit_ellipse(cv, L, px0, py0 + h * .1, w * .35, h * .28, c)
-    lit_ellipse(cv, L, px0 + f * w * .04, py0 + h * .02, w * .22, h * .17, palm)
-    # rule: a white baseball resting in the pocket makes "baseball glove" unambiguous
-    br = h * .1
-    bcx, bcy = px0 + f * w * .06, py0 + h * .05
-    lit_ellipse(cv, L, bcx, bcy, br, br, (245, 243, 236))
-    for sgn in (-1, 1):
-        for k in range(4):
-            a0, a1 = -.9 + k * .45, -.9 + (k + 1) * .45
-            cv.capsule(bcx + sgn * br * .55 * math.cos(a0) * .6 + sgn * br * .2, bcy + br * .7 * math.sin(a0),
-                       bcx + sgn * br * .55 * math.cos(a1) * .6 + sgn * br * .2, bcy + br * .7 * math.sin(a1),
-                       max(.4, br * .07), (200, 40, 40))
+    tb = P(-.2, .1)
+    tt = P(-.47, -.24)
+    # web between thumb and index: dark leather panel with a criss-cross lace lattice
+    wp = [P(-.46, -.25), P(-.12, -.42), P(-.1, -.05), P(-.25, .05)]
+    for bx, by, tx, ty in fingers:
+        cv.capsule(bx, by, tx, ty, fr * 1.22, edge)
+    cv.capsule(tb[0], tb[1], tt[0], tt[1], fr * 1.25, edge)
+    cv.poly([(px - f * 0, py) for px, py in wp], edge)
+    inner = [mix_pt(wp[0], wp[2], .12), mix_pt(wp[1], wp[3], .12), mix_pt(wp[2], wp[0], .12), mix_pt(wp[3], wp[1], .12)]
+    cv.poly(inner, scale(c, .62))
+    lw = max(cv.h / 128 * .55, h * .018)
+    for k in range(4):
+        t = (k + .5) / 4
+        a1, b1 = mix_pt(inner[0], inner[1], t), mix_pt(inner[3], inner[2], t)
+        cv.capsule(a1[0], a1[1], b1[0], b1[1], lw, lace)
+        a2, b2 = mix_pt(inner[0], inner[3], t), mix_pt(inner[1], inner[2], t)
+        cv.capsule(a2[0], a2[1], b2[0], b2[1], lw, lace)
+    # palm / heel: big rounded body under the fingers
+    hb = P(0, .14)
+    cv.ellipse(hb[0], hb[1], w * .41, h * .33, edge, rot=ang)
+    for i, (bx, by, tx, ty) in enumerate(fingers[::-1]):
+        lit_capsule(cv, L, bx, by, tx, ty, fr, c if i % 2 else scale(c, .9 if not light else .82))
+    lit_capsule(cv, L, tb[0], tb[1], tt[0], tt[1], fr * 1.05, scale(c, .95))
+    # lace loops tying the finger tips together
+    for bx, by, tx, ty in fingers:
+        cv.ellipse(tx + (bx - tx) * .08, ty + (by - ty) * .08, fr * .35, fr * .35, lace)
+    cv.ellipse(tt[0] + (tb[0] - tt[0]) * .08, tt[1] + (tb[1] - tt[1]) * .08, fr * .35, fr * .35, lace)
+    lit_ellipse(cv, L, hb[0], hb[1], w * .38, h * .3, c, rot=ang)
+    # rule: a dark oval pocket with a white baseball in it: "glove" + "ball" = baseball glove
+    pk = P(.02, .06)
+    cv.ellipse(pk[0], pk[1], w * .25, h * .2, scale(c, .6), rot=ang)
+    br = h * .135
+    cv.ellipse(pk[0], pk[1], br * 1.12, br * 1.12, (70, 66, 62))
+    lit_ellipse(cv, L, pk[0], pk[1], br, br, (248, 246, 240))
+    sw = max(cv.h / 128 * .5, br * .1)
+    # rule: below ~3 px radius the red stitches would swamp the ball; draw it plain white
+    for sgn in ((-1, 1) if br > cv.h / 128 * 3 else ()):
+        pts = [(pk[0] + sgn * br * (.62 - .25 * math.cos(t)), pk[1] + br * .8 * math.sin(t)) for t in [-1.1 + .55 * k for k in range(5)]]
+        for q0, q1 in zip(pts, pts[1:]):
+            cv.capsule(q0[0], q0[1], q1[0], q1[1], sw, (215, 40, 40))
+    # rule: a lace seam runs around the heel edge of the glove
+    for k in range(7):
+        t = math.pi * (.1 + .8 * k / 6)
+        q = P(.37 * math.cos(t) * 1.0, .14 + .29 * math.sin(t))
+        cv.ellipse(q[0], q[1], max(lw, h * .02), max(lw, h * .02), lace)
     # wrist strap
-    cv.capsule(px0 - w * .26, y - h * .07, px0 + w * .26, y - h * .07, h * .075, edge)
-    lit_capsule(cv, L, px0 - w * .25, y - h * .07, px0 + w * .25, y - h * .07, h * .06, scale(c, .7))
+    s0, s1 = P(-.26, .4), P(.26, .4)
+    cv.capsule(s0[0], s0[1], s1[0], s1[1], h * .08, edge)
+    lit_capsule(cv, L, s0[0], s0[1], s1[0], s1[1], h * .062, scale(c, .72))
+
+
+def mix_pt(a, b, t):
+    return a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
 
 
 # ---------------------------------------------------------------- skateboard
@@ -1295,20 +1343,43 @@ def draw_skateboard(cv, ctx, inst):
 def draw_surfboard(cv, ctx, inst):
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
     c = color_of(inst)
+    f = -1 if inst.facing == "left" else 1
     stripe = (245, 245, 240) if sum(c) < 600 else (60, 140, 200)
-    # rule: surfboard stands upright, tail buried in sand, pointed nose up; centre stripe along its length
+    accent = (225, 70, 50) if not (c[0] > 180 and c[1] < 120) else (40, 90, 170)
+    # rule: surfboard stands upright, tail in the sand, leaning a little; long pointed-oval outline with the widest
+    # point just below the middle, a dark rim, a centre stringer, two bold bands near the nose and a dark fin
+    # sticking out at the tail: the fin + bands keep it from reading as a candle or a bullet when small
+    ang = f * .1
     bot = y + h * .02
     top = y - h
+    cx, cy = x, (top + bot) / 2
     pts = []
-    n = 16
+    n = 18
     for i in range(n + 1):
         t = i / n
         py = top + (bot - top) * t
-        # rule: widest just below the middle, rounded-pointed nose, tail still broad where it enters the sand
-        half = w * .5 * math.sin(math.pi * (.04 + t * .8)) ** .55
+        half = w * .44 * math.sin(math.pi * (.03 + t * .82)) ** .5
         pts.append((x + half, py))
     pts += [(2 * x - px, py) for px, py in reversed(pts)]
-    cv.poly(pts, lambda px, py: L.shade(stripe if abs(px - x) < max(.6, w * .07) else c, (px - x) / (w * .7), 0, .95))
+    pts = rot_pts(pts, cx, cy, ang)
+    u = cv.h / 128
+    # fin: dark triangle poking out of the board's side near the tail
+    fb = rot_pts([(x + f * w * .3, y - h * .22), (x + f * w * .3, y - h * .07), (x + f * w * .68, y - h * .08)], cx, cy, ang)
+    cv.poly(fb, (40, 40, 48))
+    cv.poly([(cx + (px - cx) * 1.12, cy + (py - cy) * 1.01) for px, py in pts], scale(c, .45))
+
+    def col(px, py):
+        # local coords: undo the lean
+        lx = (px - cx) * math.cos(-ang) - (py - cy) * math.sin(-ang)
+        ly = (px - cx) * math.sin(-ang) + (py - cy) * math.cos(-ang)
+        t = (ly + h / 2) / h
+        b = c
+        if .17 < t < .22 or .26 < t < .31:
+            b = accent
+        if abs(lx) < max(u * .5, w * .06):
+            b = stripe
+        return L.shade(b, lx / (w * .7), 0, .95)
+    cv.poly(pts, col)
     # sand mound around the buried tail
     cv.ellipse(x, y, w * .75, h * .035, L.shade((225, 200, 150), 0, -.6, .8))
 
@@ -1365,7 +1436,7 @@ concept("suitcase", height=.75, aspect=.6, row="front", setting="room", default_
         synonyms=["luggage", "baggage", "trolley case", "suit case"])(draw_suitcase)
 concept("frisbee", height=.18, aspect=1.6, row="front", setting="field", default_color=(240, 120, 40),
         synonyms=["flying disc"])(draw_frisbee)
-concept("skis", height=1.7, aspect=.32, row="front", setting="snow", default_color=(210, 45, 45),
+concept("skis", height=1.7, aspect=.42, row="front", setting="snow", default_color=(210, 45, 45),
         synonyms=["ski", "pair of skis"])(draw_skis)
 concept("snowboard", height=1.5, aspect=.3, row="front", setting="snow", default_color=(60, 170, 200))(draw_snowboard)
 concept("kite", height=1.3, aspect=.62, row="sky", setting="field", flying=True, default_color=(230, 50, 60))(draw_kite)

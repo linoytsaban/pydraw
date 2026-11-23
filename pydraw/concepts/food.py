@@ -328,23 +328,36 @@ def draw_orange(cv, ctx, inst):
 def draw_broccoli(cv, ctx, inst):
     L, h, x, y, rng = ctx.L, inst.h, inst.x, inst.y, inst.rng
     c = color_of(inst)
-    stalk = mix(c, (200, 220, 150), .55)
-    # rule: pale thick stalk forking into branches, like a tiny tree
-    lit_capsule(cv, L, x, y - h * .05, x, y - h * .45, h * .1, stalk)
-    lit_capsule(cv, L, x, y - h * .38, x - h * .2, y - h * .58, h * .06, stalk)
-    lit_capsule(cv, L, x, y - h * .38, x + h * .2, y - h * .58, h * .06, stalk)
-    cv.ellipse(x, y - h * .05, h * .1, h * .035, lighter(stalk, .3))
-    # floret crown: clusters of bumpy balls, bigger in the middle
+    # rule: the stalk stays the natural pale green-white whatever the floret colour: a pink crown on a pale green
+    # stalk still says "broccoli"; a pink stalk turned it into a flower or a mushroom
+    stalk = mix(c, (200, 225, 160), .8)
+    crev = scale(c, .6) if sum(c) > 120 else (12, 14, 12)
+    # rule: thick stalk forking into three branches, like a tiny tree
+    # rule: the stalk is FAT (a third of the crown width): a thin stalk under a green crown is a tree
+    lit_capsule(cv, L, x, y - h * .08, x, y - h * .45, h * .16, stalk)
+    # rule: splayed branch stems stay visible under the crown: florets on stems, not a leafy tree top
+    for dx in (-.3, .3):
+        lit_capsule(cv, L, x, y - h * .34, x + dx * h, y - h * .56, h * .08, stalk)
+    lit_capsule(cv, L, x, y - h * .4, x, y - h * .62, h * .06, stalk)
+    cv.ellipse(x, y - h * .08, h * .16, h * .05, lighter(stalk, .3))
     w = inst.w / 2
-    blobs = [(x - w * .55, y - h * .62, h * .2), (x + w * .55, y - h * .62, h * .2), (x - w * .28, y - h * .78, h * .22),
-             (x + w * .28, y - h * .78, h * .22), (x, y - h * .72, h * .22), (x, y - h * .82, h * .18)]
+    blobs = [(x - w * .6, y - h * .64, h * .19), (x + w * .6, y - h * .64, h * .19), (x - w * .3, y - h * .79, h * .22),
+             (x + w * .3, y - h * .79, h * .22), (x, y - h * .7, h * .2), (x, y - h * .82, h * .2)]
+    # rule: every floret cluster first gets a dark rim, so the crown keeps its lumpy cloud outline and the
+    # crevices between clusters stay dark even for pale colours (pink, yellow, white)
     for bx, by, br in blobs:
-        lit_ellipse(cv, L, bx, by, br, br * .92, scale(c, .85))
-        # rule: small bud bumps give broccoli its texture
-        for _ in range(5):
-            a, rr = rng.uniform(0, 2 * math.pi), rng.uniform(0, br * .6)
-            ux, uy = bx + math.cos(a) * rr, by + math.sin(a) * rr * .8 - br * .1
-            lit_ellipse(cv, L, ux, uy, br * .32, br * .3, c)
+        cv.ellipse(bx, by + br * .06, br * 1.1, br * 1.02, crev)
+    for bx, by, br in blobs:
+        lit_ellipse(cv, L, bx, by, br, br * .92, scale(c, .78))
+    # rule: tight round buds with dark gaps all over the crown = the broccoli texture (smooth = tree)
+    for bx, by, br in blobs:
+        for i in range(7):
+            a = i * 2.4 + rng.uniform(-.3, .3)
+            rr = br * (.18 + .45 * ((i * .37) % 1))
+            ux, uy = bx + math.cos(a) * rr, by + math.sin(a) * rr * .8 - br * .08
+            cv.ellipse(ux, uy + br * .05, br * .3, br * .28, scale(c, .68) if sum(c) > 120 else (8, 8, 8))
+            lit_ellipse(cv, L, ux, uy, br * .26, br * .24, c)
+            cv.ellipse(ux - br * .08, uy - br * .08, br * .08, br * .07, lighter(c, .35))
 
 
 def draw_carrot(cv, ctx, inst):
@@ -629,7 +642,7 @@ concept("apple", height=.085, aspect=1.0, row="front", setting="table", on_top=1
 concept("orange", height=.08, aspect=1.02, row="front", setting="table", on_top=1.0,
         synonyms=["tangerine", "mandarin", "clementine"], default_color=(250, 145, 25))(draw_orange)
 concept("broccoli", height=.16, aspect=1.0, row="front", setting="table", on_top=1.0,
-        default_color=(55, 130, 50))(draw_broccoli)
+        default_color=(65, 145, 55))(draw_broccoli)
 concept("carrot", height=.07, aspect=3.0, row="front", setting="table", on_top=.8,
         synonyms=[], default_color=(240, 125, 30))(draw_carrot)
 concept("hot dog", height=.06, aspect=3.0, row="front", setting="table", on_top=1.0,
