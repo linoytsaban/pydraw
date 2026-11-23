@@ -591,6 +591,8 @@ def layout(scene, W, H, rng, trace):
             top = it.h * 1.1
             bot = (y0 - H * .02) if ground else H * .8
             it.y = top + (bot - top) * (.35 + .3 * it.rng.random()) if not (big and not ground) else H * .5 + it.h * .5
+            if big and not ground and place not in ("sky", "space", "underwater") + ROOMS + ("table", "studio"):
+                it.y = max(it.h + H * .03, y0 - H * .04)   # rule: a lone flyer outdoors hangs above the horizon, clearly airborne
             if len(sib) > 1:   # rule: a flock staggers in height
                 it.y += (it.h * .35) * (1 if j % 2 else -1)
     for s, rel, o in order:   # left/right for flyers

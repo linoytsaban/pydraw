@@ -28,7 +28,8 @@ RELATIONS = [
     (("behind",), "behind"), (("on",), "on"), (("atop",), "on"), (("upon",), "on"), (("onto",), "on"),
     (("above",), "above"), (("over",), "above"), (("inside",), "in"), (("in",), "in"), (("at",), "at"),
     (("holding",), "holding"), (("riding",), "riding"), (("carrying",), "holding"), (("wearing",), "wearing"), (("in", "a"), "in_a"),
-    (("with", "a"), "next_to"), (("chasing",), "toward"), (("playing",), "toward"), (("reading",), "toward"),
+    (("with", "a"), "next_to"), (("leaning", "against"), "next_to"), (("leaning", "on"), "next_to"), (("against",), "next_to"),
+    (("catching",), "toward"), (("grabbing",), "toward"), (("hunting",), "toward"), (("chasing",), "toward"), (("playing",), "toward"), (("reading",), "toward"),
     (("drinking",), "toward"), (("using",), "toward"), (("throwing",), "toward"), (("kicking",), "toward"),
     (("flying", "a"), "holding"), (("flying", "an"), "holding"), (("flying", "kites"), "holding"), (("looking", "at"), "toward"), (("watching",), "toward"),
     (("following",), "toward"), (("running", "toward"), "toward"), (("running", "towards"), "toward"),
@@ -49,7 +50,7 @@ VERB_RELATIONS = [(("watches",), "toward"), (("chases",), "toward"), (("eats",),
                   (("feeds",), "toward"), (("follows",), "toward"), (("plays",), "toward"), (("reads",), "toward"),
                   (("uses",), "toward"), (("throws",), "toward"), (("flies", "a"), "holding"), (("jumps", "over"), "above"), (("flies", "over"), "above"),
                   (("sits", "under"), "under"), (("stands", "under"), "under"), (("sits", "next", "to"), "next_to"),
-                  (("stands", "next", "to"), "next_to"), (("hides", "behind"), "behind"), (("faces",), "toward"),
+                  (("stands", "next", "to"), "next_to"), (("hides", "behind"), "behind"), (("faces",), "toward"), (("catches",), "toward"), (("leans", "against"), "next_to"),
                   (("drinks",), "toward"), (("kicks",), "toward"), (("catches",), "toward"), (("pulls",), "toward"),
                   (("pushes",), "toward"), (("wears",), "wearing"), (("sits", "in"), "on"), (("lies", "on"), "on")]
 VERB_RELATIONS.sort(key=lambda r: -len(r[0]))
