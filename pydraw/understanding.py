@@ -373,9 +373,11 @@ def parse(text, trace):
                 if plural:
                     trace.append("understand: plural '%s' with no number -> 2" % " ".join(toks[i:i + ln]))
             color = mods.get("color") or implied_color
+            color_explicit = bool(mods.get("color"))
             ent = {"concept": concept, "word": " ".join(toks[i:i + ln]), "count": count, "color": color,
                    "shade": mods.get("shade", 1.0), "size": mods.get("size", 1.0), "pose": mods.get("pose"),
-                   "facing": None, "stack": mods.get("stack", False), "material": mods.get("material")}
+                   "facing": None, "stack": mods.get("stack", False), "material": mods.get("material"),
+                   "color_explicit": color_explicit}
             scene["entities"].append(ent)
             idx = len(scene["entities"]) - 1
             if not match_noun(toks, i, fallback=False)[0]:

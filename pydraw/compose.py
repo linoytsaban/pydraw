@@ -125,7 +125,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         if getattr(it, "material", None):   # rule: materials re-skin the object's pixels, keeping its shading
             from .materials import apply as apply_material
             apply_material(cv, oid[0], it.material, trace, it.concept)
-        elif it.color:   # rule: the requested colour must dominate the object, else recolour its biggest region
+        elif it.color and getattr(it, "color_explicit", True):   # rule: an explicitly requested colour must dominate the object
+            # (colours implied by the noun, like "school bus" -> yellow, are left to the concept's own drawing)
             enforce(cv, oid[0], it.color, trace, it.concept)
             ctx.colored_ids.add(oid[0])
 

@@ -81,12 +81,20 @@ def enforce(cv, oid, word, trace, concept=""):
                 p[0], p[1], p[2] = min(255, T[0] * k), min(255, T[1] * k), min(255, T[2] * k)
             trace.append("colorcheck: %s pulled confusable %s pixels to %s" % (concept, "/".join(conf), target))
             continue
-        if cov >= .6:
+        if cov >= .5:
             return
         # largest region that is not the target and not near-black detail
         # rule: neutral parts (white/gray/black) are left alone unless the requested colour is nearly absent
         neutral_ok = cov < .2
-        cands = sorted(((len(v), k) for k, v in names.items() if k != target and
+        def glassy(k):
+            # rule: windows / screens / glass (light, low-saturation blues) are never repainted unless the target is blue
+            if k != "blue" or target == "blue":
+                return False
+            reg = names[k]
+            sat = sum(colorsys.rgb_to_hsv(*[max(0, min(1, c / 255)) for c in px[y][x]])[1] for x, y in reg) / len(reg)
+            val = sum(max(px[y][x]) for x, y in reg) / len(reg) / 255
+            return sat < .55 and val > .45
+        cands = sorted(((len(v), k) for k, v in names.items() if k != target and not glassy(k) and
                         (neutral_ok or k not in ("white", "gray", "black") or target in ("white", "gray", "black"))), reverse=True)
         if not cands:
             return

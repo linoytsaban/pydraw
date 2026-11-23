@@ -84,7 +84,7 @@ def layout(scene, W, H, rng, trace):
             insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], shade=e.get("shade", 1.0),
                               pose=e["pose"], facing=e["facing"], world_h=info["height"] * e["size"] * jitter, word=e.get("word", ""),
                               wall=e.get("wall", False), material=e.get("material"), implicit=e.get("implicit", False),
-                              side=e.get("side"), depth=e.get("depth"),
+                              side=e.get("side"), depth=e.get("depth"), color_explicit=e.get("color_explicit", True),
                               rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place))
     y0 = H * HORIZON.get(place, .5)
     if scene.get("camera") == "high":   # rule: seen from above = high horizon, more ground
