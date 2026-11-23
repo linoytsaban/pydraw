@@ -18,7 +18,42 @@ def lum(p):
     return (.3 * p[0] + .59 * p[1] + .11 * p[2]) / 255
 
 
-def apply(cv, oid, material, trace, concept=""):
+def pattern(cv, oid, spec, color, trace, concept, rng_seed=0):
+    """Two-colour patterns: 'pattern|stripes|red' etc. The prompt's first colour is enforced first, then the pattern."""
+    from .colorcheck import enforce, CANON, BASIC
+    _, kind, c2 = spec.split("|")
+    if color:
+        enforce(cv, oid, color, trace, concept)
+    px, ids = cv.px, cv.ids
+    pts = [(x, y) for y in range(cv.h) for x in range(cv.w) if ids[y][x] == oid]
+    if not pts:
+        return
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    x0, y0, bw, bh = min(xs), min(ys), max(1, max(xs) - min(xs)), max(1, max(ys) - min(ys))
+    T = CANON.get(BASIC.get(c2, c2), (245, 244, 240))
+    u = cv.h / 128.0
+    for x, y in pts:
+        p = px[y][x]
+        l = (.3 * p[0] + .59 * p[1] + .11 * p[2]) / 255
+        if kind == "stripes":
+            on = int((x - x0 + (y - y0) * .35) / max(2, bw / 7)) % 2 == 1
+        elif kind == "spots":
+            cx_, cy_ = (x - x0) / max(2.5 * u, bw / 6), (y - y0) / max(2.5 * u, bw / 6)
+            on = ((cx_ % 1 - .5) ** 2 + ((cy_ + (int(cx_) % 2) * .5) % 1 - .5) ** 2) < .09
+        elif kind == "checks":
+            on = (int((x - x0) / max(2, bw / 6)) + int((y - y0) / max(2, bw / 6))) % 2 == 1
+        else:   # patches (piebald)
+            on = fbm(x * .12 / u, y * .12 / u, 31 + rng_seed) > .55
+        if on:
+            k = .55 + .6 * l
+            p[0], p[1], p[2] = min(255, T[0] * k), min(255, T[1] * k), min(255, T[2] * k)
+    trace.append("material: %s gets %s pattern in %s" % (concept, kind, c2))
+
+
+def apply(cv, oid, material, trace, concept="", color=None):
+    if material.startswith("pattern|"):
+        return pattern(cv, oid, material, color, trace, concept)
     px, ids = cv.px, cv.ids
     pts = [(x, y) for y in range(cv.h) for x in range(cv.w) if ids[y][x] == oid]
     if not pts:

@@ -228,6 +228,10 @@ def parse(text, trace):
                              ("ocean floor", "place", "underwater"), ("living room", "place", "room"),
                              ("in space", "place", "space"), ("at night", "time", "night")):
         if phrase in joined:
+            if phrase == "black and white":
+                after = joined.split("black and white", 1)[1].split()
+                if after and match_noun(after, 0)[0]:
+                    continue   # rule: "a black and white cat" = colours of the cat, not a monochrome picture
             scene[key] = val
             trace.append("understand: phrase '%s' -> %s=%s" % (phrase, key, val))
             for w in phrase.split():
@@ -432,6 +436,7 @@ def parse(text, trace):
             ent = {"concept": concept, "word": " ".join(toks[i:i + ln]), "count": count, "color": color,
                    "shade": mods.get("shade", 1.0), "size": mods.get("size", 1.0), "pose": mods.get("pose"),
                    "facing": None, "stack": mods.get("stack", False), "material": mods.get("material"),
+                   "color2": mods.get("color2"), "pattern": mods.get("pattern"),
                    "color_explicit": color_explicit}
             scene["entities"].append(ent)
             idx = len(scene["entities"]) - 1
@@ -509,7 +514,33 @@ def parse(text, trace):
             i += 1
             continue
         if t in COLORS:
+            # rule: "black and white cat" / "blue and red stripes" = two colours: the second becomes a pattern
+            if i + 2 < n and toks[i + 1] == "and" and toks[i + 2] in COLORS and not mods.get("color"):
+                mods["color"], mods["color2"] = t, toks[i + 2]
+                trace.append("understand: two colours %s + %s" % (t, toks[i + 2]))
+                i += 3
+                continue
             mods["color"] = t
+            i += 1
+            continue
+        PATTERNS = {"striped": "stripes", "stripes": "stripes", "stripy": "stripes", "spotted": "spots", "spots": "spots",
+                    "dotted": "spots", "dots": "spots", "polka": "spots", "checkered": "checks", "checkerboard": "checks",
+                    "checked": "checks", "plaid": "checks", "tartan": "checks", "chequered": "checks"}
+        if t in PATTERNS:
+            if scene["entities"] and last_noun_end <= i and not (i + 1 < n and match_noun(toks, i + 1)[0]):
+                # rule: a pattern word after its noun ("a zebra with blue and red stripes") applies to that noun
+                e = scene["entities"][-1]
+                e["pattern"] = PATTERNS[t]
+                if mods.get("color2"):
+                    e["color"], e["color2"], e["color_explicit"] = mods["color"], mods["color2"], True
+                elif mods.get("color") and e.get("color") != mods["color"]:
+                    e["color2"] = mods["color"]
+                if pending_rel == "next_to" and rel_subject == len(scene["entities"]) - 1:
+                    pending_rel = None
+                trace.append("understand: pattern %s on entity %d" % (PATTERNS[t], len(scene["entities"]) - 1))
+                mods = {k: v for k, v in mods.items() if k not in ("color", "color2")}
+            else:
+                mods["pattern"] = PATTERNS[t]
             i += 1
             continue
         if t in COLOR_SHADES and i + 1 < n and toks[i + 1] in COLORS:

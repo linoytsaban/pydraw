@@ -101,7 +101,9 @@ def layout(scene, W, H, rng, trace):
             jitter = rng.uniform(.92, 1.06) if e["count"] > 1 else 1.0
             insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], shade=e.get("shade", 1.0),
                               pose=e["pose"], facing=e["facing"], world_h=info["height"] * e["size"] * jitter, word=e.get("word", ""),
-                              wall=e.get("wall", False), material=e.get("material"), implicit=e.get("implicit", False),
+                              wall=e.get("wall", False), implicit=e.get("implicit", False),
+                              material=e.get("material") or (("pattern|%s|%s" % (e.get("pattern") or "patches", e.get("color2") or "white"))
+                                                             if (e.get("color2") or e.get("pattern")) else None),
                               side=e.get("side"), depth=e.get("depth"), color_explicit=e.get("color_explicit", True),
                               rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place))
     y0 = H * HORIZON.get(place, .5)
