@@ -589,6 +589,8 @@ def draw_police_cruiser(cv, ctx, inst):
     c = color_of(inst)
     blue = (35, 60, 150) if inst.color in (None, "white") else (245, 245, 242) if inst.color in ("blue", "navy") else (30, 30, 36)
     r = h * .2
+    # rule: tinted (neutral dark) windows, so glass never outweighs the paint colour
+    tint = (lambda px, py: mix((120, 125, 130), (45, 47, 50), min(1, max(0, (py - ct) / max(1e-6, bt - ct)))))
     _shadow(cv, x, y, w * .5, h * .05)
     # rule: police car = sedan with a red/blue light bar on the roof and a dark-blue door band
     bt, bb = y - h * .55, y - h * .14
@@ -597,10 +599,10 @@ def draw_police_cruiser(cv, ctx, inst):
     ct = y - h * .85
     cab = [(X(-w * .3), bt + 1), (X(-w * .2), ct), (X(w * .1), ct), (X(w * .26), bt + 1)]
     cv.poly(cab, L.shade(c, 0, -.4, .9))
-    cv.poly([(X(-w * .27), bt), (X(-w * .18), ct + h * .05), (X(-w * .05), ct + h * .05), (X(-w * .05), bt)], _glass(ctx, ct, bt))
-    cv.poly([(X(-w * .02), bt), (X(-w * .02), ct + h * .05), (X(w * .09), ct + h * .05), (X(w * .22), bt)], _glass(ctx, ct, bt))
+    cv.poly([(X(-w * .27), bt), (X(-w * .18), ct + h * .05), (X(-w * .05), ct + h * .05), (X(-w * .05), bt)], tint)
+    cv.poly([(X(-w * .02), bt), (X(-w * .02), ct + h * .05), (X(w * .09), ct + h * .05), (X(w * .22), bt)], tint)
     # door band
-    cv.poly([(X(-w * .3), bt + h * .1), (X(w * .26), bt + h * .1), (X(w * .26), bb - h * .06), (X(-w * .3), bb - h * .06)], L.shade(blue, 0, 0, .95))
+    cv.poly([(X(-w * .3), bt + h * .12), (X(w * .26), bt + h * .12), (X(w * .26), bb - h * .08), (X(-w * .3), bb - h * .08)], L.shade(blue, 0, 0, .95))
     cv.capsule(X(-w * .02), bt + h * .02, X(-w * .02), bb - h * .03, max(.5, h * .012), scale(c, .5))
     # star badge on the door (gold shape, no text)
     sx, sy, sr = X(w * .1), (bt + bb) / 2 + h * .02, h * .08
@@ -691,11 +693,12 @@ def draw_ghost(cv, ctx, inst):
     for s in (-1, 1):
         cv.ellipse(x + s * rx * 1.05, top + h * .5, w * .14, h * .07, L.shade(scale(c, .92), s * .5, 0, .9), rot=-s * .5)
     cv.poly(pts, shade)
-    # face: two big black ovals + an "O" mouth
+    # face: two big black ovals + an "O" mouth (rule: pale features on a dark ghost)
+    fc = (25, 25, 32) if sum(c) > 300 else (235, 235, 240)
     ey = top + rx * .95
     for s in (-1, 1):
-        cv.ellipse(x + f * w * .05 + s * w * .13, ey, w * .07, h * .06, (25, 25, 32))
-    cv.ellipse(x + f * w * .05, ey + h * .13, w * .06, h * .05, (25, 25, 32))
+        cv.ellipse(x + f * w * .05 + s * w * .13, ey, w * .07, h * .06, fc)
+    cv.ellipse(x + f * w * .05, ey + h * .13, w * .06, h * .05, fc)
     cv.ellipse(x - rx * .4, top + rx * .45, rx * .2, rx * .12, (255, 255, 255), alpha=.5)
 
 
@@ -710,7 +713,7 @@ def draw_snowmobile(cv, ctx, inst):
     _shadow(cv, x, y, w * .5, h * .05)
     # rule: snowmobile = pointed nose cowl on front SKIS (curled tips) + a rubber track under the rear + seat, windshield, handlebar
     # track: long rounded dark belt with bogie wheels
-    tt, tb = y - h * .3, y
+    tt, tb = y - h * .26, y
     cv.poly(_rrect(X(-w * .48), tt, X(w * .08), tb, h * .15), (40, 40, 44))
     for k in range(4):
         cv.ellipse(X(-w * .4 + k * w * .14), y - h * .15, h * .09, h * .09, (100, 100, 108))
@@ -723,10 +726,11 @@ def draw_snowmobile(cv, ctx, inst):
     cv.capsule(X(w * .44), sk, X(w * .5), sk - h * .1, max(.7, h * .03), (40, 40, 44))
     cv.capsule(X(w * .28), sk, X(w * .24), y - h * .35, max(.7, h * .03), (60, 60, 66))
     # body: low hull from the rear to a pointed nose
-    body = [(X(-w * .5), y - h * .5), (X(-w * .1), y - h * .55), (X(w * .15), y - h * .7), (X(w * .38), y - h * .55),
-            (X(w * .5), y - h * .35), (X(w * .36), y - h * .27), (X(-w * .5), y - h * .27)]
+    body = [(X(-w * .5), y - h * .52), (X(-w * .1), y - h * .58), (X(w * .15), y - h * .74), (X(w * .4), y - h * .6),
+            (X(w * .52), y - h * .36), (X(w * .38), y - h * .22), (X(-w * .5), y - h * .22)]
     cv.poly(body, lambda px, py: L.shade(c, 0, -.8 + 1.4 * (py - y + h * .7) / (h * .43), .6))
-    cv.capsule(X(-w * .48), y - h * .32, X(w * .42), y - h * .38, max(.6, h * .025), (240, 240, 236))   # side stripe
+    if not inst.color:
+        cv.capsule(X(-w * .48), y - h * .3, X(w * .42), y - h * .38, max(.6, h * .025), (240, 240, 236))   # side stripe
     # seat
     cv.poly(_rrect(X(-w * .45), y - h * .64, X(-w * .02), y - h * .52, h * .05), L.shade((34, 30, 28), 0, -.4, .9))
     # windshield + handlebar

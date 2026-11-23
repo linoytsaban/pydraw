@@ -449,8 +449,11 @@ def layout(scene, W, H, rng, trace):
                     s = b.h * 1.2 / it.h
                     it.h *= s
                     it.w *= s
+    SEATS = {"chair", "couch", "bench", "bed", "wheelchair", "toilet", "horse", "bicycle", "motorcycle", "camel", "elephant", "snowmobile"}
     for it in ground:
         if it.rel == "on" and it.bound is not None:
+            if it.concept == "person" and it.bound.concept in SEATS and it.pose in (None, "standing"):
+                it.pose = "sitting"   # rule: a person on a seat sits
             trace.append("layout: %s sits on %s at y=%.0f" % (it.concept, it.bound.concept, it.y))
         elif it.rel in ("behind", "in_front_of") and it.bound is not None and hasattr(it.bound, "x"):
             b = it.bound
@@ -473,6 +476,8 @@ def layout(scene, W, H, rng, trace):
         nfly = sum(1 for o in flying if o.ent == it.ent)
         base = H * (.3 if place == "sky" else .26) / (1 + .35 * (nfly - 1)) if big else H * .12
         it.h = base * min(1.6, (it.world_h / it.info["height"]) ** .5)
+        if it.info["aspect"] < 1:   # rule: tall narrow flyers (balloons) are sized by their long side, like wide ones
+            it.h /= it.info["aspect"] ** .5
         # rule: big flyers (dragons, planes, balloons) are drawn bigger than birds and butterflies
         it.h *= max(1.0, min(1.7, (it.info["height"] / .5) ** .25))
         if big:
@@ -484,7 +489,7 @@ def layout(scene, W, H, rng, trace):
             sib = [o for o in flying if o.bound is it.bound]
             j = sib.index(it)
             it.x = it.bound.x + (j - (len(sib) - 1) / 2) * it.w * 1.15
-            it.y = max(it.h * 1.15, it.bound.y - it.bound.h - it.h * .25)
+            it.y = max(it.h * 1.05, it.bound.y - it.bound.h - it.h * .5)   # rule: clear air between a flyer and what it's above
         elif getattr(it, "wall_hung", False):
             it.h = min(it.h, y0 * .45)
             it.w = it.h * it.info["aspect"]

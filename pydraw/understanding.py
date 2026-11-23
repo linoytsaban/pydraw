@@ -381,6 +381,19 @@ def parse(text, trace):
             mods["shade"] = COLOR_SHADES[t]
             i += 1
             continue
+        if t in ("baby", "babies") and not (i + 1 < n and match_noun(toks, i + 1)[0]) and "person" in CONCEPTS:
+            # rule: "baby" is a size word before a noun ("baby elephant") and a person on its own
+            cnt = mods.get("count") or (2 if t == "babies" else 1)
+            scene["entities"].append({"concept": "person", "word": "baby", "count": cnt, "color": mods.get("color"),
+                                      "shade": 1.0, "size": 1.0, "pose": "sitting", "facing": None, "stack": False})
+            trace.append("understand: '%s' alone -> a baby (person)" % t)
+            if pending_rel is not None:
+                scene["relations"].append((rel_subject, pending_rel, len(scene["entities"]) - 1))
+                pending_rel = None
+            mods = {}
+            i += 1
+            last_noun_end = i
+            continue
         if t in SIZES:
             mods["size"] = SIZES[t]
             i += 1

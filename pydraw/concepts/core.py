@@ -370,7 +370,7 @@ concept("pine", height=6.0, aspect=.6, row="back", setting="snow", on_top=.95,
         synonyms=["pine tree", "fir", "fir tree", "christmas tree", "spruce", "evergreen"])(draw_pine)
 concept("house", height=6.5, aspect=1.05, row="back", setting="field", on_top=.98, synonyms=["home", "cottage", "cabin", "hut", "building"])(draw_house)
 concept("car", height=1.45, aspect=2.35, row="mid", setting="street", on_top=1.0, synonyms=["automobile", "sedan", "auto"],
-        implied_colors={"taxi": "yellow", "cab": "yellow", "police car": "white"}, plurals={"taxi": "taxis"})(draw_car)
+        implied_colors={"taxi": "yellow", "cab": "yellow"}, plurals={"taxi": "taxis"})(draw_car)
 concept("ball", height=.3, aspect=1.0, row="front", setting="field", on_top=1.0,
         synonyms=["sports ball", "soccer ball", "football", "basketball", "beach ball", "beachball", "volleyball", "tennis ball", "baseball"])(draw_ball)
 concept("flower", height=.45, aspect=.55, row="front", setting="field", on_top=1.0,
