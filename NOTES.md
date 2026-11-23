@@ -56,3 +56,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   lone flyers airborne, position fixes (pinned below-things, size floors), lexicon growth.
 - report/: build.py (renders galleries per version), make_page.py + template.html (needs narrative.json).
 - TODO: v6 after fix agent; wave-4 people/compose agents; 4-seed final GenEval; report artifact.
+- v6 judged: geneval .940 (position .98, color_attr .80), diverse .968/.946, parti .235. Parti-dev150 (train split) = .230;
+  VQAScore is all-or-nothing per prompt: stand-ins (turkey->chicken) score 0, unmet details score 0.
+- wave 4 running: animals3, objects4, people polish (owns person in people.py), compose/pixel aesthetics (owns compose/pixelart/shading).
