@@ -79,6 +79,7 @@ def layout(scene, W, H, rng, trace):
             jitter = rng.uniform(.92, 1.06) if e["count"] > 1 else 1.0
             insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], shade=e.get("shade", 1.0),
                               pose=e["pose"], facing=e["facing"], world_h=info["height"] * e["size"] * jitter, word=e.get("word", ""),
+                              wall=e.get("wall", False),
                               rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place))
     y0 = H * HORIZON.get(place, .5)
     if not insts:
@@ -87,6 +88,12 @@ def layout(scene, W, H, rng, trace):
     first = {}
     for it in insts:
         first.setdefault(it.ent, it)
+    # rule: "a stack of books" piles each copy on the one below
+    prev = {}
+    for it in insts:
+        if scene["entities"][it.ent].get("stack") and it.ent in prev:
+            it.bound, it.rel, it.stacked = prev[it.ent], "on", True
+        prev[it.ent] = it
     # relation normalisation rules
     rels = []
     for s, rel, o in scene["relations"]:
@@ -168,6 +175,10 @@ def layout(scene, W, H, rng, trace):
         if b is not None:
             it.bound = it.rel = None
 
+    for it in insts:
+        if it.wall:   # rule: wall-hung things are placed on the back wall band, drawn like flyers
+            it.pose = "flying"
+            it.wall_hung = True
     subj = insts[0]
     flying = [it for it in insts if it.pose == "flying"]
     ground = [it for it in insts if it.pose != "flying"]
@@ -422,6 +433,11 @@ def layout(scene, W, H, rng, trace):
                 j = sibs.index(it)
                 spread = min(b.w * .7, sum(o.w for o in sibs))
                 it.x = b.x - spread / 2 + (j + .5) * spread / len(sibs) if len(sibs) > 1 else b.x
+                if getattr(it, "stacked", False):
+                    it.x = b.x + it.rng.uniform(-.06, .06) * b.w
+                    it.h, it.w = b.h, b.w
+                    it.y = b.y - b.h * .4   # rule: stacked copies step up by their thickness, not their full box
+                    continue
                 if b.concept in ("tree", "pine"):
                     it.x = b.x + b.w * .22 * (1 if j % 2 == 0 else -1)
                 it.y = b.y - b.h * (1.0 if getattr(it, "stack_top", False) else b.info["on_top"])   # rule: "above" rests on the very top
@@ -457,8 +473,9 @@ def layout(scene, W, H, rng, trace):
         nfly = sum(1 for o in flying if o.ent == it.ent)
         base = H * (.3 if place == "sky" else .26) / (1 + .35 * (nfly - 1)) if big else H * .12
         it.h = base * min(1.6, (it.world_h / it.info["height"]) ** .5)
-        if big:   # rule: big flyers (dragons, planes, balloons) are drawn bigger than birds and butterflies
-            it.h *= max(1.0, min(1.7, (it.info["height"] / .5) ** .25))
+        # rule: big flyers (dragons, planes, balloons) are drawn bigger than birds and butterflies
+        it.h *= max(1.0, min(1.7, (it.info["height"] / .5) ** .25))
+        if big:
             it.h = min(it.h, H * .6)
         it.w = it.h * it.info["aspect"]
     for i, it in enumerate(flying):
@@ -468,6 +485,11 @@ def layout(scene, W, H, rng, trace):
             j = sib.index(it)
             it.x = it.bound.x + (j - (len(sib) - 1) / 2) * it.w * 1.15
             it.y = max(it.h * 1.15, it.bound.y - it.bound.h - it.h * .25)
+        elif getattr(it, "wall_hung", False):
+            it.h = min(it.h, y0 * .45)
+            it.w = it.h * it.info["aspect"]
+            it.x = W * (.5 + .22 * (1 if it.rng.random() < .5 else -1)) if len(insts) > 1 else W / 2
+            it.y = y0 * .2 + it.h
         else:
             sib = [o for o in flying if o.bound is None]
             j = sib.index(it)

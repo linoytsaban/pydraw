@@ -218,6 +218,51 @@ def parse(text, trace):
                 trace.append("understand: verb '%s' -> %s" % (" ".join(vm[0]), vm[1]))
                 i += len(vm[0])
                 continue
+        # rule: quantity phrases ("a herd of", "a stack of") set the count of the next noun
+        QUANT = {"herd": 4, "group": 3, "flock": 5, "pack": 4, "bunch": 4, "lot": 6, "lots": 6, "pile": 4, "stack": 3,
+                 "row": 4, "crowd": 5, "family": 3, "pair": 2, "couple": 2, "dozen": 8, "handful": 3, "school": 5,
+                 "swarm": 6, "line": 4, "set": 3, "number": 4, "collection": 4, "fleet": 4, "team": 4, "litter": 4}
+        if t in QUANT and i + 1 < n and toks[i + 1] == "of":
+            nxt_hit, _ = match_noun(toks, i + 2)
+            if not (t == "pair" and nxt_hit and nxt_hit[0] in ("skis", "sunglasses", "scissors", "shoe", "boot")):
+                mods["count"] = QUANT[t]
+                if t in ("stack", "pile"):
+                    mods["stack"] = True
+                trace.append("understand: '%s of' -> count %d" % (t, QUANT[t]))
+            i += 2
+            continue
+        # rule: a pronoun after a relation points back at the previous other entity ("a dragon flying above it")
+        if t in ("it", "them", "him", "her") and pending_rel is not None and rel_subject is not None and rel_subject > 0:
+            scene["relations"].append((rel_subject, pending_rel, rel_subject - 1))
+            trace.append("understand: pronoun '%s' -> entity %d" % (t, rel_subject - 1))
+            pending_rel = None
+            i += 1
+            continue
+        # rule: "on the wall" hangs the subject on the back wall
+        if t == "on" and toks[i + 1:i + 3] in (["the", "wall"], ["a", "wall"]) and scene["entities"]:
+            scene["entities"][-1]["wall"] = True
+            if scene["place"] is None:
+                scene["place"] = "room"
+            trace.append("understand: 'on the wall' -> entity %d hangs on the wall" % (len(scene["entities"]) - 1))
+            i += 3
+            continue
+        # rule: "<container> of <contents>" is one object; contents give its colour ("a glass of red wine")
+        if t == "of" and scene["entities"] and last_noun_end == i:
+            j = i + 1
+            col = None
+            while j < n and (toks[j] in COLORS or toks[j] in COLOR_SHADES or toks[j] in ("hot", "cold", "fresh", "iced")):
+                col = toks[j] if toks[j] in COLORS else col
+                j += 1
+            (h2, l2) = match_noun(toks, j)
+            word2 = " ".join(toks[j:j + l2]) if h2 else (toks[j] if j < n else "")
+            prev = scene["entities"][-1]
+            if prev["concept"] not in ("person",) and (h2 or word2 in FLAVOR_COLORS or word2 in ("wine", "water", "coffee", "tea", "milk", "juice", "soup", "flowers", "fruit")):
+                if prev.get("color") is None:
+                    prev["color"] = col or FLAVOR_COLORS.get(word2) or ({"wine": "red"}.get(word2) if not col else col)
+                trace.append("understand: '%s of %s' -> one %s" % (prev["word"], word2, prev["concept"]))
+                i = j + max(1, l2)
+                last_noun_end = i
+                continue
         # nouns first, so "hot dog" beats "hot" and "dining table" beats "table" as a setting
         (hit, ln) = match_noun(toks, i)
         # rule: a colour word that is also a noun ("orange") is a colour when another noun follows it
@@ -254,7 +299,7 @@ def parse(text, trace):
             color = mods.get("color") or implied_color
             ent = {"concept": concept, "word": " ".join(toks[i:i + ln]), "count": count, "color": color,
                    "shade": mods.get("shade", 1.0), "size": mods.get("size", 1.0), "pose": mods.get("pose"),
-                   "facing": None}
+                   "facing": None, "stack": mods.get("stack", False)}
             scene["entities"].append(ent)
             idx = len(scene["entities"]) - 1
             if not match_noun(toks, i, fallback=False)[0]:
@@ -350,6 +395,15 @@ def parse(text, trace):
         if t not in STOP and t not in NUMBERS and len(t) > 2:
             scene["unknown"].append(t)
         i += 1
+    # rule: if two relations link the same pair both ways, the later one wins
+    rels = scene["relations"]
+    keep = []
+    for k, (a, r, b) in enumerate(rels):
+        if any((b2, a2) == (a, b) for a2, r2, b2 in rels[k + 1:]):
+            trace.append("understand: dropped %s(%d,%d), a later relation links them the other way" % (r, a, b))
+            continue
+        keep.append((a, r, b))
+    scene["relations"] = keep
     if scene["unknown"]:
         trace.append("understand: not drawn, unknown words: %s" % ", ".join(scene["unknown"]))
     return scene

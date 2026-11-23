@@ -41,7 +41,7 @@ def _glass(ctx, top, bot):
 
 def _wheel(cv, L, cx, cy, r, hub=HUB, hub_k=.45):
     cv.ellipse(cx, cy, r, r, TIRE)
-    lit_ellipse(cv, L, cx, cy, r * .9, r * .9, (42, 42, 46))
+    lit_ellipse(cv, L, cx, cy, r * .9, r * .9, (44, 43, 42))   # rule: warm-neutral rubber, never reads as 'blue'
     lit_ellipse(cv, L, cx, cy, r * hub_k, r * hub_k, hub)
     cv.ellipse(cx, cy, r * hub_k * .35, r * hub_k * .35, scale(hub, .6))
 
@@ -457,6 +457,8 @@ def draw_tractor(cv, ctx, inst):
     X = lambda d: x + f * d
     c = color_of(inst)
     hub = (245, 200, 40) if inst.color not in ("yellow", "gold", "golden") else (60, 140, 60)
+    if inst.color:
+        hub = _tone(c, 1.15)                      # rule: coloured tractor: hubs share the paint (the tyres are a lot of black)
     _shadow(cv, x, y, w * .5, h * .04)
     # rule: tractor = HUGE rear wheel + small front wheel, a glass cab over the rear wheel, a long hood with an exhaust stack
     rr = h * .36
@@ -479,7 +481,7 @@ def draw_tractor(cv, ctx, inst):
     cx0, cx1 = X(-w * .42), X(-w * .02)
     cv.poly([(cx0, ct + h * .05), (cx1, ct + h * .05), (cx1, cb), (cx0, cb)], _glass(ctx, ct, cb))
     # rule: the cab's lower half is body-coloured so the glass doesn't outweigh the paint
-    cv.poly([(cx0, ct + h * .27), (cx1, ct + h * .27), (cx1, cb), (cx0, cb)], L.shade(scale(c, .9), 0, 0, .95))
+    cv.poly([(cx0, ct + h * .2), (cx1, ct + h * .2), (cx1, cb), (cx0, cb)], L.shade(scale(c, .9), 0, 0, .95))
     for px in (cx0, cx1, X(-w * .22)):
         cv.capsule(px, ct + h * .05, px, cb, max(.7, h * .025), scale(c, .8))
     cv.poly(_rrect(X(-w * .46), ct, X(w * .02), ct + h * .07, h * .02), L.shade(c, 0, -.5, .85))
@@ -490,7 +492,7 @@ def draw_tractor(cv, ctx, inst):
         for k in range(14):
             a = 2 * math.pi * k / 14
             cv.ellipse(wx + math.cos(a) * r * .97, y - r + math.sin(a) * r * .97, r * .13, r * .13, TIRE)
-        _wheel(cv, L, wx, y - r, r * .95, hub=hub, hub_k=.5)
+        _wheel(cv, L, wx, y - r, r * .95, hub=hub, hub_k=.62)
     if _night(ctx):
         cv.poly([(X(w * .48), hb - h * .1), (X(w * 1.3), hb - h * .3), (X(w * 1.3), hb + h * .15)], (255, 240, 190), alpha=.2)
 
@@ -598,7 +600,7 @@ def draw_police_cruiser(cv, ctx, inst):
     cv.poly([(X(-w * .27), bt), (X(-w * .18), ct + h * .05), (X(-w * .05), ct + h * .05), (X(-w * .05), bt)], _glass(ctx, ct, bt))
     cv.poly([(X(-w * .02), bt), (X(-w * .02), ct + h * .05), (X(w * .09), ct + h * .05), (X(w * .22), bt)], _glass(ctx, ct, bt))
     # door band
-    cv.poly([(X(-w * .3), bt + h * .08), (X(w * .26), bt + h * .08), (X(w * .26), bb - h * .04), (X(-w * .3), bb - h * .04)], L.shade(blue, 0, 0, .95))
+    cv.poly([(X(-w * .3), bt + h * .1), (X(w * .26), bt + h * .1), (X(w * .26), bb - h * .06), (X(-w * .3), bb - h * .06)], L.shade(blue, 0, 0, .95))
     cv.capsule(X(-w * .02), bt + h * .02, X(-w * .02), bb - h * .03, max(.5, h * .012), scale(c, .5))
     # star badge on the door (gold shape, no text)
     sx, sy, sr = X(w * .1), (bt + bb) / 2 + h * .02, h * .08
@@ -726,9 +728,9 @@ def draw_snowmobile(cv, ctx, inst):
     cv.poly(body, lambda px, py: L.shade(c, 0, -.8 + 1.4 * (py - y + h * .7) / (h * .43), .6))
     cv.capsule(X(-w * .48), y - h * .32, X(w * .42), y - h * .38, max(.6, h * .025), (240, 240, 236))   # side stripe
     # seat
-    cv.poly(_rrect(X(-w * .45), y - h * .64, X(-w * .02), y - h * .52, h * .05), L.shade((35, 35, 40), 0, -.4, .9))
+    cv.poly(_rrect(X(-w * .45), y - h * .64, X(-w * .02), y - h * .52, h * .05), L.shade((34, 30, 28), 0, -.4, .9))
     # windshield + handlebar
-    cv.poly([(X(w * .1), y - h * .68), (X(w * .2), y - h * .98), (X(w * .26), y - h * .95), (X(w * .2), y - h * .67)], (55, 62, 75))
+    cv.poly([(X(w * .1), y - h * .68), (X(w * .2), y - h * .98), (X(w * .26), y - h * .95), (X(w * .2), y - h * .67)], (52, 52, 54))
     cv.capsule(X(w * .08), y - h * .68, X(w * .04), y - h * .82, max(.6, h * .03), (50, 50, 56))
     cv.capsule(X(w * .0), y - h * .82, X(w * .1), y - h * .83, max(.6, h * .035), (50, 50, 56))
     cv.ellipse(X(w * .45), y - h * .45, h * .05, h * .04, LAMP)
