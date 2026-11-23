@@ -173,24 +173,32 @@ def comic(px, rng):
     each(px, f)
 
 
-def pop(px, rng):
-    # rule: pop art = 3-level posterise, saturated, halftone dots in the midtones
+def pop(px, rng, ids=None):
+    # rule: pop art = flat bright background, objects posterised to 3 saturated tones, bold ink edges, halftone dots
+    H, W = len(px), len(px[0])
     L, E = edges(px)
-    posterize(px, 5)
+    bgc = rng.choice([(250, 90, 160), (255, 215, 40), (60, 200, 230), (255, 120, 40), (150, 220, 80)])
     def f(x, y, p):
+        obj = ids is None or ids[y][x] or (x + 1 < W and ids[y][x + 1]) or (y + 1 < H and ids[y + 1][x])
+        if E[y][x] > 40 and obj:
+            return (20, 18, 24)
+        if ids is not None and not ids[y][x]:
+            return bgc
         l = lum(p)
-        c = [l + (v - l) * 1.5 for v in p]
-        if 60 < l < 170 and x % 3 == 0 and y % 3 == 0:
-            c = [v * .7 for v in c]
-        return (25, 20, 30) if E[y][x] > 45 else c
+        c = [l + (v - l) * 1.9 for v in p]
+        c = [min(255, max(0, v)) for v in c]
+        c = [round(v / 127.5) * 127.5 for v in c]
+        if 80 < l < 170 and (x % 4) < 2 and (y % 4) < 2:
+            c = [v * .78 for v in c]
+        return c
     each(px, f)
 
 
-def apply(style, px, seed, trace):
+def apply(style, px, seed, trace, ids=None):
     rng = random.Random(seed)
     fn = {"bw": lambda: bw(px), "sepia": lambda: sepia(px), "pastel": lambda: pastel(px), "neon": lambda: neon(px),
           "watercolor": lambda: watercolor(px, rng), "sketch": lambda: sketch(px, rng), "oil": lambda: oil(px, rng),
-          "comic": lambda: comic(px, rng), "pop": lambda: pop(px, rng)}.get(style)
+          "comic": lambda: comic(px, rng), "pop": lambda: pop(px, rng, ids)}.get(style)
     if fn:
         fn()
         trace.append("style: %s pass" % style)

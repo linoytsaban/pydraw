@@ -44,6 +44,8 @@ def plot(text, seed=0, size=512, style="pixel", res=None):
         pstyle = scene["style"] = None
     if pstyle == "neon":
         scene["time"] = "night"   # rule: neon only reads at night
+    if pstyle == "pop" and len(scene["entities"]) == 1 and scene["entities"][0]["count"] == 1:
+        scene["framing"] = "close"   # rule: pop art is a bold single-subject print
     if pstyle == "silhouette" and scene["time"] == "day":
         scene["time"] = "sunset"   # rule: silhouettes read best against a sunset sky
     renderer = style
@@ -72,6 +74,6 @@ def plot(text, seed=0, size=512, style="pixel", res=None):
         R = res or max(128, size // 2)
         insts, y0 = layout(scene, R, R, rng, trace)
         cv, _ = compose(scene, insts, y0, R, R, rng, trace, ss=2)
-        styles.apply(pstyle, cv.px, seed, trace)
+        styles.apply(pstyle, cv.px, seed, trace, ids=cv.ids)
         pixels = styles.upscale_bilinear(cv.px, size) if R != size else cv.px
     return Image(pixels, scene, trace)
