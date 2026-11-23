@@ -159,8 +159,11 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             if r.bound is host:
                 hand = getattr(host, "hand", None)
                 if getattr(r, "held_by", None) is not None and hand and r.concept not in ("kite", "balloon"):
-                    # rule: a held thing is placed with its grip in the holder's actual hand (reported by the person concept)
-                    r.x = hand[0]
+                    # rule: a held thing is placed with its grip in the holder's actual hand (reported by the person concept);
+                    # a second held thing goes in the other hand
+                    nheld = getattr(host, "_held_n", 0)
+                    host._held_n = nheld + 1
+                    r.x = hand[0] if nheld == 0 else 2 * host.x - hand[0]
                     r.y = hand[1] + (r.h * .06 if r.concept == "umbrella" else r.h * .45)
                 draw(r)
                 draw_riders(r)
