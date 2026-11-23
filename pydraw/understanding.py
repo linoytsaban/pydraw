@@ -73,7 +73,7 @@ SETTINGS = {
     "office": ("place", "office"), "bathroom": ("place", "bathroom"), "house": None,
     "street": ("place", "street"), "road": ("place", "street"), "city": ("place", "street"), "town": ("place", "street"),
     "highway": ("place", "street"), "downtown": ("place", "street"), "sidewalk": ("place", "street"),
-    "sky": ("place", "sky"), "clouds": ("place", "sky"), "air": ("place", "sky"),
+    "sky": ("place", "sky"), "clouds": ("place", "sky"),
     "lake": ("place", "water"), "river": ("place", "water"), "pond": ("place", "water"), "harbor": ("place", "water"),
     "water": ("place", "water"), "mountains": ("place", "mountains"), "mountain": ("place", "mountains"), "hills": ("place", "mountains"),
     "forest": ("place", "forest"), "woods": ("place", "forest"), "jungle": ("place", "jungle"),
@@ -301,6 +301,7 @@ def parse(text, trace):
     rel_subject = None
     group_start = 0
     last_noun_end = -1
+    last_rel = None
     i, n = 0, len(toks)
     while i < n:
         t = toks[i]
@@ -536,7 +537,13 @@ def parse(text, trace):
                 trace.append("understand: '%s' is not a concept -> drawn as nearest lookalike %s" % (ent["word"], concept))
             trace.append("understand: entity %d = %s x%d color=%s size=%.2f pose=%s" %
                          (idx, concept, count, color, ent["size"], ent["pose"]))
+            if pending_rel is None and last_rel and last_rel[1] in ("wearing", "holding") and i >= 2 and "and" in toks[max(0, i - 4):i] \
+                    and scene["relations"] and scene["relations"][-1][2] == idx - 1:
+                # rule: "wearing a bowtie and a party hat" - the and-list continues the same relation
+                scene["relations"].append((last_rel[0], last_rel[1], idx))
+                trace.append("understand: '%s' also applies to entity %d" % (last_rel[1], idx))
             if pending_rel is not None:
+                last_rel = (rel_subject, pending_rel)
                 # rule: "a dog and a cat under a tree" -> the whole and-group before the relation gets it
                 for k in range(group_start, rel_subject + 1):
                     scene["relations"].append((k, pending_rel, idx))
