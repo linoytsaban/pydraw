@@ -73,7 +73,8 @@ def layout(scene, W, H, rng, trace):
         # rule: in a room, tabletop things stand on a table (added if the prompt names no support)
         supported = {s for s, rel, o in scene["relations"] if rel in ("on", "under", "above", "below")}
         supported |= {o for s, rel, o in scene["relations"] if rel in ("wearing", "holding")}
-        loose = [i for i, e in enumerate(scene["entities"]) if CONCEPTS[e["concept"]]["setting"] == "table" and i not in supported]
+        loose = [i for i, e in enumerate(scene["entities"]) if CONCEPTS[e["concept"]]["setting"] == "table" and i not in supported
+                 and e["concept"] not in ("clock", "window", "mirror") and not e.get("wall")]
         if loose and len(loose) < len(scene["entities"]) + 1:
             scene["entities"].append({"concept": "dining table", "word": "table", "count": 1, "color": None, "shade": 1.0,
                                       "size": 1.0, "pose": None, "facing": None, "implicit": True})
@@ -212,6 +213,9 @@ def layout(scene, W, H, rng, trace):
         if b is not None:
             it.bound = it.rel = None
 
+    for it in insts:
+        if it.concept in ("window", "clock", "mirror") and place in ROOMS + ("table",) and it.bound is None:
+            it.wall = True   # rule: windows (and clocks) hang on the back wall unless something says otherwise
     for it in insts:
         if it.wall:   # rule: wall-hung things are placed on the back wall band, drawn like flyers
             it.pose = "flying"
@@ -553,10 +557,13 @@ def layout(scene, W, H, rng, trace):
             it.x = it.bound.x + (j - (len(sib) - 1) / 2) * it.w * 1.15
             it.y = max(it.h * 1.05, it.bound.y - it.bound.h - it.h * .5)   # rule: clear air between a flyer and what it's above
         elif getattr(it, "wall_hung", False):
-            it.h = min(it.h, y0 * .45)
+            riders_ = [o for o in insts if o.bound is it and o.rel == "on"]
+            it.h = min(it.h, y0 * .45) if not riders_ else min(H * .55, y0 * .95)   # rule: a sill someone sits on is big
+            if riders_:
+                it.wall_y = y0 * .05 + it.h
             it.w = it.h * it.info["aspect"]
             it.x = W * (.5 + .22 * (1 if it.rng.random() < .5 else -1)) if len(insts) > 1 else W / 2
-            it.y = y0 * .2 + it.h
+            it.y = getattr(it, "wall_y", y0 * .2 + it.h)
         else:
             sib = [o for o in flying if o.bound is None]
             j = sib.index(it)
@@ -653,8 +660,12 @@ def layout(scene, W, H, rng, trace):
     for it in insts:
         if not hasattr(it, "x") and it.bound is not None and hasattr(it.bound, "x") and it.bound.pose == "flying":
             it.pose, it.rel = "flying", "above"
+            if it.h > it.bound.h * .75:   # rule: a thing sitting on a hung/flying thing is scaled to fit it
+                k = it.bound.h * .75 / it.h
+                it.h *= k
+                it.w *= k
             it.x = it.bound.x
-            it.y = it.bound.y - it.bound.h * .9
+            it.y = it.bound.y - it.bound.h * min(.9, it.bound.info["on_top"]) + (it.h * .05 if it.bound.info["on_top"] < .2 else 0)
             trace.append("layout: %s rides the flying %s" % (it.concept, it.bound.concept))
     for it in insts:   # safety net: nothing is ever left unplaced
         if not hasattr(it, "x"):

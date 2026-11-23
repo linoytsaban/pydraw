@@ -85,7 +85,7 @@ SETTINGS = {
     "skyline": ("place", "street"), "island": ("place", "beach"), "marina": ("place", "water"), "lakeside": ("place", "water"),
     "lakeshore": ("place", "water"), "seascape": ("place", "beach"), "coast": ("place", "beach"), "canyon": ("place", "desert"),
     "prairie": ("place", "field"), "hillside": ("place", "field"), "orchard": ("place", "field"), "vineyard": ("place", "field"),
-    "stage": ("place", "room"), "theater": ("place", "room"), "theatre": ("place", "room"), "studio": ("place", "studio"), "backdrop": ("place", "studio"), "living": ("room", "living"), "livingroom": ("room", "living"), "autumn": ("season", "autumn"), "fall": ("season", "autumn"), "spring": ("season", "spring"),
+    "ceiling": ("place", "room"), "floor": ("place", "room"), "stage": ("place", "room"), "theater": ("place", "room"), "theatre": ("place", "room"), "studio": ("place", "studio"), "backdrop": ("place", "studio"), "living": ("room", "living"), "livingroom": ("room", "living"), "autumn": ("season", "autumn"), "fall": ("season", "autumn"), "spring": ("season", "spring"),
     "stormy": ("weather", "rain"), "storm": ("weather", "rain"), "thunderstorm": ("weather", "rain"),
     "cloudy": ("weather", "fog"), "overcast": ("weather", "fog"), "misty": ("weather", "fog"), "mist": ("weather", "fog"),
     "snowing": ("place", "snow"), "snowfall": ("place", "snow"), "blizzard": ("place", "snow"),
@@ -335,7 +335,7 @@ def parse(text, trace):
             i += ln_
             continue
         # rule: "on the wall" hangs the subject on the back wall
-        if t == "on" and toks[i + 1:i + 3] in (["the", "wall"], ["a", "wall"]) and scene["entities"]:
+        if t == "on" and toks[i + 1:i + 3] in (["the", "wall"], ["a", "wall"]) and scene["entities"] and scene["entities"][-1]["concept"] != "wall":
             scene["entities"][-1]["wall"] = True
             if scene["place"] is None:
                 scene["place"] = "room"

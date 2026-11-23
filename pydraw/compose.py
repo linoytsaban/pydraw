@@ -147,7 +147,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                 draw(r)
                 draw_riders(r)
     if scene["place"] in INDOOR:
-        for it in sorted(flying, key=lambda i: i.h):
+        # rule: things resting on a flying / hung thing are drawn after it
+        for it in sorted(flying, key=lambda i: (1 if i.bound is not None and i.bound in flying else 0, i.h)):
             draw(it)
     else:
         for it in sorted(flying, key=lambda i: i.h):

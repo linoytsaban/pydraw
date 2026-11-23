@@ -11,7 +11,7 @@ MATERIAL_WORDS = {"wooden": "wood", "wood": "wood", "glass": "glass", "crystal":
                   "plastic": "plastic", "lego": "plastic", "toy": "plastic", "fur": "fur", "furry": "fur", "fluffy": "fur",
                   "wool": "fur", "knitted": "fur", "rusty": "rust", "rust": "rust", "clay": "clay", "ceramic": "clay",
                   "porcelain": "clay", "chocolate": "chocolate", "candy": "plastic", "jelly": "glass", "neon": "neon",
-                  "rainbow": "rainbow", "pixel": None, "diamond": "glass", "jade": "jade", "copper": "bronze"}
+                  "rainbow": "rainbow", "pixel": None, "leather": "leather", "studded": "metal", "velvet": "fur", "silk": "plastic", "diamond": "glass", "jade": "jade", "copper": "bronze"}
 
 
 def lum(p):
@@ -82,6 +82,10 @@ def apply(cv, oid, material, trace, concept=""):
             c = mix((40, 110, 70), (160, 220, 170), l)
         elif material == "neon":
             c = tuple(min(255, v * 1.4) for v in p)
+        elif material == "leather":
+            c = mix((55, 30, 20), (165, 100, 60), l)
+            if l > .75:
+                c = mix(c, (255, 240, 220), .4)
         elif material == "rainbow":
             t = (y - y0) / bh
             hue = [(230, 50, 50), (240, 140, 40), (240, 220, 60), (70, 180, 80), (60, 110, 220), (140, 70, 190)]

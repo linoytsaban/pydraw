@@ -204,3 +204,49 @@ def draw_tornado(cv, ctx, inst):
         cv.ellipse(xx, yy, rx, max(1, h * .03), mix(scale(c, .75), c, t), alpha=.85)
     for k in range(10):
         cv.ellipse(x + inst.rng.uniform(-.4, .4) * w, y - inst.rng.uniform(0, .3) * h, max(.6, w * .02), max(.6, w * .02), (80, 70, 60))
+
+
+@concept("wall", height=1.6, aspect=2.6, row="mid", setting="street", on_top=.98,
+         synonyms=["brick wall", "stone wall", "garden wall", "graffiti wall", "graffiti"], default_color=(170, 80, 60))
+def draw_wall(cv, ctx, inst):
+    L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
+    c = color_of(inst)
+    u = cv.h / 128.0
+    stone = "stone" in inst.word
+    x0, x1, y0 = x - w / 2, x + w / 2, y - h
+    # rule: a wall is a wide slab with a capstone, coursed bricks (or stones), and a lit top edge
+    def face(px, py):
+        row = int((py - y0) / (3.2 * u))
+        off = (row % 2) * (2.6 * u if not stone else 3.5 * u)
+        bw = 5.2 * u if not stone else 7 * u
+        mortar = ((py - y0) % (3.2 * u) < .8 * u) or (((px - x0 + off) % bw) < .8 * u)
+        base = (180, 175, 165) if stone else c
+        k = .9 + .2 * fbm(px * .3 / u, py * .3 / u, 5)
+        return L.shade((200, 195, 185) if mortar else scale(base, k), 0, 0, 1)
+    cv.poly([(x0, y), (x1, y), (x1, y0), (x0, y0)], face)
+    cv.poly([(x0 - 1, y0), (x1 + 1, y0), (x1 + 1, y0 - h * .07), (x0 - 1, y0 - h * .07)], L.shade((190, 185, 175), 0, -1, .3))
+    if "graffiti" in inst.word:
+        # rule: graffiti = bold overlapping colour blobs and outlines, never letters
+        for k in range(6):
+            col = inst.rng.choice([(240, 70, 120), (60, 200, 230), (250, 210, 40), (120, 220, 90), (160, 90, 230)])
+            gx, gy = x0 + inst.rng.uniform(.1, .9) * w, y0 + inst.rng.uniform(.2, .8) * h
+            r = h * inst.rng.uniform(.15, .3)
+            cv.ellipse(gx, gy, r * 1.4, r, (20, 20, 25))
+            cv.ellipse(gx, gy, r * 1.25, r * .85, col)
+
+
+@concept("window", height=1.2, aspect=.9, row="mid", setting="room", on_top=.05,
+         synonyms=["windowsill", "window sill", "windowpane"], default_color=(245, 240, 230))
+def draw_window(cv, ctx, inst):
+    L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
+    c = color_of(inst)
+    night = ctx.time == "night"
+    sky_top, sky_bot = ((15, 20, 50), (50, 60, 100)) if night else ((90, 150, 225), (200, 225, 240))
+    x0, x1, y0 = x - w / 2, x + w / 2, y - h
+    f = max(1.5, w * .07)
+    # rule: a window = frame + cross bars + sky gradient + a sill that things can sit on
+    cv.poly([(x0, y), (x1, y), (x1, y0), (x0, y0)], L.flat(c, .8))
+    cv.poly([(x0 + f, y - f), (x1 - f, y - f), (x1 - f, y0 + f), (x0 + f, y0 + f)], lambda px, py: mix(sky_top, sky_bot, (py - y0) / h))
+    cv.poly([(x - f / 3, y0), (x + f / 3, y0), (x + f / 3, y), (x - f / 3, y)], L.flat(c, .8))
+    cv.poly([(x0, y0 + h * .5 - f / 3), (x1, y0 + h * .5 - f / 3), (x1, y0 + h * .5 + f / 3), (x0, y0 + h * .5 + f / 3)], L.flat(c, .8))
+    cv.poly([(x0 - f, y), (x1 + f, y), (x1 + f, y + f), (x0 - f, y + f)], L.flat(c, .65))
