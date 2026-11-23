@@ -80,7 +80,7 @@ def layout(scene, W, H, rng, trace):
             jitter = rng.uniform(.92, 1.06) if e["count"] > 1 else 1.0
             insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], shade=e.get("shade", 1.0),
                               pose=e["pose"], facing=e["facing"], world_h=info["height"] * e["size"] * jitter, word=e.get("word", ""),
-                              wall=e.get("wall", False), material=e.get("material"),
+                              wall=e.get("wall", False), material=e.get("material"), implicit=e.get("implicit", False),
                               rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place))
     y0 = H * HORIZON.get(place, .5)
     if not insts:
@@ -197,18 +197,26 @@ def layout(scene, W, H, rng, trace):
     concepts = {it.concept for it in insts}
     if len(concepts) > 1:
         href = ref.world_h
+        imp = [it for it in insts if it.implicit]
+        if imp:   # rule: with an added table, sizes compress toward furniture scale, not the small subject
+            href = imp[0].world_h
         for it in insts:
-            if it.concept == ref.concept:
+            if it.concept == ref.concept and not imp:
                 continue
             ratio = it.world_h / href
             if getattr(it, "riding", False) or any(getattr(o, "riding", False) and o.bound is it for o in insts):
                 continue   # rule: riders and their mounts keep real proportions
+            if it.implicit:
+                continue   # rule: an added table keeps furniture scale
             keep = .6 if it.rel in ("on", "under") or (it.bound is None and any(o.bound is it and o.rel in ("on", "under") for o in insts)) else .42
             new = href * ratio ** keep
             if abs(math.log(ratio)) > .4:
                 it.world_h = new
         trace.append("layout: size compression across %d concepts (illustration scale)" % len(concepts))
     cam = max(.08, min(1.6, .8 * ref.world_h))
+    for it in insts:
+        if it.implicit:   # rule: with an added table the camera sits just above table-top height
+            cam = max(cam, min(1.6, it.world_h * 1.25))
     for it in insts:
         if it.rel == "above_far" and it.bound is not None:
             # rule: to show A standing behind-and-above B, the camera must look over B
@@ -246,6 +254,8 @@ def layout(scene, W, H, rng, trace):
     rank_s = RANK.get(ref.info["row"], 0)
     for it in ground:
         row = it.info["row"] if it.info["row"] in RANK else "front"
+        if it.implicit:
+            row = ref.info["row"] if ref.info["row"] in RANK else "front"
         it.d = max(need(it), d_s * 1.6 ** (RANK[row] - rank_s))
     for it in ground:
         b = it.bound
@@ -450,6 +460,13 @@ def layout(scene, W, H, rng, trace):
                 if b.concept in ("tree", "pine"):
                     it.x = b.x + b.w * .22 * (1 if j % 2 == 0 else -1)
                 it.y = b.y - b.h * (1.0 if getattr(it, "stack_top", False) else b.info["on_top"])   # rule: "above" rests on the very top
+                if it.h < H * .17 and getattr(b, "implicit", False):
+                    # rule: things on an added table are what the prompt asked for: keep them big enough to read
+                    k = H * .17 / it.h
+                    it.h *= k
+                    it.w *= k
+                    if len(sibs) > 1 or it.w > b.w * .9:
+                        it.x = b.x - b.w * .35 + (j + .5) * b.w * .7 / len(sibs)
                 if it.h < H * .13 and getattr(it, "stack_top", False):   # rule: a stacked thing stays big enough to see
                     k = H * .13 / it.h
                     it.h *= k
