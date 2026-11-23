@@ -40,3 +40,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - aesthetics A/B (judge 1-10 on 90 prompts): pixel 6.10 vs smooth 5.54; dither12 +.07; grade +.13; tabletop
   window/picture/gingham +.08; soft sun +.02 -> ~6.36. Outline on helps (+.1).
 - tools: app.py (local gradio playground), batch.py (prompts.txt -> folder + index.html).
+
+## 21:00-22:10 UTC
+- v4 (222 concepts) / v5 (229) judged: v5 geneval .903, diverse .955/.961, parti .241 (SD1.5 .632). Parti pixel vs smooth same (.246/.250).
+- since v5: colorcheck (explicit only, confusable pull, glass protected), shapes+studio, materials, comic/pop styles,
+  scenery features, wearing, portrait framing, camera/distance/sides/arrangement, negation, holder-with, action verbs->holding.
+- wave 3 agents running: scenes.py aesthetics (owns scenes.py), weak COCO concepts, core.py redraw, misc3 breadth.
+- report prompts in report/showcase.txt + styles.txt; bench/summary.py builds the table.
