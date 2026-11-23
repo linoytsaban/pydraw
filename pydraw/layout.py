@@ -105,6 +105,7 @@ def layout(scene, W, H, rng, trace):
                               material=e.get("material") or (("pattern|%s|%s" % (e.get("pattern") or "patches", e.get("color2") or "white"))
                                                              if (e.get("color2") or e.get("pattern")) else None),
                               side=e.get("side"), depth=e.get("depth"), color_explicit=e.get("color_explicit", True),
+                              hair=e.get("hair"),
                               rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place))
     y0 = H * HORIZON.get(place, .5)
     if scene.get("camera") == "high":   # rule: seen from above = high horizon, more ground
