@@ -206,6 +206,8 @@ def parse(text, trace):
                 "comet": "meteor", "meteor": "meteor", "meteors": "meteor", "meteor shower": "meteor", "lightning": "lightning", "fireworks": "fireworks", "firework": "fireworks"}
     scene["features"] = []
     for w, f in FEATURES.items():
+        if tuple(w.split()) in index() and f not in ("rainbow", "river", "path"):
+            continue   # rule: a registered concept with this name wins over the scenery feature
         if (" " + w + " ") in (" " + " ".join(toks) + " ") and f not in scene["features"] and not (w in ("rainbow",) and "unicorn" in toks):
             scene["features"].append(f)
             trace.append("understand: scenery feature '%s'" % f)
