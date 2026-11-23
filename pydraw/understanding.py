@@ -216,6 +216,12 @@ def parse(text, trace):
             for w in phrase.split():
                 if w not in ("the", "on", "in", "at", "of", "and", "a"):
                     toks = [t if t != w else "_" for t in toks]
+    for w in ("portrait", "closeup", "close", "headshot", "macro", "face"):
+        if w in toks and (w != "close" or "up" in toks):
+            scene["framing"] = "close"
+            trace.append("understand: '%s' -> close-up framing" % w)
+            toks = [t for t in toks if t not in (w, "up")] if w == "close" else [t for t in toks if t != w]
+            break
     n = len(toks)
     for t in toks:
         if t in STYLES and not scene["style"]:

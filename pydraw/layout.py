@@ -25,6 +25,9 @@ def choose_place(scene, trace):
     if not ents:
         return "field"
     settings = [CONCEPTS[e["concept"]]["setting"] for e in ents]
+    if scene.get("framing") == "close" and ents[0]["concept"] == "person":
+        trace.append("layout: portrait of a person -> studio backdrop")
+        return "studio"
     if all(CONCEPTS[e["concept"]]["flying"] for e in ents):
         trace.append("layout: everything flies -> sky setting")
         return "sky"
@@ -624,6 +627,19 @@ def layout(scene, W, H, rng, trace):
         if hasattr(it, "x"):
             half = min(it.w / 2, W * .47)
             it.x = max(half, min(W - half, it.x))
+    if scene.get("framing") == "close" and len(scene["entities"]) == 1 and len(insts) == 1 and ground:
+        # rule: close-up / portrait framing fills the frame with the subject; people are cropped to head and shoulders
+        it = ground[0]
+        k = (H * (2.1 if it.concept == "person" else .9)) / it.h
+        it.h *= k
+        it.w *= k
+        it.x = W / 2
+        it.y = (H + it.h * .55) if it.concept == "person" else H * .97
+        if it.w > W * 1.1 and it.concept != "person":
+            s2 = W * 1.0 / it.w
+            it.h *= s2
+            it.w *= s2
+        trace.append("layout: close-up framing (subject h=%.0f)" % it.h)
     for it in ground:
         it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in ("table", "room", "kitchen", "bathroom", "bedroom", "office", "space", "underwater") else 0
     for it in insts:
