@@ -106,7 +106,8 @@ STYLES = {"watercolor": "watercolor", "watercolour": "watercolor", "sketch": "sk
 
 POSES = {"flying": "flying", "sitting": "sitting", "running": "running", "sleeping": "sleeping", "perched": "perched",
          "standing": "standing", "lying": "lying", "jumping": "jumping", "walking": "walking", "floating": "floating",
-         "parked": "standing", "sailing": "floating"}
+         "parked": "standing", "sailing": "floating", "resting": "lying", "laying": "lying", "napping": "sleeping",
+         "lounging": "lying", "asleep": "sleeping", "curled": "sleeping", "seated": "sitting", "crouching": "sitting"}
 FACING = {"left": "left", "right": "right"}
 STOP = {"the", "of", "and", "is", "are", "its", "it", "their", "there", "picture", "photo", "image", "drawing",
         "painting", "illustration", "showing", "scene", "view", "together", "next", "each", "other", "very", "cute",

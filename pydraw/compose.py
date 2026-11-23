@@ -120,7 +120,18 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         oid[0] += 1
         cv.cur_id = oid[0]
         outline_ids.add(oid[0])
+        sink = 0
+        if it.info.get("animal") and it.concept not in ("person", "bird", "butterfly", "fish", "snake", "duck", "owl", "penguin") \
+                and it.pose in ("lying", "sleeping", "sitting", "resting") and it.rel != "on":
+            # rule: a lying / sitting animal is drawn sunk into the ground with everything below the ground clipped,
+            # so the legs fold out of sight
+            sink = it.h * (.3 if it.pose != "sitting" else .2)
+            cv.clip_y = it.y
+            it.y += sink
         CONCEPTS[it.concept]["draw"](cv, ctx, it)
+        if sink:
+            it.y -= sink
+            cv.clip_y = None
         cv.cur_id = None
         if getattr(it, "material", None):   # rule: materials re-skin the object's pixels, keeping its shading
             from .materials import apply as apply_material

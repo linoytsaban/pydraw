@@ -10,6 +10,7 @@ class Canvas:
         self.px = [[list(bg) for _ in range(w)] for _ in range(h)]
         self.ids = [[0] * w for _ in range(h)]
         self.cur_id = None
+        self.clip_y = None   # when set, nothing is drawn below this line (used for lying/sitting poses)
         self.unit = 1.0   # pixels per "reference pixel" (minimum stroke width helper)
 
     def fill(self, inside, bbox, color, alpha=1.0):
@@ -21,6 +22,8 @@ class Canvas:
         offs = [((sx + .5) * step, (sy + .5) * step) for sy in range(SS) for sx in range(SS)]
         n = len(offs)
         cid = self.cur_id
+        if self.clip_y is not None:
+            y1 = min(y1, int(self.clip_y))
         for y in range(max(0, y0), min(self.h, y1 + 1)):
             row = self.px[y]
             idrow = self.ids[y]
