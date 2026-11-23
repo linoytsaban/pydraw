@@ -289,7 +289,7 @@ def parse(text, trace):
                 i = j + 1
                 continue
         _mh, _ml = match_noun(toks, i, fallback=False)
-        if MATERIAL_WORDS.get(t) and not (_mh and _ml >= 2) and t not in ("gold", "golden", "silver") and i + 1 < n and (match_noun(toks, i + 1)[0] or toks[i + 1] in COLORS):
+        if MATERIAL_WORDS.get(t) and not (_mh and _ml >= 2) and t not in FLAVOR_COLORS and t not in ("gold", "golden", "silver") and i + 1 < n and (match_noun(toks, i + 1)[0] or toks[i + 1] in COLORS):
             mods["material"] = MATERIAL_WORDS[t]
             trace.append("understand: '%s' -> material %s" % (t, MATERIAL_WORDS[t]))
             i += 1
