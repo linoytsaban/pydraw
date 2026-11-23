@@ -163,7 +163,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                     # a second held thing goes in the other hand
                     nheld = getattr(host, "_held_n", 0)
                     host._held_n = nheld + 1
-                    r.x = hand[0] if nheld == 0 else 2 * host.x - hand[0]
+                    r.x = hand[0] if nheld == 0 else hand[0] - (hand[0] - host.x) * 1.6
                     r.y = hand[1] + (r.h * .06 if r.concept == "umbrella" else r.h * .45)
                 draw(r)
                 draw_riders(r)
