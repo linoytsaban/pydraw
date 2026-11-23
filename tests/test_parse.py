@@ -50,7 +50,7 @@ class Parse(unittest.TestCase):
         self.check("a street with no cars", [], place="street")
 
     def test_lexicon(self):
-        self.check("a leopard", [("tiger", 1, "yellow")])
+        self.check("a godzilla", [("dinosaur", 1, "gray")])
 
     def test_styles(self):
         _, s = ents("a watercolor painting of a fox")
