@@ -25,6 +25,9 @@ def choose_place(scene, trace):
     if not ents:
         return "field"
     settings = [CONCEPTS[e["concept"]]["setting"] for e in ents]
+    if all(CONCEPTS[e["concept"]]["flying"] for e in ents):
+        trace.append("layout: everything flies -> sky setting")
+        return "sky"
     subj = settings[0]
     place = subj
     # rule: a thing that only makes sense in one world (boat -> water, bus -> street) pulls the scene there

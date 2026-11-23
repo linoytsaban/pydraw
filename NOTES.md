@@ -19,3 +19,15 @@ v2-pre (commit) registry/pixel/settings refactor
 bench/ : render all prompts per version (multiprocess) -> VLM judge (Qwen3-VL-8B local GPU; GPU shared
 with another session's job, ~22GB used) -> GenEval-style per-requirement questions (exists/count/color/position)
 + my own diverse prompt set (dev/held-out) + aesthetic score. Report score vs rule count per version.
+
+## Results so far (judge Qwen3-VL-8B, FP rate ~1-2% on absent-object probes)
+| ver | GenEval | diverse dev/heldout align | aes(gen) | rules | concepts |
+| v1 smooth | 0.024 | .325/.246 | 6.22 | 28 | 9 |
+| v2a | 0.850 | .838/.789 | 5.89 | 227 | 84 |
+| v2 | 0.866 | .835/.785 | 5.92 | 234 | 84 |
+| v3 | 0.893 | .840/.790 | 5.93 | 241 | 84 |
+| SD1.5 ref | 0.475 | .911/.908 | 7.06 | - | - |
+(official detector GenEval for SD1.5 ~0.43 -> judge is close to standard)
+Note 18:47 UTC: my klein-9B download filled the disk to 0; killed + deleted my partial blobs. Other session's job
+(pid 2716481 qwen21-bbox-lora generate.py) was gone afterwards - may have finished or died; tell user.
+Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unseen set w/ VQAScore.
