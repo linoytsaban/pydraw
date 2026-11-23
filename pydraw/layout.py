@@ -34,6 +34,11 @@ def choose_place(scene, trace):
         trace.append("layout: everything flies -> sky setting")
         return "sky"
     subj = settings[0]
+    if any(CONCEPTS[e["concept"]]["setting"] == "room" and not CONCEPTS[e["concept"]]["animal"] for e in ents) and \
+            all(CONCEPTS[e["concept"]]["animal"] or CONCEPTS[e["concept"]]["setting"] in ("room", "table") for e in ents):
+        # rule: animals / people with room furniture (a dog on a bed, a cat by a lamp) are indoors
+        trace.append("layout: furniture with animals/people -> room")
+        return "room"
     if ents[0]["concept"] == "person" and any(CONCEPTS[e["concept"]]["animal"] and e["concept"] != "person" for e in ents[1:]):
         # rule: a person with an animal goes where the animal lives (riding a donkey -> field, not a street)
         a = next(e for e in ents[1:] if CONCEPTS[e["concept"]]["animal"] and e["concept"] != "person")

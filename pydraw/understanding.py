@@ -571,6 +571,8 @@ def parse(text, trace):
             if scene["entities"]:
                 pending_rel = rel
                 rel_subject = len(scene["entities"]) - 1
+                if phrase[0] in POSES and scene["entities"][-1].get("pose") is None:
+                    scene["entities"][-1]["pose"] = POSES[phrase[0]]   # rule: "sleeping on" also sets the pose
                 trace.append("understand: relation '%s' -> %s" % (" ".join(phrase), rel))
             i += len(phrase)
             continue

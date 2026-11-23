@@ -127,7 +127,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         outline_ids.add(oid[0])
         sink = 0
         if it.info.get("animal") and it.concept not in ("person", "bird", "butterfly", "fish", "snake", "duck", "owl", "penguin") \
-                and it.pose in ("lying", "sleeping", "sitting", "resting") and it.rel != "on":
+                and it.pose in ("lying", "sleeping", "sitting", "resting") and getattr(it, "worn_by", None) is None:
             # rule: a lying / sitting animal is drawn sunk into the ground with everything below the ground clipped,
             # so the legs fold out of sight
             sink = it.h * (.3 if it.pose != "sitting" else .2)
