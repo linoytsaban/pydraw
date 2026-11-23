@@ -34,6 +34,10 @@ def choose_place(scene, trace):
         trace.append("layout: everything flies -> sky setting")
         return "sky"
     subj = settings[0]
+    if all(e["concept"] == "person" for e in ents):
+        # rule: people with nothing else to place them stand in a park, not on asphalt
+        trace.append("layout: only people -> park")
+        return "field"
     place = subj
     # rule: a thing that only makes sense in one world (boat -> water, bus -> street) pulls the scene there
     for strong in ("space", "underwater", "water", "street", "snow", "beach"):
