@@ -302,6 +302,19 @@ def parse(text, trace):
             if t in ("redhead",) and not (scene["entities"] and last_noun_end <= i - 1):
                 pass
             continue
+        # rule: "with a beard" / "bearded" / "with a long white beard" -> beard on the last person
+        if t in ("beard", "bearded", "beards", "moustache", "mustache", "goatee") and scene["entities"]:
+            long_ = "long" in toks[max(0, i - 3):i]
+            scene["entities"][-1]["beard"] = "long" if long_ else "short"
+            if pending_rel == "next_to" and rel_subject == len(scene["entities"]) - 1:
+                pending_rel = None
+            trace.append("understand: beard on entity %d" % (len(scene["entities"]) - 1))
+            i += 1
+            continue
+        if t == "bearded":
+            mods["beard"] = "short"
+            i += 1
+            continue
         # rule: "well" before an adjective is an adverb ("a well-dressed raccoon"), not a water well
         if t == "well" and i + 1 < n and toks[i + 1] in ("dressed", "lit", "known", "made", "kept", "fed", "groomed", "worn", "used", "built", "behaved"):
             i += 2
@@ -462,7 +475,7 @@ def parse(text, trace):
             ent = {"concept": concept, "word": " ".join(toks[i:i + ln]), "count": count, "color": color,
                    "shade": mods.get("shade", 1.0), "size": mods.get("size", 1.0), "pose": mods.get("pose"),
                    "facing": None, "stack": mods.get("stack", False), "material": mods.get("material"),
-                   "color2": mods.get("color2"), "pattern": mods.get("pattern"), "hair": mods.get("hair"),
+                   "color2": mods.get("color2"), "pattern": mods.get("pattern"), "hair": mods.get("hair"), "beard": mods.get("beard"),
                    "color_explicit": color_explicit}
             scene["entities"].append(ent)
             idx = len(scene["entities"]) - 1

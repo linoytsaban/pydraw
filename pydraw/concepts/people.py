@@ -684,6 +684,8 @@ def draw_person(cv, ctx, inst):
     fem = g == "f" or (g is None and style in ("long", "pony", "bun"))
     if gender == "m" and age == "adult" and not R and rng.random() < .35:
         R = {"face": "beard_short"}               # rule: some men get a short beard: a strong "man" cue at 40 px
+    if getattr(inst, "beard", None):              # rule: the prompt asked for a beard / moustache
+        R = dict(R or {}, face="beard")
 
     # apply the role costume
     if R:
