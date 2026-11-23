@@ -435,6 +435,11 @@ def parse(text, trace):
                 continue
         if hit and not (t in SETTINGS and ln == 1 and scene["entities"] and pending_rel is None and toks[i - 1] in ("in", "at", "on", "the")):
             concept, implied_color, plural = hit
+            # rule: "mouse" is the animal unless the prompt is about computers
+            if concept == "computer mouse" and toks[i] in ("mouse", "mice") and "field mouse" in CONCEPTS and not any(
+                    w in toks for w in ("computer", "keyboard", "laptop", "desk", "office", "pc", "monitor", "screen", "cursor", "click")):
+                concept = "field mouse"
+                trace.append("understand: 'mouse' without computer context -> field mouse")
             count = mods.get("count")
             GROUPS = {"family": 3, "crowd": 5, "couple": 2, "friends": 3, "group": 3, "herd": 4, "flock": 5,
                       "pack": 4, "team": 4, "families": 6, "crowds": 7}
