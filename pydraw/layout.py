@@ -128,6 +128,9 @@ def layout(scene, W, H, rng, trace):
                     if it.pose is None:
                         # rule: you stand on boards and sit on animals and bikes
                         it.pose = "standing" if oc in ("skateboard", "surfboard", "snowboard", "skis") else "sitting"
+        if rel == "toward" and scene["entities"][s]["concept"] == "person" and CONCEPTS[oc]["height"] < .8 and not CONCEPTS[oc]["animal"]:
+            rel = "holding"   # rule: a person playing / reading / drinking / using a small thing holds it
+            trace.append("layout: person + small %s -> holding" % oc)
         if rel == "toward":
             # rule: chasing / looking at / playing with = stand near the target and face it
             for it in insts:
@@ -573,7 +576,14 @@ def layout(scene, W, H, rng, trace):
             continue
         side = 1 if hold.facing != "left" else -1
         it.pose = it.pose if it.pose != "flying" else None
-        if it.concept == "umbrella":
+        if it.concept in ("kite", "balloon"):   # rule: held kites and balloons fly up on their string
+            it.h = hold.h * (.5 if it.concept == "kite" else .35)
+            it.w = it.h * it.info["aspect"]
+            it.x = hold.x + side * hold.w * (1.2 if it.concept == "kite" else .5)
+            it.y = hold.y - hold.h * (1.25 if it.concept == "kite" else 1.0) + it.h
+            it.y = max(it.y, it.h + H * .02)
+            it.pose = "flying"
+        elif it.concept == "umbrella":
             it.h = hold.h * .8
             it.w = it.h * it.info["aspect"]
             it.x = hold.x + side * hold.w * .2
