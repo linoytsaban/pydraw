@@ -1,0 +1,16 @@
+{
+ "title": "pydraw: a rule-only image generator, one night in",
+ "version_labels": {
+  "v1": "v1 \u00b7 9 concepts, smooth",
+  "v3": "v3 \u00b7 84 concepts, pixel",
+  "v5": "v5 \u00b7 229 concepts",
+  "current": "final"
+ },
+ "lede": "<p>PLACEHOLDER</p>",
+ "kpis": "PLACEHOLDER",
+ "try": "<pre>cd /home/ubuntu/pydraw\n\n# one image\npython -m pydraw \"a red fox in an autumn forest\" -o fox.png -v   # -v prints every rule that fired\n\n# a playground in the browser (local only)\npython app.py          # then open http://localhost:7860\n\n# many prompts at once -> folder + index.html contact sheet\npython batch.py my_prompts.txt out/mine --seeds 2\n\n# from Python\nfrom pydraw import plot\nimg = plot(\"two cats facing each other at sunset\", seed=3, size=512, style=\"pixel\")\nimg.save(\"cats.png\"); print(img.scene); print(\"\\n\".join(img.trace))</pre>\n<p class=\"muted\">Style words in the prompt (watercolor, pencil sketch, black and white, sepia, pastel, neon, oil painting, comic, pop art, realistic) switch renderer or add a pass. Nothing is downloaded; the package is plain Python.</p>",
+ "findings": "<p>PLACEHOLDER</p>",
+ "method": "<p>PLACEHOLDER</p>",
+ "gaps": "<p>PLACEHOLDER</p>",
+ "notes": "<p>PLACEHOLDER</p>"
+}

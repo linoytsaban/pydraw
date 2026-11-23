@@ -76,7 +76,8 @@ def enforce(cv, oid, word, trace, concept=""):
             mean = sum(lum2(px[y][x]) for x, y in region) / len(region) or 1
             for x, y in region:
                 k = lum2(px[y][x]) / mean
-                k = .6 + .4 * k if target in ("white", "yellow", "orange", "pink") else .7 + .3 * k
+                # rule: repainted pixels stay close to the canonical colour's brightness (dark reds read as brown)
+                k = .78 + .22 * k if target in ("white", "yellow", "orange", "pink", "red") else .72 + .28 * k
                 p = px[y][x]
                 p[0], p[1], p[2] = min(255, T[0] * k), min(255, T[1] * k), min(255, T[2] * k)
             trace.append("colorcheck: %s pulled confusable %s pixels to %s" % (concept, "/".join(conf), target))
@@ -106,7 +107,7 @@ def enforce(cv, oid, word, trace, concept=""):
         tl = lum(T) or 1
         for x, y in region:
             k = lum(px[y][x]) / mean
-            k = .6 + .4 * k if target in ("white", "yellow", "orange", "pink") else k   # keep light colours light
+            k = .78 + .22 * k if target in ("white", "yellow", "orange", "pink", "red") else .65 + .35 * k   # keep colours readable
             p = px[y][x]
             p[0], p[1], p[2] = min(255, T[0] * k), min(255, T[1] * k), min(255, T[2] * k)
         trace.append("colorcheck: %s was %.0f%% %s -> recoloured its %s region (%d px)" % (concept, cov * 100, target, off, len(region)))

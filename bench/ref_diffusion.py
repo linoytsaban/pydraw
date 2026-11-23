@@ -3,10 +3,13 @@
 import json, os, sys, torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 which = sys.argv[1]
+offset = int(sys.argv[2]) if len(sys.argv) > 2 else 0
 prompts = [(os.path.join("geneval", "%03d.png" % i), json.loads(l)["prompt"], i) for i, l in enumerate(open(os.path.join(HERE, "..", "bench_geneval.jsonl")))]
 prompts += [(os.path.join("diverse", "%03d.png" % d["id"]), d["prompt"], d["id"]) for d in json.load(open(os.path.join(HERE, "diverse.json")))]
 prompts += [(os.path.join("parti", "%03d.png" % d["id"]), d["prompt"], d["id"]) for d in json.load(open(os.path.join(HERE, "parti100.json")))]
-out = os.path.join(HERE, "runs", "ref_" + which)
+out = os.path.join(HERE, "runs", "ref_" + which + ("_s%d" % offset if offset else ""))
+if offset:   # extra seeds: GenEval only
+    prompts = [(p, t, s_ + offset * 1000) for p, t, s_ in prompts if p.startswith("geneval")]
 for sub in ("geneval", "diverse", "parti"):
     os.makedirs(os.path.join(out, sub), exist_ok=True)
 if which == "klein9b":
