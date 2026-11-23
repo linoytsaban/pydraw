@@ -106,6 +106,7 @@ STYLES = {"watercolor": "watercolor", "watercolour": "watercolor", "sketch": "sk
           "woodblock": "comic", "anime": "comic", "stained": "comic", "popart": "pop", "warhol": "pop", "lichtenstein": "pop",
           "gogh": "oil", "monet": "oil", "renoir": "oil", "rembrandt": "oil", "vermeer": "oil", "cezanne": "oil",
           "turner": "watercolor", "hokusai": "comic", "picasso": "pop", "dali": "oil", "klimt": "pop",
+          "abstract": "abstract", "geometric": "abstract", "cubism": "pop", "cubist": "pop", "minimalist": "abstract",
           "painting": "oil", "drawing": "sketch", "doodle": "sketch", "crayon": "pastel", "chalk": "pastel"}
 
 POSES = {"flying": "flying", "sitting": "sitting", "running": "running", "sleeping": "sleeping", "perched": "perched",

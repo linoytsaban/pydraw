@@ -27,6 +27,21 @@ def plot(text, seed=0, size=512, style="pixel", res=None):
     rng = random.Random(seed)
     scene = parse(text, trace)
     pstyle = scene.get("style")
+    if pstyle == "abstract":
+        import re as _re
+        from .understanding import COLORS
+        cols = [w for w in _re.findall(r"[a-z]+", text.lower()) if w in COLORS] or ["red", "blue", "yellow", "black"]
+        if not scene["entities"]:
+            # rule: an abstract picture of nothing nameable = a composition of bold shapes in the prompt's colours
+            shapes = ["sphere", "cube", "triangle", "cylinder", "cone", "star"]
+            for k in range(rng.randint(4, 6)):
+                scene["entities"].append({"concept": shapes[rng.randrange(len(shapes))], "word": "shape", "count": 1,
+                                          "color": cols[k % len(cols)], "shade": 1.0, "size": rng.uniform(.6, 1.4),
+                                          "pose": None, "facing": None, "color_explicit": True})
+            scene["place"] = scene["place"] or "studio"
+            scene["abstract_comp"] = True
+            trace.append("abstract: composed %d shapes in %s" % (len(scene["entities"]), "/".join(cols)))
+        pstyle = scene["style"] = None
     if pstyle == "neon":
         scene["time"] = "night"   # rule: neon only reads at night
     renderer = style
@@ -39,6 +54,14 @@ def plot(text, seed=0, size=512, style="pixel", res=None):
     if renderer == "pixel":
         R = res or int(EXP.get("res", 128))
         insts, y0 = layout(scene, R, R, rng, trace)
+        if scene.get("abstract_comp"):
+            # rule: abstract shapes float and overlap across the whole frame at varied sizes
+            for it in insts:
+                it.h = R * rng.uniform(.28, .5)
+                it.w = it.h * it.info["aspect"]
+                it.x = R * rng.uniform(.2, .8)
+                it.y = R * rng.uniform(.4, .95)
+                it.pose, it.bound, it.rel = "flying", None, None
         cv, outline_ids = compose(scene, insts, y0, R, R, rng, trace, ss=1)
         pixelart.finish(cv, outline_ids if EXP.get("outline", "1") == "1" else set(), trace, dither=float(EXP.get("dither", 12.0)))
         styles.apply(pstyle, cv.px, seed, trace)   # rule: tone styles run after the palette snap so it can't undo them
