@@ -44,7 +44,9 @@ def draw_sky(cv, ctx, scene, rng, trace):
         trace.append("scene: night sky -> stars + crescent moon")
     elif not (scene["place"] == "snow" or scene.get("weather") in ("rain", "fog")):
         sun_c = (255, 246, 205) if scene["time"] == "day" else (255, 214, 140)
-        cv.ellipse(sx, sy, H * .15, H * .15, sun_c, alpha=.16)
+        # rule: the sun's glow is several faint rings, not one hard halo
+        for r, a in ((.2, .05), (.15, .07), (.11, .1), (.085, .14)):
+            cv.ellipse(sx, sy, H * r, H * r, sun_c, alpha=a)
         cv.ellipse(sx, sy, H * .065, H * .065, sun_c)
     n_cl = rng.randint(1, 3) if scene["place"] not in ("desert",) else 0
     if scene["place"] == "sky":

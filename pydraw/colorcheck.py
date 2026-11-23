@@ -60,7 +60,10 @@ def enforce(cv, oid, word, trace, concept=""):
         if cov >= .45:
             return
         # largest region that is not the target and not near-black detail
-        cands = sorted(((len(v), k) for k, v in names.items() if k != target and not (k == "black" and target != "black" and len(v) < len(pts) * .5)), reverse=True)
+        # rule: neutral parts (white/gray/black) are left alone unless the requested colour is nearly absent
+        neutral_ok = cov < .2
+        cands = sorted(((len(v), k) for k, v in names.items() if k != target and
+                        (neutral_ok or k not in ("white", "gray", "black") or target in ("white", "gray", "black"))), reverse=True)
         if not cands:
             return
         _, off = cands[0]

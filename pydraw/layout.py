@@ -178,7 +178,9 @@ def layout(scene, W, H, rng, trace):
             cam = max(cam, min(4.0, 1.5 * it.bound.world_h))
     trace.append("layout: camera height %.2fm, horizon at y=%.0f (%s)" % (cam, y0, place))
     n_subj = sum(1 for it in insts if it.ent == subj.ent)
-    target_px = H * .52 / (1 + .3 * (n_subj - 1))
+    import os
+    _E = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    target_px = H * float(_E.get("subj", .52)) / (1 + .3 * (n_subj - 1))
 
     def d_near(it):
         return focal * cam / (H * .965 - y0)
@@ -295,7 +297,8 @@ def layout(scene, W, H, rng, trace):
         min_gap = W * .05 * (len(row) - 1)
         total = sum(unit_w(u) for u in row) + min_gap
         long_things = all(u[0].info["aspect"] > 1.8 for u in row)
-        if total > avail * (1.0 if long_things else 1.35) and len(row) >= (2 if long_things else 3) and row is rows[0] and not order:
+        same = len({u[0].ent for u in row}) == 1
+        if same and total > avail * (1.0 if long_things else 1.35) and len(row) >= (2 if long_things else 3) and row is rows[0] and not order:
             # rule: a crowded row of many things splits into two staggered depth rows instead of shrinking to specks
             half = (len(row) + 1) // 2
             back_units = row[half:]

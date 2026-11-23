@@ -368,7 +368,7 @@ concept("bird", height=.16, aspect=1.6, row="sky", setting="field", animal=True,
 concept("tree", height=4.5, aspect=.72, row="back", setting="field", on_top=.95, synonyms=["oak", "oak tree", "maple", "maple tree"])(draw_tree)
 concept("pine", height=6.0, aspect=.6, row="back", setting="snow", on_top=.95,
         synonyms=["pine tree", "fir", "fir tree", "christmas tree", "spruce", "evergreen"])(draw_pine)
-concept("house", height=6.5, aspect=1.05, row="back", setting="field", on_top=.98, synonyms=["home", "cottage", "cabin", "hut", "barn", "building"])(draw_house)
+concept("house", height=6.5, aspect=1.05, row="back", setting="field", on_top=.98, synonyms=["home", "cottage", "cabin", "hut", "building"])(draw_house)
 concept("car", height=1.45, aspect=2.35, row="mid", setting="street", on_top=1.0, synonyms=["automobile", "sedan", "auto"],
         implied_colors={"taxi": "yellow", "cab": "yellow", "police car": "white"}, plurals={"taxi": "taxis"})(draw_car)
 concept("ball", height=.3, aspect=1.0, row="front", setting="field", on_top=1.0,
