@@ -188,6 +188,11 @@ def match_noun(toks, i, fallback=True):
 
 def parse(text, trace):
     raw = text
+    # rule: quoted text is writing to render (out of scope: no letters are ever drawn), not objects to draw
+    quoted = re.findall(r'"[^"]*"|\u201c[^\u201d]*\u201d', text)
+    if quoted:
+        trace.append("understand: ignoring quoted text %s (pydraw draws no letters)" % ", ".join(quoted))
+        text = re.sub(r'"[^"]*"|\u201c[^\u201d]*\u201d', " ", text)
     text = text.lower().replace("-", " ").replace("'s", "")
     toks = re.findall(r"[a-z]+|\d+", text)
     toks = [TYPOS.get(t, t) for t in toks]
