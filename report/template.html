@@ -1,0 +1,120 @@
+<title>{{TITLE}}</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: lab-notebook report. Lede + KPI strip, score chart/table, version gallery, styles, how to try, method. */
+:root{
+  --bg:#f4f5f1;--surface:#ffffff;--fg:#1b1e1a;--muted:#5b6358;--line:#dde1d7;
+  --accent:#2e6b4c;--accent2:#b5562b;--ref:#7a7f86;--grid:#e6e9e2;
+  --display:"Space Grotesk",system-ui,sans-serif;--body:Inter,system-ui,sans-serif;--mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#131612;--surface:#1b1f1a;--fg:#e6eae2;--muted:#9aa396;--line:#2d332b;--accent:#7cc79f;--accent2:#e39466;--ref:#8e949b;--grid:#252a23;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#131612;--surface:#1b1f1a;--fg:#e6eae2;--muted:#9aa396;--line:#2d332b;--accent:#7cc79f;--accent2:#e39466;--ref:#8e949b;--grid:#252a23;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);line-height:1.55}
+main{max-width:1160px;margin:0 auto;padding-block:40px 72px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:44px}
+h1{font-family:var(--display);font-size:clamp(1.8rem,4vw,2.6rem);line-height:1.1;margin:0;text-wrap:balance}
+h2{font-family:var(--display);font-size:1.35rem;margin:0 0 6px;text-wrap:balance}
+h3{font-family:var(--display);font-size:1.05rem;margin:18px 0 6px}
+p,li{max-width:70ch}
+p{margin:0 0 10px}
+.muted{color:var(--muted)}
+.eyebrow{font-family:var(--mono);font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+section{display:grid;gap:12px;min-width:0}
+.lede{display:grid;gap:12px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:grid;gap:2px}
+.kpi b{font-family:var(--display);font-size:1.6rem;font-variant-numeric:tabular-nums}
+.kpi span{font-size:.85rem;color:var(--muted)}
+.chartwrap{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;overflow-x:auto}
+svg text{fill:var(--muted);font-family:var(--mono);font-size:11px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.85rem;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums;font-family:var(--mono);font-size:.84rem}
+thead th{font-family:var(--mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:500}
+tr.ref td{color:var(--muted);font-style:italic}
+.gal{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.gal table{width:auto}
+.gal td{padding:6px}
+.gal img{display:block;width:200px;height:200px;image-rendering:pixelated;border-radius:4px;max-width:none}
+.gal th.p{font-family:var(--body);font-weight:500;font-size:.86rem;min-width:150px;max-width:180px;position:sticky;left:0;background:var(--surface)}
+.styles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:14px}
+.styles figure{margin:0;display:grid;gap:6px}
+.styles img{width:100%;height:auto;border-radius:6px;image-rendering:pixelated}
+.styles figcaption{font-size:.82rem;color:var(--muted)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+.cols>*{min-width:0}
+pre{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;font:12.5px/1.6 var(--mono);margin:0}
+code{font-family:var(--mono);font-size:.88em}
+.rb{display:grid;grid-template-columns:minmax(0,170px) 1fr 44px;align-items:center;gap:10px;font-size:.84rem}
+.rn{font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--w),transparent var(--w));background-color:var(--grid)}
+.rv{font-family:var(--mono);text-align:right;font-variant-numeric:tabular-nums}
+.note{border-left:3px solid var(--accent2);padding:8px 14px;background:var(--surface);border-radius:0 8px 8px 0}
+ul{margin:0;padding-left:20px;display:grid;gap:4px}
+</style>
+<main>
+<section class="lede">
+  <div class="eyebrow">pydraw · overnight run · rule-only text to image</div>
+  <h1>{{TITLE}}</h1>
+  {{LEDE}}
+  <div class="kpis">{{KPIS}}</div>
+</section>
+
+<section>
+  <h2>Scores by version</h2>
+  <p class="muted">Same judge (Qwen3-VL-8B) for every row. Dashed lines are Stable Diffusion 1.5 on the same prompts.</p>
+  <div class="chartwrap"><svg id="chart" viewBox="0 0 900 300" width="100%" role="img" aria-label="Scores by version"></svg>
+  <div class="legend" id="legend"></div></div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Version</th><th style="text-align:right">Rules</th><th style="text-align:right">Concepts</th><th style="text-align:right">GenEval</th><th style="text-align:right">Own prompts, held-out</th><th style="text-align:right">Parti, unseen</th><th style="text-align:right">Look (1–10)</th><th style="text-align:right">s / image</th></tr></thead>
+    <tbody>{{TABLE}}</tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>What changed, prompt by prompt</h2>
+  <p class="muted">Same prompt and seed, rendered by each version's code. Scroll sideways on a phone.</p>
+  <div class="gal"><table><thead><tr><th></th>{{GAL_HEAD}}</tr></thead><tbody>{{GAL_ROWS}}</tbody></table></div>
+</section>
+
+<section>
+  <h2>Style words</h2>
+  <p class="muted">A style word in the prompt switches renderer or adds a finishing pass.</p>
+  <div class="styles">{{STYLES}}</div>
+</section>
+
+<section class="cols">
+  <div><h2>Try it</h2>{{TRY}}</div>
+  <div><h2>Where the {{TOTAL_RULES}} rules live</h2><p class="muted">Lines tagged <code># rule:</code>, per file.</p>{{RULE_BARS}}</div>
+</section>
+
+<section><h2>What I learned</h2>{{FINDINGS}}</section>
+<section><h2>How it was measured</h2>{{METHOD}}</section>
+<section><h2>Known gaps</h2>{{GAPS}}</section>
+<section><h2>Notes from the night</h2>{{NOTES}}</section>
+</main>
+<script>
+(function(){
+  var D={{CHART}};
+  var svg=document.getElementById('chart'), W=900,H=300,L=52,R=16,T=16,B=58;
+  var cs=getComputedStyle(document.documentElement);
+  var cols={"GenEval":cs.getPropertyValue('--accent').trim(),"Own prompts (held-out)":cs.getPropertyValue('--accent2').trim(),"Parti (unseen)":"#5b7fd6"};
+  var n=D.labels.length, x=function(i){return L+(W-L-R)*(n<2?0.5:i/(n-1));}, y=function(v){return T+(H-T-B)*(1-v);};
+  var s='';
+  [0,.25,.5,.75,1].forEach(function(v){s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--grid)"/><text x="'+(L-8)+'" y="'+(y(v)+4)+'" text-anchor="end">'+v.toFixed(2)+'</text>';});
+  D.labels.forEach(function(l,i){s+='<text x="'+x(i)+'" y="'+(H-B+18)+'" text-anchor="middle">'+l+'</text><text x="'+x(i)+'" y="'+(H-B+33)+'" text-anchor="middle">'+(D.rules[i]||0)+' rules</text>';});
+  Object.keys(D.series).forEach(function(k){
+    var c=cols[k], pts=[];
+    D.series[k].forEach(function(v,i){if(v!=null)pts.push([x(i),y(v)]);});
+    if(D.ref[k]!=null)s+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y(D.ref[k])+'" y2="'+y(D.ref[k])+'" stroke="'+c+'" stroke-dasharray="5 5" stroke-width="1.5" opacity=".7"/>';
+    if(pts.length)s+='<polyline fill="none" stroke="'+c+'" stroke-width="2.5" points="'+pts.map(function(p){return p.join(',');}).join(' ')+'"/>';
+    pts.forEach(function(p,j){s+='<circle cx="'+p[0]+'" cy="'+p[1]+'" r="'+(j==pts.length-1?5:3.5)+'" fill="'+c+'"/>';});
+  });
+  svg.innerHTML=s;
+  document.getElementById('legend').innerHTML=Object.keys(D.series).map(function(k){return '<span><i style="background:'+cols[k]+'"></i>'+k+'</span>';}).join('')+'<span><i style="background:repeating-linear-gradient(90deg,var(--ref) 0 4px,transparent 4px 7px)"></i>SD 1.5</span>';
+})();
+</script>
