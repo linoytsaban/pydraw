@@ -437,6 +437,33 @@ def _shoe(cv, L, ax, ay, s, f, col, big=1.0):
     cv.capsule(hx, sole - s * .08, tx - f * s * .1, sole - s * .08, max(.5, s * .12), scale(col, .55))
 
 
+def _expression(cv, hx, hy, rx, ry, f, skin, expr):
+    """Expression overlay on top of the default friendly face (rule: mouth + brows carry the emotion)."""
+    fx = hx + f * rx * .2
+    my, mx = hy + ry * .64, fx + f * rx * .08
+    dark = (40, 22, 22)
+    if expr in ("happy", "laughing"):
+        cv.ellipse(mx, my + ry * .02, rx * .24, ry * .12, dark)                    # open laughing mouth
+        cv.ellipse(mx, my - ry * .04, rx * .2, ry * .04, (250, 248, 240))           # teeth
+    elif expr in ("angry",):
+        for e in (1, -1):   # brows slanting down toward the nose
+            ex = fx + f * e * rx * .34
+            cv.capsule(ex - f * e * rx * .16, hy - ry * .02, ex + f * e * rx * .14, hy - ry * .16, max(.6, ry * .06), dark)
+        cv.ellipse(mx, my + ry * .02, rx * .2, ry * .05, scale(skin, .95))          # erase the smile
+        cv.capsule(mx - rx * .18, my + ry * .06, mx + rx * .18, my + ry * .02, max(.5, ry * .04), dark)
+    elif expr in ("sad", "crying"):
+        cv.ellipse(mx, my + ry * .02, rx * .2, ry * .05, scale(skin, .95))
+        cv.capsule(mx - rx * .18, my + ry * .08, mx, my + ry * .01, max(.5, ry * .035), dark)   # mouth turned down
+        cv.capsule(mx, my + ry * .01, mx + rx * .18, my + ry * .08, max(.5, ry * .035), dark)
+        if expr == "crying":
+            cv.ellipse(fx + f * rx * .3, hy + ry * .35, rx * .05, ry * .09, (120, 190, 240))      # a tear
+    elif expr in ("surprised", "shouting", "scared"):
+        cv.ellipse(mx, my + ry * .03, rx * .11, ry * .12, dark)                     # open O mouth
+        for e in (1, -1):   # raised brows
+            ex = fx + f * e * rx * .34
+            cv.capsule(ex - rx * .12, hy - ry * .24, ex + rx * .12, hy - ry * .28, max(.5, ry * .045), dark)
+
+
 def _face(cv, L, hx, hy, rx, ry, f, skin, hair, eye_c, old, fem, smile=True):
     """Eyes, brows, nose, mouth on a 3/4 head facing f.  Detail scales with the head size in pixels.
     rule: three detail levels so faces read at every size: dots (tiny), ovals + brows + smile (mid),
@@ -1253,6 +1280,8 @@ def draw_person(cv, ctx, inst):
         face = R.get("face")
         _face(cv, L, head_cx, head_cy, rx, ry, f, skin, hair, eye_c, age == "old", fem,
               smile=face not in ("beard", "beard_long"))
+        if getattr(inst, "expression", None) and ry >= 4.6:
+            _expression(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
         if not bald:
             hs = style if style != "cap" else "cap_hair"
             _hair_front(cv, L, hs, head_cx, head_cy, rx, ry, f, hair, age, fem)

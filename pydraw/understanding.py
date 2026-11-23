@@ -133,7 +133,7 @@ POSES = {"flying": "flying", "sitting": "sitting", "running": "running", "sleepi
 FACING = {"left": "left", "right": "right"}
 STOP = {"the", "of", "and", "is", "are", "its", "it", "their", "there", "picture", "photo", "image", "drawing",
         "painting", "illustration", "showing", "scene", "view", "together", "next", "each", "other", "very", "cute",
-        "happy", "lovely", "beautiful", "nice", "front", "top", "to", "facing", "looking", "toward", "towards",
+        "lovely", "beautiful", "nice", "front", "top", "to", "facing", "looking", "toward", "towards",
         "photograph", "realistic", "detailed", "high", "quality", "art", "style", "pixel", "cartoon", "render", "that",
         "this", "has", "have", "who", "which", "while", "standing", "his", "her", "them", "they", "out", "from", "into",
         "for", "made", "old", "new", "small", "pretty", "colorful", "colourful"}
@@ -343,6 +343,20 @@ def parse(text, trace):
             continue
         if t == "bearded":
             mods["beard"] = "short"
+            i += 1
+            continue
+        # rule: emotion words become a facial expression on the next / last creature
+        EMO = {"smiling": "happy", "happy": "happy", "laughing": "laughing", "grinning": "happy", "joyful": "happy",
+               "cheerful": "happy", "angry": "angry", "furious": "angry", "mad": "angry", "grumpy": "angry",
+               "sad": "sad", "unhappy": "sad", "crying": "crying", "sobbing": "crying", "weeping": "crying",
+               "surprised": "surprised", "shocked": "surprised", "shouting": "shouting", "screaming": "shouting",
+               "yelling": "shouting", "scared": "scared", "frightened": "scared", "afraid": "scared"}
+        if t in EMO:
+            if scene["entities"] and last_noun_end <= i and last_noun_end >= i - 1:
+                scene["entities"][-1]["expression"] = EMO[t]
+            else:
+                mods["expression"] = EMO[t]
+            trace.append("understand: expression %s" % EMO[t])
             i += 1
             continue
         # rule: "well" before an adjective is an adverb ("a well-dressed raccoon"), not a water well
@@ -558,7 +572,7 @@ def parse(text, trace):
             ent = {"concept": concept, "word": " ".join(toks[i:i + ln]), "count": count, "color": color,
                    "shade": mods.get("shade", 1.0), "size": mods.get("size", 1.0), "pose": mods.get("pose"),
                    "facing": None, "stack": mods.get("stack", False), "material": mods.get("material"),
-                   "color2": mods.get("color2"), "pattern": mods.get("pattern"), "hair": mods.get("hair"), "beard": mods.get("beard"),
+                   "color2": mods.get("color2"), "pattern": mods.get("pattern"), "hair": mods.get("hair"), "beard": mods.get("beard"), "expression": mods.get("expression"),
                    "color_explicit": color_explicit}
             scene["entities"].append(ent)
             idx = len(scene["entities"]) - 1
