@@ -260,6 +260,19 @@ def parse(text, trace):
                 trace.append("understand: verb '%s' -> %s" % (" ".join(vm[0]), vm[1]))
                 i += len(vm[0])
                 continue
+        # rule: negation ("no cars", "without a hat", "not a dog", "zero people") leaves that noun out
+        if t in ("no", "without", "not", "zero", "never", "nor", "neither") and i + 1 < n:
+            j = i + 1
+            while j < n and (toks[j] in ("a", "an", "any", "the", "single") or toks[j] in COLORS or toks[j] in SIZES):
+                j += 1
+            nh, nl = match_noun(toks, j)
+            if nh:
+                scene.setdefault("negated", []).append(nh[0])
+                trace.append("understand: negation -> no %s" % nh[0])
+                i = j + nl
+                continue
+            i += 1
+            continue
         # rule: material words ("wooden", "made of brick") give an entity a material
         from .materials import MATERIAL_WORDS
         if t == "made" and i + 2 < n and toks[i + 1] in ("of", "from", "out") and scene["entities"]:

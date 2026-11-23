@@ -113,6 +113,13 @@ def layout(scene, W, H, rng, trace):
         if s not in first or o not in first or s == o:
             continue
         oc = scene["entities"][o]["concept"]
+        HOLDERS = {"plate", "bowl", "basket", "dining table", "bed", "couch", "bench", "boat", "tray", "frying pan", "truck", "chair"}
+        sc_ = scene["entities"][s]["concept"]
+        if rel == "next_to" and sc_ in HOLDERS and oc not in HOLDERS and CONCEPTS[oc]["height"] < CONCEPTS[sc_]["height"] * 3:
+            # rule: "a plate with apples" / "a bed with a cat" = the second thing sits on/in the holder
+            rels.append((o, "on", s))
+            trace.append("layout: '%s with %s' -> %s on %s" % (sc_, oc, oc, sc_))
+            continue
         if rel == "under" and oc not in BENEATH_OK:
             rel = "below"
         if rel == "below":
