@@ -149,6 +149,11 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     def draw_riders(host):
         for r in riders:
             if r.bound is host:
+                hand = getattr(host, "hand", None)
+                if getattr(r, "held_by", None) is not None and hand and r.concept not in ("kite", "balloon"):
+                    # rule: a held thing is placed with its grip in the holder's actual hand (reported by the person concept)
+                    r.x = hand[0]
+                    r.y = hand[1] + (r.h * .06 if r.concept == "umbrella" else r.h * .45)
                 draw(r)
                 draw_riders(r)
     if scene["place"] in INDOOR:

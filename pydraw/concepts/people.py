@@ -332,6 +332,9 @@ def _draw_baby(cv, ctx, inst, skin, hair, top):
     L, H, x, y = ctx.L, inst.h, inst.x, inst.y
     f = -1 if inst.facing == "left" else 1
     h = H * .42
+    if H > getattr(ctx, "H", 1e9) * 1.4:
+        # rule: a close-up baby is drawn whole inside the frame (the portrait crop is built for standing adults)
+        h, y = ctx.H * .8, ctx.H * .97
     _ground_shadow(cv, x, y, h * .45, h * .06)
     far = lambda c: scale(c, .8)
     bcx, bcy = x - f * h * .05, y - h * .3
@@ -348,6 +351,7 @@ def _draw_baby(cv, ctx, inst, skin, hair, top):
     # near arm reaching forward
     lit_capsule(cv, L, bcx + f * h * .08, bcy - h * .12, bcx + f * h * .3, bcy - h * .02, h * .075, top)
     lit_ellipse(cv, L, bcx + f * h * .34, bcy - h * .01, h * .065, h * .065, skin)
+    inst.hand = (bcx + f * h * .34, bcy - h * .01)
     # head
     hx, hy = bcx + f * h * .04, y - h * .74
     lit_ellipse(cv, L, hx, hy, h * .26, h * .25, skin)
@@ -363,19 +367,288 @@ def _draw_baby(cv, ctx, inst, skin, hair, top):
         cv.ellipse(hx + f * h * .09, hy + h * .13, max(.6, h * .03), max(.6, h * .025), (120, 190, 230))
 
 
+# ---------------------------------------------------------------- person: anatomy helpers
+# rule: prompt hair colour words ("a red-haired girl") map to natural-looking dyes
+HAIR_WORDS = {"blonde": (225, 185, 105), "blond": (225, 185, 105), "brown": (105, 70, 40), "black": (34, 28, 28),
+              "red": (180, 70, 35), "gray": (175, 175, 180), "grey": (175, 175, 180), "white": (238, 238, 240),
+              "pink": (240, 130, 175), "blue": (70, 110, 210), "purple": (140, 80, 190), "green": (70, 160, 90)}
+EYES = [(70, 45, 30), (70, 45, 30), (50, 35, 28), (95, 65, 40), (60, 110, 160), (75, 120, 80)]
+
+
+def _taper(cv, L, ax, ay, bx, by, ra, rb, col, alpha=1.0):
+    """Lit tapered capsule (radius ra at a, rb at b): limbs are thicker at the joint they hang from."""
+    dx, dy = bx - ax, by - ay
+    ln = math.hypot(dx, dy)
+    if ln < 1e-3:
+        lit_ellipse(cv, L, ax, ay, max(ra, rb), max(ra, rb), col, alpha=alpha)
+        return
+    ux, uy = dx / ln, dy / ln
+    px, py = -uy, ux
+    pts = []
+    for k in range(9):
+        a = math.pi / 2 + math.pi * k / 8
+        c, s = math.cos(a), math.sin(a)
+        pts.append((ax + ra * (c * ux + s * px), ay + ra * (c * uy + s * py)))
+    for k in range(9):
+        a = -math.pi / 2 + math.pi * k / 8
+        c, s = math.cos(a), math.sin(a)
+        pts.append((bx + rb * (c * ux + s * px), by + rb * (c * uy + s * py)))
+
+    def color(x, y):
+        t = ((x - ax) * ux + (y - ay) * uy) / ln
+        t = 0 if t < 0 else 1 if t > 1 else t
+        r = ra + (rb - ra) * t
+        nx, ny = (x - ax - ux * ln * t) / r, (y - ay - uy * ln * t) / r
+        d2 = nx * nx + ny * ny
+        if d2 > 1:
+            k = 1 / math.sqrt(d2)
+            nx, ny, d2 = nx * k, ny * k, 1
+        return L.shade(col, nx, ny, math.sqrt(1 - d2))
+    cv.poly(pts, color, alpha)
+
+
+def _seg(p, length, ang):
+    """End of a bone of `length` from p at angle `ang` (0 = straight down, +pi/2 = +x)."""
+    return p[0] + math.sin(ang) * length, p[1] + math.cos(ang) * length
+
+
+def _knee(hip, foot, l1, l2, f):
+    """2-bone IK: the knee always bends forward (toward the facing side) or up when the foot is in front."""
+    dx, dy = foot[0] - hip[0], foot[1] - hip[1]
+    d = math.hypot(dx, dy) or 1e-6
+    if d >= l1 + l2:
+        return hip[0] + dx * l1 / d, hip[1] + dy * l1 / d
+    a = (l1 * l1 + d * d - l2 * l2) / (2 * d)
+    hgt = math.sqrt(max(0.0, l1 * l1 - a * a))
+    ux, uy = dx / d, dy / d
+    nx, ny = -uy, ux
+    return hip[0] + ux * a - f * nx * hgt, hip[1] + uy * a - f * ny * hgt
+
+
+def _shoe(cv, L, ax, ay, s, f, col, big=1.0):
+    """Shoe under the ankle (ax, ay): heel behind, rounded toe forward, dark sole.  s = foot length unit."""
+    s *= big
+    hx, tx = ax - f * s * .45, ax + f * s * 1.15
+    top = ay - s * .15
+    sole = ay + s * .5
+    pts = [(hx, top), (ax + f * s * .3, top + s * .05), (tx - f * s * .15, ay + s * .05), (tx, ay + s * .3),
+           (tx - f * s * .05, sole), (hx, sole)]
+    cv.poly(pts, lambda px, py: L.shade(col, f * (px - ax) / (s * 2.2), (py - ay) / (s * 1.5) - .55, .8))
+    cv.capsule(hx, sole - s * .08, tx - f * s * .1, sole - s * .08, max(.5, s * .12), scale(col, .55))
+
+
+def _face(cv, L, hx, hy, rx, ry, f, skin, hair, eye_c, old, fem, smile=True):
+    """Eyes, brows, nose, mouth on a 3/4 head facing f.  Detail scales with the head size in pixels.
+    rule: three detail levels so faces read at every size: dots (tiny), ovals + brows + smile (mid),
+    sclera/iris/glint/lids/nose/lips (portrait)."""
+    fx = hx + f * rx * .2                       # rule: 3/4 view: the face centre sits toward the facing side
+    ey = hy + ry * .14
+    dark = (38, 26, 24)
+    darkskin = .3 * skin[0] + .59 * skin[1] + .11 * skin[2] < 120
+    if ry < 4.6:
+        for e, k in ((1, .3), (-1, .34)):
+            if darkskin and ry >= 3:
+                # rule: on dark skin a pale eye-white pixel beside the pupil keeps tiny eyes readable
+                cv.ellipse(fx + f * e * rx * k - f * .7, ey, .55, .6, (225, 220, 214))
+            cv.ellipse(fx + f * e * rx * k, ey, .55, .7, dark)
+        return
+    browc = scale(hair, .62) if sum(hair) < 560 else (150, 145, 145)
+    if ry < 9.5:
+        er = max(.6, rx * .1)
+        for e, k in ((1, .32), (-1, .34)):
+            ex = fx + f * e * rx * k
+            if darkskin:
+                cv.ellipse(ex - f * er * .9, ey, er * 1.1, max(.7, ry * .12), (225, 220, 214))
+            cv.ellipse(ex, ey, er, max(.8, ry * .15), dark)
+            if ry >= 6:
+                cv.capsule(ex - rx * .12, ey - ry * .27, ex + rx * .12, ey - ry * .3 - (0 if e > 0 else 0), max(.45, ry * .05), browc)
+        # rule: a gentle friendly smile by default: short mouth line with lifted corners
+        my, mx = hy + ry * .6, fx + f * rx * .05
+        mc = (150, 70, 66)
+        cv.capsule(mx - rx * .17, my - ry * .03, mx + rx * .17, my - ry * .03, max(.45, ry * .045), mc)
+        cv.ellipse(fx + f * rx * .48, hy + ry * .42, rx * .18, ry * .1, (235, 120, 115), alpha=.3)
+        cv.ellipse(fx - f * rx * .5, hy + ry * .42, rx * .14, ry * .09, (235, 120, 115), alpha=.22)
+        return
+    # ---- portrait detail
+    lx = L.d[0]
+    for e, k, sz in ((1, .34, 1.0), (-1, .36, .86)):      # rule: far eye is narrower (foreshortened)
+        ex = fx + f * e * rx * k
+        ew, eh = rx * .17 * sz, ry * .12
+        cv.ellipse(ex, ey, ew, eh, (246, 244, 240))
+        ix = ex + f * ew * .18
+        cv.ellipse(ix, ey + eh * .05, ew * .62, eh * .98, eye_c)
+        cv.ellipse(ix, ey + eh * .05, ew * .32, eh * .55, (20, 14, 14))
+        cv.ellipse(ix + ew * .25 * (1 if lx >= 0 else -1), ey - eh * .35, max(.5, ew * .17), max(.5, eh * .2), (255, 255, 255))
+        # upper lid: a thick dark arc that also reads as lashes
+        cv.poly([(ex - ew * 1.1, ey + eh * .05), (ex - ew * .6, ey - eh * 1.05), (ex + ew * .6, ey - eh * 1.05),
+                 (ex + ew * 1.12, ey - eh * .1), (ex + ew * .7, ey - eh * .7), (ex - ew * .7, ey - eh * .7)], dark)
+        if fem:
+            oc = ex + f * e * ew * 1.05      # rule: women get a little lash flick at the outer corner
+            cv.capsule(oc, ey - eh * .4, oc + f * e * ew * .35, ey - eh * 1.0, max(.45, ry * .025), dark)
+        cv.capsule(ex - ew * .7, ey + eh * 1.25, ex + ew * .7, ey + eh * 1.25, max(.4, ry * .02), scale(skin, .88), alpha=.6)
+        if old:
+            # rule: old age = crow's feet at the outer eye corner and a soft bag under the eye
+            oc = ex + f * e * ew * 1.2
+            for d in (-1, 0, 1):
+                cv.capsule(oc, ey + d * eh * .5, oc + f * e * ew * .45, ey + d * eh * .8, max(.4, ry * .018), scale(skin, .82), alpha=.45)
+        # brow: thick, slightly arched, higher in the middle
+        bx0, bx1 = ex - ew * 1.05, ex + ew * 1.1
+        by = ey - eh * 2.1
+        bw = max(.6, ry * (.045 if fem else .06))
+        cv.capsule(bx0, by + eh * .35, (bx0 + bx1) / 2, by - eh * .2, bw, browc)
+        cv.capsule((bx0 + bx1) / 2, by - eh * .2, bx1, by + eh * .25, bw * .85, browc)
+    # rule: nose = shading only: a shadow on the side away from the light plus a nostril and a lit tip
+    nx_, ny_ = fx + f * rx * .2, hy + ry * .43
+    away = -1 if lx >= 0 else 1
+    cv.capsule(nx_ - f * rx * .02, hy + ry * .18, nx_ + away * rx * .06, ny_ - ry * .02, max(.5, rx * .045), scale(skin, .84), alpha=.7)
+    cv.ellipse(nx_ - f * rx * .05, ny_ + ry * .02, rx * .1, ry * .05, scale(skin, .8), alpha=.8)
+    cv.ellipse(nx_ + f * rx * .02, ny_ - ry * .04, rx * .05, ry * .035, mix(skin, (255, 255, 255), .35), alpha=.7)
+    # mouth: smile curve with a soft lower lip
+    my, mx = hy + ry * .64, fx + f * rx * .08
+    mw = rx * .26
+    lipc = (155, 70, 70) if not fem else (185, 70, 85)
+    pts = [(mx - mw, my - ry * .06), (mx - mw * .5, my + ry * .015), (mx, my + ry * .03), (mx + mw * .5, my + ry * .015),
+           (mx + mw, my - ry * .06)]
+    for a, b in zip(pts, pts[1:]):
+        cv.capsule(a[0], a[1], b[0], b[1], max(.5, ry * .028), lipc)
+    cv.ellipse(mx, my + ry * .09, mw * .55, ry * .05, mix(skin, lipc, .45 if fem else .25), alpha=.8)
+    if old:
+        for e in (-1, 1):   # rule: smile lines from the nose to the mouth corners
+            cv.capsule(mx + e * mw * 1.05, my - ry * .02, mx + e * mw * .8 + f * rx * .05, ny_ + ry * .02, max(.4, ry * .02),
+                       scale(skin, .8), alpha=.55)
+    cv.ellipse(fx + f * rx * .5, hy + ry * .42, rx * .17, ry * .09, (235, 115, 110), alpha=.25)
+    cv.ellipse(fx - f * rx * .48, hy + ry * .42, rx * .12, ry * .08, (235, 115, 110), alpha=.2)
+
+
+def _hair_shade(L, hair, hx, hy, rx, ry):
+    """Hair coloured as one round mass around the head centre, with a soft sheen band on the lit crown."""
+    lx = L.d[0]
+
+    def col(px, py):
+        u, v = (px - hx) / (rx * 1.25), (py - hy) / (ry * 1.25)
+        r2 = u * u + v * v
+        c = L.shade(hair, u, v, math.sqrt(max(0, 1 - r2)))
+        # rule: sheen = a lighter band on the crown, offset toward the light (classic pixel-art hair highlight)
+        sv = math.hypot(u - lx * .25, v + .35)
+        if .42 < sv < .55 and v < -.1:
+            c = mix(c, (255, 250, 240), .22)
+        return c
+    return col
+
+
+def _arc(cx, cy, rx, ry, a0, a1, n=10):
+    return [(cx + math.cos(a0 + (a1 - a0) * k / n) * rx, cy + math.sin(a0 + (a1 - a0) * k / n) * ry) for k in range(n + 1)]
+
+
+def _hair_back(cv, L, style, hx, hy, rx, ry, f, hair, sh_y, h):
+    """Hair that hangs behind the neck and shoulders, drawn before the torso."""
+    hc = _hair_shade(L, hair, hx, hy, rx, ry)
+    if style == "long":
+        # rule: long hair = a mass behind the head falling past the shoulders with a wavy rounded bottom;
+        # drawn before the body so the shoulders overlap it (drawn after, it reads as a beard)
+        bx = hx - f * rx * .15
+        bot = sh_y + h * .1
+        pts = _arc(bx, hy, rx * 1.15, ry * 1.05, math.pi, 2 * math.pi, 8)
+        pts += [(bx + rx * 1.25, hy + ry * .8), (bx + rx * 1.18, bot - ry * .25)]
+        n = 5
+        for k in range(n + 1):
+            t = k / n
+            pts.append((bx + rx * 1.18 - t * rx * 2.36, bot + math.sin(t * math.pi * n) * ry * .08 * (1 if k % 2 else -1)))
+        pts += [(bx - rx * 1.18, bot - ry * .25), (bx - rx * 1.25, hy + ry * .8)]
+        cv.poly(pts, hc)
+    elif style == "pony":
+        # rule: ponytail = a tapered lock swinging from the back of the crown down behind the neck
+        _taper(cv, L, hx - f * rx * .85, hy - ry * .35, hx - f * rx * 1.35, hy + ry * 1.5, rx * .38, rx * .14, hair)
+        lit_ellipse(cv, L, hx - f * rx * .95, hy - ry * .25, rx * .32, ry * .3, hair)
+    elif style == "bun":
+        lit_ellipse(cv, L, hx - f * rx * .45, hy - ry * 1.0, rx * .5, ry * .42, hair)
+
+
+def _hair_front(cv, L, style, hx, hy, rx, ry, f, hair, age, fem):
+    """Hair cap and fringe over the face, drawn after the face."""
+    hc = _hair_shade(L, hair, hx, hy, rx, ry)
+    if style == "short":
+        # rule: short hair = cap that leaves the forehead clear, with a short sideburn in front of the ear
+        # and a little forelock lifted toward the facing side
+        fr = [(hx + f * rx * 1.0, hy - ry * .2), (hx + f * rx * .85, hy - ry * .48), (hx + f * rx * .45, hy - ry * .5),
+              (hx + f * rx * .1, hy - ry * .62), (hx - f * rx * .25, hy - ry * .42), (hx - f * rx * .35, hy + ry * .05),
+              (hx - f * rx * .55, hy + ry * .15), (hx - f * rx * 1.02, hy + ry * .05)]
+        cv.poly(_cap(hx, hy, rx, ry, f) + fr[::-1], hc)
+    elif style in ("long", "pony", "bun"):
+        # rule: women's hair = side-parted fringe sweeping toward the face side; long hair also frames the face
+        part = hx - f * rx * .15
+        fr = [(hx + f * rx * 1.05, hy - ry * .05), (hx + f * rx * .8, hy - ry * .3),
+              (hx + f * rx * .4, hy - ry * .42), (part, hy - ry * .78), (hx - f * rx * .3, hy - ry * .3),
+              (hx - f * rx * .45, hy + ry * .2), (hx - f * rx * 1.05, hy + ry * .3)]
+        cv.poly(_cap(hx, hy, rx, ry, f) + fr[::-1], hc)
+        if style == "long":
+            # front lock falling past the jaw on the back side of the face
+            _taper(cv, L, hx - f * rx * .7, hy - ry * .1, hx - f * rx * .78, hy + ry * 1.05, rx * .32, rx * .2, hair)
+    elif style == "cap_hair":
+        cv.poly(_cap(hx, hy, rx, ry, f) + [(hx + f * rx * .9, hy - ry * .3), (hx - f * rx * .4, hy - ry * .25),
+                                           (hx - f * rx * .5, hy + ry * .2), (hx - f * rx * 1.02, hy + ry * .1)], hc)
+
+
+def _cap(hx, hy, rx, ry, f):
+    """Top arc of the hair cap from the facing-side temple over the crown to the back of the head."""
+    pts = []
+    for k in range(13):
+        a = -math.pi * .08 - math.pi * 1.0 * k / 12          # from front temple (f side) over the top to the back
+        pts.append((hx - f * rx * .02 + f * math.cos(a) * rx * 1.08, hy - ry * .03 + math.sin(a) * ry * 1.06))
+    return pts
+
+
+def _head(cv, L, hx, hy, rx, ry, f, skin, face_c):
+    """Egg-shaped 3/4 face: rounded cranium, narrower jaw with the chin pushed toward the facing side."""
+    cx, cy = hx + f * rx * .06, hy + ry * .04
+    pts = []
+    for k in range(28):
+        a = 2 * math.pi * k / 28
+        s, c = math.sin(a), math.cos(a)
+        lo = max(0.0, s)
+        px = c * rx * .95 * (1 - .2 * lo * lo) + f * rx * .14 * lo * lo
+        py = s * ry * (.96 + .06 * lo)
+        pts.append((cx + px, cy + py))
+
+    def col(x, y):
+        # rule: faces are shaded softly (flattened normal, tipped up): a dark lower face reads as stubble/beard
+        u, v = (x - cx) / rx * .8, (y - cy) / ry * .4 - .18
+        r2 = u * u + v * v
+        return L.shade(face_c, u, v, math.sqrt(max(0, 1 - r2)))
+    cv.poly(pts, col)
+    # rule: ear on the back side of the face where hair meets skin, slightly darker
+    ex, ey = hx - f * rx * .48, hy + ry * .16
+    lit_ellipse(cv, L, ex, ey, rx * .17, ry * .23, scale(skin, .95))
+    if ry > 9:
+        cv.ellipse(ex + f * rx * .03, ey + ry * .02, rx * .07, ry * .12, scale(skin, .78))
+
+
 def draw_person(cv, ctx, inst):
     L, rng, x, y = ctx.L, inst.rng, inst.x, inst.y
     H = inst.h
     f = -1 if inst.facing == "left" else 1
-    in_chair = inst.bound is not None and getattr(inst.bound, "concept", "") == "wheelchair" and inst.rel == "on"
+    bound = inst.bound
+    bc = getattr(bound, "concept", "") if bound is not None else ""
+    in_chair = bound is not None and bc == "wheelchair" and inst.rel == "on"
     if in_chair:
-        f = -1 if inst.bound.facing == "left" else 1   # rule: a person in a wheelchair sits in it, facing its way
+        f = -1 if bound.facing == "left" else 1   # rule: a person in a wheelchair sits in it, facing its way
+    if bound is not None and inst.rel == "on" and bc in ("horse", "bicycle", "motorcycle", "camel", "elephant", "snowmobile",
+                                                          "donkey", "pony", "scooter"):
+        f = -1 if bound.facing == "left" else 1   # rule: a rider faces where the mount/vehicle faces
     word, role_name, age, gender = _role_age(getattr(inst, "word", ""))
+    inst.hand = (x + f * inst.w * .35, y - H * .45)   # fallback; replaced by the drawn near hand below
     R = ROLES.get(role_name, {})
     skin = rng.choice(SKINS)
     hair = rng.choice(HAIRS)
     if skin[0] < 170 and hair[0] > 140:          # rule: very dark skin rarely pairs with blond hair; keep it plausible
         hair = HAIRS[rng.randrange(3)]
+    lum = lambda c: .3 * c[0] + .59 * c[1] + .11 * c[2]
+    if abs(lum(hair) - lum(skin)) < 32:
+        # rule: hair must separate from the face in value, or a small head reads as the back of the head
+        hair = (26, 22, 26) if lum(skin) < 140 else HAIRS[4]
+    hw_ = getattr(inst, "hair", None)
+    hair_named = HAIR_WORDS.get(hw_) if hw_ else None
+    eye_c = rng.choice(EYES) if skin[0] > 230 else EYES[rng.randrange(4)]
     pcol = color_of(inst, (150, 150, 150)) if inst.color else None
     shirt = rng.choice(SHIRTS)
     pants = rng.choice(PANTS)
@@ -408,6 +681,7 @@ def draw_person(cv, ctx, inst):
         if style in ("short", "bald", "cap"):
             style = rng.choice(["long", "long", "pony", "bun"])
         skirt = skirt or rng.random() < .3
+    fem = g == "f" or (g is None and style in ("long", "pony", "bun"))
     if gender == "m" and age == "adult" and not R and rng.random() < .35:
         R = {"face": "beard_short"}               # rule: some men get a short beard: a strong "man" cue at 40 px
 
@@ -420,8 +694,8 @@ def draw_person(cv, ctx, inst):
             sleeves = R["sleeves"]
         if R.get("hair"):
             style = R["hair"]
-        elif style == "cap" and R.get("hat"):
-            style = "short"
+        elif style == "cap" and (R.get("hat") or role_name):
+            style = "short"                       # rule: no baseball caps on costumed roles (doctor, businessman)
         if R.get("top") is not None or R.get("dress"):
             skirt = False
     hat = R.get("hat")
@@ -464,62 +738,104 @@ def draw_person(cv, ctx, inst):
         hair = GREY_HAIR if rng.random() < .6 else hair
     elif R.get("hair_col"):
         hair = R["hair_col"]
-    if role_name == "princess" and rng.random() < .6:
+    if role_name == "princess" and rng.random() < .6 and skin[0] >= 170:
         hair = HAIRS[4]
     hand_item = R.get("hand")
+    holding = getattr(inst, "holding", None)      # optional hint from the layout: what the near hand holds
+    if holding:
+        hand_item = None                          # rule: a held prompt object replaces the role's default prop
 
     # age: proportions inside the same box
-    bodyk, headk = 1.0, 1.0
+    bodyk, headk, legk = 1.0, 1.0, .47
     if age == "child":
-        # rule: children = ~0.65 of adult height with a bigger head ratio (head ~1/5 of height instead of 1/7)
-        bodyk, headk = .64, 1.4
+        # rule: children = ~0.65 of adult height with a bigger head ratio (head ~1/4.5 of height instead of 1/6)
+        bodyk, headk, legk = .64, 1.32, .4
+        if H > getattr(ctx, "H", 1e9) * 1.4:
+            bodyk = 1.0                           # rule: a close-up/portrait child fills the frame (layout crops for adults)
         if style == "bald":
             style = "short"                       # rule: children are never bald
     elif age == "teen":
-        bodyk, headk = .88, 1.08
+        bodyk, headk, legk = .88, 1.06, .46
     elif age == "old":
         # rule: old age = grey/white hair, slightly shorter, a forward stoop and a walking cane
         bodyk = .95
         hair = rng.choice([GREY_HAIR, (235, 235, 235), (170, 170, 175)])
         if style == "cap":
             style = "short"
-        if not hand_item and inst.pose != "sitting":
+        if not hand_item and not holding and inst.pose != "sitting":
             hand_item = "cane"
+    if hair_named:
+        hair = hair_named                         # rule: a hair colour named in the prompt beats role/age/rng hair
+        if style == "bald":
+            style = "short"
     if hat in ("chef", "wizard", "witch") or hand_item == "staff":
         bodyk *= .86                              # rule: tall hats/staffs must fit inside the box, so the body shrinks
     elif hat in ("crown", "tricorn", "cowboy", "fire", "police"):
         bodyk *= .93
     h = H * bodyk
-    stoop = h * .025 * f if age == "old" else 0
+    stoop = h * .03 * f if age == "old" else 0
 
     pose = "sitting" if in_chair else inst.pose
     if R.get("arms") == "up" and pose in (None, "standing"):
         pose = "arms_up"
-    seated_on = pose == "sitting" and inst.bound is not None and inst.rel == "on"
-    far = lambda c: scale(c, .78)                # rule: limbs on the far side are darker, giving 3/4 depth
+    seated_on = pose == "sitting" and bound is not None and inst.rel == "on"
+    astride = seated_on and bc in ("horse", "camel", "elephant", "donkey", "pony", "bicycle", "motorcycle", "snowmobile", "scooter")
+    handlebar = seated_on and bc in ("bicycle", "motorcycle", "snowmobile", "scooter")
+    far = lambda c: scale(c, .76)                # rule: limbs on the far side are darker, giving 3/4 depth
     if dress and pose == "sitting":
         pants = shirt                             # rule: seated gown/robe: the cloth covers the thighs
-    lr = h * .043                                # limb radius
-    ar = h * .036                                # arm radius
-    if role_name == "knight":
-        lr, ar = lr * 1.15, ar * 1.2              # rule: armour bulks the limbs
+    bulk = 1.15 if role_name == "knight" else 1.0     # rule: armour bulks the limbs
+    big = h > 110                                 # portrait / close-up scale: fold lines and fine detail switch on
+    # rule: in close-ups of a coloured outfit, skin and hair get their own pixel id so the colour-fidelity pass
+    # (which pulls skin-like browns toward red/orange) can never repaint the face; the outfit alone carries the colour
+    base_id = cv.cur_id
+    skin_id = (base_id - .5) if (big and pcol is not None and base_id is not None) else base_id
 
-    hip_y = y - h * .48
-    sh_y = y - h * .80
-    torso_x = x
+    def skin_ids(on):
+        cv.cur_id = skin_id if on else base_id
+
+    # ---- skeleton (top-down): head top at y - h, so worn hats/sunglasses anchored by the layout still fit
+    ry = h * .082 * headk
+    rx = h * .071 * headk
+    neck_len = h * (.03 if age != "child" else .022)
+    torso_len = h * (1 - legk) - 2 * ry - neck_len
     if pose == "sitting":
-        hip_y = y if seated_on else y - h * .05
-        sh_y = hip_y - h * .31
+        hip_y = y if seated_on else y - h * .06
+        sh_y = hip_y - torso_len
         torso_x = x - f * h * .04
     else:
-        lean = {"running": .05, "walking": .015}.get(pose, 0) * f * h
-        torso_x = x + lean
+        hip_y = y - h * legk
+        sh_y = hip_y - torso_len
+        torso_x = x
+    lean = {"running": .07, "walking": .015}.get(pose, 0) * f * h + stoop
+    if handlebar:
+        lean += f * h * .07                       # rule: a cyclist leans forward over the handlebar
+    scx = torso_x + lean                          # shoulder centre (leans with gait / stoop)
+    head_cx = scx + stoop * .8 + f * rx * .08
+    head_cy = sh_y - neck_len - ry * .96
+    # body widths: men broad-shouldered, women narrower waist and fuller hips, children stubby
+    if age == "child":
+        sw, tw, hw = h * .125, h * .1, h * .1
+    elif fem:
+        sw, tw, hw = h * .108, h * .072, h * .098
+    else:
+        sw, tw, hw = h * .128, h * .094, h * .092
+    if role_name == "knight":
+        sw, tw = sw * 1.08, tw * 1.08
+    ar = h * .034 * bulk * (1.15 if age == "child" else 1.0)
+    lr = h * .045 * bulk * (1.1 if age == "child" else 1.0)
+    waist_y = sh_y + (hip_y - sh_y) * .62
+
+    def tcx(py):                                  # torso centre line at height py
+        t = (py - sh_y) / max(1e-3, hip_y - sh_y)
+        t = 0 if t < 0 else 1 if t > 1 else t
+        return scx + (torso_x - scx) * t
 
     # ---- cape behind everything
     if cape:
         cb = (hip_y + h * .02) if pose == "sitting" else y - h * (.02 if dress else .12)
-        cw0, cw1 = h * .12, h * (.2 if dress else .16)
-        cx0 = torso_x - f * h * .02
+        cw0, cw1 = sw * 1.0, h * (.2 if dress else .16)
+        cx0 = scx - f * h * .02
         cv.poly([(cx0 - cw0, sh_y + h * .01), (cx0 + cw0, sh_y + h * .01), (cx0 + cw1, cb), (cx0 - cw1, cb)],
                 lambda px, py: L.shade(cape, (px - cx0) / (cw1 * 2), .1, .85))
         if role_name in ("king", "queen"):
@@ -527,142 +843,232 @@ def draw_person(cv, ctx, inst):
             cv.capsule(cx0 - cw1, cb - h * .015, cx0 + cw1, cb - h * .015, h * .022, (245, 245, 240))
             for k in range(-2, 3):
                 cv.ellipse(cx0 + k * cw1 * .4, cb - h * .015, max(.5, h * .007), max(.5, h * .009), BLACK)
+    bpc = None
     if R.get("backpack") is not None:
         bpc = R["backpack"] if R["backpack"] is not True else (pcol if pcol and main != "top" else (60, 110, 190))
         if bpc == shirt:
             bpc = (230, 120, 40)
-        bx = torso_x - f * h * .13
-        lit_ellipse(cv, L, bx, sh_y + h * .13, h * .085, h * .14, bpc)
+        lit_ellipse(cv, L, scx - f * sw * 1.05, sh_y + h * .13, h * .085, h * .14, bpc)
+
+    # ---- hair that hangs behind the shoulders
+    if hat not in ("ninja", "helm") and role_name != "knight":
+        _hair_back(cv, L, style, head_cx, head_cy, rx, ry, f, hair, sh_y, h)
 
     # ---- legs
-    if pose == "sitting":
-        _ground_shadow(cv, x + f * h * .05, y if not seated_on else y + h * .02, h * .16, h * .025)
-        hx = torso_x
-        for s, col in ((-1, far(pants)), (1, pants)):
-            kx, ky = hx + f * h * .2 + s * h * .02, hip_y - (h * .02 if seated_on else h * .14)
-            cv_foot_y = hip_y + (h * .22 if seated_on else h * .03)
-            fx = kx + f * h * (.02 if seated_on else .07)
-            lit_capsule(cv, L, hx + s * h * .025, hip_y - h * .03, kx, ky, lr * 1.05, col)
-            shin = col if not R.get("shorts") else (skin if s > 0 else far(skin))
-            lit_capsule(cv, L, kx, ky, fx, cv_foot_y - h * .02, lr * .9, shin)
-            lit_ellipse(cv, L, fx + f * h * .025, cv_foot_y - h * .015, h * .045, h * .022, shoes if s > 0 else far(shoes))
-    else:
-        _ground_shadow(cv, x, y, h * .14, h * .022)
-        stride = {"walking": .09, "running": .15}.get(pose, 0)
-        for s, col in ((-1, far(pants)), (1, pants)):
-            hipx = x + s * h * .045
+    l1 = l2 = (h * legk - h * .045) * .502       # rule: thigh = shin, a hair longer than the straight leg so knees soften
+    foot_u = h * .042 * (1.1 if age == "child" else 1.0)
+    bs = 1.5 if R.get("big_shoes") else 1.0       # rule: clowns wear huge shoes
+    shorts = R.get("shorts")
+
+    def leg(s, front):
+        col = pants if front else far(pants)
+        skc = skin if front else far(skin)
+        sc = shoes if front else far(shoes)
+        hip = (torso_x + s * hw * .42, hip_y + h * .01)
+        if pose == "sitting":
+            if astride:
+                # rule: riding = astride: thigh angled down-forward along the flank, shin hanging, foot slightly back
+                knee = (hip[0] + f * l1 * .6, hip[1] + l1 * .72)
+                foot = (knee[0] - f * l2 * .12, knee[1] + l2 * .95)
+            elif seated_on:
+                # rule: sitting on a seat = thighs level forward, shins hang down to the floor
+                knee = (hip[0] + f * l1 * .97 + s * h * .01, hip[1] - h * .015)
+                foot = (knee[0] + f * h * .02, knee[1] + l2 * .97)
+            else:
+                # rule: sitting on the ground = knees drawn up, feet flat in front
+                foot = (hip[0] + f * h * .32 + s * h * .02, y - h * .02)
+                knee = _knee(hip, foot, l1, l2, f)
+        else:
             if pose == "running":
                 # rule: running = near leg reaches forward with a bent knee, far leg kicks up behind
-                if s > 0:
-                    kx, ky = hipx + f * h * .11, y - h * .29
-                    fx, fy = kx + f * h * .03, y
+                foot = (x + f * h * .17, y - h * .03) if front else (x - f * h * .2, y - h * .17)
+                if front:
+                    knee = _knee(hip, foot, l1, l2, f)
                 else:
-                    kx, ky = hipx - f * h * .02, y - h * .24
-                    fx, fy = hipx - f * h * .17, y - h * .13
-            elif stride:
-                # rule: walking = scissor legs; the near leg goes forward, the far leg back
-                fx = x + f * s * h * stride * 1.2
-                kx = (hipx + fx) / 2 + f * h * .01
-                ky, fy = y - h * .25, y
+                    knee = (hip[0] - f * h * .02, hip[1] + l1 * .97)
+            elif pose == "walking":
+                # rule: walking = scissor legs; the near leg steps forward, the far leg pushes off behind
+                foot = (x + f * h * .1, y - h * .035) if front else (x - f * h * .085, y - h * .045)
+                knee = _knee(hip, foot, l1, l2, f)
             else:
-                fx = x + s * h * .055
-                kx, ky, fy = (hipx + fx) / 2, y - h * .25, y
-            lit_capsule(cv, L, hipx, hip_y, kx, ky, lr * 1.08, col)
-            shin = col if not R.get("shorts") else (skin if s > 0 else far(skin))
-            if dress == "tutu":
-                shin = col
-            lit_capsule(cv, L, kx, ky, fx, fy - h * .045, lr * .95, shin)
-            sc = shoes if s > 0 else far(shoes)
-            if R.get("boots"):
-                # rule: boots = the shoe colour runs up the shin, a clear "costume" cue (cowboy, pirate, firefighter)
-                cv.capsule(kx + (fx - kx) * .45, ky + (fy - ky) * .45, fx, fy - h * .04, lr * 1.05, sc)
-            bs = 1.5 if R.get("big_shoes") else 1.0   # rule: clowns wear huge shoes
-            lit_ellipse(cv, L, fx + f * h * .022 * bs, fy - h * .02, h * .048 * bs, h * .024 * max(1, bs * .8), sc)
+                foot = (x + s * h * .05 + (f * h * .012 if front else 0), y - h * .035)
+                knee = _knee(hip, foot, l1, l2, f)
+        if shorts:
+            _taper(cv, L, knee[0], knee[1], foot[0], foot[1], lr * .8, lr * .62, skc)
+            _taper(cv, L, hip[0], hip[1], knee[0], knee[1], lr * 1.12, lr * .85, skc)
+            mk = (hip[0] + (knee[0] - hip[0]) * .6, hip[1] + (knee[1] - hip[1]) * .6)
+            _taper(cv, L, hip[0], hip[1], mk[0], mk[1], lr * 1.2, lr * 1.08, col)
+        else:
+            shin_c = col
+            _taper(cv, L, knee[0], knee[1], foot[0], foot[1], lr * .88, lr * .72, shin_c)
+            _taper(cv, L, hip[0], hip[1], knee[0], knee[1], lr * 1.15, lr * .9, col)
+            if big and pose != "sitting":
+                # rule: trouser crease = a soft fold at the knee
+                cv.capsule(knee[0] - f * lr * .3, knee[1] - lr * .4, knee[0] + f * lr * .2, knee[1] + lr * .3, max(.5, lr * .1),
+                           scale(col, .8), alpha=.6)
+        if R.get("boots"):
+            # rule: boots = the shoe colour runs up the shin, a clear "costume" cue (cowboy, pirate, firefighter)
+            bk = (knee[0] + (foot[0] - knee[0]) * .4, knee[1] + (foot[1] - knee[1]) * .4)
+            _taper(cv, L, bk[0], bk[1], foot[0], foot[1], lr * 1.0, lr * .85, sc)
+        _shoe(cv, L, foot[0], foot[1], foot_u, f, sc, bs)
+        return knee, foot
+
+    if pose == "sitting":
+        _ground_shadow(cv, x + f * h * .05, y if not seated_on else y + h * .02, h * .16, h * .025)
+    else:
+        _ground_shadow(cv, x, y, h * .15, h * .024)
+    leg(-f, False)
+    # pelvis joins the legs (same cloth as the trousers)
+    if not (dress and pose != "sitting"):
+        pc = pants
+        cv.poly([(torso_x - hw * .98, hip_y - h * .04), (torso_x + hw * .98, hip_y - h * .04), (torso_x + hw, hip_y + h * .04),
+                 (torso_x + hw * .3, hip_y + h * .075), (torso_x - hw * .3, hip_y + h * .075), (torso_x - hw, hip_y + h * .04)],
+                lambda px, py: L.shade(pc, (px - torso_x) / (hw * 1.6), .15, .95))
+    knee_n, foot_n = leg(f, True)
+    if pose == "sitting" and not astride and (skirt or dress in ("gown", "robe")):
+        # rule: a seated skirt/robe drapes over the thighs to the knees
+        sc_ = pants if not dress else shirt
+        cv.poly([(torso_x - hw * 1.05, hip_y - h * .05), (torso_x + hw * 1.05, hip_y - h * .05),
+                 (knee_n[0] + f * lr * 1.3, knee_n[1] - lr * 1.3), (knee_n[0] + f * lr * 1.2, knee_n[1] + lr * 1.6),
+                 (torso_x - f * hw, hip_y + h * .06)], lambda px, py: L.shade(sc_, 0, -.2, .95))
+    if pose != "sitting":
         if skirt:
-            cv.poly([(torso_x - h * .1, hip_y - h * .04), (torso_x + h * .1, hip_y - h * .04),
-                     (torso_x + h * .14, y - h * .3), (torso_x - h * .14, y - h * .3)], L.shade(pants, 0, .2, .95))
+            # rule: skirt = A-line from the waist to above the knee with a gently curved hem and soft folds
+            top_y, hem_y = waist_y + h * .02, y - h * .26
+            sw0, sw1 = tw * 1.08, hw * 1.55
+            pts = [(torso_x - sw0, top_y), (torso_x + sw0, top_y)]
+            for k in range(7):
+                t = k / 6
+                pts.append((torso_x + sw1 - t * sw1 * 2, hem_y + math.sin(t * math.pi) * h * .015))
+            cv.poly(pts, lambda px, py: L.shade(pants, (px - torso_x) / (sw1 * 1.4), .1, .95))
+            if big or h > 50:
+                for k in (-1, 1):
+                    cv.capsule(torso_x + k * sw0 * .4, top_y + h * .03, torso_x + k * sw1 * .55, hem_y - h * .005, max(.5, h * .004),
+                               scale(pants, .8), alpha=.55)
         if dress == "gown":
-            # rule: gown = bell skirt from the waist to the floor, flaring wider than the shoulders
+            # rule: gown = bell skirt from the waist to the floor, flaring wider than the shoulders, with folds
             gw = h * .2
-            cv.poly([(torso_x - h * .085, hip_y - h * .05), (torso_x + h * .085, hip_y - h * .05),
-                     (torso_x + gw * .8, y - h * .2), (torso_x + gw, y - h * .01), (torso_x - gw, y - h * .01),
-                     (torso_x - gw * .8, y - h * .2)],
-                    lambda px, py: L.shade(shirt, (px - torso_x) / (gw * 1.8), .1, .9))
+            pts = [(torso_x - tw, waist_y), (torso_x + tw, waist_y), (torso_x + gw * .8, y - h * .2), (torso_x + gw, y - h * .01)]
+            for k in range(1, 6):
+                t = k / 6
+                pts.append((torso_x + gw - t * gw * 2, y - h * .01 + math.sin(t * math.pi * 3) * h * .008))
+            pts += [(torso_x - gw, y - h * .01), (torso_x - gw * .8, y - h * .2)]
+            cv.poly(pts, lambda px, py: L.shade(shirt, (px - torso_x) / (gw * 1.8), .1, .9))
+            for k in (-1, 0, 1):
+                cv.capsule(torso_x + k * tw * .5, waist_y + h * .05, torso_x + k * gw * .62, y - h * .03, max(.5, h * .005),
+                           scale(shirt, .78), alpha=.55)
             cv.capsule(torso_x - gw, y - h * .02, torso_x + gw, y - h * .02, h * .02, L.shade(scale(shirt, .85), 0, .3, .9))
         elif dress == "robe":
             # rule: robe = one long cloth from shoulders to the ankles, only the shoe tips show
             rw = h * .16
-            cv.poly([(torso_x - h * .11, sh_y + h * .03), (torso_x + h * .11, sh_y + h * .03),
+            cv.poly([(scx - sw * .9, sh_y + h * .03), (scx + sw * .9, sh_y + h * .03),
                      (torso_x + rw, y - h * .03), (torso_x - rw, y - h * .03)],
                     lambda px, py: L.shade(shirt, (px - torso_x) / (rw * 1.8), .05, .9))
+            cv.capsule(torso_x + f * rw * .2, waist_y, torso_x + f * rw * .35, y - h * .05, max(.5, h * .005), scale(shirt, .75), alpha=.6)
         elif dress == "tutu":
             # rule: tutu = a wide flat flared disc at the hips (ballerina)
-            cv.ellipse(torso_x, hip_y + h * .03, h * .17, h * .05, L.shade(lighter(shirt, .3), 0, -.3, .9))
-            cv.ellipse(torso_x, hip_y + h * .05, h * .15, h * .035, L.shade(shirt, 0, .3, .9))
+            cv.ellipse(torso_x, hip_y - h * .01, h * .17, h * .05, L.shade(lighter(shirt, .3), 0, -.3, .9))
+            cv.ellipse(torso_x, hip_y + h * .01, h * .15, h * .035, L.shade(shirt, 0, .3, .9))
 
-    # ---- arms (far arm behind torso)
-    sw = h * .115
+    # ---- arms
     if R.get("puff"):
         sleeves = False
     sleeve_c = coat or (vest and shirt) or shirt
     if role_name == "knight":
         sleeve_c = metal
+    ua, fa = h * .16, h * .14                    # upper arm / forearm lengths
+
+    def arm_angles(s, front):
+        """(upper, fore) bone angles; 0 = hanging straight down, positive = toward +x."""
+        if handlebar:
+            return f * .75, f * 1.35              # rule: on a bike the arms reach forward to the handlebar
+        if astride:
+            return f * .45, f * 1.3               # rule: on a horse the hands hold the reins in front
+        if front and holding in ("umbrella", "kite", "balloon", "flag"):
+            return f * .55, f * 2.35              # rule: an umbrella/kite string is held up in front at shoulder height
+        if holding and holding not in ("umbrella", "kite", "balloon", "flag"):
+            return (f * .2, f * 1.75) if front else (f * .12, f * 1.6)   # rule: small things (a book) held at chest height
+        if pose == "running":
+            # rule: running arms pump with 90-degree elbows, opposite to the legs
+            return (-f * .7, f * .9) if front else (f * .6, f * 2.2)
+        if pose == "walking":
+            return (-f * .3, -f * .05) if front else (f * .3, f * .6)
+        if pose == "sitting":
+            return f * .12, f * 1.05              # rule: seated hands rest on the lap
+        if pose == "arms_up":
+            # rule: dancer: both arms raised in an arch above the head
+            return s * 2.8, -s * 2.25
+        if front and hand_item in ("sword", "cutlass", "sceptre", "flask", "ninja_sword"):
+            return f * .3, f * 1.45               # rule: the near arm bends forward to hold a raised prop
+        if front and hand_item in ("staff", "pitchfork", "broom"):
+            return f * .3, f * 1.1
+        if front and hand_item == "cane":
+            return f * .3, f * .45
+        if front and hand_item == "briefcase":
+            return f * .05, f * .05
+        # rule: relaxed arms hang slightly away from the body, elbows soft, hands a little forward
+        if big:
+            return s * .04 - f * .03, s * .0 + f * .16   # close up: arms rest nearer the body
+        return s * .1 - f * .05, s * .04 + f * .2
 
     def arm(s, front):
         col_sleeve = sleeve_c if front else far(sleeve_c)
         col_skin = skin if front else far(skin)
         if role_name == "knight":
             col_skin = scale(metal, .85) if front else far(metal)
-        elif role_name in ("ninja",):
+        elif role_name == "ninja":
             col_skin = BLACK
-        ax, ay = torso_x + stoop * .5 + s * sw, sh_y + h * .03
-        if pose == "running":
-            sx = f * s * .1
-            ex, ey = ax + h * sx, ay + h * .14
-            hx2, hy2 = ex + f * h * .09, ey - h * .05
-        elif pose == "walking":
-            ex, ey = ax + f * s * h * .045 + s * h * .015, ay + h * .15
-            hx2, hy2 = ex + f * s * h * .04, ey + h * .13
-        elif pose == "sitting":
-            ex, ey = ax + s * h * .02 + f * h * .02, ay + h * .15
-            hx2, hy2 = ex + f * h * .1, ey + h * .06
-        elif pose == "arms_up":
-            # rule: dancer: both arms raised in an arch above the head
-            ex, ey = ax + s * h * .07, ay - h * .1
-            hx2, hy2 = ax + s * h * .03, ay - h * .25
-        elif front and hand_item in ("sword", "cutlass", "sceptre", "flask", "ninja_sword"):
-            # rule: the near arm bends forward to hold a raised prop
-            ex, ey = ax + f * h * .03, ay + h * .15
-            hx2, hy2 = ex + f * h * .1, ey + h * .02
-        elif front and hand_item in ("staff", "pitchfork", "broom"):
-            ex, ey = ax + f * h * .04, ay + h * .13
-            hx2, hy2 = ex + f * h * .06, ey + h * .03
-        elif front and hand_item == "cane":
-            ex, ey = ax + f * h * .04, ay + h * .15
-            hx2, hy2 = ex + f * h * .05, ey + h * .12
-        else:
-            # rule: relaxed arms hang slightly away from the body so the silhouette shows a gap
-            ex, ey = ax + s * h * .03, ay + h * .155
-            hx2, hy2 = ex + s * h * .015, ey + h * .15
+        a1, a2 = arm_angles(s, front)
+        sho = (scx + s * (sw - ar * 1.05), sh_y + h * .012 + ar)
+        elb = _seg(sho, ua, a1)
+        wri = _seg(elb, fa, a2)
+        wide = 1.3 if dress == "robe" else 1.0
         if R.get("puff"):
-            lit_ellipse(cv, L, ax, ay + h * .015, ar * 1.6, ar * 1.5, col_sleeve)   # rule: princess puff sleeves
-        wide = 1.35 if dress == "robe" else 1.0
+            lit_ellipse(cv, L, sho[0], sho[1], ar * 1.7, ar * 1.55, col_sleeve)   # rule: princess puff sleeves
         if sleeves:
-            lit_capsule(cv, L, ax, ay, ex, ey, ar * 1.1 * wide, col_sleeve)
-            lit_capsule(cv, L, ex, ey, hx2, hy2, ar * wide, col_sleeve)
+            _taper(cv, L, elb[0], elb[1], wri[0], wri[1], ar * .98 * wide, ar * .82 * wide, col_sleeve)
+            _taper(cv, L, sho[0], sho[1], elb[0], elb[1], ar * 1.15 * wide, ar * 1.0 * wide, col_sleeve)
+            if big:
+                # rule: sleeve fold at the elbow crease + a darker cuff
+                cv.capsule(elb[0] - ar * .5, elb[1] - ar * .2, elb[0] + ar * .5, elb[1] + ar * .2, max(.5, ar * .12),
+                           scale(col_sleeve, .78), alpha=.6)
+                cv.capsule(wri[0] - (wri[0] - elb[0]) * .12, wri[1] - (wri[1] - elb[1]) * .12, wri[0], wri[1], ar * .85 * wide,
+                           L.shade(scale(col_sleeve, .9), 0, 0, .8))
         else:
-            lit_capsule(cv, L, ex, ey, hx2, hy2, ar * .85, col_skin)
-            lit_capsule(cv, L, ax, ay, (ax + ex) / 2 + (ex - ax) * .1, (ay + ey) / 2 + (ey - ay) * .1, ar * 1.15, col_sleeve)
-        hand_c = col_skin
-        if role_name in ("knight",):
-            hand_c = scale(metal, .8)
-        lit_ellipse(cv, L, hx2, hy2 + h * .012, ar * 1.05, ar * 1.15, hand_c)
-        return hx2, hy2 + h * .012
+            _taper(cv, L, elb[0], elb[1], wri[0], wri[1], ar * .9, ar * .72, col_skin)
+            mid = (sho[0] + (elb[0] - sho[0]) * .45, sho[1] + (elb[1] - sho[1]) * .45)
+            _taper(cv, L, mid[0], mid[1], elb[0], elb[1], ar * .98, ar * .9, col_skin)
+            _taper(cv, L, sho[0], sho[1], mid[0], mid[1], ar * 1.16, ar * 1.08, col_sleeve)
+        hand_c = col_skin if role_name != "knight" else scale(metal, .8)
+        hx2, hy2 = _seg(wri, ar * .75, a2)
+        skin_ids(True)
+        lit_ellipse(cv, L, hx2, hy2, ar * 1.0, ar * 1.12, hand_c, rot=a2 * -.3)
+        if big:
+            # rule: close up, the hand gets a thumb on the front edge
+            tx_, ty_ = hx2 + f * ar * .75, hy2 - ar * .3
+            lit_ellipse(cv, L, tx_, ty_, ar * .38, ar * .5, hand_c, rot=f * .5)
+        skin_ids(False)
+        return hx2, hy2
 
     arm(-f, False)
-    # ---- torso
-    tw = h * .088
-    tx0 = torso_x + stoop * .5
+
+    # ---- torso: shoulders rounded, chest tapering to the waist, out again at the hips
+    # rule: shoulders slope down from the neck (trapezius) into a rounded deltoid, never a square corner
+    prof = [(-h * .016, rx * .42), (-h * .006, sw * .55), (h * .008, sw * .82), (h * .028, sw * .97), (h * .055, sw), (h * .11, sw * .94),
+            ((waist_y - sh_y), tw), ((hip_y - sh_y) + h * .03, hw)]
+    if age == "child":
+        prof[-2] = ((waist_y - sh_y), tw * 1.02)
+    right = [(tcx(sh_y + dy) + w, sh_y + dy) for dy, w in prof]
+    left = [(tcx(sh_y + dy) - w, sh_y + dy) for dy, w in prof][::-1]
+    t_pts = right + left
+    tx0 = scx
+
+    def width_at(py):
+        for (d0, w0), (d1, w1) in zip(prof, prof[1:]):
+            if py - sh_y <= d1:
+                t = (py - sh_y - d0) / max(1e-3, d1 - d0)
+                return w0 + (w1 - w0) * max(0, min(1, t))
+        return prof[-1][1]
 
     def torso_col(px, py):
         base = shirt
@@ -671,6 +1077,8 @@ def draw_person(cv, ctx, inst):
             base = shirt if int((py - sh_y) / max(1.2, h * .035)) % 2 == 0 else (200, 40, 45)
         elif stripes == "reflect" and abs((py - sh_y) - h * .2) < h * .018:
             base = (235, 235, 210)               # rule: firefighter coat = reflective silver band round the middle
+        elif stripes == "jersey" and abs((px - tcx(py)) - f * h * .0) < h * .012:
+            base = WHITE if sum(shirt) < 600 else (40, 40, 46)   # rule: athlete jersey = a contrasting centre stripe
         elif R.get("camo"):
             n = fbm(px * 6.0 / max(h, 1), py * 6.0 / max(h, 1), 2)
             base = scale(shirt, .7) if n > .58 else ((150, 140, 95) if n < .4 else shirt)
@@ -681,56 +1089,76 @@ def draw_person(cv, ctx, inst):
         elif R.get("plaid"):
             if int((px - tx0) / max(1, h * .03)) % 2 == 0 or int((py - sh_y) / max(1, h * .03)) % 2 == 0:
                 base = scale(shirt, .75)
-        return L.shade(base, (px - tx0) / (sw * 1.6), -.15 + .3 * (py - sh_y) / max(1, hip_y - sh_y), .9)
-    cv.poly([(tx0 - sw, sh_y + h * .02), (tx0 + sw, sh_y + h * .02), (tx0 + tw, hip_y + h * .02),
-             (tx0 - tw, hip_y + h * .02)], torso_col)
-    lit_capsule(cv, L, tx0 - sw + h * .02, sh_y + h * .035, tx0 + sw - h * .02, sh_y + h * .035, h * .04,
-                shirt if stripes != "pirate" else shirt)
-    if not skirt and pose != "sitting" and not dress:
-        cv.capsule(tx0 - tw, hip_y + h * .02, tx0 + tw, hip_y + h * .02, h * .018, L.shade(pants, 0, -.2, .9))
+        u = (px - tcx(py)) / max(1e-3, width_at(py) * 1.1)
+        u = -1 if u < -1 else 1 if u > 1 else u
+        v = -.35 + .5 * (py - sh_y) / max(1, hip_y - sh_y)
+        return L.shade(base, u, v, math.sqrt(max(.05, 1 - u * u)))
+    cv.poly(t_pts, torso_col)
+    if big and not R.get("armour") and role_name not in ("knight",):
+        # rule: cloth folds = soft darker creases from the near armpit toward the waist and pull lines at the belt
+        fc = scale(shirt, .8)
+        for k in (0, 1):
+            ax_, ay_ = tcx(sh_y + h * .12) + f * sw * (.7 - k * .12), sh_y + h * (.12 + k * .05)
+            cv.capsule(ax_, ay_, tcx(waist_y) + f * tw * (.25 - k * .2), waist_y + h * (.02 + k * .03), max(.5, h * .004), fc, alpha=.5)
+        cv.capsule(tcx(sh_y + h * .14) - f * sw * .75, sh_y + h * .13, tcx(waist_y) - f * tw * .45, waist_y, max(.5, h * .004), fc, alpha=.4)
+    if not skirt and not dress:
+        if pose != "sitting":
+            # waistband where shirt meets trousers
+            cv.capsule(torso_x - hw * .95, hip_y - h * .035, torso_x + hw * .95, hip_y - h * .035, h * .014, L.shade(pants, 0, -.2, .9))
     if R.get("suit"):
         # rule: suit = dark jacket with a white shirt V and lapels
-        cv.poly([(tx0 - h * .045, sh_y + h * .005), (tx0 + h * .045, sh_y + h * .005), (tx0 + f * h * .005, sh_y + h * .15)], WHITE)
+        vx = tx0 + f * h * .005
+        cv.poly([(tx0 - h * .045, sh_y + h * .0), (tx0 + h * .045, sh_y + h * .0), (vx, sh_y + h * .15)], WHITE)
+        for s_ in (-1, 1):
+            cv.poly([(tx0 + s_ * h * .045, sh_y), (tx0 + s_ * h * .06, sh_y + h * .03), (vx + s_ * h * .005, sh_y + h * .15)],
+                    scale(shirt, .75))
     elif coat:
         # rule: lab/doctor coat = long white coat to the knees, open down the front over a coloured shirt
         cb = (hip_y + h * .02) if pose == "sitting" else y - h * .26
-        cw = h * .14
+        cw = hw * 1.45
         cv.poly([(tx0 - sw * 1.02, sh_y + h * .02), (tx0 + sw * 1.02, sh_y + h * .02), (tx0 + cw, cb), (tx0 - cw, cb)],
                 lambda px, py: L.shade(coat, (px - tx0) / (cw * 1.8), 0, .9))
         ox = tx0 + f * h * .025
-        cv.poly([(ox - h * .03, sh_y + h * .01), (ox + h * .03, sh_y + h * .01), (ox + h * .012, hip_y - h * .02),
+        cv.poly([(ox - h * .03, sh_y + h * .0), (ox + h * .03, sh_y + h * .0), (ox + h * .012, hip_y - h * .02),
                  (ox - h * .012, hip_y - h * .02)], L.shade(shirt, 0, 0, .95))
         cv.capsule(ox, hip_y - h * .02, ox, cb, max(.5, h * .006), scale(coat, .75))
+        if big:   # lapels
+            for s_ in (-1, 1):
+                cv.poly([(ox + s_ * h * .03, sh_y), (ox + s_ * h * .055, sh_y + h * .04), (ox + s_ * h * .014, sh_y + h * .11)],
+                        scale(coat, .86))
     elif vest:
         for s in (-1, 1):
             cv.poly([(tx0 + s * sw * .95, sh_y + h * .03), (tx0 + s * h * .025, sh_y + h * .05),
-                     (tx0 + s * h * .03, hip_y), (tx0 + s * tw, hip_y)], L.shade(vest, s * .4, 0, .9))
+                     (tx0 + s * h * .03, hip_y - h * .02), (torso_x + s * hw, hip_y - h * .02)], L.shade(vest, s * .4, 0, .9))
     elif tabard:
         # rule: knight's tabard = a coloured tunic over the armour, with a light cross
-        cv.poly([(tx0 - sw * .8, sh_y + h * .04), (tx0 + sw * .8, sh_y + h * .04), (tx0 + tw * 1.1, y - h * .33),
-                 (tx0 - tw * 1.1, y - h * .33)], lambda px, py: L.shade(tabard, (px - tx0) / (sw * 1.6), 0, .9))
-        cv.capsule(tx0, sh_y + h * .07, tx0, y - h * .37, max(.6, h * .016), (240, 230, 200))
+        cv.poly([(tx0 - sw * .78, sh_y + h * .04), (tx0 + sw * .78, sh_y + h * .04), (torso_x + tw * 1.1, y - h * .33),
+                 (torso_x - tw * 1.1, y - h * .33)], lambda px, py: L.shade(tabard, (px - tx0) / (sw * 1.6), 0, .9))
+        cv.capsule(tx0, sh_y + h * .07, torso_x, y - h * .37, max(.6, h * .016), (240, 230, 200))
         cv.capsule(tx0 - tw * .8, sh_y + h * .14, tx0 + tw * .8, sh_y + h * .14, max(.6, h * .016), (240, 230, 200))
     elif R.get("overalls"):
         # rule: overalls = denim bib on the chest with two straps over the shoulders
-        cv.poly([(tx0 - h * .06, sh_y + h * .1), (tx0 + h * .06, sh_y + h * .1), (tx0 + tw, hip_y + h * .03),
-                 (tx0 - tw, hip_y + h * .03)], L.shade(pants, 0, 0, .95))
+        cv.poly([(tx0 - h * .06, sh_y + h * .1), (tx0 + h * .06, sh_y + h * .1), (torso_x + hw, hip_y + h * .03),
+                 (torso_x - hw, hip_y + h * .03)], L.shade(pants, 0, 0, .95))
         for s in (-1, 1):
             cv.capsule(tx0 + s * h * .05, sh_y + h * .11, tx0 + s * h * .07, sh_y + h * .02, max(.6, h * .016), pants)
     elif dress != "robe" and role_name not in ("knight", "ninja", "clown"):
         # rule: a small V neckline in skin tone reads as "shirt" rather than a coloured block
-        cv.poly([(tx0 - h * .03, sh_y + h * .005), (tx0 + h * .03, sh_y + h * .005), (tx0 + f * h * .005, sh_y + h * .05)], skin)
+        cv.poly([(tx0 - rx * .5, sh_y - h * .006), (tx0 + rx * .5, sh_y - h * .006), (tx0 + f * h * .005, sh_y + h * .045)], skin)
+        if big:   # collar edge
+            for s_ in (-1, 1):
+                cv.capsule(tx0 + s_ * rx * .5, sh_y - h * .004, tx0 + f * h * .005, sh_y + h * .045, max(.5, h * .004), scale(shirt, .78))
     if R.get("buttons"):
         for k in range(3):                         # chef's double-breasted buttons
             for s in (-1, 1):
                 cv.ellipse(tx0 + f * h * .01 + s * h * .025, sh_y + h * (.08 + k * .07), max(.5, h * .007), max(.5, h * .007), (150, 150, 150))
     belt = R.get("belt")
     if belt and pose != "sitting":
-        bc = (200, 40, 40) if belt == "red" else (50, 38, 30)
-        cv.capsule(tx0 - tw, hip_y, tx0 + tw, hip_y, max(.6, h * .016), bc)
+        bcol = (200, 40, 40) if belt == "red" else (50, 38, 30)
+        cv.capsule(torso_x - hw, hip_y - h * .03, torso_x + hw, hip_y - h * .03, max(.6, h * .016), bcol)
         if belt is True:
-            cv.ellipse(tx0 + f * h * .01, hip_y, max(.6, h * .014), max(.6, h * .012), GOLD)
-    if R.get("backpack") is not None and pose != "sitting":
+            cv.ellipse(torso_x + f * h * .01, hip_y - h * .03, max(.6, h * .014), max(.6, h * .012), GOLD)
+    if bpc is not None and pose != "sitting":
         # rule: backpack straps cross the front of the shoulders so the bag reads even though it is behind the body
         for s_ in (-1, 1):
             cv.capsule(tx0 + s_ * h * .07, sh_y + h * .02, tx0 + s_ * h * .06, sh_y + h * .17, max(.6, h * .016), scale(bpc, .8))
@@ -739,9 +1167,9 @@ def draw_person(cv, ctx, inst):
     neck = R.get("neck")
     if neck == "tie":
         tc = (180, 30, 40) if pcol is None else (200, 40, 45) if sum(shirt) > 200 else (180, 30, 40)
-        cv.poly([(tx0 + f * h * .005 - h * .012, sh_y + h * .02), (tx0 + f * h * .005 + h * .012, sh_y + h * .02),
-                 (tx0 + f * h * .005 + h * .016, sh_y + h * .13), (tx0 + f * h * .005, sh_y + h * .16),
-                 (tx0 + f * h * .005 - h * .016, sh_y + h * .13)], tc)
+        vx = tx0 + f * h * .005
+        cv.poly([(vx - h * .012, sh_y + h * .02), (vx + h * .012, sh_y + h * .02),
+                 (vx + h * .016, sh_y + h * .13), (vx, sh_y + h * .16), (vx - h * .016, sh_y + h * .13)], tc)
     elif neck == "stethoscope":
         # rule: stethoscope = dark tube hanging round the neck down the chest, silver disc at the end
         sc_ = (50, 50, 58)
@@ -751,42 +1179,38 @@ def draw_person(cv, ctx, inst):
     elif neck == "bandana":
         cv.poly([(tx0 - h * .05, sh_y), (tx0 + h * .05, sh_y), (tx0 + f * h * .01, sh_y + h * .07)], (200, 40, 40))
     elif neck == "scarf_red":
-        cv.capsule(tx0 - h * .04, sh_y + h * .01, tx0 + h * .04, sh_y + h * .01, max(.6, h * .018), (210, 50, 45))
+        cv.capsule(tx0 - h * .04, sh_y + h * .005, tx0 + h * .04, sh_y + h * .005, max(.6, h * .018), (210, 50, 45))
     elif neck == "ruff":
         for k in range(-2, 3):                     # clown ruff collar
-            cv.ellipse(tx0 + k * h * .03, sh_y + h * .01, h * .025, h * .02, WHITE if k % 2 else (240, 120, 160))
+            cv.ellipse(tx0 + k * h * .03, sh_y + h * .005, h * .025, h * .02, WHITE if k % 2 else (240, 120, 160))
 
-    # ---- head
-    hk = headk
-    hh = h * hk
-    head_cx = torso_x + stoop * 1.5 + f * hh * .012
-    head_cy = sh_y - (h * .03 + hh * .065)
-    hr_x, hr_y = hh * .066, hh * .077
-    if style in ("long", "pony"):
-        # rule: long hair = a rounded mass behind the head down to the shoulders, drawn BEFORE the neck
-        # (drawn after, it reads as a beard)
-        bx = head_cx - f * hh * .012
-        lit_ellipse(cv, L, bx, head_cy - hh * .005, hr_x * 1.18, hr_y * 1.08, hair)
-        drop = hh * (.1 if style == "long" else .07)
-        # rule: in 3/4 view the hair falls behind the far shoulder, keeping the chin/neck clear
-        wid = hr_x * (.8 if style == "long" else .5)
-        hx0 = bx - f * hr_x * (.4 if style == "long" else .85)
-        cv.poly([(hx0 - wid, head_cy), (hx0 + wid, head_cy), (hx0 + wid * .95, sh_y + drop * .3),
-                 (hx0 - wid * .95, sh_y + drop * .3)], L.shade(hair, -f * .3, 0, .9))
-    neck_c = scale(skin, .9) if role_name not in ("knight", "ninja") else (metal if role_name == "knight" else BLACK)
-    lit_capsule(cv, L, tx0, sh_y + h * .01, head_cx, head_cy + hh * .04, h * .026, neck_c)
+    # ---- neck and head
+    skin_ids(True)
+    neck_c = skin if role_name not in ("knight", "ninja") else (metal if role_name == "knight" else BLACK)
+    nr = rx * (.36 if not fem else .3) * (1.2 if role_name == "knight" else 1)
+    _taper(cv, L, head_cx - f * rx * .05, head_cy + ry * .5, tx0, sh_y + h * .005, nr, nr * 1.08, neck_c)
+    if role_name not in ("knight", "ninja"):
+        # rule: the chin casts a soft shadow on the neck: separates head from body at every size
+        cv.ellipse(head_cx + f * rx * .05, head_cy + ry * .98, nr * 1.05, ry * .2, scale(skin, .78), alpha=.75)
     # arm in front after the neck so a raised prop arm overlaps the chest
+    skin_ids(False)
     near_hand = arm(f, True)
+    skin_ids(True)
+    inst.hand = near_hand
 
     if role_name == "knight":
         # rule: knight = closed steel great-helm (rounded box) with a dark visor slit and a coloured plume
-        kx_, ky_ = head_cx, head_cy - hh * .005
-        hw_, hh_ = hr_x * 1.15, hr_y * 1.12
+        kx_, ky_ = head_cx, head_cy
+        hw_, hh_ = rx * 1.12, ry * 1.08
         cv.poly([(kx_ - hw_, ky_ - hh_ * .6), (kx_ + hw_, ky_ - hh_ * .6), (kx_ + hw_ * .95, ky_ + hh_), (kx_ - hw_ * .95, ky_ + hh_)],
                 lambda px, py: L.shade(metal, (px - kx_) / (hw_ * 2), 0, .9))
         lit_ellipse(cv, L, kx_, ky_ - hh_ * .55, hw_, hh_ * .5, metal)
         cv.capsule(kx_ - hw_ * .75 + f * hw_ * .2, ky_ - hh_ * .05, kx_ + hw_ * .9 * f + f * hw_ * .05, ky_ - hh_ * .05,
                    max(.6, hh_ * .12), (25, 25, 30))
+        if big:   # rule: close-up helm gets breathing holes and a centre ridge
+            cv.capsule(kx_ + f * hw_ * .15, ky_ - hh_ * .9, kx_ + f * hw_ * .15, ky_ + hh_ * .95, max(.5, hh_ * .04), scale(metal, .8))
+            for k in range(3):
+                cv.ellipse(kx_ + f * hw_ * (.45 + k * .15), ky_ + hh_ * .35, max(.5, hh_ * .04), max(.5, hh_ * .04), (25, 25, 30))
         plume = tabard if tabard else (200, 40, 40)
         lit_ellipse(cv, L, kx_ - f * hw_ * .25, ky_ - hh_ * 1.25, hw_ * .5, hh_ * .45, plume)
         hand_x, hand_y = near_hand
@@ -802,77 +1226,90 @@ def draw_person(cv, ctx, inst):
             cv.capsule(sx - h * .06, sy - h * .03, sx + h * .06, sy - h * .03, max(.6, h * .014), (240, 230, 200))
         return
 
-    if style == "bun":
-        lit_ellipse(cv, L, head_cx - f * hh * .015, head_cy - hr_y * 1.05, hh * .035, hh * .03, hair)
-    # rule: 3/4 head = hair mass shifted back, face shifted toward the facing side
     bald = style == "bald" or hat in ("clown", "ninja")
-    if not bald:
-        lit_ellipse(cv, L, head_cx - f * hh * .008, head_cy - hh * .012, hr_x * 1.08, hr_y * 1.02, hair)
     face_c = skin if hat != "clown" else (250, 245, 240)     # rule: clown face paint = white face
     if hat == "ninja":
         # rule: ninja = whole head in a black hood, only a skin-coloured eye slit shows
-        lit_ellipse(cv, L, head_cx, head_cy - hh * .005, hr_x * 1.08, hr_y * 1.05, BLACK)
-        cv.capsule(head_cx - hr_x * .3 + f * hr_x * .25, head_cy + hh * .004, head_cx + f * hr_x * .85, head_cy + hh * .004,
-                   max(.7, hh * .016), skin)
-        cv.capsule(head_cx - f * hr_x * .9, head_cy - hr_y * .3, head_cx - f * hr_x * 1.6, head_cy + hr_y * .2, max(.5, hh * .01), (200, 40, 40))
+        lit_ellipse(cv, L, head_cx, head_cy, rx * 1.08, ry * 1.04, BLACK)
+        cv.capsule(head_cx - rx * .3 + f * rx * .25, head_cy + ry * .08, head_cx + f * rx * .85, head_cy + ry * .08,
+                   max(.7, ry * .22), skin)
+        for e, k in ((1, .55), (-1, .05)):
+            cv.ellipse(head_cx + f * rx * .25 + f * e * rx * .25 + f * rx * k * 0, head_cy + ry * .08, max(.5, rx * .08),
+                       max(.5, ry * .1), (30, 22, 22))
+        cv.capsule(head_cx - f * rx * .9, head_cy - ry * .3, head_cx - f * rx * 1.6, head_cy + ry * .2, max(.5, ry * .13), (200, 40, 40))
     else:
-        lit_ellipse(cv, L, head_cx + f * hh * .009, head_cy + hh * .01, hr_x * .9, hr_y * .88, face_c)
-        if not bald:
-            cv.ellipse(head_cx + f * hh * .004, head_cy - hr_y * .6, hr_x * .9, hr_y * .32, L.shade(hair, 0, -.6, .8))
+        if not bald and style not in ("long", "pony", "bun"):
+            # rule: back of the head: hair mass behind the face (short hair / cap)
+            # (kept above the jaw line, or it reads as a beard)
+            cv.ellipse(head_cx - f * rx * .2, head_cy - ry * .1, rx * .92, ry * .88, _hair_shade(L, hair, head_cx, head_cy, rx, ry))
+        elif not bald:
+            cv.ellipse(head_cx - f * rx * .08, head_cy - ry * .03, rx * 1.06, ry * 1.02, _hair_shade(L, hair, head_cx, head_cy, rx, ry))
+        _head(cv, L, head_cx, head_cy, rx, ry, f, skin, face_c)
         if style == "bald" and age == "old":
             # rule: bald old man keeps grey tufts above the ears
-            cv.ellipse(head_cx - f * hr_x * .55, head_cy - hr_y * .1, hr_x * .45, hr_y * .35, L.shade(hair, 0, -.3, .9))
+            lit_ellipse(cv, L, head_cx - f * rx * .7, head_cy + ry * .02, rx * .36, ry * .32, hair)
+        face = R.get("face")
+        _face(cv, L, head_cx, head_cy, rx, ry, f, skin, hair, eye_c, age == "old", fem,
+              smile=face not in ("beard", "beard_long"))
+        if not bald:
+            hs = style if style != "cap" else "cap_hair"
+            _hair_front(cv, L, hs, head_cx, head_cy, rx, ry, f, hair, age, fem)
         if style == "cap" and not hat:
             capc = scale(shirt, .8) if inst.color else rng.choice(SHIRTS)
-            cv.ellipse(head_cx, head_cy - hr_y * .6, hr_x * 1.05, hr_y * .55, L.shade(capc, 0, -.6, .8))
-            cv.capsule(head_cx + f * hr_x * .3, head_cy - hr_y * .3, head_cx + f * hr_x * 1.5, head_cy - hr_y * .3, hh * .012, scale(capc, .7))
-        cv.ellipse(head_cx - f * hr_x * .72, head_cy + hh * .012, hh * .013, hh * .019, scale(skin, .88))
-        ey = head_cy + hh * .006
-        er = max(hh * .0085, .55)
-        for e in (-1, 1):
-            exx = head_cx + f * hh * .012 + e * hh * .024
-            cv.ellipse(exx, ey, er, er * 1.25, (35, 25, 25))
-        if h > 60 and R.get("face") not in ("beard", "beard_long"):
-            cv.capsule(head_cx + f * hh * .006 - hh * .012, head_cy + hh * .042, head_cx + f * hh * .006 + hh * .012, head_cy + hh * .042,
-                       max(.5, hh * .004), (170, 80, 75))
-            cv.ellipse(head_cx + f * hh * .04, head_cy + hh * .03, hh * .012, hh * .007, (240, 140, 130), alpha=.35)
+            cv.poly(_arc(head_cx - f * rx * .02, head_cy - ry * .2, rx * 1.08, ry * .9, math.pi, 2 * math.pi, 10),
+                    lambda px, py: L.shade(capc, (px - head_cx) / (rx * 1.3), -.6, .8))
+            cv.capsule(head_cx + f * rx * .2, head_cy - ry * .22, head_cx + f * rx * 1.45, head_cy - ry * .15, max(.6, ry * .14),
+                       scale(capc, .7))
     face = R.get("face")
     if face in ("beard", "beard_long", "beard_short"):
-        # rule: beard = a hair-coloured mass under the face; wizards get a long white one down the chest
-        bc = hair if face != "beard_long" else (238, 238, 240)
-        fx_ = head_cx + f * hh * .012
+        # rule: beard = a hair-coloured mass under the face along the jaw; wizards get a long white one down the chest
+        bcl = hair if face != "beard_long" else (238, 238, 240)
+        fx_ = head_cx + f * rx * .2
         if face == "beard_long":
-            cv.poly([(fx_ - hr_x * .8, head_cy + hr_y * .2), (fx_ + hr_x * .8, head_cy + hr_y * .2),
-                     (fx_ + hr_x * .25, sh_y + hh * .13), (fx_ - hr_x * .1, sh_y + hh * .17)],
-                    lambda px, py: L.shade(bc, (px - fx_) / (hr_x * 2), .1, .9))
+            cv.poly([(fx_ - rx * .85, head_cy + ry * .25), (fx_ + rx * .75, head_cy + ry * .25),
+                     (fx_ + rx * .3, sh_y + h * .13), (fx_ - rx * .1, sh_y + h * .17)],
+                    lambda px, py: L.shade(bcl, (px - fx_) / (rx * 2), .1, .9))
         else:
-            k = .7 if face == "beard" else .5
-            cv.ellipse(fx_, head_cy + hr_y * .55, hr_x * .78, hr_y * .48 * k + hr_y * .1, L.shade(bc, 0, .3, .9))
-        cv.capsule(fx_ - hr_x * .35, head_cy + hr_y * .3, fx_ + hr_x * .45, head_cy + hr_y * .3, max(.6, hh * .011), bc)
+            k = .7 if face == "beard" else .45
+            pts = [(head_cx - f * rx * .5, head_cy + ry * .2)]
+            for j in range(9):
+                a = math.pi * j / 8
+                pts.append((fx_ - f * math.cos(a) * rx * .78, head_cy + ry * .55 + math.sin(a) * ry * (.25 + k * .5)))
+            pts.append((head_cx + f * rx * .95, head_cy + ry * .3))
+            pts.append((fx_ + f * rx * .3, head_cy + ry * .55))
+            pts.append((fx_ - f * rx * .3, head_cy + ry * .5))
+            cv.poly(pts, _hair_shade(L, bcl, head_cx, head_cy, rx, ry))
+            if ry >= 4.6:   # mouth stays visible inside the beard
+                cv.capsule(fx_ - rx * .1 + f * rx * .05, head_cy + ry * .66, fx_ + rx * .18 + f * rx * .05, head_cy + ry * .66,
+                           max(.45, ry * .04), (120, 55, 50))
+        cv.capsule(fx_ - rx * .3 + f * rx * .05, head_cy + ry * .47, fx_ + rx * .35 + f * rx * .05, head_cy + ry * .47,
+                   max(.5, ry * .08), bcl)     # moustache
     elif face == "eyepatch":
-        # rule: pirate eyepatch on the near eye + strap across the head
-        ex_ = head_cx + f * hh * .036
-        cv.capsule(head_cx - f * hr_x * .8, head_cy - hr_y * .45, ex_ + f * hr_x * .2, head_cy + hh * .003, max(.5, hh * .007), BLACK)
-        cv.ellipse(ex_, head_cy + hh * .007, max(.8, hh * .018), max(.8, hh * .016), BLACK)
-        cv.ellipse(head_cx + f * hh * .012, head_cy + hr_y * .6, hr_x * .7, hr_y * .3, L.shade(hair, 0, .3, .9))
+        # rule: pirate eyepatch on the near eye + strap across the head, and stubble
+        ex_ = head_cx + f * rx * .54
+        cv.capsule(head_cx - f * rx * .8, head_cy - ry * .45, ex_ + f * rx * .2, head_cy + ry * .05, max(.5, ry * .07), BLACK)
+        cv.ellipse(ex_, head_cy + ry * .14, max(.8, rx * .24), max(.8, ry * .2), BLACK)
+        cv.ellipse(head_cx + f * rx * .2, head_cy + ry * .7, rx * .62, ry * .26, mix(skin, hair, .5), alpha=.7)
     elif face == "clown":
-        cv.ellipse(head_cx + f * hr_x * .55, head_cy + hh * .022, max(.9, hh * .022), max(.9, hh * .022), (230, 30, 35))
-        cv.capsule(head_cx + f * hh * .0 - hh * .02, head_cy + hh * .045, head_cx + f * hh * .03 + hh * .02, head_cy + hh * .045,
-                   max(.6, hh * .009), (220, 40, 50))
+        cv.ellipse(head_cx + f * rx * .52, head_cy + ry * .38, max(.9, rx * .26), max(.9, ry * .24), (230, 30, 35))
+        cv.capsule(head_cx - rx * .1 + f * rx * .1, head_cy + ry * .62, head_cx + f * rx * .5 + rx * .2, head_cy + ry * .62,
+                   max(.6, ry * .1), (220, 40, 50))
     elif face == "goggles":
         # rule: scientist safety goggles = pale blue lenses with a dark strap across the eyes
-        cv.capsule(head_cx - f * hr_x * .9, head_cy, head_cx + f * hr_x * .9, head_cy, max(.5, hh * .008), (40, 40, 50))
-        for e in (-1, 1):
-            exx = head_cx + f * hh * .012 + e * hh * .025
-            cv.ellipse(exx, head_cy + hh * .004, max(.8, hh * .019), max(.8, hh * .018), (40, 40, 50))
-            cv.ellipse(exx, head_cy + hh * .004, max(.6, hh * .013), max(.6, hh * .012), (170, 220, 245))
+        gy = head_cy + ry * .14
+        cv.capsule(head_cx - f * rx * .9, gy - ry * .05, head_cx + f * rx * .95, gy - ry * .05, max(.5, ry * .09), (40, 40, 50))
+        for e, k in ((1, .34), (-1, .36)):
+            exx = head_cx + f * rx * .2 + f * e * rx * k
+            cv.ellipse(exx, gy, max(.8, rx * .26), max(.8, ry * .22), (40, 40, 50))
+            cv.ellipse(exx, gy, max(.6, rx * .18), max(.6, ry * .15), (170, 220, 245))
     if hat:
-        _draw_hat(cv, L, hat, head_cx, head_cy, hr_x, hr_y, f, shirt, rng)
+        _draw_hat(cv, L, hat, head_cx, head_cy, rx, ry, f, shirt, rng)
+    skin_ids(False)
     if hand_item:
         hand_x, hand_y = near_hand
         _draw_hand_item(cv, L, hand_item, hand_x, hand_y, h, f, y, shirt)
         # rule: the hand is redrawn over the prop handle so it reads as "holding"
-        lit_ellipse(cv, L, hand_x, hand_y, ar * 1.05, ar * 1.15, skin if role_name != "ninja" else BLACK)
+        lit_ellipse(cv, L, hand_x, hand_y, ar * 1.0, ar * 1.12, skin if role_name != "ninja" else BLACK)
 
 
 # ---------------------------------------------------------------- umbrella

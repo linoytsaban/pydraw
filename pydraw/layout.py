@@ -40,6 +40,9 @@ def choose_place(scene, trace):
         st = CONCEPTS[a["concept"]]["setting"]
         trace.append("layout: person + %s -> %s" % (a["concept"], st))
         return st if st not in ("table",) else "room"
+    if ents[0]["concept"] == "person" and all(e["concept"] == "person" or CONCEPTS[e["concept"]]["height"] < .8 for e in ents):
+        trace.append("layout: people with small things -> park")
+        return "field"
     if all(e["concept"] == "person" for e in ents):
         # rule: people with nothing else to place them stand in a park, not on asphalt
         trace.append("layout: only people -> park")
@@ -664,6 +667,7 @@ def layout(scene, W, H, rng, trace):
             it.x = hold.x + side * (hold.w * .5 + it.w * .3)
             it.y = hold.y - hold.h * .38 + it.h * .5
         it.bound, it.rel, it.d = hold, "on", hold.d
+        hold.holding = it.concept   # the person concept poses its arms for this and reports inst.hand
         trace.append("layout: %s held by %s" % (it.concept, hold.concept))
     # wearables: (kind, size as fraction of wearer height for person, for animal, anchor height fraction)
     WEAR = {"hat": ("head", .17, .32, 1.0), "crown": ("head", .12, .26, 1.0), "headphones": ("head", .12, .26, .93),
