@@ -117,7 +117,10 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         outline_ids.add(oid[0])
         CONCEPTS[it.concept]["draw"](cv, ctx, it)
         cv.cur_id = None
-        if it.color:   # rule: the requested colour must dominate the object, else recolour its biggest region
+        if getattr(it, "material", None):   # rule: materials re-skin the object's pixels, keeping its shading
+            from .materials import apply as apply_material
+            apply_material(cv, oid[0], it.material, trace, it.concept)
+        elif it.color:   # rule: the requested colour must dominate the object, else recolour its biggest region
             enforce(cv, oid[0], it.color, trace, it.concept)
 
     def draw_riders(host):

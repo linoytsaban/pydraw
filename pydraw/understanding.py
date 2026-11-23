@@ -78,7 +78,7 @@ SETTINGS = {
     "orbit": ("place", "space"), "underwater": ("place", "underwater"), "reef": ("place", "underwater"),
     "seabed": ("place", "underwater"), "aquarium": ("place", "underwater"),
     "savanna": ("place", "savanna"), "savannah": ("place", "savanna"), "safari": ("place", "savanna"), "africa": ("place", "savanna"),
-    "living": ("room", "living"), "livingroom": ("room", "living"), "autumn": ("season", "autumn"), "fall": ("season", "autumn"), "spring": ("season", "spring"),
+    "studio": ("place", "studio"), "backdrop": ("place", "studio"), "living": ("room", "living"), "livingroom": ("room", "living"), "autumn": ("season", "autumn"), "fall": ("season", "autumn"), "spring": ("season", "spring"),
     "stormy": ("weather", "rain"), "storm": ("weather", "rain"), "thunderstorm": ("weather", "rain"),
     "cloudy": ("weather", "fog"), "overcast": ("weather", "fog"), "misty": ("weather", "fog"), "mist": ("weather", "fog"),
     "snowing": ("place", "snow"), "snowfall": ("place", "snow"), "blizzard": ("place", "snow"),
@@ -218,6 +218,20 @@ def parse(text, trace):
                 trace.append("understand: verb '%s' -> %s" % (" ".join(vm[0]), vm[1]))
                 i += len(vm[0])
                 continue
+        # rule: material words ("wooden", "made of brick") give an entity a material
+        from .materials import MATERIAL_WORDS
+        if t == "made" and i + 2 < n and toks[i + 1] in ("of", "from", "out") and scene["entities"]:
+            j = i + 2 if toks[i + 1] != "out" else i + 3
+            if j < n and MATERIAL_WORDS.get(toks[j]):
+                scene["entities"][-1]["material"] = MATERIAL_WORDS[toks[j]]
+                trace.append("understand: 'made of %s' -> material %s" % (toks[j], MATERIAL_WORDS[toks[j]]))
+                i = j + 1
+                continue
+        if MATERIAL_WORDS.get(t) and t not in ("gold", "golden", "silver") and i + 1 < n and (match_noun(toks, i + 1)[0] or toks[i + 1] in COLORS):
+            mods["material"] = MATERIAL_WORDS[t]
+            trace.append("understand: '%s' -> material %s" % (t, MATERIAL_WORDS[t]))
+            i += 1
+            continue
         # rule: quantity phrases ("a herd of", "a stack of") set the count of the next noun
         QUANT = {"herd": 4, "group": 3, "flock": 5, "pack": 4, "bunch": 4, "lot": 6, "lots": 6, "pile": 4, "stack": 3,
                  "row": 4, "crowd": 5, "family": 3, "pair": 2, "couple": 2, "dozen": 8, "handful": 3, "school": 5,
@@ -299,7 +313,7 @@ def parse(text, trace):
             color = mods.get("color") or implied_color
             ent = {"concept": concept, "word": " ".join(toks[i:i + ln]), "count": count, "color": color,
                    "shade": mods.get("shade", 1.0), "size": mods.get("size", 1.0), "pose": mods.get("pose"),
-                   "facing": None, "stack": mods.get("stack", False)}
+                   "facing": None, "stack": mods.get("stack", False), "material": mods.get("material")}
             scene["entities"].append(ent)
             idx = len(scene["entities"]) - 1
             if not match_noun(toks, i, fallback=False)[0]:

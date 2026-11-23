@@ -1,0 +1,92 @@
+"""Material rules: "made of brick", "a wooden horse", "a glass sphere", "a golden statue"...
+Applied to an object's pixels right after it is drawn, keeping its shading."""
+import math
+from .shading import fbm, mix
+
+MATERIAL_WORDS = {"wooden": "wood", "wood": "wood", "glass": "glass", "crystal": "glass", "transparent": "glass",
+                  "metal": "metal", "metallic": "metal", "steel": "metal", "iron": "metal", "chrome": "metal",
+                  "silver": "metal", "gold": "gold", "golden": "gold", "brass": "gold", "bronze": "bronze",
+                  "stone": "stone", "marble": "marble", "granite": "stone", "brick": "brick", "bricks": "brick",
+                  "ice": "ice", "icy": "ice", "frozen": "ice", "paper": "paper", "origami": "paper", "cardboard": "paper",
+                  "plastic": "plastic", "lego": "plastic", "toy": "plastic", "fur": "fur", "furry": "fur", "fluffy": "fur",
+                  "wool": "fur", "knitted": "fur", "rusty": "rust", "rust": "rust", "clay": "clay", "ceramic": "clay",
+                  "porcelain": "clay", "chocolate": "chocolate", "candy": "plastic", "jelly": "glass", "neon": "neon",
+                  "rainbow": "rainbow", "pixel": None, "diamond": "glass", "jade": "jade", "copper": "bronze"}
+
+
+def lum(p):
+    return (.3 * p[0] + .59 * p[1] + .11 * p[2]) / 255
+
+
+def apply(cv, oid, material, trace, concept=""):
+    px, ids = cv.px, cv.ids
+    pts = [(x, y) for y in range(cv.h) for x in range(cv.w) if ids[y][x] == oid]
+    if not pts:
+        return
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+    bw, bh = max(1, x1 - x0), max(1, y1 - y0)
+    u = cv.h / 128.0
+    for x, y in pts:
+        p = px[y][x]
+        l = lum(p)
+        if material == "wood":
+            g = math.sin((y - y0) / (bh * .06) + fbm(x * .08 / u, y * .3 / u, 3) * 5)
+            c = mix((95, 58, 30), (190, 130, 75), l * .9 + .1 * g)
+        elif material == "brick":
+            row = int((y - y0) / (3.2 * u))
+            off = (row % 2) * 2.5 * u
+            mortar = ((y - y0) % (3.2 * u) < .9 * u) or (((x - x0 + off) % (5 * u)) < .9 * u)
+            c = (225, 220, 205) if mortar else mix((110, 40, 30), (205, 90, 60), l)
+            c = tuple(v * (.6 + .5 * l) for v in c) if mortar else c
+        elif material == "glass":
+            c = mix(p, (205, 235, 245), .55)
+            c = mix(c, (255, 255, 255), max(0, l - .7) * 2)
+        elif material == "ice":
+            c = mix((150, 200, 230), (245, 252, 255), l)
+            if fbm(x * .3 / u, y * .3 / u, 11) > .62:
+                c = (255, 255, 255)
+        elif material == "metal":
+            band = math.sin((x - x0) / bw * 6 + (y - y0) / bh * 2)
+            c = mix((70, 75, 85), (235, 238, 245), max(0, min(1, l * 1.2 + .15 * band)))
+        elif material == "gold":
+            c = mix((120, 80, 15), (255, 220, 110), max(0, min(1, l * 1.25)))
+        elif material == "bronze":
+            c = mix((90, 50, 25), (215, 145, 80), max(0, min(1, l * 1.2)))
+        elif material == "stone":
+            n = fbm(x * .2 / u, y * .2 / u, 17)
+            c = mix((85, 85, 90), (190, 188, 182), l * .7 + n * .3)
+        elif material == "marble":
+            v = math.sin((x + y) * .25 / u + fbm(x * .1 / u, y * .1 / u, 5) * 8)
+            c = mix((210, 208, 205), (250, 250, 248), l)
+            if v > .92:
+                c = (150, 150, 160)
+        elif material == "paper":
+            c = mix((215, 210, 200), (252, 250, 245), l ** .7)
+        elif material == "plastic":
+            c = tuple(min(255, (v - 128) * 1.25 + 135) for v in p)
+            if l > .78:
+                c = (255, 255, 255)
+        elif material == "fur":
+            n = fbm(x * .6 / u, y * .6 / u, 23)
+            c = tuple(v * (.82 + .35 * n) for v in p)
+        elif material == "rust":
+            n = fbm(x * .25 / u, y * .25 / u, 29)
+            c = mix(p, (150, 70, 30), .45 + .3 * n)
+        elif material == "clay":
+            c = mix(p, (200, 120, 85), .5)
+        elif material == "chocolate":
+            c = mix((60, 32, 18), (150, 90, 50), l)
+        elif material == "jade":
+            c = mix((40, 110, 70), (160, 220, 170), l)
+        elif material == "neon":
+            c = tuple(min(255, v * 1.4) for v in p)
+        elif material == "rainbow":
+            t = (y - y0) / bh
+            hue = [(230, 50, 50), (240, 140, 40), (240, 220, 60), (70, 180, 80), (60, 110, 220), (140, 70, 190)]
+            c = mix(hue[min(5, int(t * 6))], (255, 255, 255), max(0, l - .7))
+        else:
+            return
+        p[0], p[1], p[2] = c
+    trace.append("material: %s rendered as %s" % (concept, material))

@@ -3,10 +3,10 @@ import math, os
 EXP_TABLE = os.environ.get("PYDRAW_EXP", "").find("table=0") < 0
 from .shading import mix, scale, fbm, lit_ellipse, lit_capsule
 
-HORIZON = {"space": .62, "moon": .58, "underwater": .55, "savanna": .52, "kitchen": .45, "bathroom": .5,
+HORIZON = {"studio": .58, "space": .62, "moon": .58, "underwater": .55, "savanna": .52, "kitchen": .45, "bathroom": .5,
            "bedroom": .52, "office": .5, "field": .5, "beach": .48, "snow": .5, "table": .4, "room": .52, "street": .5, "sky": .84,
            "water": .5, "mountains": .55, "forest": .5, "desert": .52}
-INDOOR = {"table", "room", "kitchen", "bathroom", "bedroom", "office"}
+INDOOR = {"studio", "table", "room", "kitchen", "bathroom", "bedroom", "office"}
 
 
 def sky_colors(scene):
@@ -464,6 +464,23 @@ def savanna(cv, ctx, scene, rng, trace):
     trace.append("scene: savanna -> golden grass, acacia")
 
 
+def studio(cv, ctx, scene, rng, trace):
+    """Seamless studio backdrop (cyclorama): one soft colour curving from wall to floor."""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    base = rng.choice([(222, 224, 230), (236, 228, 214), (210, 222, 232), (228, 216, 222)])
+    ctx.haze_color = base
+    night = scene["time"] == "night"
+    k = .45 if night else 1.0
+
+    def f(x, y):
+        t = (y - y0) / (H - y0) if y > y0 else -((y0 - y) / y0)
+        # rule: the backdrop darkens slightly toward the top and brightens where the floor meets the light
+        v = .9 + .08 * (1 + t) if t < 0 else .98 - .1 * t
+        return scale(base, k * v)
+    cv.rows(0, H, f)
+    trace.append("scene: studio -> seamless backdrop")
+
+
 def kitchen(cv, ctx, scene, rng, trace):
     room(cv, ctx, scene, rng, trace, kind="kitchen")
 
@@ -480,7 +497,7 @@ def office(cv, ctx, scene, rng, trace):
     room(cv, ctx, scene, rng, trace, kind="office")
 
 
-SCENES = {"space": space, "moon": moon, "underwater": underwater, "savanna": savanna, "kitchen": kitchen,
+SCENES = {"studio": studio, "space": space, "moon": moon, "underwater": underwater, "savanna": savanna, "kitchen": kitchen,
           "bathroom": bathroom, "bedroom": bedroom, "office": office, "field": field, "mountains": mountains, "forest": forest, "snow": snow, "desert": desert, "beach": beach,
           "water": water, "street": street, "sky": sky, "room": room, "table": table}
 
