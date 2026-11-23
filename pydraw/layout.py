@@ -84,8 +84,13 @@ def layout(scene, W, H, rng, trace):
             insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], shade=e.get("shade", 1.0),
                               pose=e["pose"], facing=e["facing"], world_h=info["height"] * e["size"] * jitter, word=e.get("word", ""),
                               wall=e.get("wall", False), material=e.get("material"), implicit=e.get("implicit", False),
+                              side=e.get("side"),
                               rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place))
     y0 = H * HORIZON.get(place, .5)
+    if scene.get("camera") == "high":   # rule: seen from above = high horizon, more ground
+        y0 = H * .22
+    elif scene.get("camera") == "low":  # rule: from below = low horizon, subject towers
+        y0 = H * .78
     if not insts:
         trace.append("layout: no drawable entities -> empty setting")
         return [], y0
@@ -94,6 +99,10 @@ def layout(scene, W, H, rng, trace):
         first.setdefault(it.ent, it)
     # rule: "a stack of books" piles each copy on the one below
     prev = {}
+    if scene.get("arrange") == "stack" and len(insts) > 1:
+        for a, b in zip(insts[1:], insts[:-1]):
+            a.bound, a.rel = b, "on"
+        trace.append("layout: arranged on top of each other")
     for it in insts:
         if scene["entities"][it.ent].get("stack") and it.ent in prev:
             it.bound, it.rel, it.stacked = prev[it.ent], "on", True
@@ -217,6 +226,8 @@ def layout(scene, W, H, rng, trace):
                 it.world_h = new
         trace.append("layout: size compression across %d concepts (illustration scale)" % len(concepts))
     cam = max(.08, min(1.6, .8 * ref.world_h))
+    if scene.get("camera") == "high":   # rule: looking down from above means the camera is above the subject
+        cam = max(cam, 1.6 * ref.world_h)
     for it in insts:
         if it.implicit:   # rule: with an added table the camera sits just above table-top height
             cam = max(cam, min(1.6, it.world_h * 1.25))
@@ -229,6 +240,8 @@ def layout(scene, W, H, rng, trace):
     import os
     _E = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
     target_px = H * float(_E.get("subj", .52)) / (1 + .3 * (n_subj - 1))
+    if scene.get("distance") == "far":   # rule: "in the distance" = small and far
+        target_px *= .4
 
     def d_near(it):
         return focal * cam / (H * .965 - y0)
@@ -642,6 +655,13 @@ def layout(scene, W, H, rng, trace):
         trace.append("layout: close-up framing (subject h=%.0f)" % it.h)
     for it in ground:
         it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in ("table", "room", "kitchen", "bathroom", "bedroom", "office", "space", "underwater") else 0
+    for it in insts:   # rule: absolute sides ("a dog on the left")
+        if getattr(it, "side", None) and hasattr(it, "x") and it.bound is None:
+            it.x = {"left": W * .25, "right": W * .75, "center": W * .5}[it.side]
+    if scene.get("arrange") == "facing":   # rule: facing each other = left one faces right, right one faces left
+        placed = sorted([it for it in insts if hasattr(it, "x")], key=lambda i: i.x)
+        if len(placed) >= 2:
+            placed[0].facing, placed[-1].facing = "right", "left"
     for it in insts:
         if getattr(it, "face_target", None) is not None and it.ent in first and it.face_target in first:
             tx = first[it.face_target].x

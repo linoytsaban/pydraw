@@ -216,6 +216,19 @@ def parse(text, trace):
             for w in phrase.split():
                 if w not in ("the", "on", "in", "at", "of", "and", "a"):
                     toks = [t if t != w else "_" for t in toks]
+    jt = " " + " ".join(toks) + " "
+    # rule: arrangement / camera / distance phrases
+    for phrase, key, val in ((" facing each other ", "arrange", "facing"), (" looking at each other ", "arrange", "facing"),
+                             (" on top of each other ", "arrange", "stack"), (" stacked ", "arrange", "stack"),
+                             (" from above ", "camera", "high"), (" top view ", "camera", "high"), (" aerial view ", "camera", "high"),
+                             (" bird s eye view ", "camera", "high"), (" birds eye view ", "camera", "high"), (" overhead ", "camera", "high"),
+                             (" from below ", "camera", "low"), (" low angle ", "camera", "low"), (" worm s eye view ", "camera", "low"),
+                             (" in the distance ", "distance", "far"), (" far away ", "distance", "far"), (" in the background ", "distance", "far")):
+        if phrase in jt:
+            scene[key] = val
+            trace.append("understand: '%s' -> %s=%s" % (phrase.strip(), key, val))
+            jt = jt.replace(phrase, " ")
+    toks = jt.split()
     for w in ("portrait", "closeup", "close", "headshot", "macro", "face"):
         if w in toks and (w != "close" or "up" in toks):
             scene["framing"] = "close"
@@ -277,6 +290,14 @@ def parse(text, trace):
             trace.append("understand: pronoun '%s' -> entity %d" % (t, rel_subject - 1))
             pending_rel = None
             i += 1
+            continue
+        # rule: "on the left" / "on the right" / "in the middle" (no "of") pin the last entity to that side of the frame
+        if t in ("on", "in", "at") and i + 2 < n + 1 and toks[i + 1:i + 2] == ["the"] and i + 2 < n and toks[i + 2] in ("left", "right", "middle", "center", "centre") \
+                and not (i + 3 < n and toks[i + 3] == "of") and scene["entities"]:
+            side = {"middle": "center", "centre": "center"}.get(toks[i + 2], toks[i + 2])
+            scene["entities"][-1]["side"] = side
+            trace.append("understand: '%s the %s' -> entity %d on the %s" % (t, toks[i + 2], len(scene["entities"]) - 1, side))
+            i += 3
             continue
         # rule: "on the wall" hangs the subject on the back wall
         if t == "on" and toks[i + 1:i + 3] in (["the", "wall"], ["a", "wall"]) and scene["entities"]:
