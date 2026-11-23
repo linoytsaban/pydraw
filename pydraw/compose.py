@@ -176,7 +176,7 @@ def finish(cv, ctx, scene, rng, insts, trace):
     if EXP.get("grade", "1") == "1":   # rule: colour grade (warm highlights, cool shadows): +0.13 judge aesthetic
         grade(cv, scene)
     # vignette (rule: darken corners to focus the subject; pixel art skips it because it bands into rings)
-    if cv.ss == 1:
+    if cv.ss == 1 or scene.get("style") in ("comic", "pop", "sketch"):
         return
     for y in range(H):
         row = cv.px[y]

@@ -2,7 +2,7 @@
 import math, random
 from .shading import fbm
 
-SMOOTH_STYLES = {"watercolor", "oil", "sketch", "smooth"}
+SMOOTH_STYLES = {"watercolor", "oil", "sketch", "smooth", "comic", "pop"}
 
 
 def lum(p):
@@ -154,10 +154,43 @@ def oil(px, rng):
     each(px, f)
 
 
+def posterize(px, levels):
+    step = 255 / (levels - 1)
+    def f(x, y, p):
+        return [round(v / step) * step for v in p]
+    each(px, f)
+
+
+def comic(px, rng):
+    # rule: comic = flat posterised colour + bold black ink lines where colour changes
+    L, E = edges(px)
+    each(px, lambda x, y, p: [255 * (v / 255) ** .75 for v in p])   # rule: lift shadows before flattening
+    posterize(px, 5)
+    def f(x, y, p):
+        l = lum(p)
+        c = [l + (v - l) * 1.3 for v in p]
+        return (20, 18, 22) if E[y][x] > 38 else c
+    each(px, f)
+
+
+def pop(px, rng):
+    # rule: pop art = 3-level posterise, saturated, halftone dots in the midtones
+    L, E = edges(px)
+    posterize(px, 5)
+    def f(x, y, p):
+        l = lum(p)
+        c = [l + (v - l) * 1.5 for v in p]
+        if 60 < l < 170 and x % 3 == 0 and y % 3 == 0:
+            c = [v * .7 for v in c]
+        return (25, 20, 30) if E[y][x] > 45 else c
+    each(px, f)
+
+
 def apply(style, px, seed, trace):
     rng = random.Random(seed)
     fn = {"bw": lambda: bw(px), "sepia": lambda: sepia(px), "pastel": lambda: pastel(px), "neon": lambda: neon(px),
-          "watercolor": lambda: watercolor(px, rng), "sketch": lambda: sketch(px, rng), "oil": lambda: oil(px, rng)}.get(style)
+          "watercolor": lambda: watercolor(px, rng), "sketch": lambda: sketch(px, rng), "oil": lambda: oil(px, rng),
+          "comic": lambda: comic(px, rng), "pop": lambda: pop(px, rng)}.get(style)
     if fn:
         fn()
         trace.append("style: %s pass" % style)

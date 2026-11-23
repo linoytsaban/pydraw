@@ -94,7 +94,12 @@ STYLES = {"watercolor": "watercolor", "watercolour": "watercolor", "sketch": "sk
           "pastel": "pastel", "neon": "neon", "cyberpunk": "neon", "synthwave": "neon", "vaporwave": "neon",
           "oil": "oil", "impressionist": "oil", "impressionism": "oil", "painted": "oil", "realistic": "smooth",
           "photorealistic": "smooth", "hyperrealistic": "smooth", "smooth": "smooth", "vector": "smooth",
-          "pixel": "pixel", "8bit": "pixel", "16bit": "pixel", "retro game": "pixel"}
+          "pixel": "pixel", "8bit": "pixel", "16bit": "pixel", "retro game": "pixel",
+          "comic": "comic", "comics": "comic", "manga": "comic", "cartoon": "comic", "cel": "comic", "ukiyo": "comic",
+          "woodblock": "comic", "anime": "comic", "stained": "comic", "popart": "pop", "warhol": "pop", "lichtenstein": "pop",
+          "gogh": "oil", "monet": "oil", "renoir": "oil", "rembrandt": "oil", "vermeer": "oil", "cezanne": "oil",
+          "turner": "watercolor", "hokusai": "comic", "picasso": "pop", "dali": "oil", "klimt": "pop",
+          "painting": "oil", "drawing": "sketch", "doodle": "sketch", "crayon": "pastel", "chalk": "pastel"}
 
 POSES = {"flying": "flying", "sitting": "sitting", "running": "running", "sleeping": "sleeping", "perched": "perched",
          "standing": "standing", "lying": "lying", "jumping": "jumping", "walking": "walking", "floating": "floating",
@@ -184,7 +189,10 @@ def parse(text, trace):
     # rule: multi-word style / setting phrases are read before the word loop
     for phrase, key, val in (("black and white", "style", "bw"), ("oil painting", "style", "oil"),
                              ("line drawing", "style", "sketch"), ("pencil drawing", "style", "sketch"),
-                             ("pixel art", "style", "pixel"), ("outer space", "place", "space"),
+                             ("pixel art", "style", "pixel"), ("pop art", "style", "pop"), ("comic book", "style", "comic"),
+                             ("van gogh", "style", "oil"), ("vincent van gogh", "style", "oil"), ("starry night", "style", "oil"),
+                             ("graphic novel", "style", "comic"), ("cartoon style", "style", "comic"), ("stained glass", "style", "comic"),
+                             ("low poly", "style", "comic"), ("a painting of", "style", "oil"), ("a drawing of", "style", "sketch"), ("outer space", "place", "space"),
                              ("on the moon", "place", "moon"), ("on moon", "place", "moon"), ("lunar", "place", "moon"),
                              ("under the sea", "place", "underwater"), ("under water", "place", "underwater"),
                              ("under the ocean", "place", "underwater"), ("bottom of the ocean", "place", "underwater"),
