@@ -53,13 +53,16 @@ import os
 EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
 
 
-def grade(cv, scene):
-    """Colour grade: warm highlights, cool shadows, gentle S-curve."""
+def grade(cv, scene, skip=()):
+    """Colour grade: warm highlights, cool shadows, gentle S-curve. Pixels of objects in `skip` are left alone."""
     t = scene["time"]
     warm = {"day": (1.06, 1.0, .9), "sunset": (1.1, .96, .85), "night": (.95, 1.0, 1.1)}[t]
     cool = (.85, .95, 1.12)
-    for row in cv.px:
-        for p in row:
+    for y, row in enumerate(cv.px):
+        idr = cv.ids[y]
+        for x, p in enumerate(row):
+            if skip and idr[x] in skip:
+                continue
             l = (.3 * p[0] + .59 * p[1] + .11 * p[2]) / 255
             s = l * l * (3 - 2 * l)
             m = [warm[i] * s + cool[i] * (1 - s) for i in range(3)]
@@ -111,6 +114,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     flying = [it for it in insts if it.pose == "flying"]
     oid = [0]
     outline_ids = set()
+    ctx.colored_ids = set()
 
     def draw(it):
         oid[0] += 1
@@ -123,6 +127,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             apply_material(cv, oid[0], it.material, trace, it.concept)
         elif it.color:   # rule: the requested colour must dominate the object, else recolour its biggest region
             enforce(cv, oid[0], it.color, trace, it.concept)
+            ctx.colored_ids.add(oid[0])
 
     def draw_riders(host):
         for r in riders:
@@ -174,8 +179,10 @@ def finish(cv, ctx, scene, rng, insts, trace):
                 cv.ellipse(fx, fy, .7 * u, .7 * u, col)
             trace.append("compose: decorative flowers (flower not in prompt)")
     weather(cv, ctx, scene, rng, trace)
-    if EXP.get("grade", "1") == "1":   # rule: colour grade (warm highlights, cool shadows): +0.13 judge aesthetic
-        grade(cv, scene)
+    if EXP.get("grade", "1") == "1":
+        # rule: colour grade (warm highlights, cool shadows; +0.13 judge aesthetic), except on objects whose
+        # colour the prompt named, which must stay exactly that colour
+        grade(cv, scene, skip=ctx.colored_ids)
     # vignette (rule: darken corners to focus the subject; pixel art skips it because it bands into rings)
     if cv.ss == 1 or scene.get("style") in ("comic", "pop", "sketch"):
         return

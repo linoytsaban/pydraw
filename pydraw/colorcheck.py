@@ -9,8 +9,8 @@ BASIC = {"red": "red", "orange": "orange", "yellow": "yellow", "green": "green",
          "cream": "white", "teal": "green", "turquoise": "blue", "navy": "blue", "maroon": "red", "cyan": "blue",
          "magenta": "pink", "lime": "green", "crimson": "red", "scarlet": "red"}
 # canonical, clearly-readable render of each basic colour
-CANON = {"red": (205, 40, 40), "orange": (240, 135, 30), "yellow": (245, 210, 45), "green": (60, 160, 60),
-         "blue": (50, 95, 215), "purple": (140, 60, 185), "pink": (245, 135, 185), "brown": (130, 78, 40),
+CANON = {"red": (205, 40, 40), "orange": (250, 145, 25), "yellow": (245, 210, 45), "green": (60, 160, 60),
+         "blue": (50, 95, 215), "purple": (140, 60, 185), "pink": (250, 140, 195), "brown": (130, 78, 40),
          "black": (35, 33, 38), "white": (245, 244, 240), "gray": (135, 135, 140)}
 
 
@@ -51,10 +51,14 @@ def enforce(cv, oid, word, trace, concept=""):
     pts = [(x, y) for y in range(cv.h) for x in range(cv.w) if ids[y][x] == oid]
     if len(pts) < 12:
         return
+    # rule: judge colours as they will look after grading/palette/outline (about 12% darker, shadows cooler),
+    # so a borderline orange is corrected before it turns brown
+    def later(p):
+        return (p[0] * .9, p[1] * .86, p[2] * .9)
     for attempt in range(2):
         names = {}
         for x, y in pts:
-            n = name_of(px[y][x])
+            n = name_of(later(px[y][x]))
             names.setdefault(n, []).append((x, y))
         cov = len(names.get(target, [])) / len(pts)
         if cov >= .45:
@@ -74,7 +78,7 @@ def enforce(cv, oid, word, trace, concept=""):
         tl = lum(T) or 1
         for x, y in region:
             k = lum(px[y][x]) / mean
-            k = .55 + .45 * k if target in ("white", "yellow") else k   # keep light colours light
+            k = .6 + .4 * k if target in ("white", "yellow", "orange", "pink") else k   # keep light colours light
             p = px[y][x]
             p[0], p[1], p[2] = min(255, T[0] * k), min(255, T[1] * k), min(255, T[2] * k)
         trace.append("colorcheck: %s was %.0f%% %s -> recoloured its %s region (%d px)" % (concept, cov * 100, target, off, len(region)))
