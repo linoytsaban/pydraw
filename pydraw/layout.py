@@ -119,6 +119,8 @@ def layout(scene, W, H, rng, trace):
                 trace.append("layout: entity %d above entity %d -> stands behind it, higher in frame" % (s, o))
                 continue
             rel = "on"   # rule: something that can't fly and is above something sits on top of it
+            for it in src:
+                it.stack_top = True
             trace.append("layout: entity %d above entity %d -> stacked on top" % (s, o))
         for it in insts:
             if it.ent == s and it.bound is None:
@@ -154,6 +156,10 @@ def layout(scene, W, H, rng, trace):
                 it.world_h = new
         trace.append("layout: size compression across %d concepts (illustration scale)" % len(concepts))
     cam = max(.08, min(1.6, .8 * ref.world_h))
+    for it in insts:
+        if it.rel == "above_far" and it.bound is not None:
+            # rule: to show A standing behind-and-above B, the camera must look over B
+            cam = max(cam, min(4.0, 1.5 * it.bound.world_h))
     trace.append("layout: camera height %.2fm, horizon at y=%.0f (%s)" % (cam, y0, place))
     n_subj = sum(1 for it in insts if it.ent == subj.ent)
     target_px = H * .52 / (1 + .3 * (n_subj - 1))
@@ -268,22 +274,25 @@ def layout(scene, W, H, rng, trace):
                 if (rel == "left_of" and a > b) or (rel == "right_of" and a < b):
                     row[a], row[b] = row[b], row[a]
                     trace.append("layout: reorder row so entity %d is %s entity %d" % (s, rel.replace("_", " "), o))
-        total = sum(unit_w(u) for u in row)
         avail = W * .94
-        if total > avail * 1.35 and len(row) >= 3 and row is rows[0] and not order:
+        # rule: copies need a visible gap between them, or two buses read as one long bus
+        min_gap = W * .05 * (len(row) - 1)
+        total = sum(unit_w(u) for u in row) + min_gap
+        long_things = all(u[0].info["aspect"] > 1.8 for u in row)
+        if total > avail * (1.0 if long_things else 1.35) and len(row) >= (2 if long_things else 3) and row is rows[0] and not order:
             # rule: a crowded row of many things splits into two staggered depth rows instead of shrinking to specks
             half = (len(row) + 1) // 2
             back_units = row[half:]
             del row[half:]
             for u in back_units:
                 for m in u:
-                    m.d *= 1.7
+                    m.d *= 2.0 if long_things else 1.7
                     project(m, focal, cam, y0)
                     m.stagger = True
             rows.insert(1, back_units)
             trace.append("layout: crowded row split into two depth rows (%d + %d)" % (len(row), len(back_units)))
-            total = sum(unit_w(u) for u in row)
-        if total > avail:
+            total = sum(unit_w(u) for u in row) + W * .05 * (len(row) - 1)
+        if total > avail and not getattr(row[0][0], "stagger", False):
             k = total / avail
             for u in row:
                 for m in u:
@@ -291,15 +300,31 @@ def layout(scene, W, H, rng, trace):
                     project(m, focal, cam, y0)
             trace.append("layout: row too wide (%.0fpx) -> pushed back x%.2f" % (total, k))
             total = sum(unit_w(u) for u in row)
-        gap = (W - total) / (len(row) + 1)
+        sum_w = sum(unit_w(u) for u in row)
+        gap = max(W * .05 if len(row) > 1 else 0, (W - sum_w) / (len(row) + 1))
+        if len(row) > 1 and sum_w + gap * (len(row) - 1) > W:
+            gap = (W - sum_w) / (len(row) - 1) if W > sum_w else 0
+            x = 0
+        else:
+            x = (W - sum_w - gap * (len(row) - 1)) / 2
         # rule: a single unit sits a little off-centre (rule of thirds) when it is small
-        x = gap
         if len(row) == 1 and total < W * .45 and len(rows) > 1:
             x = gap * (.7 if rng.random() < .5 else 1.3)
         if getattr(row[0][0], "stagger", False) and ri >= 2:
-            # rule: a back row stands in the gaps between front-row items so nothing hides behind them
+            # rule: a back row stands in the gaps between front-row items so nothing hides behind them,
+            # at a fixed depth ratio behind the (already fitted) front row
+            fd = rows[ri - 2][0][0].d
+            for u in row:
+                for m in u:
+                    m.d = fd * (2.0 if long_things else 1.7)
+                    project(m, focal, cam, y0)
             fx = sorted(u[0].x for u in rows[ri - 2])
-            slots = [(fx[i] + fx[i + 1]) / 2 for i in range(len(fx) - 1)] or [W / 2]
+            slots = [(fx[i] + fx[i + 1]) / 2 for i in range(len(fx) - 1)]
+            if not slots:   # one front item: it moves left, the back one goes right
+                fu = rows[ri - 2][0]
+                for m in fu:
+                    m.x -= W * .14
+                slots = [fu[0].x + W * .3]
             if len(slots) < len(row):
                 slots += [fx[-1] + (fx[-1] - fx[0]) / max(1, len(fx) - 1) * .5]
             for u, sx in zip(row, slots):
@@ -327,7 +352,24 @@ def layout(scene, W, H, rng, trace):
     # rule: if everything stands up near the horizon, raise the camera (look down a little) so the group
     # sits in the lower part of the frame; the horizon stays put, ground offsets stretch
     grounded = [it for it in ground if it.rel != "on" and hasattr(it, "x")]
-    if grounded:
+    back_row = [it for it in grounded if getattr(it, "stagger", False)]
+    front_row = [it for it in grounded if not getattr(it, "stagger", False) and it.ent in {b.ent for b in back_row}]
+    if back_row and front_row:
+        # rule: when a group splits into two rows, tilt the camera down: the horizon rises and the back row
+        # shows above the front row instead of hiding behind it
+        yf = max(it.y for it in front_row)
+        yb = max(it.y for it in back_row)
+        hf = max(it.h for it in front_row)
+        if yf - yb > .5:
+            k = (.62 * hf) / (yf - yb)
+            new_y0 = H * .92 - k * (yf - y0)
+            new_y0 = max(H * .12, min(y0, new_y0))
+            k = (H * .92 - new_y0) / (yf - y0)
+            for it in grounded:
+                it.y = new_y0 + k * (it.y - y0)
+            trace.append("layout: camera tilted down for a two-row group (horizon %.0f -> %.0f)" % (y0, new_y0))
+            y0 = new_y0
+    elif grounded:
         max_y = max(it.y for it in grounded)
         want = H * .86
         if max_y < want and max_y > y0 + 1:
@@ -346,7 +388,11 @@ def layout(scene, W, H, rng, trace):
                 it.x = b.x - spread / 2 + (j + .5) * spread / len(sibs) if len(sibs) > 1 else b.x
                 if b.concept in ("tree", "pine"):
                     it.x = b.x + b.w * .22 * (1 if j % 2 == 0 else -1)
-                it.y = b.y - b.h * b.info["on_top"]
+                it.y = b.y - b.h * (1.0 if getattr(it, "stack_top", False) else b.info["on_top"])   # rule: "above" rests on the very top
+                if it.h < H * .13 and getattr(it, "stack_top", False):   # rule: a stacked thing stays big enough to see
+                    k = H * .13 / it.h
+                    it.h *= k
+                    it.w *= k
                 if it.h > b.h * 1.2 and not getattr(it, "riding", False):   # rule: a rider can't dwarf what it sits on (except real riders)
                     s = b.h * 1.2 / it.h
                     it.h *= s

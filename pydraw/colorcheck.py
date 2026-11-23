@@ -1,0 +1,77 @@
+"""Colour-fidelity rule: after an object is drawn, check that its requested colour dominates its pixels;
+if not, recolour its largest off-colour region (keeping that region's shading)."""
+import colorsys
+from .understanding import COLORS
+
+BASIC = {"red": "red", "orange": "orange", "yellow": "yellow", "green": "green", "blue": "blue", "purple": "purple",
+         "violet": "purple", "pink": "pink", "brown": "brown", "black": "black", "white": "white", "gray": "gray",
+         "grey": "gray", "golden": "yellow", "gold": "yellow", "silver": "gray", "tan": "brown", "beige": "brown",
+         "cream": "white", "teal": "green", "turquoise": "blue", "navy": "blue", "maroon": "red", "cyan": "blue",
+         "magenta": "pink", "lime": "green", "crimson": "red", "scarlet": "red"}
+# canonical, clearly-readable render of each basic colour
+CANON = {"red": (205, 40, 40), "orange": (240, 135, 30), "yellow": (245, 210, 45), "green": (60, 160, 60),
+         "blue": (50, 95, 215), "purple": (140, 60, 185), "pink": (245, 135, 185), "brown": (130, 78, 40),
+         "black": (35, 33, 38), "white": (245, 244, 240), "gray": (135, 135, 140)}
+
+
+def name_of(p):
+    r, g, b = p[0] / 255, p[1] / 255, p[2] / 255
+    h, s, v = colorsys.rgb_to_hsv(max(0, min(1, r)), max(0, min(1, g)), max(0, min(1, b)))
+    h *= 360
+    if v < .2:
+        return "black"
+    if s < .16:
+        return "white" if v > .78 else ("gray" if v > .3 else "black")
+    if (h < 15 or h >= 345):
+        if s < .5 and v > .7:
+            return "pink"
+        return "red" if v > .45 or s > .6 else "brown"
+    if h < 45:
+        if v < .62 or (s > .5 and v < .7):
+            return "brown"
+        return "orange"
+    if h < 70:
+        return "yellow" if v > .55 else ("brown" if h < 55 else "green")
+    if h < 170:
+        return "green"
+    if h < 255:
+        return "blue"
+    if h < 290:
+        return "purple"
+    if h < 345:
+        return "pink" if v > .6 and s < .75 or h > 315 else "purple"
+    return "red"
+
+
+def enforce(cv, oid, word, trace, concept=""):
+    target = BASIC.get(word)
+    if not target:
+        return
+    px, ids = cv.px, cv.ids
+    pts = [(x, y) for y in range(cv.h) for x in range(cv.w) if ids[y][x] == oid]
+    if len(pts) < 12:
+        return
+    for attempt in range(2):
+        names = {}
+        for x, y in pts:
+            n = name_of(px[y][x])
+            names.setdefault(n, []).append((x, y))
+        cov = len(names.get(target, [])) / len(pts)
+        if cov >= .45:
+            return
+        # largest region that is not the target and not near-black detail
+        cands = sorted(((len(v), k) for k, v in names.items() if k != target and not (k == "black" and target != "black" and len(v) < len(pts) * .5)), reverse=True)
+        if not cands:
+            return
+        _, off = cands[0]
+        region = names[off]
+        T = CANON[target]
+        lum = lambda p: .3 * p[0] + .59 * p[1] + .11 * p[2]
+        mean = sum(lum(px[y][x]) for x, y in region) / len(region) or 1
+        tl = lum(T) or 1
+        for x, y in region:
+            k = lum(px[y][x]) / mean
+            k = .55 + .45 * k if target in ("white", "yellow") else k   # keep light colours light
+            p = px[y][x]
+            p[0], p[1], p[2] = min(255, T[0] * k), min(255, T[1] * k), min(255, T[2] * k)
+        trace.append("colorcheck: %s was %.0f%% %s -> recoloured its %s region (%d px)" % (concept, cov * 100, target, off, len(region)))

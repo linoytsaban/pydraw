@@ -4,6 +4,7 @@ from .canvas import Canvas
 from .shading import Light, mix, scale, fbm
 from .registry import CONCEPTS
 from .scenes import SCENES, weather, INDOOR
+from .colorcheck import enforce
 
 
 class Ctx:
@@ -83,6 +84,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         outline_ids.add(oid[0])
         CONCEPTS[it.concept]["draw"](cv, ctx, it)
         cv.cur_id = None
+        if it.color:   # rule: the requested colour must dominate the object, else recolour its biggest region
+            enforce(cv, oid[0], it.color, trace, it.concept)
 
     def draw_riders(host):
         for r in riders:
@@ -134,7 +137,9 @@ def finish(cv, ctx, scene, rng, insts, trace):
                 cv.ellipse(fx, fy, .7 * u, .7 * u, col)
             trace.append("compose: decorative flowers (flower not in prompt)")
     weather(cv, ctx, scene, rng, trace)
-    # vignette (rule: darken corners to focus the subject)
+    # vignette (rule: darken corners to focus the subject; pixel art skips it because it bands into rings)
+    if cv.ss == 1:
+        return
     for y in range(H):
         row = cv.px[y]
         for x in range(W):
