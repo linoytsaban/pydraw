@@ -4,7 +4,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 D = json.load(open(os.path.join(HERE, "out", "report_data.json")))
 N = json.load(open(os.path.join(HERE, "narrative.json")))
 rows = D["summary"]
-order = [r for r in rows if r["name"].startswith("v")] 
+import re as _re
+order = [r for r in rows if _re.fullmatch(r"v\d+[a-z]?", r["name"]) and r["name"] != "v2a"]
 order.sort(key=lambda r: (len(r["name"]), r["name"]))
 ref = next((r for r in rows if r["name"] == "ref_sd15"), None)
 esc = html.escape
