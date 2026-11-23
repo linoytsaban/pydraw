@@ -310,8 +310,8 @@ def layout(scene, W, H, rng, trace):
             it.d = max(d_near(it), it.d * .6)
         project(it, focal, cam, y0)
     if place == "water":
-        land = [it for it in ground if it.info["setting"] != "water" and it.rel != "on"]
-        boats = [it for it in ground if it.info["setting"] == "water"]
+        land = [it for it in ground if it.info["setting"] not in ("water", "underwater") and it.rel != "on"]
+        boats = [it for it in ground if it.info["setting"] in ("water", "underwater")]
         if land and boats:
             # rule: floating things sit out in the water, behind the bank where land things stand
             ymax = min(it.y for it in land) - (H - y0) * .2
@@ -348,8 +348,8 @@ def layout(scene, W, H, rng, trace):
     # rule: unrelated things share one row side by side (no hiding behind each other);
     # only back-row scenery (houses, trees) behind a smaller subject stands in its own row
     back = [u for u in units if u[0].info["row"] == "back" and ref.info["row"] != "back" and u[0].ent != ref.ent]
-    if place == "water" and any(u[0].info["setting"] != "water" for u in units):
-        back += [u for u in units if u[0].info["setting"] == "water" and u not in back]
+    if place == "water" and any(u[0].info["setting"] not in ("water", "underwater") for u in units):
+        back += [u for u in units if u[0].info["setting"] in ("water", "underwater") and u not in back]
     front = [u for u in units if u not in back]
     rows = [r for r in (front, back) if r]
 
