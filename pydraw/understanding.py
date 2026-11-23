@@ -292,7 +292,8 @@ def parse(text, trace):
         HAIR = {"blonde": "blonde", "blond": "blonde", "brunette": "brown", "redhead": "red", "ginger": "red",
                 "auburn": "red", "silver": "gray", "gray": "gray", "grey": "gray", "white": "white", "black": "black",
                 "brown": "brown", "red": "red", "pink": "pink", "blue": "blue", "purple": "purple", "green": "green"}
-        if t in HAIR and ((i + 1 < n and toks[i + 1] in ("hair", "haired", "hairs")) or t in ("blonde", "blond", "brunette", "redhead", "ginger")):
+        if t in HAIR and ((i + 1 < n and toks[i + 1] in ("hair", "haired", "hairs") and not match_noun(toks, i + 1, fallback=False)[0])
+                          or t in ("blonde", "blond", "brunette", "redhead", "ginger")):
             if scene["entities"] and last_noun_end <= i:
                 scene["entities"][-1]["hair"] = HAIR[t]
                 trace.append("understand: hair %s -> entity %d" % (HAIR[t], len(scene["entities"]) - 1))

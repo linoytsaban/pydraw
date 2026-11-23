@@ -46,6 +46,11 @@ class Parse(unittest.TestCase):
         self.check("a herd of cows", [("cow", 4, None)])
         self.check("a family at the beach", [("person", 3, None)])
 
+    def test_hair_vs_hair_drier(self):
+        self.check("a photo of a purple hair drier", [("hair drier", 1, "purple")])
+        _, s = ents("a man with long blonde hair")
+        self.assertEqual(s["entities"][0].get("hair"), "blonde")
+
     def test_negation(self):
         self.check("a street with no cars", [], place="street")
 
