@@ -29,13 +29,15 @@ def choose_place(scene, trace):
         trace.append("layout: portrait of a person -> studio backdrop")
         return "studio"
     if all(CONCEPTS[e["concept"]]["flying"] for e in ents):
+        if any(CONCEPTS[e["concept"]]["setting"] == "space" for e in ents):
+            return "space"
         trace.append("layout: everything flies -> sky setting")
         return "sky"
     subj = settings[0]
     place = subj
     # rule: a thing that only makes sense in one world (boat -> water, bus -> street) pulls the scene there
-    for strong in ("water", "street", "snow", "beach"):
-        if strong in settings and subj not in ("water", "street", "snow", "beach"):
+    for strong in ("space", "underwater", "water", "street", "snow", "beach"):
+        if strong in settings and subj not in ("space", "underwater", "water", "street", "snow", "beach"):
             trace.append("layout: %s concept present -> setting %s" % (strong, strong))
             return strong
     # rule: tabletop things shown with outdoor/room things move to that bigger world

@@ -81,7 +81,11 @@ SETTINGS = {
     "orbit": ("place", "space"), "underwater": ("place", "underwater"), "reef": ("place", "underwater"),
     "seabed": ("place", "underwater"), "aquarium": ("place", "underwater"),
     "savanna": ("place", "savanna"), "savannah": ("place", "savanna"), "safari": ("place", "savanna"), "africa": ("place", "savanna"),
-    "studio": ("place", "studio"), "backdrop": ("place", "studio"), "living": ("room", "living"), "livingroom": ("room", "living"), "autumn": ("season", "autumn"), "fall": ("season", "autumn"), "spring": ("season", "spring"),
+    "landscape": ("place", "mountains"), "valley": ("place", "mountains"), "cityscape": ("place", "street"),
+    "skyline": ("place", "street"), "island": ("place", "beach"), "marina": ("place", "water"), "lakeside": ("place", "water"),
+    "lakeshore": ("place", "water"), "seascape": ("place", "beach"), "coast": ("place", "beach"), "canyon": ("place", "desert"),
+    "prairie": ("place", "field"), "hillside": ("place", "field"), "orchard": ("place", "field"), "vineyard": ("place", "field"),
+    "stage": ("place", "room"), "theater": ("place", "room"), "theatre": ("place", "room"), "studio": ("place", "studio"), "backdrop": ("place", "studio"), "living": ("room", "living"), "livingroom": ("room", "living"), "autumn": ("season", "autumn"), "fall": ("season", "autumn"), "spring": ("season", "spring"),
     "stormy": ("weather", "rain"), "storm": ("weather", "rain"), "thunderstorm": ("weather", "rain"),
     "cloudy": ("weather", "fog"), "overcast": ("weather", "fog"), "misty": ("weather", "fog"), "mist": ("weather", "fog"),
     "snowing": ("place", "snow"), "snowfall": ("place", "snow"), "blizzard": ("place", "snow"),
@@ -366,6 +370,14 @@ def parse(text, trace):
         # for foods it gives a flavour colour, otherwise it is dropped
         if hit and i + ln < n:
             nxt_hit, nln = match_noun(toks, i + ln)
+            if nxt_hit and nxt_hit[0] == hit[0]:
+                # rule: two nouns for the same thing in a row ("smiley face emoji", "planet jupiter") are one thing
+                # keep the more specific (second) word: "planet jupiter" -> "jupiter"
+                toks = toks[:i] + toks[i + ln:]
+                n = len(toks)
+                hit, ln = match_noun(toks, i)
+                trace.append("understand: merged repeated noun for %s" % hit[0])
+                nxt_hit = None
             if nxt_hit and nxt_hit[0] != hit[0] and not (nxt_hit[2] and not hit[2]):
                 head = CONCEPTS[nxt_hit[0]]
                 word = " ".join(toks[i:i + ln])
