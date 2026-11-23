@@ -162,7 +162,7 @@ def beach(cv, ctx, scene, rng, trace, insts=()):
     trace.append("scene: beach -> sea band, foam line, sand")
 
 
-def water(cv, ctx, scene, rng, trace):
+def water(cv, ctx, scene, rng, trace, insts=()):
     draw_sky(cv, ctx, scene, rng, trace)
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     hills(cv, ctx, rng, (80, 125, 75), layers=((-.03, .03, .5),))
@@ -175,6 +175,15 @@ def water(cv, ctx, scene, rng, trace):
         wx = rng.uniform(0, W)
         cv.capsule(wx, wy, wx + (2 + 8 * t) * u, wy, .35 * u, (225, 240, 250), alpha=.35)
     ctx.waterline = True
+    # rule: things that can't float stand on a near bank, so a dog by a boat isn't wading
+    landlubbers = [it for it in insts if it.info.get("setting") != "water" and it.pose != "flying" and it.rel != "on"]
+    if landlubbers:
+        bank = min(it.y for it in landlubbers) - (H - y0) * .1
+        bank = max(y0 + (H - y0) * .25, bank)
+        pts = [(x, bank + u * (1.5 * math.sin(x / W * 13 + 1) + .8 * math.sin(x / W * 31))) for x in range(0, W + 4, max(1, W // 64))]
+        cv.poly(pts + [(W, H), (0, H)], lambda x, y: L.ground(mix((130, 170, 80), (70, 115, 50), (y - bank) / (H - bank) + fbm(x * .1 * 128 / H, y * .1 * 128 / H, 3) * .3)))
+        cv.poly(pts + [(W, bank + 2 * u), (0, bank + 2 * u)], L.ground((200, 185, 140)), alpha=.8)
+        trace.append("scene: water -> near bank for things that can't float")
     trace.append("scene: water -> far shore, ripples")
 
 
@@ -271,9 +280,9 @@ def table(cv, ctx, scene, rng, trace):
     night = scene["time"] == "night"
     k = .6 if night else 1.0
     cv.rows(0, y0, lambda x, y: scale(mix(scale(wall, .92), wall, y / y0), k * (1 - .15 * ((x / W - .5) ** 2) * 4)))
-    # soft window light patch on the wall
-    cv.ellipse(ctx.sun[0], y0 * .4, W * .3, y0 * .35, (255, 250, 235), alpha=.12)
-    wood = rng.choice([(176, 124, 80), (196, 150, 104), (150, 100, 66), (225, 215, 200)])
+    # rule: a chair-rail line on the wall gives the back plane structure without competing with the subject
+    cv.rows(y0 * .62, y0 * .62 + max(1, H * .012), lambda x, y: scale(wall, k * .82))
+    wood = rng.choice([(176, 124, 80), (196, 150, 104), (150, 100, 66), (130, 85, 58)])  # rule: no pale wood, silver must contrast
 
     def tb(x, y):
         t = (y - y0) / (H - y0)

@@ -1,0 +1,5 @@
+Multiple distributions found for package optimum. Picked distribution: optimum
+[transformers] use_kernel_func_from_hub is not available in the installed kernels version. Please upgrade kernels to use this feature.
+Flax classes are deprecated and will be removed in Diffusers v0.40.0. We recommend migrating to PyTorch classes or pinning your version of Diffusers.
+Flax classes are deprecated and will be removed in Diffusers v0.40.0. We recommend migrating to PyTorch classes or pinning your version of Diffusers.
+Fetching 21 files:   0%|                                                                | 0/21 [00:00<?, ?it/s]Fetching 21 files:  10%|█████▎                                                  | 2/21 [00:00<00:01, 11.27it/s]Fetching 21 files:  10%|█████▎                                                  | 2/21 [00:19<00:01, 11.27it/s]Fetching 21 files:  19%|██████████▋                                             | 4/21 [01:01<05:07, 18.07s/it]Fetching 21 files:  24%|█████████████▎                                          | 5/21 [01:13<04:19, 16.21s/it]

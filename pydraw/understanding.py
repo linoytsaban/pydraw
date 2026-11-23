@@ -68,7 +68,8 @@ STOP = {"the", "of", "and", "is", "are", "its", "it", "their", "there", "picture
         "this", "has", "have", "who", "which", "while", "standing", "his", "her", "them", "they", "out", "from", "into",
         "for", "made", "old", "new", "small", "pretty", "colorful", "colourful"}
 TYPOS = {"dgo": "dog", "dogg": "dog", "cta": "cat", "hous": "house", "tre": "tree", "flwoer": "flower", "brid": "bird",
-         "colour": "color", "grey": "gray", "teh": "the", "adn": "and", "ont": "on"}
+         "colour": "color", "grey": "gray", "teh": "the", "adn": "and", "ont": "on", "sandwichs": "sandwiches", "knifes": "knives",
+         "couchs": "couches", "busses": "buses", "toothbrushs": "toothbrushes", "benchs": "benches", "glasss": "glasses"}
 
 GENERIC_IRREGULAR = {"knife": "knives", "sheep": "sheep", "mouse": "mice", "person": "people", "man": "men",
                      "woman": "women", "child": "children", "deer": "deer", "fish": "fish", "goose": "geese",

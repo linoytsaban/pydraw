@@ -1,0 +1,653 @@
+[
+ {
+  "id": 0,
+  "prompt": "a dog playing in a sunny park",
+  "yes": [
+   "Is there a dog?",
+   "Is it outdoors on grass?",
+   "Is it daytime?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 1,
+  "prompt": "a black cat sleeping on a red couch",
+  "yes": [
+   "Is there a cat?",
+   "Is the cat black?",
+   "Is there a couch?",
+   "Is the couch red?",
+   "Is the cat on the couch?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 2,
+  "prompt": "three yellow ducks swimming on a lake",
+  "yes": [
+   "Are there ducks?",
+   "Are the ducks yellow?",
+   "Is there water?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 3,
+  "prompt": "a red barn and a white horse in a field at sunset",
+  "yes": [
+   "Is there a horse?",
+   "Is the horse white?",
+   "Is there a barn or farm building?",
+   "Is it sunset?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 4,
+  "prompt": "a lighthouse on a rocky coast at night",
+  "yes": [
+   "Is there a lighthouse?",
+   "Is it night?",
+   "Is there sea or ocean?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 5,
+  "prompt": "a cozy living room with a couch, a lamp and a potted plant",
+  "yes": [
+   "Is this indoors?",
+   "Is there a couch?",
+   "Is there a lamp?",
+   "Is there a potted plant?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 6,
+  "prompt": "two people walking a dog on a city street",
+  "yes": [
+   "Are there people?",
+   "Is there a dog?",
+   "Is it a city street?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 7,
+  "prompt": "a snowman in front of a log cabin in winter",
+  "yes": [
+   "Is there a snowman?",
+   "Is there a cabin or house?",
+   "Is there snow?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 8,
+  "prompt": "a pizza and a glass of red wine on a wooden table",
+  "yes": [
+   "Is there a pizza?",
+   "Is there a wine glass?",
+   "Is there a table?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 9,
+  "prompt": "a blue bicycle leaning against a tree",
+  "yes": [
+   "Is there a bicycle?",
+   "Is the bicycle blue?",
+   "Is there a tree?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 10,
+  "prompt": "an airplane flying over snowy mountains",
+  "yes": [
+   "Is there an airplane?",
+   "Are there mountains?",
+   "Is there snow on the mountains?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 11,
+  "prompt": "a sailboat on the ocean at sunset",
+  "yes": [
+   "Is there a boat?",
+   "Is there water?",
+   "Is it sunset?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 12,
+  "prompt": "a castle on a hill with a dragon flying above it",
+  "yes": [
+   "Is there a castle?",
+   "Is there a dragon?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 13,
+  "prompt": "a robot standing in a desert",
+  "yes": [
+   "Is there a robot?",
+   "Is it a desert?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 14,
+  "prompt": "four green apples in a white bowl",
+  "yes": [
+   "Are there apples?",
+   "Are the apples green?",
+   "Is there a bowl?",
+   "Is the bowl white?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 15,
+  "prompt": "a giraffe and an elephant next to a tree",
+  "yes": [
+   "Is there a giraffe?",
+   "Is there an elephant?",
+   "Is there a tree?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 16,
+  "prompt": "a laptop and a cup of coffee on a desk",
+  "yes": [
+   "Is there a laptop?",
+   "Is there a cup?",
+   "Is there a desk or table?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 17,
+  "prompt": "a fox in an autumn forest",
+  "yes": [
+   "Is there a fox?",
+   "Is it a forest?",
+   "Are there autumn colors?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 18,
+  "prompt": "a yellow school bus on a road",
+  "yes": [
+   "Is there a bus?",
+   "Is the bus yellow?",
+   "Is there a road?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 19,
+  "prompt": "a person holding a red umbrella in the rain",
+  "yes": [
+   "Is there a person?",
+   "Is there an umbrella?",
+   "Is the umbrella red?",
+   "Is it raining?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 20,
+  "prompt": "a bowl of ramen with chopsticks",
+  "yes": [
+   "Is there a bowl?",
+   "Is there noodle soup?",
+   "Are there chopsticks?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 21,
+  "prompt": "a white sheep and a black sheep on a green hill",
+  "yes": [
+   "Are there two sheep?",
+   "Is one sheep white?",
+   "Is one sheep black?",
+   "Is there a hill?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 22,
+  "prompt": "a red sports car parked in front of a modern house",
+  "yes": [
+   "Is there a car?",
+   "Is the car red?",
+   "Is there a house?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 23,
+  "prompt": "a teddy bear sitting on a bed",
+  "yes": [
+   "Is there a teddy bear?",
+   "Is there a bed?",
+   "Is the teddy bear on the bed?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 24,
+  "prompt": "a hot air balloon over a field of sunflowers",
+  "yes": [
+   "Is there a hot air balloon?",
+   "Are there sunflowers?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 25,
+  "prompt": "a train crossing a bridge over a river",
+  "yes": [
+   "Is there a train?",
+   "Is there a bridge?",
+   "Is there a river?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 26,
+  "prompt": "a cat to the left of a dog",
+  "yes": [
+   "Is there a cat?",
+   "Is there a dog?",
+   "Is the cat to the left of the dog?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 27,
+  "prompt": "a red apple to the right of a banana",
+  "yes": [
+   "Is there an apple?",
+   "Is the apple red?",
+   "Is there a banana?",
+   "Is the apple to the right of the banana?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 28,
+  "prompt": "a clock on the wall above a fireplace",
+  "yes": [
+   "Is there a clock?",
+   "Is there a fireplace?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 29,
+  "prompt": "a stack of books next to a mug",
+  "yes": [
+   "Are there books?",
+   "Is there a mug or cup?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 30,
+  "prompt": "a horse running on a beach",
+  "yes": [
+   "Is there a horse?",
+   "Is it a beach?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 31,
+  "prompt": "a fishing boat in a harbor at dawn",
+  "yes": [
+   "Is there a boat?",
+   "Is there water?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 32,
+  "prompt": "five birds sitting on a wire",
+  "yes": [
+   "Are there birds?",
+   "Are there about five birds?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 33,
+  "prompt": "a purple car next to a green truck",
+  "yes": [
+   "Is there a car?",
+   "Is the car purple?",
+   "Is there a truck?",
+   "Is the truck green?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 34,
+  "prompt": "a cow grazing in a meadow with mountains behind",
+  "yes": [
+   "Is there a cow?",
+   "Are there mountains?",
+   "Is there grass?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 35,
+  "prompt": "a birthday cake with candles",
+  "yes": [
+   "Is there a cake?",
+   "Are there candles?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 36,
+  "prompt": "a tennis racket and a tennis ball",
+  "yes": [
+   "Is there a tennis racket?",
+   "Is there a ball?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 37,
+  "prompt": "an orange cat sitting on a windowsill",
+  "yes": [
+   "Is there a cat?",
+   "Is the cat orange?",
+   "Is there a window?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 38,
+  "prompt": "a bear catching a fish in a river",
+  "yes": [
+   "Is there a bear?",
+   "Is there a river?",
+   "Is there a fish?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 39,
+  "prompt": "a small house with a red roof in the snow",
+  "yes": [
+   "Is there a house?",
+   "Is the roof red?",
+   "Is there snow?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 40,
+  "prompt": "a skateboard on a city sidewalk",
+  "yes": [
+   "Is there a skateboard?",
+   "Is it a city street or sidewalk?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 41,
+  "prompt": "a pink flamingo standing in water",
+  "yes": [
+   "Is there a flamingo?",
+   "Is it pink?",
+   "Is there water?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 42,
+  "prompt": "a vase of yellow tulips on a table",
+  "yes": [
+   "Is there a vase?",
+   "Are there flowers?",
+   "Are the flowers yellow?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 43,
+  "prompt": "a refrigerator and an oven in a kitchen",
+  "yes": [
+   "Is there a refrigerator?",
+   "Is there an oven?",
+   "Is it a kitchen?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 44,
+  "prompt": "a zebra under a tree on the savanna",
+  "yes": [
+   "Is there a zebra?",
+   "Is there a tree?",
+   "Is the zebra under the tree?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 45,
+  "prompt": "an astronaut on the moon",
+  "yes": [
+   "Is there an astronaut?",
+   "Is it on the moon?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 46,
+  "prompt": "a motorcycle parked by the sea",
+  "yes": [
+   "Is there a motorcycle?",
+   "Is there sea?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 47,
+  "prompt": "two red balloons in a blue sky",
+  "yes": [
+   "Are there balloons?",
+   "Are the balloons red?",
+   "Is there a blue sky?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 48,
+  "prompt": "a computer keyboard and a computer mouse",
+  "yes": [
+   "Is there a keyboard?",
+   "Is there a computer mouse?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 49,
+  "prompt": "a pine forest by a lake at night",
+  "yes": [
+   "Are there pine trees?",
+   "Is there a lake?",
+   "Is it night?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 50,
+  "prompt": "a chair and a table in an empty room",
+  "yes": [
+   "Is there a chair?",
+   "Is there a table?",
+   "Is it indoors?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 51,
+  "prompt": "a fire hydrant on a street corner",
+  "yes": [
+   "Is there a fire hydrant?",
+   "Is it a street?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 52,
+  "prompt": "three oranges and a carrot",
+  "yes": [
+   "Are there oranges?",
+   "Are there three oranges?",
+   "Is there a carrot?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 53,
+  "prompt": "a windmill in a tulip field",
+  "yes": [
+   "Is there a windmill?",
+   "Are there flowers?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 54,
+  "prompt": "a kite flying over a beach",
+  "yes": [
+   "Is there a kite?",
+   "Is it a beach?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 55,
+  "prompt": "a sandwich on a plate next to a bottle",
+  "yes": [
+   "Is there a sandwich?",
+   "Is there a bottle?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 56,
+  "prompt": "a toilet and a sink in a bathroom",
+  "yes": [
+   "Is there a toilet?",
+   "Is there a sink?",
+   "Is it a bathroom?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 57,
+  "prompt": "a golden retriever wearing a blue collar",
+  "yes": [
+   "Is there a dog?",
+   "Is the dog golden?",
+   "Is there a blue collar?"
+  ],
+  "no": [],
+  "split": "heldout"
+ },
+ {
+  "id": 58,
+  "prompt": "a tall giraffe next to a small car",
+  "yes": [
+   "Is there a giraffe?",
+   "Is there a car?",
+   "Is the giraffe taller than the car?"
+  ],
+  "no": [],
+  "split": "dev"
+ },
+ {
+  "id": 59,
+  "prompt": "a quiet village street at sunset",
+  "yes": [
+   "Are there houses or buildings?",
+   "Is it sunset?",
+   "Is it a street?"
+  ],
+  "no": [],
+  "split": "heldout"
+ }
+]

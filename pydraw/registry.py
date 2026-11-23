@@ -20,11 +20,11 @@ SYNONYMS = {}   # word (singular, may be multi-word) -> (concept name, implied c
 
 
 def concept(name, height, aspect, row="front", setting="field", synonyms=(), plurals=None, animal=False,
-            on_top=1.0, default_color=None, natural_colors=None, flying=False, implied_colors=None):
+            on_top=1.0, default_color=None, natural_colors=None, flying=False, implied_colors=None, shadow=True):
     def deco(fn):
         CONCEPTS[name] = dict(name=name, height=height, aspect=aspect, row=row, setting=setting, draw=fn,
                               animal=animal, on_top=on_top, default_color=default_color,
-                              natural_colors=natural_colors or {}, flying=flying,
+                              natural_colors=natural_colors or {}, flying=flying, shadow=shadow,
                               plurals=plurals or {})
         SYNONYMS[name] = (name, None)
         for s in synonyms:

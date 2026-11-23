@@ -17,7 +17,7 @@ def build_palette():
             target = 60 if shift > 0 else 245
             d = ((target - h + 180) % 360) - 180
             hh = (h + max(-abs(shift), min(abs(shift), d))) % 360
-            for sat in (.75, .4):
+            for sat in (.75, .42, .2):
                 s = sat * (1 - .35 * (v > .9)) * (.85 if v < .25 else 1)
                 r, g, b = colorsys.hsv_to_rgb(hh / 360, s, v)
                 pal.append((r * 255, g * 255, b * 255))

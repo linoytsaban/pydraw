@@ -27,6 +27,11 @@ def choose_place(scene, trace):
     settings = [CONCEPTS[e["concept"]]["setting"] for e in ents]
     subj = settings[0]
     place = subj
+    # rule: a thing that only makes sense in one world (boat -> water, bus -> street) pulls the scene there
+    for strong in ("water", "street", "snow", "beach"):
+        if strong in settings and subj not in ("water", "street", "snow", "beach"):
+            trace.append("layout: %s concept present -> setting %s" % (strong, strong))
+            return strong
     # rule: tabletop things shown with outdoor/room things move to that bigger world
     if subj == "table":
         bigger = [s for s in settings if s not in ("table",)]
@@ -183,6 +188,16 @@ def layout(scene, W, H, rng, trace):
             it.d = max(d_near(it), min(it.d, b.d / 1.5))
     for it in ground:
         project(it, focal, cam, y0)
+    if place == "water":
+        land = [it for it in ground if it.info["setting"] != "water" and it.rel != "on"]
+        boats = [it for it in ground if it.info["setting"] == "water"]
+        if land and boats:
+            # rule: floating things sit out in the water, behind the bank where land things stand
+            ymax = min(it.y for it in land) - (H - y0) * .2
+            for b in boats:
+                if b.y > ymax and ymax > y0 + 2:
+                    b.d = max(b.d, focal * cam / (ymax - y0))
+                    project(b, focal, cam, y0)
     # rule: every named thing gets at least ~11% of the frame height (prompt following beats strict scale)
     min_px = H * .11
     for it in ground:
@@ -209,12 +224,13 @@ def layout(scene, W, H, rng, trace):
             else:
                 units.append([it])
     units.sort(key=lambda u: u[0].d)
-    rows = []
-    for u in units:
-        if rows and abs(rows[-1][0][0].d - u[0].d) / u[0].d < .3:
-            rows[-1].append(u)
-        else:
-            rows.append([u])
+    # rule: unrelated things share one row side by side (no hiding behind each other);
+    # only back-row scenery (houses, trees) behind a smaller subject stands in its own row
+    back = [u for u in units if u[0].info["row"] == "back" and ref.info["row"] != "back" and u[0].ent != ref.ent]
+    if place == "water" and any(u[0].info["setting"] != "water" for u in units):
+        back += [u for u in units if u[0].info["setting"] == "water" and u not in back]
+    front = [u for u in units if u not in back]
+    rows = [r for r in (front, back) if r]
 
     def unit_w(u):
         head = u[0]
@@ -225,7 +241,10 @@ def layout(scene, W, H, rng, trace):
             w = max(w, sum(m.w for m in under) * 1.05)
         return w
 
-    for row in rows:
+    ri = 0
+    while ri < len(rows):
+        row = rows[ri]
+        ri += 1
         row.sort(key=lambda u: (u[0].ent, u[0].k))
         for s, rel, o in order:
             idx_s = [i for i, u in enumerate(row) if any(m.ent == s for m in u)]
@@ -237,6 +256,19 @@ def layout(scene, W, H, rng, trace):
                     trace.append("layout: reorder row so entity %d is %s entity %d" % (s, rel.replace("_", " "), o))
         total = sum(unit_w(u) for u in row)
         avail = W * .94
+        if total > avail * 1.35 and len(row) >= 3 and row is rows[0] and not order:
+            # rule: a crowded row of many things splits into two staggered depth rows instead of shrinking to specks
+            half = (len(row) + 1) // 2
+            back_units = row[half:]
+            del row[half:]
+            for u in back_units:
+                for m in u:
+                    m.d *= 1.7
+                    project(m, focal, cam, y0)
+                    m.stagger = True
+            rows.insert(1, back_units)
+            trace.append("layout: crowded row split into two depth rows (%d + %d)" % (len(row), len(back_units)))
+            total = sum(unit_w(u) for u in row)
         if total > avail:
             k = total / avail
             for u in row:
@@ -250,10 +282,23 @@ def layout(scene, W, H, rng, trace):
         x = gap
         if len(row) == 1 and total < W * .45 and len(rows) > 1:
             x = gap * (.7 if rng.random() < .5 else 1.3)
+        if getattr(row[0][0], "stagger", False):
+            x += gap * .5   # rule: a back row is offset half a gap so nothing hides exactly behind a front item
         for u in row:
             uw = unit_w(u)
             place_unit(u, x, uw, trace)
             x += uw + gap
+    # rule: if everything stands up near the horizon, raise the camera (look down a little) so the group
+    # sits in the lower part of the frame; the horizon stays put, ground offsets stretch
+    grounded = [it for it in ground if it.rel != "on" and hasattr(it, "x")]
+    if grounded:
+        max_y = max(it.y for it in grounded)
+        want = H * .86
+        if max_y < want and max_y > y0 + 1:
+            k = min(4.0, (want - y0) / (max_y - y0))
+            for it in grounded:
+                it.y = y0 + (it.y - y0) * k
+            trace.append("layout: camera raised x%.2f so the group sits low in the frame" % k)
     # things on top of other things, in dependency order
     for _ in range(3):
         for it in ground:
@@ -288,13 +333,15 @@ def layout(scene, W, H, rng, trace):
             if rel == "right_of" and a.x < b.x + (a.w + b.w) * .3:
                 a.x = b.x + (a.w + b.w) * .5
     # flying things: in the sky band; subject flyers get big
-    for i, it in enumerate(flying):
+    for it in flying:
         it.d = 0
         big = it is subj or it.ent == subj.ent
         nfly = sum(1 for o in flying if o.ent == it.ent)
         base = H * (.3 if place == "sky" else .26) / (1 + .35 * (nfly - 1)) if big else H * .12
         it.h = base * min(1.6, (it.world_h / it.info["height"]) ** .5)
         it.w = it.h * it.info["aspect"]
+    for i, it in enumerate(flying):
+        big = it is subj or it.ent == subj.ent
         if it.bound is not None and hasattr(it.bound, "x"):
             sib = [o for o in flying if o.bound is it.bound]
             j = sib.index(it)
@@ -303,10 +350,17 @@ def layout(scene, W, H, rng, trace):
         else:
             sib = [o for o in flying if o.bound is None]
             j = sib.index(it)
-            it.x = W * (j + 1) / (len(sib) + 1) + it.rng.uniform(-.04, .04) * W
+            tot = sum(o.w for o in sib)
+            if tot > W * .9:   # rule: flyers never overlap; shrink the flock to fit the width
+                k = W * .9 / tot
+                it.h *= k
+                it.w *= k
+            it.x = W * (j + 1) / (len(sib) + 1) + it.rng.uniform(-.03, .03) * W
             top = it.h * 1.1
             bot = (y0 - H * .02) if ground else H * .8
             it.y = top + (bot - top) * (.35 + .3 * it.rng.random()) if not (big and not ground) else H * .5 + it.h * .5
+            if len(sib) > 1:   # rule: a flock staggers in height
+                it.y += (it.h * .35) * (1 if j % 2 else -1)
     for s, rel, o in order:   # left/right for flyers
         A = [it for it in flying if it.ent == s]
         B = [it for it in insts if it.ent == o and hasattr(it, "x")]

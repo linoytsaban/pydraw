@@ -32,6 +32,8 @@ def make_light(scene, sun_x, sun_y, W, H, trace):
 
 
 def shadow(cv, ctx, it):
+    if not it.info.get("shadow", True):
+        return
     if it.rel == "on" and it.bound is not None and it.bound.concept in ("tree", "pine"):
         return
     L = ctx.L
@@ -63,7 +65,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     cv = Canvas(W, H, ss=ss)
     cv.unit = H / 128.0
     bg = SCENES.get(scene["place"], SCENES["field"])
-    if scene["place"] == "beach":
+    if scene["place"] in ("beach", "water"):
         bg(cv, ctx, scene, rng, trace, insts)
     else:
         bg(cv, ctx, scene, rng, trace)
@@ -132,6 +134,6 @@ def finish(cv, ctx, scene, rng, insts, trace):
         row = cv.px[y]
         for x in range(W):
             d = ((x - W / 2) ** 2 + (y - H / 2) ** 2) / ((W / 2) ** 2 * 2)
-            k = 1 - .25 * d * d
+            k = 1 - (.25 if cv.ss > 1 else .08) * d * d   # rule: pixel art gets a faint vignette (strong ones band)
             p = row[x]
             p[0] *= k; p[1] *= k; p[2] *= k
