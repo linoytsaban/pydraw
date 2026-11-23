@@ -164,6 +164,11 @@ def layout(scene, W, H, rng, trace):
             rels.append((o, "above", s))
             trace.append("layout: '%d below %d' -> '%d above %d'" % (s, o, o, s))
             continue
+        if rel == "around":
+            for it in insts:
+                if it.ent == s:
+                    it.wrap = True   # rule: "around" = overlapping the target, drawn in front of it
+            rel = "next_to"
         if rel == "riding":
             rel = "on"
             for it in insts:
@@ -747,6 +752,16 @@ def layout(scene, W, H, rng, trace):
         it.bound, it.rel, it.d = w8, "on", w8.d
         it.facing = w8.facing
         trace.append("layout: %s worn by %s on the %s" % (it.concept, w8.concept, kind))
+    for it in ground:
+        if getattr(it, "wrap", False) and it.bound is not None and hasattr(it.bound, "x"):
+            it.x = it.bound.x
+            it.y = it.bound.y + 1
+            it.d = it.bound.d - 1e-3
+    for it in ground:
+        if it.pose == "jumping" and it.rel != "on":
+            # rule: a jumping thing is lifted off the ground by a third of its height; its shadow stays below
+            it.ground_y = it.y
+            it.y -= it.h * .32
     # rule: final size floor: every named ground thing is at least 12% of the frame tall (grown in place)
     for it in ground:
         if hasattr(it, "h") and it.h < H * .12 and not getattr(it, "stacked", False) and getattr(it, "worn_by", None) is None \

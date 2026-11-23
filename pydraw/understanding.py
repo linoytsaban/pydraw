@@ -28,7 +28,8 @@ RELATIONS = [
     (("behind",), "behind"), (("on",), "on"), (("atop",), "on"), (("upon",), "on"), (("onto",), "on"),
     (("above",), "above"), (("over",), "above"), (("inside",), "in"), (("in",), "in"), (("at",), "at"),
     (("holding",), "holding"), (("riding",), "riding"), (("carrying",), "holding"), (("wearing",), "wearing"), (("in", "a"), "in_a"),
-    (("with", "a"), "next_to"), (("leaning", "against"), "next_to"), (("leaning", "on"), "next_to"), (("against",), "next_to"),
+    (("with", "a"), "next_to"), (("curled", "around"), "around"), (("wrapped", "around"), "around"), (("around",), "around"),
+    (("coiled", "around"), "around"), (("leaning", "against"), "next_to"), (("leaning", "on"), "next_to"), (("against",), "next_to"),
     (("catching",), "toward"), (("grabbing",), "toward"), (("hunting",), "toward"), (("chasing",), "toward"), (("playing",), "uses"), (("reading",), "uses"),
     (("drinking",), "uses"), (("using",), "uses"), (("throwing",), "toward"), (("kicking",), "toward"),
     (("flying", "a"), "holding"), (("flying", "an"), "holding"), (("flying", "kites"), "holding"), (("looking", "at"), "toward"), (("watching",), "toward"),
@@ -129,7 +130,8 @@ STYLES = {"watercolor": "watercolor", "watercolour": "watercolor", "sketch": "sk
 POSES = {"flying": "flying", "sitting": "sitting", "running": "running", "sleeping": "sleeping", "perched": "perched",
          "standing": "standing", "lying": "lying", "jumping": "jumping", "walking": "walking", "floating": "floating",
          "parked": "standing", "sailing": "floating", "resting": "lying", "laying": "lying", "napping": "sleeping",
-         "lounging": "lying", "asleep": "sleeping", "curled": "sleeping", "seated": "sitting", "crouching": "sitting"}
+         "lounging": "lying", "asleep": "sleeping", "curled": "sleeping", "seated": "sitting", "crouching": "sitting",
+         "leaping": "jumping", "jumps": "jumping", "hopping": "jumping", "bouncing": "jumping"}
 FACING = {"left": "left", "right": "right"}
 STOP = {"the", "of", "and", "is", "are", "its", "it", "their", "there", "picture", "photo", "image", "drawing",
         "painting", "illustration", "showing", "scene", "view", "together", "next", "each", "other", "very", "cute",
@@ -470,6 +472,20 @@ def parse(text, trace):
             trace.append("understand: 'on the wall' -> entity %d hangs on the wall" % (len(scene["entities"]) - 1))
             i += 3
             continue
+        # rule: "the keys of a piano" / "the eye of Jupiter": a part of something = a close-up of that thing
+        PART_WORDS = {"key", "keys", "eye", "eyes", "face", "wheel", "wheels", "petals", "petal", "leaf", "leaves", "door",
+                      "roof", "wing", "wings", "tail", "head", "paw", "paws", "screen", "window", "windows", "handle",
+                      "surface", "top", "inside", "interior", "detail", "details", "texture", "fur", "feathers", "scales"}
+        if t == "of" and scene["entities"] and last_noun_end == i and scene["entities"][-1]["word"] in PART_WORDS and i + 1 < n:
+            j = i + 1
+            while j < n and toks[j] in ("a", "an", "the", "planet"):
+                j += 1
+            if j < n and match_noun(toks, j)[0]:
+                gone = scene["entities"].pop()
+                scene["framing"] = "close"
+                trace.append("understand: '%s of ...' is a part -> close-up of the whole" % gone["word"])
+                i = j
+                continue
         # rule: "<container> of <contents>" is one object; contents give its colour ("a glass of red wine")
         if t == "of" and scene["entities"] and last_noun_end == i:
             j = i + 1

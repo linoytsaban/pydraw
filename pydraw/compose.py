@@ -46,16 +46,17 @@ def shadow(cv, ctx, it):
     if ctx.place == "water" and it.info.get("setting") == "water":
         return
     stretch = {"day": 1.0, "sunset": 2.0, "night": 1.0}[ctx.time]
+    gy = getattr(it, "ground_y", it.y)
     w = it.w * (.52 if it.concept not in ("tree", "pine") else .45)
     off = -L.d[0] * it.w * .16 * stretch   # rule: shadows fall away from the light
     col = (25, 30, 45)
     if EXP.get("shcol", "sky") == "sky":   # rule: shadows are lit by the sky, so they take its hue instead of neutral grey
         col = (L.sky[0] * .22 + 8, L.sky[1] * .22 + 8, L.sky[2] * .26 + 14)
-    cv.ellipse(it.x + off, it.y, w * (1 + .3 * (stretch - 1)), max(1.0, it.h * .045), col, alpha=alpha)
+    cv.ellipse(it.x + off, gy, w * (1 + .3 * (stretch - 1)), max(1.0, it.h * .045), col, alpha=alpha)
     if EXP.get("ao", "1") != "0":
         # rule: contact shadow - a small, darker pool right under the object where sky light can't reach
         k = float(EXP.get("ao", "1"))
-        cv.ellipse(it.x, it.y, it.w * .3, max(.8, it.h * .025), (col[0] * .6, col[1] * .6, col[2] * .6), alpha=min(.9, alpha * 1.4 * k))
+        cv.ellipse(it.x, gy, it.w * .3, max(.8, it.h * .025), (col[0] * .6, col[1] * .6, col[2] * .6), alpha=min(.9, alpha * 1.4 * k))
 
 
 def grade(cv, scene, skip=()):
