@@ -126,12 +126,21 @@ def index():
     return idx
 
 
-def match_noun(toks, i):
+def match_noun(toks, i, fallback=True):
     idx = index()
     for ln in (3, 2, 1):
         key = tuple(toks[i:i + ln])
         if len(key) == ln and key in idx:
             return idx[key], ln
+    if fallback:
+        # rule: unknown nouns borrow the nearest drawable concept from the fallback lexicon
+        from .lexicon import lookup
+        for ln in (2, 1):
+            key = " ".join(toks[i:i + ln])
+            if len(toks[i:i + ln]) == ln and key not in SETTINGS and key not in COLORS:
+                hit = lookup(key, CONCEPTS)
+                if hit:
+                    return hit, ln
     return None, 0
 
 
@@ -197,6 +206,11 @@ def parse(text, trace):
         if hit and not (t in SETTINGS and ln == 1 and scene["entities"] and pending_rel is None and toks[i - 1] in ("in", "at", "on", "the")):
             concept, implied_color, plural = hit
             count = mods.get("count")
+            GROUPS = {"family": 3, "crowd": 5, "couple": 2, "friends": 3, "group": 3, "herd": 4, "flock": 5,
+                      "pack": 4, "team": 4, "families": 6, "crowds": 7}
+            gw = " ".join(toks[i:i + ln])
+            if count is None and gw in GROUPS:   # rule: group nouns imply a count
+                count = GROUPS[gw]
             if count is None:
                 count = 2 if plural else 1
                 if plural:
@@ -207,6 +221,8 @@ def parse(text, trace):
                    "facing": None}
             scene["entities"].append(ent)
             idx = len(scene["entities"]) - 1
+            if not match_noun(toks, i, fallback=False)[0]:
+                trace.append("understand: '%s' is not a concept -> drawn as nearest lookalike %s" % (ent["word"], concept))
             trace.append("understand: entity %d = %s x%d color=%s size=%.2f pose=%s" %
                          (idx, concept, count, color, ent["size"], ent["pose"]))
             if pending_rel is not None:
