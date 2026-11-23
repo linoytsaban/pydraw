@@ -29,8 +29,8 @@ RELATIONS = [
     (("above",), "above"), (("over",), "above"), (("inside",), "in"), (("in",), "in"), (("at",), "at"),
     (("holding",), "holding"), (("riding",), "riding"), (("carrying",), "holding"), (("wearing",), "wearing"), (("in", "a"), "in_a"),
     (("with", "a"), "next_to"), (("leaning", "against"), "next_to"), (("leaning", "on"), "next_to"), (("against",), "next_to"),
-    (("catching",), "toward"), (("grabbing",), "toward"), (("hunting",), "toward"), (("chasing",), "toward"), (("playing",), "toward"), (("reading",), "toward"),
-    (("drinking",), "toward"), (("using",), "toward"), (("throwing",), "toward"), (("kicking",), "toward"),
+    (("catching",), "toward"), (("grabbing",), "toward"), (("hunting",), "toward"), (("chasing",), "toward"), (("playing",), "uses"), (("reading",), "uses"),
+    (("drinking",), "uses"), (("using",), "uses"), (("throwing",), "toward"), (("kicking",), "toward"),
     (("flying", "a"), "holding"), (("flying", "an"), "holding"), (("flying", "kites"), "holding"), (("looking", "at"), "toward"), (("watching",), "toward"),
     (("following",), "toward"), (("running", "toward"), "toward"), (("running", "towards"), "toward"),
     (("walking", "toward"), "toward"), (("walking", "towards"), "toward"), (("playing", "with"), "toward"),
@@ -47,8 +47,8 @@ RELATIONS = [
 VERB_RELATIONS = [(("watches",), "toward"), (("chases",), "toward"), (("eats",), "toward"), (("holds",), "holding"),
                   (("rides",), "riding"), (("carries",), "holding"), (("looks", "at"), "toward"), (("sits", "on"), "on"),
                   (("stands", "on"), "on"), (("sleeps", "on"), "on"), (("plays", "with"), "toward"), (("hugs",), "toward"),
-                  (("feeds",), "toward"), (("follows",), "toward"), (("plays",), "toward"), (("reads",), "toward"),
-                  (("uses",), "toward"), (("throws",), "toward"), (("flies", "a"), "holding"), (("jumps", "over"), "above"), (("flies", "over"), "above"),
+                  (("feeds",), "toward"), (("follows",), "toward"), (("plays",), "uses"), (("reads",), "uses"),
+                  (("uses",), "uses"), (("throws",), "toward"), (("flies", "a"), "holding"), (("jumps", "over"), "above"), (("flies", "over"), "above"),
                   (("sits", "under"), "under"), (("stands", "under"), "under"), (("sits", "next", "to"), "next_to"),
                   (("stands", "next", "to"), "next_to"), (("hides", "behind"), "behind"), (("faces",), "toward"), (("catches",), "toward"), (("leans", "against"), "next_to"),
                   (("drinks",), "toward"), (("kicks",), "toward"), (("catches",), "toward"), (("pulls",), "toward"),
@@ -210,6 +210,7 @@ def parse(text, trace):
     if quoted:
         trace.append("understand: ignoring quoted text %s (pydraw draws no letters)" % ", ".join(quoted))
         text = re.sub(r'"[^"]*"|\u201c[^\u201d]*\u201d', " ", text)
+    text = text.replace("\u2019", "'").replace("\u2018", "'")   # rule: curly apostrophes are apostrophes
     text = text.lower().replace("-", " ").replace("'s", "")
     toks = re.findall(r"[a-z]+|\d+", text)
     toks = [TYPOS.get(t, t) for t in toks]
@@ -221,6 +222,10 @@ def parse(text, trace):
                 "cloudy": "clouds", "aurora": "aurora", "northern lights": "aurora", "shooting star": "meteor",
                 "comet": "meteor", "waterfall": "waterfall", "waterfalls": "waterfall", "cascade": "waterfall", "meteor": "meteor", "meteors": "meteor", "meteor shower": "meteor", "lightning": "lightning", "fireworks": "fireworks", "firework": "fireworks"}
     scene["features"] = []
+    for k_ in range(len(toks) - 1):   # rule: "stone path" / "brick path" = a paved walkway object, not the dirt-path feature
+        if toks[k_ + 1] in ("path", "pathway", "walkway") and toks[k_] in ("stone", "brick", "cobblestone", "paved", "garden", "flagstone", "concrete"):
+            toks[k_], toks[k_ + 1] = "_", "walkway"
+    toks = [t for t in toks if t != "_"]
     for w, f in FEATURES.items():
         if tuple(w.split()) in index() and f not in ("rainbow", "river", "path"):
             continue   # rule: a registered concept with this name wins over the scenery feature
@@ -268,7 +273,7 @@ def parse(text, trace):
     for phrase, key, val in ((" facing each other ", "arrange", "facing"), (" looking at each other ", "arrange", "facing"),
                              (" on top of each other ", "arrange", "stack"), (" stacked ", "arrange", "stack"),
                              (" from above ", "camera", "high"), (" top view ", "camera", "high"), (" aerial view ", "camera", "high"),
-                             (" bird s eye view ", "camera", "high"), (" birds eye view ", "camera", "high"), (" overhead ", "camera", "high"),
+                             (" bird s eye view ", "camera", "high"), (" aerial ", "camera", "high"), (" drone shot ", "camera", "high"), (" satellite ", "camera", "high"), (" birds eye view ", "camera", "high"), (" overhead ", "camera", "high"),
                              (" from below ", "camera", "low"), (" low angle ", "camera", "low"), (" worm s eye view ", "camera", "low"),
                              (" far away in the distance ", "distance", "far")):
         if phrase in jt:
@@ -369,6 +374,20 @@ def parse(text, trace):
         from .materials import MATERIAL_WORDS
         if t == "made" and i + 2 < n and toks[i + 1] in ("of", "from", "out") and scene["entities"]:
             j = i + 2 if toks[i + 1] != "out" else i + 3
+            while j < n and toks[j] in ("a", "an", "the", "some", "many", "lots"):
+                j += 1
+            mh_, ml_ = match_noun(toks, j)
+            if j < n and toks[j] in ("water", "fire", "flames", "clouds", "smoke", "light", "sand", "leaves", "flowers") or (mh_ and not MATERIAL_WORDS.get(toks[j])):
+                # rule: "made of water / pancakes / flowers": tint the subject with that stuff's colour, don't draw it separately
+                stuff = {"water": "water", "fire": "fire", "flames": "fire", "clouds": "cloudstuff", "smoke": "cloudstuff",
+                         "light": "neon", "sand": "sand", "leaves": "leafy", "flowers": "rainbow"}.get(toks[j])
+                if stuff is None and mh_:
+                    dc = CONCEPTS[mh_[0]].get("default_color") or (200, 150, 100)
+                    stuff = "tint|%d,%d,%d" % tuple(int(v) for v in dc)
+                scene["entities"][-1]["material"] = stuff
+                trace.append("understand: 'made of %s' -> material %s" % (toks[j], stuff))
+                i = j + max(1, ml_)
+                continue
             if j < n and MATERIAL_WORDS.get(toks[j]):
                 scene["entities"][-1]["material"] = MATERIAL_WORDS[toks[j]]
                 trace.append("understand: 'made of %s' -> material %s" % (toks[j], MATERIAL_WORDS[toks[j]]))
@@ -399,6 +418,15 @@ def parse(text, trace):
             trace.append("understand: pronoun '%s' -> entity %d" % (t, rel_subject - 1))
             pending_rel = None
             i += 1
+            continue
+        # rule: "with a ball stuck in it" / "a rhino in its flatbed": "in it" / "in its <part>" = inside the thing named before
+        if t == "in" and i + 1 < n and toks[i + 1] in ("it", "its", "them", "their") and len(scene["entities"]) >= 2:
+            a_, b_ = len(scene["entities"]) - 1, len(scene["entities"]) - 2
+            scene["relations"].append((a_, "on", b_))
+            trace.append("understand: 'in it' -> entity %d inside entity %d" % (a_, b_))
+            i += 2
+            if i < n and toks[i - 1] == "its" and not match_noun(toks, i)[0]:
+                i += 1
             continue
         # rule: "on the left" / "on the right" / "in the middle" (no "of") pin the last entity to that side of the frame
         if t in ("on", "in", "at") and i + 2 < n + 1 and toks[i + 1:i + 2] == ["the"] and i + 2 < n and toks[i + 2] in ("left", "right", "middle", "center", "centre") \
@@ -467,7 +495,8 @@ def parse(text, trace):
         if hit and toks[i] in ("crane", "cranes") and any(w in toks for w in ("flying", "bird", "birds", "lake", "pond", "wings", "marsh", "river")) and "stork" in CONCEPTS:
             hit = ("stork", None, toks[i] == "cranes")
         # rule: "tulip field" / "flower garden" / "pine forest": a noun right before a place word describes the place
-        if hit and i + ln < n and toks[i + ln] in SETTINGS and SETTINGS[toks[i + ln]][0] == "place" and not match_noun(toks, i + ln, fallback=False)[0]:
+        if hit and i + ln < n and toks[i + ln] in SETTINGS and SETTINGS[toks[i + ln]][0] == "place" and not match_noun(toks, i + ln, fallback=False)[0] \
+                and not (hit[0] in ("windmill", "wind turbine", "cow", "sheep", "horse", "chicken", "pig", "tent", "house", "boat") and toks[i + ln] in ("farm", "field", "camp", "village", "harbor", "marina")):
             if hit[0] in ("flower",):
                 scene["flower_field"] = mods.get("color") or hit[1] or "mixed"
             elif hit[0] in ("pine", "tree") and toks[i + ln] in ("forest", "woods"):
@@ -566,7 +595,7 @@ def parse(text, trace):
             while j < n and toks[j] in ("the", "a", "an", "some", "middle"):
                 j += 1
             # rule: "on the beach" / "in the snow" / "at night" are settings, not object relations
-            if j < n and toks[j] in SETTINGS and not match_noun(toks, j)[0]:
+            if j < n and toks[j] in SETTINGS and not match_noun(toks, j)[0] and not (toks[j] == "moon" and phrase[0] != "on" and "full moon" in CONCEPTS):
                 k, v = SETTINGS[toks[j]]
                 scene[k] = v
                 trace.append("understand: '%s %s' -> setting %s=%s" % (" ".join(phrase), toks[j], k, v))
@@ -595,6 +624,20 @@ def parse(text, trace):
             trace.append("understand: facing %s -> entity %d" % (toks[i + 1], len(scene["entities"]) - 1))
             i += 2
             continue
+        if t == "moon" and "full moon" in CONCEPTS and not any(e["concept"] in ("full moon", "crescent moon") for e in scene["entities"]) \
+                and scene.get("place") != "moon" and i > 0 and toks[i - 1] in ("the", "a", "big", "giant", "huge", "bright", "red", "orange"):
+            # rule: "a cow jumping over the moon" / "the moon with a smiling face": the moon is a thing in the sky
+            if not any(w in toks for w in ("day", "daytime", "sunny", "noon", "afternoon", "morning")):
+                scene["time"] = "night"
+            scene["entities"].append({"concept": "full moon", "word": "moon", "count": 1, "color": mods.get("color"), "shade": 1.0,
+                                      "size": 1.0, "pose": None, "facing": None, "color_explicit": bool(mods.get("color"))})
+            if pending_rel is not None:
+                scene["relations"].append((rel_subject, pending_rel, len(scene["entities"]) - 1))
+                pending_rel = None
+            mods = {}
+            last_noun_end = i + 1
+            i += 1
+            continue
         if t in SETTINGS:
             k, v = SETTINGS[t]
             # rule: a generic place word ("landscape", "scenery", "room") never overrides a specific one
@@ -606,7 +649,11 @@ def parse(text, trace):
             i += 1
             continue
         if t.isdigit():
-            mods["count"] = max(1, min(12, int(t)))
+            v_ = int(t)
+            if v_ > 20:   # rule: "a 2017 Ford", "a 1997 Corvette", "F 150": years and model numbers are not counts
+                i += 1
+                continue
+            mods["count"] = max(1, min(12, v_))
             i += 1
             continue
         if t in NUMBERS:

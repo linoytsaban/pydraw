@@ -99,6 +99,13 @@ LEXICON = {
     "superhero": ("person", "red"), "angel": ("person", "white"), "zombie": ("person", "green"), "vampire": ("person", "black"),
     "elf": ("person", "green"), "fairy": ("person", "pink"), "mermaid": ("person", "teal"), "samurai": ("person", "red"),
     "viking": ("person", "brown"), "monk": ("person", "orange"), "cyborg": ("robot", None), "android": ("robot", None),
+    # wave 7 (parti train failures)
+    "sport car": ("car", "red"), "corvette": ("car", "red"),
+    "harley": ("motorcycle", "black"), "harley davidson": ("motorcycle", "black"),
+    "supervillain": ("person", "purple"), "supervillian": ("person", "purple"), "villain": ("person", "black"),
+    "dollhouse": ("house", "pink"), "doll house": ("house", "pink"), "chemtrail": ("airplane", "white"), "contrail": ("airplane", "white"),
+    "sandpiper": ("bird", "brown"), "boba": ("juice", "brown"),
+    "bubble tea": ("juice", "brown"), "iced tea": ("juice", "brown"), "wind farm": ("wind turbine", None),
 }
 
 

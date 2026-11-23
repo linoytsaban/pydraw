@@ -121,10 +121,12 @@ def draw_sky(cv, ctx, scene, rng, trace):
             cv.capsule(x, y - 1.2 * u, x, y + 1.2 * u, .5 * u, (255, 250, 225), alpha=.8)
         # rule: a faint glow band on the horizon keeps the night from being one flat colour
         cv.rows(y0 - H * .06, y0 + 2, lambda x, y: mix(sky_at(scene, y, y0), (90, 96, 150), .25 * (1 - (y0 - y) / (H * .06))))
-        for r, a in ((.11, .06), (.08, .1)):
-            cv.ellipse(sx, sy, H * r, H * r, (225, 232, 255), alpha=a)
-        lit_ellipse(cv, ctx.L, sx, sy, H * .045, H * .045, (248, 246, 228))
-        cv.ellipse(sx + H * .022, sy - H * .012, H * .04, H * .04, sky_at(scene, sy, y0))
+        if not any(e["concept"] in ("full moon", "crescent moon", "planet") for e in scene.get("entities", [])):
+            # rule: the sky's own moon is skipped when the prompt names a moon (no double moons)
+            for r, a in ((.11, .06), (.08, .1)):
+                cv.ellipse(sx, sy, H * r, H * r, (225, 232, 255), alpha=a)
+            lit_ellipse(cv, ctx.L, sx, sy, H * .045, H * .045, (248, 246, 228))
+            cv.ellipse(sx + H * .022, sy - H * .012, H * .04, H * .04, sky_at(scene, sy, y0))
         trace.append("scene: night sky -> stars + crescent moon")
     elif not overcast:
         sun_c = (255, 246, 205) if scene["time"] == "day" else (255, 214, 140)
@@ -280,7 +282,18 @@ def forest(cv, ctx, scene, rng, trace):
             x += h * rng.uniform(.16, .26)
         cv.rows(y0 - H * .02 * (layer + 1), y0 + 2, lambda x, y, col=col: col)
     ground_plane(cv, ctx, (50, 90, 40), (95, 140, 65), grain=.25)
-    trace.append("scene: forest -> layered treeline")
+    # rule: "in a forest" frames the scene with big dark pines at both edges (you're among the trees)
+    W_, H_, y0_, L_ = cv.w, cv.h, ctx.y0, ctx.L
+    for side in (0, 1):
+        tx = W_ * (.03 if side == 0 else .97)
+        th = H_ * .9
+        base = y0_ + (H_ - y0_) * .55
+        cv.capsule(tx, H_, tx, base - th * .2, W_ * .02, L_.ground((60, 45, 32)))
+        for k in range(4):
+            yb = base - th * (.15 + .2 * k)
+            half = W_ * (.15 - .025 * k)
+            cv.poly([(tx - half, yb), (tx, yb - th * .32), (tx + half, yb)], L_.ground(scale((30, 75, 42), 1 - .06 * k)))
+    trace.append("scene: forest -> layered treeline, framing pines")
 
 
 def snow(cv, ctx, scene, rng, trace):

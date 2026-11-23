@@ -330,8 +330,7 @@ def draw_train(cv, ctx, inst):
 
 # ---------------------------------------------------------------- truck
 @concept("truck", height=3.3, aspect=2.45, row="mid", setting="street", on_top=1.0,
-         synonyms=["lorry", "box truck", "delivery truck", "semi", "semi truck", "dump truck", "pickup truck", "pickup",
-                   "pick-up truck", "van", "cargo truck", "tow truck", "garbage truck", "big rig", "18 wheeler"],
+         synonyms=["lorry", "box truck", "delivery truck", "semi", "semi truck", "dump truck", "van", "cargo truck", "tow truck", "garbage truck", "big rig", "18 wheeler"],
          implied_colors={"fire truck": "red", "firetruck": "red", "fire engine": "red", "ice cream truck": "white"},
          plurals={"lorry": "lorries"}, default_color=(35, 105, 185))
 def draw_truck(cv, ctx, inst):

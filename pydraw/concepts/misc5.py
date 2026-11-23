@@ -1354,7 +1354,8 @@ def draw_sign(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     word = inst.word or ""
     t = lw(cv, w * .04)
-    if word.startswith(("road sign", "warning sign", "traffic sign")):
+    if word.startswith(("road sign", "warning sign", "traffic sign")) or inst.color in ("yellow", "orange"):
+        # rule: a yellow (or orange) sign is a warning sign: drawn as the diamond
         # rule: a road warning sign = yellow diamond with a black border on a grey pole
         c = color_of(inst, (245, 200, 30)) if not inst.color else color_of(inst)
         cv.capsule(x, y, x, y - h * .5, t, STEEL)
@@ -1541,19 +1542,27 @@ def draw_fan(cv, ctx, inst):
             cv.capsule(x - math.cos(a) * R, cy - math.sin(a) * R, x + math.cos(a) * R, cy + math.sin(a) * R, max(.3, R * .015), SILVER, alpha=.6)
         lit_ellipse(cv, L, x, cy, R * .14, R * .14, darker(c, .8))
         return
-    # rule: ceiling fan = down-rod from the ceiling to a motor hub, with long flat blades spread wide (seen from below-side)
-    hub_y = y - h * .45
-    cv.capsule(x, y - h, x, hub_y, lw(cv, w * .015), DSTEEL)
-    cv.poly(quad(x - w * .04, y - h, x + w * .04, y - h * .95), DSTEEL)
+    # rule: ceiling fan hangs from the top of the frame (the ceiling), not the floor: down-rod from the frame top to a
+    # motor hub, four long flat blades in a plane seen from slightly below (foreshortened ellipse), light kit under it
+    span = max(w * .5, cv.w * .24)
+    hub_y = max(cv.h * .2, min(y - h * .45, cv.h * .3))
+    cv.poly(quad(x - span * .9, 0, x + span * .9, cv.h * .025), L.shade((235, 232, 225), 0, 1, .5))
+    cv.capsule(x, 0, x, hub_y, lw(cv, span * .03), DSTEEL)
+    cv.poly(quad(x - span * .08, cv.h * .02, x + span * .08, cv.h * .035), DSTEEL)
     blade = c
-    for sd, dy in ((-1, 0), (1, 0)):
-        cv.poly([(x + sd * w * .06, hub_y - h * .04), (x + sd * w * .5, hub_y - h * .08), (x + sd * w * .5, hub_y + h * .04),
-                 (x + sd * w * .06, hub_y + h * .03)], L.shade(blade, 0, .4, .8))
-    for sd in (-1, 1):
-        cv.poly([(x + sd * w * .03, hub_y), (x + sd * w * .2, hub_y + h * .2), (x + sd * w * .12, hub_y + h * .24), (x - sd * w * .02, hub_y + h * .03)],
-                L.shade(darker(blade, .85), 0, .5, .7))
-    lit_ellipse(cv, L, x, hub_y, w * .08, h * .09, DSTEEL)
-    lit_ellipse(cv, L, x, hub_y + h * .12, w * .06, h * .07, (250, 240, 200) if not night(ctx) else (255, 245, 180))
+    n_bl = 4
+    for k in range(n_bl):
+        a = .45 + k * 2 * math.pi / n_bl
+        ca, sa = math.cos(a), math.sin(a)
+        # blade = a long rounded paddle from the hub outward; depth (sin) is squashed by the viewing angle
+        def P(r, side):
+            return (x + ca * r - sa * side, hub_y + (sa * r + ca * side) * .32)
+        wd = span * .14
+        pts = [P(span * .12, -wd * .6), P(span * .95, -wd), P(span, 0), P(span * .95, wd), P(span * .12, wd * .6)]
+        cv.poly(pts, L.shade(blade if sa < 0.5 else darker(blade, .92), 0, -.2, .95))
+        cv.poly([P(span * .12, -wd * .2), P(span * .3, -wd * .2), P(span * .3, wd * .2), P(span * .12, wd * .2)], DSTEEL)
+    lit_ellipse(cv, L, x, hub_y, span * .14, span * .08, DSTEEL)
+    lit_ellipse(cv, L, x, hub_y + span * .1, span * .09, span * .07, (250, 240, 200) if not night(ctx) else (255, 245, 180))
 
 
 @concept("door knocker", height=.26, aspect=.72, row="front", setting="room",

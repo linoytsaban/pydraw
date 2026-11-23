@@ -929,7 +929,7 @@ concept("tv", height=.8, aspect=1.55, row="front", setting="room", on_top=1.0, d
         synonyms=["television", "tv set", "television set", "monitor", "computer monitor", "flat screen", "flatscreen"],
         plurals={"tv": "tvs"})(draw_tv)
 concept("laptop", height=.24, aspect=1.3, row="front", setting="table", on_top=.3, default_color=(190, 193, 200),
-        synonyms=["notebook computer", "laptop computer", "macbook", "computer"])(draw_laptop)
+        synonyms=["notebook computer", "laptop computer", "macbook", "computer", "laptop screen", "laptop computer screen"])(draw_laptop)
 concept("computer mouse", height=.08, aspect=1.25, row="front", setting="table", on_top=.8, default_color=(222, 222, 228),
         synonyms=["mouse", "pc mouse"], plurals={"computer mouse": "computer mice", "mouse": "mice"})(draw_mouse)
 concept("tv remote", height=.09, aspect=1.8, row="front", setting="table", on_top=.8, default_color=(48, 48, 54),

@@ -52,6 +52,18 @@ def pattern(cv, oid, spec, color, trace, concept, rng_seed=0):
 
 
 def apply(cv, oid, material, trace, concept="", color=None):
+    if material.startswith("tint|"):
+        rgb = tuple(int(v) for v in material.split("|")[1].split(","))
+        px, ids = cv.px, cv.ids
+        for y in range(cv.h):
+            for x in range(cv.w):
+                if ids[y][x] == oid:
+                    p = px[y][x]
+                    l = (.3 * p[0] + .59 * p[1] + .11 * p[2]) / 255
+                    k = .45 + .8 * l
+                    p[0], p[1], p[2] = min(255, rgb[0] * k), min(255, rgb[1] * k), min(255, rgb[2] * k)
+        trace.append("material: %s tinted %s" % (concept, rgb))
+        return
     if material.startswith("pattern|"):
         return pattern(cv, oid, material, color, trace, concept)
     px, ids = cv.px, cv.ids
@@ -117,6 +129,19 @@ def apply(cv, oid, material, trace, concept="", color=None):
             c = mix((40, 110, 70), (160, 220, 170), l)
         elif material == "neon":
             c = tuple(min(255, v * 1.4) for v in p)
+        elif material == "water":
+            c = mix((40, 110, 200), (200, 240, 255), l)
+            if (x + y) % 7 == 0 and l > .5:
+                c = (255, 255, 255)
+        elif material == "fire":
+            t = (y - y0) / bh
+            c = mix((255, 240, 120), (220, 50, 20), t) if l > .3 else (120, 30, 10)
+        elif material == "cloudstuff":
+            c = mix((200, 205, 220), (255, 255, 255), l)
+        elif material == "sand":
+            c = mix((190, 150, 90), (245, 220, 160), l)
+        elif material == "leafy":
+            c = mix((40, 100, 40), (140, 200, 80), l * .7 + .3 * fbm(x * .3 / u, y * .3 / u, 7))
         elif material == "leather":
             c = mix((55, 30, 20), (165, 100, 60), l)
             if l > .75:

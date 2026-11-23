@@ -91,7 +91,7 @@ def layout(scene, W, H, rng, trace):
     if place in ROOMS and "dining table" in CONCEPTS:
         # rule: in a room, tabletop things stand on a table (added if the prompt names no support)
         supported = {s for s, rel, o in scene["relations"] if rel in ("on", "under", "above", "below")}
-        supported |= {o for s, rel, o in scene["relations"] if rel in ("wearing", "holding")}
+        supported |= {o for s, rel, o in scene["relations"] if rel in ("wearing", "holding", "uses")}
         loose = [i for i, e in enumerate(scene["entities"]) if CONCEPTS[e["concept"]]["setting"] == "table" and i not in supported
                  and e["concept"] not in ("clock", "window", "mirror") and not e.get("wall")]
         existing = [i for i, e in enumerate(scene["entities"]) if e["concept"] == "dining table"]
@@ -172,6 +172,11 @@ def layout(scene, W, H, rng, trace):
                     if it.pose is None:
                         # rule: you stand on boards and sit on animals and bikes
                         it.pose = "standing" if oc in ("skateboard", "surfboard", "snowboard", "skis") else "sitting"
+        if rel == "uses":
+            if CONCEPTS[oc]["height"] < .8 and not CONCEPTS[oc]["animal"]:
+                rel = "holding"   # rule: reading / using / playing a small thing = holding it (people: in hand; animals: at the chest)
+            else:
+                rel = "toward"
         if rel == "toward" and scene["entities"][s]["concept"] == "person" and CONCEPTS[oc]["height"] < .8 and not CONCEPTS[oc]["animal"]:
             rel = "holding"   # rule: a person playing / reading / drinking / using a small thing holds it
             trace.append("layout: person + small %s -> holding" % oc)
@@ -200,7 +205,7 @@ def layout(scene, W, H, rng, trace):
                 continue
             rel = "on" if oc in CONTAIN else "next_to"
         if rel == "holding":
-            if scene["entities"][s]["concept"] in ("person",):
+            if scene["entities"][s]["concept"] in ("person",) or (CONCEPTS[scene["entities"][s]["concept"]]["animal"] and CONCEPTS[oc]["height"] < .8):
                 for it in insts:
                     if it.ent == o:
                         it.held_by = s
@@ -212,7 +217,7 @@ def layout(scene, W, H, rng, trace):
         rels.append((s, rel, o))
     # rule: flying things fly unless a ground relation pins them; 'above' a grounded thing = flying over it if they can fly
     pinned = {s for s, rel, o in rels if rel in ("on", "next_to", "under", "in_front_of", "behind")}
-    pinned |= {o for s, rel, o in rels if rel == "above"}   # rule: the thing something is above stays on the ground
+    pinned |= {o for s, rel, o in rels if rel == "above" and not CONCEPTS[scene["entities"][o]["concept"]]["flying"]}   # rule: the thing below stays grounded (unless it lives in the sky, like the moon)
     for it in insts:
         if it.info["flying"] and it.ent not in pinned and it.pose not in ("perched", "sitting", "standing"):
             it.pose = "flying"
@@ -231,7 +236,7 @@ def layout(scene, W, H, rng, trace):
                     it.pose, it.bound, it.rel = "flying", tgt, "above"
                 trace.append("layout: entity %d flies above entity %d" % (s, o))
                 continue
-            if src[0].world_h > tgt.world_h * .7:
+            if src[0].world_h > tgt.world_h * .7 and not tgt.info["flying"]:
                 # rule: a big thing "above" a small thing stands further back so it appears higher, rather than balancing on it
                 for it in src:
                     it.bound, it.rel = tgt, "above_far"
@@ -687,6 +692,12 @@ def layout(scene, W, H, rng, trace):
             it.w = it.h * it.info["aspect"]
             it.x = hold.x + side * hold.w * .2
             it.y = hold.y - hold.h * .58   # rule: the canopy clears the head
+        elif hold.concept != "person":
+            # rule: an animal holding / reading something holds it in front of its chest, about a third of its size
+            it.h = max(H * .08, hold.h * .32)
+            it.w = it.h * it.info["aspect"]
+            it.x = hold.x + side * hold.w * .3
+            it.y = hold.y - hold.h * .25
         else:
             it.h = max(H * .07, min(hold.h * .45, hold.h * it.info["height"] / max(.3, hold.info["height"]) * 1.5))
             it.w = it.h * it.info["aspect"]
@@ -698,7 +709,7 @@ def layout(scene, W, H, rng, trace):
     # wearables: (kind, size as fraction of wearer height for person, for animal, anchor height fraction)
     WEAR = {"hat": ("head", .17, .32, 1.0), "crown": ("head", .12, .26, 1.0), "headphones": ("head", .12, .26, .93),
             "sunglasses": ("eyes", .05, .12, .9), "tie": ("chest", .2, .22, .7), "scarf": ("neck", .1, .2, .8),
-            "backpack": ("back", .3, .32, .65), "watch": ("wrist", .05, .1, .45)}
+            "backpack": ("back", .3, .32, .65), "watch": ("wrist", .05, .1, .45), "t shirt": ("chest", .3, .35, .72)}
     for it in insts:
         wb = getattr(it, "worn_by", None)
         if wb is None or wb not in first or not hasattr(first[wb], "x"):

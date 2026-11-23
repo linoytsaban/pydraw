@@ -932,7 +932,7 @@ def crescent_pts(cx, cy, R, f=1, k=.82, off=.42, tilt=-.35, n=24):
 
 
 @concept("crescent moon", height=.5, aspect=.9, row="front", setting="studio",
-         synonyms=["crescent", "moon shape", "half moon", "crescent shape", "moon symbol", "full moon"],
+         synonyms=["crescent", "moon shape", "half moon", "crescent shape", "moon symbol"],
          default_color=(250, 222, 110))
 def draw_crescent_moon(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w

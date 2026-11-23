@@ -295,8 +295,20 @@ def draw_tower(cv, ctx, inst):
         cv.ellipse(x - w * .36 + k * w * .18, yt + h * .025, w * .05, h * .02, scale(stone, .6))
     merlons(cv, x - w * .47, x + w * .47, cy0, h * .1, cyl(L, x, w * .47, stone), n=3)
     g = GLOW if night(ctx) else DARK
-    for k in (.42, .62):
-        cv.poly(arch(x - w * .05, x + w * .05, y - h * k + h * .08, y - h * k), g)
+    if (inst.word or "").startswith("clock tower"):
+        # rule: clock tower = a big white clock face with dark hands high on the shaft (the clock is the whole read)
+        cy, R = y - h * .68, w * .27
+        cv.ellipse(x, cy, R * 1.12, R * 1.12, scale(stone, .55))
+        cv.ellipse(x, cy, R, R, (250, 248, 238) if not night(ctx) else (255, 240, 190))
+        for k in range(12):
+            a = k * math.pi / 6
+            cv.ellipse(x + math.cos(a) * R * .8, cy + math.sin(a) * R * .8, max(.4, R * .07), max(.4, R * .07), (40, 40, 45))
+        cv.capsule(x, cy, x + R * .45, cy - R * .3, max(.5, R * .09), (30, 30, 34))
+        cv.capsule(x, cy, x - R * .15, cy - R * .7, max(.5, R * .07), (30, 30, 34))
+        cv.poly(arch(x - w * .05, x + w * .05, y - h * .42 + h * .08, y - h * .42), g)
+    else:
+        for k in (.42, .62):
+            cv.poly(arch(x - w * .05, x + w * .05, y - h * k + h * .08, y - h * k), g)
     cv.poly(arch(x - w * .12, x + w * .12, y, y - h * .17), (70, 45, 30))
     cv.capsule(x, y - h * .16, x, y, max(.4, h * .005), (40, 28, 20))
 
