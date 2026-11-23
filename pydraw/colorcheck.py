@@ -83,10 +83,12 @@ def enforce(cv, oid, word, trace, concept=""):
             T = CANON[target]
             lum2 = lambda p: .3 * p[0] + .59 * p[1] + .11 * p[2]
             mean = sum(lum2(px[y][x]) for x, y in region) / len(region) or 1
+            # rule: much darker pixels are drawn details (spots, wrinkles, seams): leave them alone
+            region = [(x, y) for x, y in region if lum2(px[y][x]) > mean * .55]
             for x, y in region:
                 k = lum2(px[y][x]) / mean
                 # rule: repainted pixels stay close to the canonical colour's brightness (dark reds read as brown)
-                k = .78 + .22 * k if target in ("white", "yellow", "orange", "pink", "red") else .72 + .28 * k
+                k = .7 + .3 * k if target in ("white", "yellow", "orange", "pink", "red") else .62 + .38 * k   # keep some shading contrast
                 p = px[y][x]
                 p[0], p[1], p[2] = min(255, T[0] * k), min(255, T[1] * k), min(255, T[2] * k)
             trace.append("colorcheck: %s pulled confusable %s pixels to %s" % (concept, "/".join(conf), target))

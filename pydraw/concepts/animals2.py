@@ -52,6 +52,15 @@ class clip_above:
 
 def ripple(cv, ctx, inst, x, y, rx, k=1.0):
     """Water ring where a body meets the surface: dark band just below + broken foam lines on the surface."""
+    _cid = cv.cur_id
+    cv.cur_id = None   # rule: the water ring is not part of the animal (the colour check must not paint the water)
+    try:
+        _ripple_body(cv, ctx, inst, x, y, rx, k)
+    finally:
+        cv.cur_id = _cid
+
+
+def _ripple_body(cv, ctx, inst, x, y, rx, k=1.0):
     s = inst.h
     u = getattr(cv, "unit", 1.0)
     ry = max(1.0 * u, rx * .14)

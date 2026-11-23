@@ -23,6 +23,18 @@ def has(inst, *keys):
     return any(k in w for k in keys)
 
 
+def _ripple(cv, ctx, inst, *a):
+    """Water ring drawn WITHOUT this object's id.
+    rule: the ring is water, not animal: when it carried the object id, the colour-fidelity pass repainted it in the
+    requested colour (a "pink crocodile" floated in a pink puddle, judge p=.62)."""
+    cid = cv.cur_id
+    cv.cur_id = None
+    try:
+        ripple(cv, ctx, inst, *a)
+    finally:
+        cv.cur_id = cid
+
+
 def fit(F, umin, umax, vmax, vmin=0.0):
     """Scale and centre the frame so the drawing's local extent [umin, umax] x [vmin, vmax] fills the box.
     rule: every animal fills its registered box exactly, so height/aspect stay honest for layout and counting."""
@@ -327,7 +339,7 @@ def draw_swan(cv, ctx, inst):
         if cm:
             cm.__exit__()
     if water:
-        ripple(cv, ctx, inst, F.P(-.02, 0)[0], inst.y, inst.w * .44)
+        _ripple(cv, ctx, inst, F.P(-.02, 0)[0], inst.y, inst.w * .44)
 
 
 # ================================================================ goose
@@ -367,7 +379,7 @@ def draw_goose(cv, ctx, inst):
         if cm:
             cm.__exit__()
     if water:
-        ripple(cv, ctx, inst, F.P(0, 0)[0], inst.y, inst.w * .42)
+        _ripple(cv, ctx, inst, F.P(0, 0)[0], inst.y, inst.w * .42)
 
 
 # ================================================================ crocodile / alligator
@@ -415,10 +427,16 @@ def draw_crocodile(cv, ctx, inst):
         F.dot(.57, .5, .022, (210, 190, 60))
         F.dot(.575, .5, .011, EYE)
         # back scutes: a row of ridged bumps along the spine and tail
-        for i in range(14):
-            u = .3 - i * .14
-            v = .47 if u > -.5 else .47 - (-.5 - u) * .26
-            F.ell(u, v, .04, .03, dark)
+        # rule: scutes are drawn as a saw-tooth ridge of dark triangles (round bumps on a pink body read as a
+        # "pink dolphin"); cross bands of darker scales along body and tail
+        for i in range(16):
+            u = .32 - i * .13
+            v = .45 if u > -.5 else .45 - (-.5 - u) * .26
+            F.poly([(u - .05, v - .02), (u, v + .07), (u + .05, v - .02)], dark, (0, -.3, .9))
+        for i in range(9):
+            u = .2 - i * .2
+            v = .3 if u > -.5 else .3 - (-.5 - u) * .2
+            F.cap(u, v - .12, u + .03, v + .12, .022, scale(base, .78), lit=False)
         # near legs
         F.taper([(.36, .22), (.44, .12), (.5, .02)], .055, .04, base)
         F.taper([(-.36, .24), (-.46, .12), (-.52, .02)], .062, .042, base)
@@ -428,7 +446,7 @@ def draw_crocodile(cv, ctx, inst):
         if cm:
             cm.__exit__()
     if water:
-        ripple(cv, ctx, inst, inst.x, inst.y, inst.w * .48, .8)
+        _ripple(cv, ctx, inst, inst.x, inst.y, inst.w * .48, .8)
 
 
 # ================================================================ hippo
@@ -463,7 +481,7 @@ def draw_hippo(cv, ctx, inst):
         if cm:
             cm.__exit__()
     if water:
-        ripple(cv, ctx, inst, inst.x, inst.y, inst.w * .48)
+        _ripple(cv, ctx, inst, inst.x, inst.y, inst.w * .48)
 
 
 # ================================================================ rhino
@@ -545,8 +563,11 @@ def draw_llama(cv, ctx, inst):
     fit(F, -.37, .38, top + .16)
     # tail
     F.ell(-.32, .62, .04, .05, base, pattern=wool)
-    F.cap(.12, .45, .14, .03, .036, far)
-    F.cap(-.22, .45, -.24, .03, .036, far)
+    # rule: sturdy legs with woolly "trousers" on the upper half (thin bare legs read as a deer, orange llama p=.01)
+    F.cap(.12, .45, .14, .03, .045, far)
+    F.cap(-.22, .45, -.24, .03, .045, far)
+    F.ell(.13, .34, .06, .1, far, pattern=wool)
+    F.ell(-.23, .34, .06, .1, far, pattern=wool)
     for u in (.14, -.24):
         F.ell(u + .01, .02, .03, .016, HOOF)
     # body: woolly, barrel
@@ -554,7 +575,7 @@ def draw_llama(cv, ctx, inst):
     for i in range(7):        # rule: a scalloped lower edge reads as shaggy fleece
         F.ell(-.3 + i * .08, .42, .045, .04, base, pattern=wool)
     # long upright neck (rule: the tall straight neck and banana ears = llama)
-    F.cap(.15, .58, .2, top, .07 if not alpaca else .085, base, wool)
+    F.cap(.15, .58, .2, top, .085 if not alpaca else .095, base, wool)
     F.ell(.22, top + .02, .07, .055, base, pattern=wool)
     if alpaca:
         F.ell(.2, top + .06, .07, .05, base, pattern=wool)           # fluffy topknot
@@ -562,10 +583,12 @@ def draw_llama(cv, ctx, inst):
     F.dot(.36, top - .03, .01, (40, 30, 30))
     # banana ears curving forward
     for du, sh in ((-.03, .8), (0, 1.0)):
-        F.taper([(.2 + du, top + .06), (.2 + du, top + .12), (.23 + du, top + .15)], .018, .012, scale(base, sh))
+        F.taper([(.2 + du, top + .06), (.19 + du, top + .13), (.235 + du, top + .17)], .024, .014, scale(base, sh))
     F.dot(.25, top + .03, .013, EYE)
-    F.cap(.16, .45, .18, .03, .038, base)
-    F.cap(-.18, .45, -.2, .03, .038, base)
+    F.cap(.16, .45, .18, .03, .047, base)
+    F.cap(-.18, .45, -.2, .03, .047, base)
+    F.ell(.17, .34, .062, .1, base, pattern=wool)
+    F.ell(-.19, .34, .062, .1, base, pattern=wool)
     for u in (.18, -.2):
         F.ell(u + .01, .02, .032, .016, HOOF)
 
@@ -638,10 +661,15 @@ def draw_hamster(cv, ctx, inst):
         return
     # rule: a hamster is a round ball with no visible tail and puffy cheek pouches
     F.blob([("e", -.04, .36, .4, .35), ("e", .26, .38, .22, .24)], base, bp)
-    F.ell(.32, .3, .14, .12, white, pattern=pat)                     # cheek pouch
-    for du, sh in ((-.1, .8), (0, 1.0)):
-        F.ell(.12 + du, .68, .07, .07, scale(base, sh))
-        F.ell(.12 + du, .67, .04, .04, pinkc, lit=False)
+    # rule: the puffy cheek pouch is a lighter tone of the coat with a small white muzzle at the front; a big white
+    # cheek ball at the front read as a beak (green hamster -> "bird", judge p=.73)
+    F.ell(.3, .32, .15, .13, lighter(base, .25), pattern=pat)        # cheek pouch
+    F.ell(.44, .33, .06, .06, white)                                 # muzzle
+    for du, sh in ((-.12, .8), (0, 1.0)):
+        F.ell(.12 + du, .7, .085, .085, scale(base, sh))
+        F.ell(.12 + du, .69, .05, .05, pinkc, lit=False)
+    for dv in (-.03, .03):                                           # whiskers
+        F.cap(.47, .36 + dv, .6, .37 + dv * 2.2, .006, (60, 50, 50), lit=False)
     F.dot(.33, .48, .04, EYE)
     if F.s * .04 > 1.6 * F.px:
         F.dot(.34, .5, .013, (255, 255, 255))
@@ -771,7 +799,7 @@ def draw_otter(cv, ctx, inst):
         F.ell(.37, .26, .03, .03, base)
         F.ell(-.45, .2, .06, .04, scale(base, .8), rot=.8)  # feet up
         F.ell(-.55, .14, .05, .035, scale(base, .8), rot=.6)
-        ripple(cv, ctx, inst, F.P(0, 0)[0], inst.y, inst.w * .44)
+        _ripple(cv, ctx, inst, F.P(0, 0)[0], inst.y, inst.w * .44)
         return
     fit(F, -.92, .58, .56)
     # tail: long, thick at the base, tapering
@@ -942,11 +970,15 @@ def draw_lizard(cv, ctx, inst):
     pat = chain(body_belly(F, base, belly, .1, .2), spots)
     far = scale(base, .7)
     # far legs: splayed, elbows up (rule: the sprawling bent legs say reptile)
-    F.taper([(.22, .18), (.32, .26), (.38, .03)], .035, .028, far)
-    F.taper([(-.3, .18), (-.4, .26), (-.48, .03)], .04, .03, far)
+    F.taper([(.24, .14), (.34, .2), (.4, .02)], .035, .028, far)
+    F.taper([(-.28, .14), (-.4, .2), (-.46, .02)], .04, .03, far)
     # long tapering tail
-    F.taper([(-.25, .17), (-.5, .12), (-.75, .08), (-1.0, .05)], .085, .015, base, pat)
-    F.blob([("c", -.3, .18, .25, .19, .1), ("e", .44, .2, .14, .09), ("c", .44, .19, .66, .16, .05)], base, pat)
+    F.taper([(-.3, .15), (-.55, .11), (-.78, .07), (-1.0, .04)], .075, .012, base, pat)
+    # rule: a spindle body (fat middle, thin neck) + a distinct wedge head lifted on the neck; an even tube body
+    # with the head at the end read as a dachshund / alligator once recoloured (brown lizard p=.05)
+    F.blob([("e", -.04, .16, .34, .11), ("c", .26, .17, .4, .22, .05), ("e", .48, .25, .11, .075),
+            ("c", .5, .24, .66, .2, .035)], base, pat)
+    F.cap(-.3, .25, .3, .25, .02, scale(base, .7), lit=False)          # dark dorsal stripe
     if iguana:
         # rule: iguana = row of dorsal spikes and a dewlap under the chin
         for i in range(10):
@@ -954,14 +986,15 @@ def draw_lizard(cv, ctx, inst):
             F.poly([(u - .03, .27), (u + .03, .27), (u, .38 + .02 * (i % 2))], scale(base, .8), (0, 0, 1))
         F.ell(.4, .1, .06, .07, mix(base, (220, 140, 80), .4))
     ey = .025 if not gecko else .04                     # rule: geckos have big bulging eyes
-    F.dot(.5, .24, ey + .008, (220, 200, 90))
-    F.dot(.505, .24, ey * .6, EYE)
+    F.dot(.5, .27, ey + .01, (220, 200, 90))
+    F.dot(.505, .27, ey * .65, EYE)
+    F.cap(.52, .21, .64, .2, .006, scale(base, .45), lit=False)        # mouth line
     if komodo:
         red = (220, 50, 60)
         F.cap(.68, .15, .78, .15, .006, red, lit=False)
     # near legs
-    F.taper([(.26, .16), (.36, .24), (.42, .02)], .038, .03, base)
-    F.taper([(-.26, .16), (-.36, .24), (-.44, .02)], .045, .032, base)
+    F.taper([(.22, .13), (.36, .21), (.42, .02)], .04, .03, base)
+    F.taper([(-.26, .13), (-.4, .21), (-.44, .02)], .045, .032, base)
     for u in (.43, -.43):
         r = .03 if gecko else .02
         for d in (-.04, 0, .04):
@@ -1176,15 +1209,18 @@ def draw_hyena(cv, ctx, inst):
     F.taper([(-.42, .52), (-.5, .42), (-.52, .32)], .03, .05, dark)
     F.leg((.2, .5), (.22, .24), .23, .065, .04, far)
     F.leg((-.32, .38), (-.36, .18), -.33, .065, .04, far)
-    F.blob([("e", -.28, .45, .15, .14), ("c", -.28, .45, .2, .6, .14), ("e", .2, .6, .17, .2),
-            ("c", .22, .66, .38, .7, .13), ("e", .45, .7, .15, .14)], base, pat)
-    F.taper([(.0, .7), (.2, .8), (.32, .82)], .02, .028, scale(base, .55))   # short bristly mane ridge
-    F.taper([(.52, .66), (.6, .64), (.64, .62)], .08, .055, dark)             # rule: short, dark, blunt muzzle
-    F.dot(.65, .63, .02, (20, 16, 16))
-    F.dot(.5, .74, .018, EYE)
-    for du, sh in ((-.07, .8), (0, 1.0)):
-        F.ell(.4 + du, .87, .055, .065, scale(base, sh))                         # big round ears
-        F.ell(.4 + du, .87, .03, .038, dark, lit=False)
+    # rule: hyena != horse/zebra: a deep chest, a BIG broad head carried low and forward on a thick neck, a short
+    # blunt black muzzle and large round ears (a small head on a long neck read as a zebra, judge p=.002)
+    F.blob([("e", -.28, .45, .16, .15), ("c", -.28, .45, .2, .58, .15), ("e", .18, .56, .2, .24),
+            ("c", .2, .62, .4, .62, .16), ("e", .46, .62, .19, .17)], base, pat)
+    F.taper([(-.02, .72), (.16, .82), (.3, .8)], .03, .035, scale(base, .5))   # short bristly mane ridge
+    F.ell(.6, .57, .1, .08, dark)                                               # short, dark, blunt muzzle
+    F.dot(.69, .6, .025, (20, 16, 16))
+    F.cap(.56, .52, .66, .52, .012, (30, 22, 20), lit=False)                    # mouth line
+    F.dot(.5, .69, .022, EYE)
+    for du, sh in ((-.09, .8), (0, 1.0)):
+        F.ell(.4 + du, .84, .075, .085, scale(base, sh))                         # big round ears
+        F.ell(.4 + du, .84, .042, .05, dark, lit=False)
     F.leg((.24, .5), (.26, .24), .27, .067, .042, base, pattern=spots)
     F.leg((-.28, .38), (-.31, .18), -.28, .067, .042, base, pattern=spots)
 
@@ -1377,7 +1413,7 @@ concept("bat", height=.18, aspect=2.2, row="sky", setting="field", animal=True, 
 concept("peacock", height=1.2, aspect=1.1, row="front", setting="field", animal=True, on_top=.5,
         default_color=(30, 96, 200), synonyms=["peafowl", "peahen"],
         natural_colors={"blue": (30, 96, 200), "white": (244, 242, 236)})(draw_peacock)
-concept("lizard", height=.08, aspect=3.4, row="front", setting="field", animal=True, on_top=.8,
+concept("lizard", height=.08, aspect=3.0, row="front", setting="field", animal=True, on_top=.8,
         default_color=(92, 160, 70), synonyms=["gecko", "iguana", "komodo dragon", "monitor lizard", "salamander", "newt",
                                                "skink"],
         natural_colors={"green": (92, 160, 70)})(draw_lizard)
