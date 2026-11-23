@@ -393,6 +393,18 @@ def draw_boat(cv, ctx, inst):
     # mast + sails
     mx = X(-w * .02)
     mt = y - h
+    NOSAIL = ("rowboat", "row boat", "canoe", "kayak", "dinghy", "raft", "motorboat", "speedboat", "fishing boat", "rowing boat", "paddle boat")
+    if inst.word in NOSAIL or inst.word.rstrip("s") in NOSAIL:
+        # rule: rowboats / canoes / motorboats have no mast; oars for rowing boats, an outboard motor for motorboats
+        if "motor" in inst.word or "speed" in inst.word:
+            cv.poly([(X(-w * .48), ht - h * .02), (X(-w * .42), ht - h * .02), (X(-w * .43), ht + h * .18), (X(-w * .49), ht + h * .18)], (40, 40, 45))
+        else:
+            for d_ in (-.12, .14):
+                cv.capsule(X(w * d_), ht - h * .04, X(w * (d_ - .2)), ht + h * .2, max(.6, h * .02), (150, 110, 70))
+                cv.ellipse(X(w * (d_ - .2)), ht + h * .2, max(1, w * .03), max(.8, h * .03), (150, 110, 70))
+        if getattr(ctx, "waterline", False) or ctx.place in ("water", "beach"):
+            cv.poly([(x - w * .55, y - h * .02), (x + w * .55, y - h * .02), (x + w * .55, y + h * .04), (x - w * .55, y + h * .04)], (60, 120, 170), alpha=.45)
+        return
     cv.capsule(mx, ht, mx, mt, max(.6, h * .018), (120, 95, 70))
     main = [(mx - f * w * .02, mt + h * .04), (mx - f * w * .02, ht - h * .12), (X(-w * .42), ht - h * .12)]
     cv.poly(main, L.shade(sail, f * .3, -.2, .9))
