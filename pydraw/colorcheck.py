@@ -43,6 +43,12 @@ def name_of(p):
     return "red"
 
 
+CONFUSABLE = {"red": ("pink", "orange", "brown"), "orange": ("brown", "yellow", "red"), "pink": ("purple", "red", "white"),
+              "brown": ("orange", "red", "black"), "purple": ("pink", "blue"), "yellow": ("orange", "green", "white"),
+              "blue": ("purple", "gray"), "green": ("yellow", "blue"), "white": ("gray",), "gray": ("white", "blue"),
+              "black": ("gray", "brown")}
+
+
 def enforce(cv, oid, word, trace, concept=""):
     target = BASIC.get(word)
     if not target:
@@ -61,7 +67,21 @@ def enforce(cv, oid, word, trace, concept=""):
             n = name_of(later(px[y][x]))
             names.setdefault(n, []).append((x, y))
         cov = len(names.get(target, [])) / len(pts)
-        if cov >= .45:
+        # rule: colours a viewer would confuse with the target (pink for red, brown for orange) are pulled to it first
+        conf = [k for k in CONFUSABLE.get(target, ()) if len(names.get(k, [])) > len(pts) * .08]
+        if conf and cov < .75:
+            region = [p for k in conf for p in names[k]]
+            T = CANON[target]
+            lum2 = lambda p: .3 * p[0] + .59 * p[1] + .11 * p[2]
+            mean = sum(lum2(px[y][x]) for x, y in region) / len(region) or 1
+            for x, y in region:
+                k = lum2(px[y][x]) / mean
+                k = .6 + .4 * k if target in ("white", "yellow", "orange", "pink") else .7 + .3 * k
+                p = px[y][x]
+                p[0], p[1], p[2] = min(255, T[0] * k), min(255, T[1] * k), min(255, T[2] * k)
+            trace.append("colorcheck: %s pulled confusable %s pixels to %s" % (concept, "/".join(conf), target))
+            continue
+        if cov >= .6:
             return
         # largest region that is not the target and not near-black detail
         # rule: neutral parts (white/gray/black) are left alone unless the requested colour is nearly absent

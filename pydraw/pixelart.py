@@ -21,8 +21,8 @@ def build_palette():
                 s = sat * (1 - .35 * (v > .9)) * (.85 if v < .25 else 1)
                 r, g, b = colorsys.hsv_to_rgb(hh / 360, s, v)
                 pal.append((r * 255, g * 255, b * 255))
-    for v in (0.06, .14, .24, .36, .5, .64, .78, .9, .98):
-        pal.append((v * 250, v * 250, v * 255 if v < .9 else v * 250))
+    for v in (0.06, .14, .2, .24, .3, .36, .43, .5, .57, .64, .71, .78, .85, .9, .98):   # rule: a fine neutral ramp so greys stay grey
+        pal.append((v * 252, v * 252, v * 255 if v < .9 else v * 252))
     for c in ((255, 220, 185), (235, 185, 150), (200, 140, 105), (150, 95, 70), (100, 62, 48), (245, 235, 210)):
         pal.append(c)
     return pal

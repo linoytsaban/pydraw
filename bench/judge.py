@@ -182,7 +182,13 @@ def main():
     J = Judge()
     for name in sys.argv[1:]:
         run_dir = os.path.join(HERE, "runs", name)
-        res = {}
+        only = os.environ.get("JUDGE_ONLY")
+        res = json.load(open(os.path.join(run_dir, "scores.json"))) if only and os.path.exists(os.path.join(run_dir, "scores.json")) else {}
+        if only == "parti":
+            res["parti"] = judge_parti(J, run_dir)
+            json.dump(res, open(os.path.join(run_dir, "scores.json"), "w"), indent=0)
+            print("parti", name, res["parti"]["vqascore"])
+            continue
         if os.path.isdir(os.path.join(run_dir, "geneval")):
             res["geneval"] = judge_geneval(J, run_dir)
             res["geneval_aesthetic"] = judge_aesthetic_geneval(J, run_dir)
