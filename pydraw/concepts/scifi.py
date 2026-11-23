@@ -3,6 +3,7 @@ submarine, ambulance, police cruiser, spaceship, ghost, snowmobile, wheelchair.
 Each is built around one signature silhouette (antenna box head, fishbowl helmet, finned cone, saucer + dome,
 striped teardrop, rotor bar...) so it reads at 20-70 px in pixel art."""
 from ..kit import *
+from ..colorcheck import name_of
 
 TIRE = (32, 32, 35)
 HUB = (175, 178, 185)
@@ -47,6 +48,12 @@ def _wheel(cv, L, cx, cy, r, hub=HUB, hub_k=.45):
 
 def _night(ctx):
     return ctx.time == "night"
+
+
+def _tone(c, k):
+    """A darker/lighter tone of c that still reads as the same colour name (else c itself)."""
+    t = scale(c, k)
+    return t if name_of(t) == name_of(c) else c
 
 
 def _contrast(c, a, b):
@@ -188,24 +195,26 @@ def draw_rocket(cv, ctx, inst):
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
     c = color_of(inst)
     accent = _contrast(c, (215, 45, 40), (245, 245, 240))
+    if inst.color and inst.color not in ("white", "silver", "gray", "grey"):
+        accent = _tone(c, .62)                    # rule: a coloured rocket keeps nose + fins in its own colour family
     # rule: in flight (pose flying, or in outer space) the rocket rises on a flame; on the ground it stands on a pad
     flying = inst.pose == "flying" or ctx.place == "space"
     bot = y - h * (.24 if flying else .1)
     top = y - h
-    bw = w * .26                                  # body half width
+    bw = w * .3                                   # body half width
     body_b = bot - h * .03
     nose_b = top + h * .3
     if not flying:
         # launch pad: grey slab + tower to one side
-        cv.poly([(x - w * .5, y - h * .05), (x + w * .5, y - h * .05), (x + w * .5, y), (x - w * .5, y)], L.shade((120, 120, 128), 0, -.3, .9))
-        tx = x + w * .44
+        cv.poly([(x - w * .42, y - h * .04), (x + w * .42, y - h * .04), (x + w * .42, y), (x - w * .42, y)], L.shade((120, 120, 128), 0, -.3, .9))
+        tx = x + w * .46
         for k in range(6):
             yy = y - h * .05 - k * h * .11
-            cv.capsule(tx - w * .05, yy, tx + w * .05, yy - h * .11, max(.5, w * .02), (110, 110, 118))
-            cv.capsule(tx + w * .05, yy, tx - w * .05, yy - h * .11, max(.5, w * .02), (110, 110, 118))
-        cv.capsule(tx - w * .05, y - h * .05, tx - w * .05, y - h * .7, max(.6, w * .025), (110, 110, 118))
-        cv.capsule(tx + w * .05, y - h * .05, tx + w * .05, y - h * .7, max(.6, w * .025), (110, 110, 118))
-        cv.capsule(tx - w * .05, y - h * .55, x + bw, y - h * .55, max(.6, w * .02), (110, 110, 118))
+            cv.capsule(tx - w * .05, yy, tx + w * .05, yy - h * .11, max(.5, w * .014), (110, 110, 118))
+            cv.capsule(tx + w * .05, yy, tx - w * .05, yy - h * .11, max(.5, w * .014), (110, 110, 118))
+        cv.capsule(tx - w * .05, y - h * .05, tx - w * .05, y - h * .7, max(.6, w * .016), (110, 110, 118))
+        cv.capsule(tx + w * .05, y - h * .05, tx + w * .05, y - h * .7, max(.6, w * .016), (110, 110, 118))
+        cv.capsule(tx - w * .05, y - h * .55, x + bw, y - h * .55, max(.6, w * .014), (110, 110, 118))
     else:
         # rule: flame = nested teardrops white -> yellow -> orange, plus a smoky trail
         fy = body_b
@@ -348,7 +357,7 @@ def draw_hot_air_balloon(cv, ctx, inst):
     ecx, ecy = x, y - h * .62
     erx, ery = w * .5, h * .36
     mouth_y = y - h * .22
-    n = 6
+    n = 9
 
     def env_half(py):
         # half width at height py: sphere above the equator, taper to the mouth below
@@ -371,7 +380,7 @@ def draw_hot_air_balloon(cv, ctx, inst):
         u = max(-1, min(1, (px - x) / hw))
         # rule: gores follow the sphere's curvature (asin), so stripes bow outward like a real envelope
         g = int((math.asin(u) / math.pi + .5) * n)
-        base = c if g % 2 == 0 else stripe
+        base = stripe if g % 3 == 1 else c        # rule: 2 of 3 gores carry the main colour so it dominates
         return L.shade(base, u * .9, (py - ecy) / (ery * 1.6), .55)
     cv.poly(pts, col)
     # skirt band at the mouth
@@ -422,7 +431,7 @@ def draw_helicopter(cv, ctx, inst):
     # cabin: rounded egg with the glass bubble in front
     cv.ellipse(X(w * .02), cy, w * .2, cr, lambda px, py: L.shade(c, (px - X(w * .02)) / (w * .3), (py - cy) / (cr * 1.4), .7))
     gx = X(w * .1)
-    cv.ellipse(gx, cy - cr * .12, w * .12, cr * .72, _glass(ctx, cy - cr * .8, cy + cr * .6))
+    cv.ellipse(gx + f * w * .01, cy - cr * .15, w * .1, cr * .6, _glass(ctx, cy - cr * .8, cy + cr * .6))
     cv.poly([(X(w * .02), cy - cr * .6), (X(w * .04), cy - cr * .6), (X(w * .04), cy + cr * .5), (X(w * .02), cy + cr * .5)], scale(c, .8))
     cv.ellipse(gx + f * w * .03, cy - cr * .4, w * .03, cr * .12, (255, 255, 255), alpha=.6)
     cv.capsule(X(-w * .17), cy + cr * .45, X(w * .18), cy + cr * .45, max(.6, h * .025), scale(c, .65))
@@ -469,6 +478,8 @@ def draw_tractor(cv, ctx, inst):
     ct, cb = y - h * .98, y - h * .5
     cx0, cx1 = X(-w * .42), X(-w * .02)
     cv.poly([(cx0, ct + h * .05), (cx1, ct + h * .05), (cx1, cb), (cx0, cb)], _glass(ctx, ct, cb))
+    # rule: the cab's lower half is body-coloured so the glass doesn't outweigh the paint
+    cv.poly([(cx0, ct + h * .27), (cx1, ct + h * .27), (cx1, cb), (cx0, cb)], L.shade(scale(c, .9), 0, 0, .95))
     for px in (cx0, cx1, X(-w * .22)):
         cv.capsule(px, ct + h * .05, px, cb, max(.7, h * .025), scale(c, .8))
     cv.poly(_rrect(X(-w * .46), ct, X(w * .02), ct + h * .07, h * .02), L.shade(c, 0, -.5, .85))
@@ -574,7 +585,7 @@ def draw_police_cruiser(cv, ctx, inst):
     f = -1 if inst.facing == "left" else 1
     X = lambda d: x + f * d
     c = color_of(inst)
-    blue = (35, 60, 150) if inst.color not in ("blue", "navy") else (245, 245, 242)
+    blue = (35, 60, 150) if inst.color in (None, "white") else (245, 245, 242) if inst.color in ("blue", "navy") else (30, 30, 36)
     r = h * .2
     _shadow(cv, x, y, w * .5, h * .05)
     # rule: police car = sedan with a red/blue light bar on the roof and a dark-blue door band
@@ -717,7 +728,7 @@ def draw_snowmobile(cv, ctx, inst):
     # seat
     cv.poly(_rrect(X(-w * .45), y - h * .64, X(-w * .02), y - h * .52, h * .05), L.shade((35, 35, 40), 0, -.4, .9))
     # windshield + handlebar
-    cv.poly([(X(w * .1), y - h * .68), (X(w * .2), y - h * .98), (X(w * .26), y - h * .95), (X(w * .2), y - h * .67)], _glass(ctx, y - h, y - h * .67))
+    cv.poly([(X(w * .1), y - h * .68), (X(w * .2), y - h * .98), (X(w * .26), y - h * .95), (X(w * .2), y - h * .67)], (55, 62, 75))
     cv.capsule(X(w * .08), y - h * .68, X(w * .04), y - h * .82, max(.6, h * .03), (50, 50, 56))
     cv.capsule(X(w * .0), y - h * .82, X(w * .1), y - h * .83, max(.6, h * .035), (50, 50, 56))
     cv.ellipse(X(w * .45), y - h * .45, h * .05, h * .04, LAMP)
@@ -731,7 +742,7 @@ def draw_wheelchair(cv, ctx, inst):
     f = -1 if inst.facing == "left" else 1
     X = lambda d: x + f * d
     c = color_of(inst)
-    frame = (150, 155, 165)
+    frame = _tone(c, .8)                          # rule: frame in the prompt colour too, the tyres alone are a lot of black
     _shadow(cv, x, y, w * .5, h * .04)
     # rule: wheelchair = one BIG spoked wheel at the back (hollow, so it reads as a wheel not a disc) + small front caster,
     # a coloured seat and backrest, push handles sticking out behind, footrest in front
@@ -757,9 +768,9 @@ def draw_wheelchair(cv, ctx, inst):
     n = 24
     for i in range(n):
         a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
-        cv.capsule(wcx + math.cos(a0) * wr, wcy + math.sin(a0) * wr, wcx + math.cos(a1) * wr, wcy + math.sin(a1) * wr, max(.8, h * .035), TIRE)
+        cv.capsule(wcx + math.cos(a0) * wr, wcy + math.sin(a0) * wr, wcx + math.cos(a1) * wr, wcy + math.sin(a1) * wr, max(.7, h * .026), TIRE)
         cv.capsule(wcx + math.cos(a0) * wr * .82, wcy + math.sin(a0) * wr * .82, wcx + math.cos(a1) * wr * .82,
-                   wcy + math.sin(a1) * wr * .82, max(.5, h * .014), frame)
+                   wcy + math.sin(a1) * wr * .82, max(.6, h * .02), frame)
     for i in range(8):
         a = math.pi * i / 8
         cv.capsule(wcx - math.cos(a) * wr * .9, wcy - math.sin(a) * wr * .9, wcx + math.cos(a) * wr * .9, wcy + math.sin(a) * wr * .9,

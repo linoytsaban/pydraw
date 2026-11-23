@@ -31,7 +31,7 @@ LEXICON = {
     "gorilla": ("monkey", "black"), "chimpanzee": ("monkey", None), "ape": ("monkey", None), "orangutan": ("monkey", "orange"),
     "lemur": ("monkey", "gray"), "sloth": ("monkey", "brown"), "puppy dog": ("dog", None), "animal": ("dog", None), "pet": ("dog", None),
     "creature": ("dragon", None), "monster": ("dragon", None), "griffin": ("dragon", None), "phoenix": ("bird", "orange"),
-    "pegasus": ("unicorn", None),
+    "pegasus": ("unicorn", None), "red panda": ("fox", "red"), "polar bear": ("bear", "white"),
     # vehicles
     "van": ("truck", "white"), "jeep": ("car", "green"), "suv": ("car", None), "limousine": ("car", "black"), "limo": ("car", "black"),
     "convertible": ("car", "red"), "sports car": ("car", "red"), "race car": ("car", "red"), "racecar": ("car", "red"),

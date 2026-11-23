@@ -763,7 +763,7 @@ def draw_hat(cv, ctx, inst):
     elif kind == "bowler":
         rx = w * .23
         # rule: bowler = tall rounded half-dome on a narrow brim
-        dome = arc_pts(x, by - h * .02, rx, h * .62, math.pi, 2 * math.pi, 14) + arc_pts(x, by - h * .02, rx, bry * .35, 0, math.pi, 8)[::-1][1:]
+        dome = arc_pts(x, by - h * .02, rx, h * .46, math.pi, 2 * math.pi, 14) + arc_pts(x, by - h * .02, rx, bry * .35, 0, math.pi, 8)[::-1][1:]
         cv.poly(dome, lambda px, py: L.shade(c, (px - x) / rx * .8, -.5, .7))
         band_pts = [(x - rx, by - h * .14), (x + rx, by - h * .14)] + arc_pts(x, by - h * .02, rx, bry * .35, 0, math.pi, 8)
         cv.poly(band_pts, cyl_shade(L, band, x, rx))
@@ -786,10 +786,10 @@ def draw_shoe(cv, ctx, inst):
         c = color_of(inst, (62, 38, 26))
         cv.poly([P(0, 0), P(.22, 0), P(.22, .1), P(0, .1)], (30, 22, 18))
         cv.poly([P(.22, .02), P(.97, .02), P(1, .08), P(.22, .08)], (35, 26, 20))
-        up = [(.01, .08), (0, .5), (.06, .62), (.3, .56), (.42, .58), (.62, .48), (.82, .36), (.96, .25), (1, .13), (.97, .08)]
+        up = [(.01, .08), (0, .62), (.05, .8), (.3, .74), (.44, .78), (.64, .62), (.84, .46), (.96, .32), (1, .15), (.97, .08)]
         cv.poly([P(*p) for p in up], L.shade(c, 0, -.3, .95))
-        cv.poly([P(.08, .6), P(.3, .55), P(.28, .5), P(.1, .52)], (25, 18, 15))
-        cv.capsule(*P(.34, .55), *P(.5, .5), lw(cv, h * .03, .5), lighter(c, .3))
+        cv.poly([P(.07, .78), P(.3, .73), P(.28, .66), P(.09, .69)], (25, 18, 15))
+        cv.capsule(*P(.36, .74), *P(.56, .64), lw(cv, h * .03, .5), lighter(c, .3))
         cv.ellipse(*P(.86, .3), w * .06, h * .04, lighter(c, .4), alpha=.5)
         return
     # sole (white, thick, tread line)

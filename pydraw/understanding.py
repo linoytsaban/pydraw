@@ -40,6 +40,16 @@ RELATIONS = [
     (("hanging", "above"), "above"), (("jumping", "over"), "above"),
 ]
 
+# rule: third-person verbs after a subject are relations, even when they look like plural nouns ("watches")
+VERB_RELATIONS = [(("watches",), "toward"), (("chases",), "toward"), (("eats",), "toward"), (("holds",), "holding"),
+                  (("rides",), "riding"), (("carries",), "holding"), (("looks", "at"), "toward"), (("sits", "on"), "on"),
+                  (("stands", "on"), "on"), (("sleeps", "on"), "on"), (("plays", "with"), "toward"), (("hugs",), "toward"),
+                  (("feeds",), "toward"), (("follows",), "toward"), (("jumps", "over"), "above"), (("flies", "over"), "above"),
+                  (("sits", "under"), "under"), (("stands", "under"), "under"), (("sits", "next", "to"), "next_to"),
+                  (("stands", "next", "to"), "next_to"), (("hides", "behind"), "behind"), (("faces",), "toward"),
+                  (("drinks",), "toward"), (("kicks",), "toward"), (("catches",), "toward"), (("pulls",), "toward"),
+                  (("pushes",), "toward"), (("wears",), "holding"), (("sits", "in"), "on"), (("lies", "on"), "on")]
+VERB_RELATIONS.sort(key=lambda r: -len(r[0]))
 RELATIONS.sort(key=lambda r: -len(r[0]))
 
 SETTINGS = {
@@ -138,7 +148,8 @@ def index():
             idx.setdefault(tuple(p.split()), (name, col, True))
     for name, c in CONCEPTS.items():
         for sing, pl in c["plurals"].items():
-            idx[tuple(pl.split())] = (name, None, True)
+            if pl != sing:   # rule: an invariant plural ("sunglasses", "sheep") keeps its singular reading
+                idx[tuple(pl.split())] = (name, None, True)
     _INDEX = idx
     return idx
 
@@ -196,9 +207,17 @@ def parse(text, trace):
     pending_rel = None
     rel_subject = None
     group_start = 0
+    last_noun_end = -1
     i, n = 0, len(toks)
     while i < n:
         t = toks[i]
+        if scene["entities"] and last_noun_end == i:
+            vm = next(((ph, r) for ph, r in VERB_RELATIONS if tuple(toks[i:i + len(ph)]) == ph), None)
+            if vm:
+                pending_rel, rel_subject = vm[1], len(scene["entities"]) - 1
+                trace.append("understand: verb '%s' -> %s" % (" ".join(vm[0]), vm[1]))
+                i += len(vm[0])
+                continue
         # nouns first, so "hot dog" beats "hot" and "dining table" beats "table" as a setting
         (hit, ln) = match_noun(toks, i)
         # rule: a colour word that is also a noun ("orange") is a colour when another noun follows it
@@ -212,7 +231,7 @@ def parse(text, trace):
         # for foods it gives a flavour colour, otherwise it is dropped
         if hit and i + ln < n:
             nxt_hit, nln = match_noun(toks, i + ln)
-            if nxt_hit and nxt_hit[0] != hit[0]:
+            if nxt_hit and nxt_hit[0] != hit[0] and not (nxt_hit[2] and not hit[2]):
                 head = CONCEPTS[nxt_hit[0]]
                 word = " ".join(toks[i:i + ln])
                 if head["setting"] == "table" and word in FLAVOR_COLORS and "color" not in mods:
@@ -252,6 +271,7 @@ def parse(text, trace):
                 group_start = idx + 1
             mods = {}
             i += ln
+            last_noun_end = i
             continue
         matched = None
         for phrase, rel in RELATIONS:

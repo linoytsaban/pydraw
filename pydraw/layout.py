@@ -454,6 +454,9 @@ def layout(scene, W, H, rng, trace):
         nfly = sum(1 for o in flying if o.ent == it.ent)
         base = H * (.3 if place == "sky" else .26) / (1 + .35 * (nfly - 1)) if big else H * .12
         it.h = base * min(1.6, (it.world_h / it.info["height"]) ** .5)
+        if big:   # rule: big flyers (dragons, planes, balloons) are drawn bigger than birds and butterflies
+            it.h *= max(1.0, min(1.7, (it.info["height"] / .5) ** .25))
+            it.h = min(it.h, H * .6)
         it.w = it.h * it.info["aspect"]
     for i, it in enumerate(flying):
         big = it is subj or it.ent == subj.ent
