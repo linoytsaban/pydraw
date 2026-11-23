@@ -75,7 +75,7 @@ LEXICON = {
     "computer": ("laptop", None), "pc": ("laptop", None), "tablet": ("cell phone", None), "ipad": ("cell phone", None),
     "screen": ("tv", None), "telephone": ("cell phone", None), "radio": ("microwave", None), "speaker": ("microwave", "black"),
     "jar": ("vase", None), "pot": ("vase", None), "jug": ("vase", None), "pitcher": ("vase", None), "urn": ("vase", None),
-    "can": ("cup", None), "soda": ("bottle", None), "beer": ("bottle", "brown"), "wine": ("wine glass", None), "drink": ("juice", None),
+    "soda": ("bottle", None), "beer": ("bottle", "brown"), "wine": ("wine glass", None), "drink": ("juice", None),
     "salad": ("bowl", "green"), "soup": ("bowl", None), "cereal": ("bowl", None), "rice": ("bowl", "white"),
     "steak": ("pizza", "brown"), "meat": ("pizza", "brown"), "pancake": ("cookie", None), "waffle": ("cookie", "yellow"),
     "bagel": ("donut", "brown"), "muffin": ("cupcake", None), "fruit": ("apple", None), "vegetable": ("carrot", None),

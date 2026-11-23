@@ -423,6 +423,25 @@ def parse(text, trace):
                 continue
         # nouns first, so "hot dog" beats "hot" and "dining table" beats "table" as a setting
         (hit, ln) = match_noun(toks, i)
+        # rule: "diamond-shaped sign" / "heart shaped balloon": the noun before "shaped" only describes the next noun
+        if hit and i + ln < n and toks[i + ln] in ("shaped", "shape", "like") and toks[i + ln] != "like":
+            trace.append("understand: '%s-shaped' describes the next noun" % " ".join(toks[i:i + ln]))
+            i += ln + 1
+            continue
+        # rule: parts named after "with" ("a fan with four blades", "a car with yellow wheels") describe the last thing
+        PARTS = {"blade", "blades", "wheel", "wheels", "wing", "wings", "leg", "legs", "window", "windows", "door", "doors",
+                 "eye", "eyes", "ear", "ears", "horn", "horns", "tail", "tails", "handle", "handles", "roof", "sail", "sails",
+                 "petal", "petals", "button", "buttons", "tire", "tires", "rims", "keys", "strings", "spokes", "fins", "paws",
+                 "teeth", "antlers", "feathers", "leaves", "branches", "candles", "lights", "stars", "spikes", "scales"}
+        if hit and toks[i] in PARTS and scene["entities"] and pending_rel == "next_to" and rel_subject == len(scene["entities"]) - 1:
+            pending_rel = None
+            trace.append("understand: '%s' are parts of entity %d, not new objects" % (toks[i], len(scene["entities"]) - 1))
+            mods = {}
+            i += ln
+            continue
+        # rule: "crane" near bird words is the bird
+        if hit and toks[i] in ("crane", "cranes") and any(w in toks for w in ("flying", "bird", "birds", "lake", "pond", "wings", "marsh", "river")) and "stork" in CONCEPTS:
+            hit = ("stork", None, toks[i] == "cranes")
         # rule: a colour word that is also a noun ("orange") is a colour when another noun follows it
         if hit and ln == 1 and t in COLORS:
             nxt = i + 1
