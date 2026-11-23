@@ -35,7 +35,7 @@ def choose_place(scene, trace):
         return "sky"
     subj = settings[0]
     if any(CONCEPTS[e["concept"]]["setting"] == "room" and not CONCEPTS[e["concept"]]["animal"] for e in ents) and \
-            all(CONCEPTS[e["concept"]]["animal"] or CONCEPTS[e["concept"]]["setting"] in ("room", "table") for e in ents):
+            all(CONCEPTS[e["concept"]]["animal"] or e["concept"] == "person" or CONCEPTS[e["concept"]]["setting"] in ("room", "table") for e in ents):
         # rule: animals / people with room furniture (a dog on a bed, a cat by a lamp) are indoors
         trace.append("layout: furniture with animals/people -> room")
         return "room"
@@ -45,7 +45,8 @@ def choose_place(scene, trace):
         st = CONCEPTS[a["concept"]]["setting"]
         trace.append("layout: person + %s -> %s" % (a["concept"], st))
         return st if st not in ("table",) else "room"
-    if ents[0]["concept"] == "person" and all(e["concept"] == "person" or CONCEPTS[e["concept"]]["height"] < .8 for e in ents):
+    if ents[0]["concept"] == "person" and all(e["concept"] == "person" or CONCEPTS[e["concept"]]["height"] < .8
+                                              or CONCEPTS[e["concept"]]["setting"] == "field" for e in ents):
         trace.append("layout: people with small things -> park")
         return "field"
     if all(e["concept"] == "person" for e in ents):
