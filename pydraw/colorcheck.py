@@ -44,8 +44,8 @@ def name_of(p):
 
 
 CONFUSABLE = {"red": ("pink", "orange", "brown"), "orange": ("brown", "yellow", "red"), "pink": ("purple", "red", "white"),
-              "brown": ("orange", "red", "black"), "purple": ("pink", "blue"), "yellow": ("orange", "green", "white"),
-              "blue": ("purple", "gray"), "green": ("yellow", "blue"), "white": ("gray",), "gray": ("white", "blue"),
+              "brown": ("orange", "red", "black"), "purple": ("pink", "blue"), "yellow": ("orange", "white"),
+              "blue": ("purple", "gray"), "green": ("blue",), "white": ("gray",), "gray": ("white", "blue"),
               "black": ("gray", "brown")}
 
 

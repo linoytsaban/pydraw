@@ -68,6 +68,9 @@ ROOMS = ("room", "kitchen", "bathroom", "bedroom", "office")
 def layout(scene, W, H, rng, trace):
     focal = float(H)
     scene["place"] = choose_place(scene, trace)
+    if scene["place"] == "beach" and scene["entities"] and all(CONCEPTS[e["concept"]]["setting"] == "underwater" for e in scene["entities"]):
+        scene["place"] = "underwater"   # rule: only sea creatures + "ocean/sea" = under the sea
+        trace.append("layout: only sea creatures -> underwater")
     place = scene["place"]
     if place in ROOMS and "dining table" in CONCEPTS:
         # rule: in a room, tabletop things stand on a table (added if the prompt names no support)
@@ -313,6 +316,14 @@ def layout(scene, W, H, rng, trace):
         elif getattr(it, "depth", None) == "near" and it.bound is None:
             it.d = max(d_near(it), it.d * .6)
         project(it, focal, cam, y0)
+    if place == "beach":
+        # rule: at the beach, boats and sea creatures are out in the sea band, not stranded on the sand
+        for b in ground:
+            if b.info["setting"] in ("water", "underwater") and b.bound is None and b.concept not in ("crab", "starfish", "seashell"):
+                want = y0 + (H - y0) * .1
+                b.d = max(b.d, focal * cam / max(1, want - y0))
+                project(b, focal, cam, y0)
+                b.at_sea = True
     if place == "water":
         land = [it for it in ground if it.info["setting"] not in ("water", "underwater") and it.rel != "on"]
         boats = [it for it in ground if it.info["setting"] in ("water", "underwater")]
@@ -326,6 +337,10 @@ def layout(scene, W, H, rng, trace):
     # rule: every named thing gets at least ~11% of the frame height (prompt following beats strict scale)
     min_px = H * .11
     for it in ground:
+        if it.h < min_px and getattr(it, "at_sea", False):   # rule: things out at sea grow in place
+            it.w *= min_px / it.h
+            it.h = min_px
+            continue
         if it.h < min_px and it.rel != "on":
             it.d *= it.h / min_px
             it.d = max(it.d, d_near(it) * .55)

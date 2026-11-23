@@ -202,7 +202,7 @@ def parse(text, trace):
     FEATURES = {"rainbow": "rainbow", "rainbows": "rainbow", "river": "river", "stream": "river", "creek": "river",
                 "path": "path", "trail": "path", "pathway": "path", "dirt road": "path", "clouds": "clouds", "cloud": "clouds",
                 "cloudy": "clouds", "aurora": "aurora", "northern lights": "aurora", "shooting star": "meteor",
-                "comet": "meteor", "lightning": "lightning", "fireworks": "fireworks", "firework": "fireworks"}
+                "comet": "meteor", "meteor": "meteor", "meteors": "meteor", "meteor shower": "meteor", "lightning": "lightning", "fireworks": "fireworks", "firework": "fireworks"}
     scene["features"] = []
     for w, f in FEATURES.items():
         if (" " + w + " ") in (" " + " ".join(toks) + " ") and f not in scene["features"] and not (w in ("rainbow",) and "unicorn" in toks):
@@ -250,11 +250,14 @@ def parse(text, trace):
             toks = [t for t in toks if t not in (w, "up")] if w == "close" else [t for t in toks if t != w]
             break
     n = len(toks)
-    for t in toks:
+    for k_, t in enumerate(toks):
+        # rule: "vintage car" / "retro radio": a tone-style word right before a noun is an adjective, not a style
+        if t in ("vintage", "retro", "antique") and k_ + 1 < len(toks) and match_noun(toks, k_ + 1)[0]:
+            continue
         if t in STYLES and not scene["style"]:
             scene["style"] = STYLES[t]
             trace.append("understand: style word '%s' -> %s" % (t, STYLES[t]))
-    toks = [t for t in toks if t not in STYLES and t != "_"]
+    toks = [t for k_, t in enumerate(toks) if t != "_" and (t not in STYLES or (t in ("vintage", "retro", "antique") and k_ + 1 < len(toks) and match_noun(toks, k_ + 1)[0]))]
     n = len(toks)
     mods = {}
     pending_rel = None
@@ -379,8 +382,12 @@ def parse(text, trace):
             nxt_hit, nln = match_noun(toks, i + ln)
             if nxt_hit and nxt_hit[0] == hit[0]:
                 # rule: two nouns for the same thing in a row ("smiley face emoji", "planet jupiter") are one thing
-                # keep the more specific (second) word: "planet jupiter" -> "jupiter"
-                toks = toks[:i] + toks[i + ln:]
+                # keep the more specific word: "planet jupiter" -> "jupiter", "corgi puppy" -> "corgi"
+                second = " ".join(toks[i + ln:i + ln + nln])
+                if second == nxt_hit[0] or second in ("puppy", "pup", "kitten", "kitty", "baby", "cub", "puppies", "kittens"):
+                    toks = toks[:i + ln] + toks[i + ln + nln:]
+                else:
+                    toks = toks[:i] + toks[i + ln:]
                 n = len(toks)
                 hit, ln = match_noun(toks, i)
                 trace.append("understand: merged repeated noun for %s" % hit[0])

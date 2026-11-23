@@ -16,7 +16,7 @@ def make_light(scene, sun_x, sun_y, W, H, trace):
     dx = (sun_x - W / 2) / (W / 2)
     if t == "night":
         L = Light((dx * .6, -.6, .5), key=(165, 185, 255), strength=.45, ambient=.25, sky=(50, 60, 110), sky_amount=.15, rim=.3,
-                  ground_tint=(.34, .38, .58))
+                  ground_tint=(.44, .47, .66))
     elif t == "sunset":
         L = Light((dx * .9, -.25, .45), key=(255, 168, 108), strength=.85, ambient=.38, sky=(190, 120, 150), sky_amount=.2, rim=.4,
                   ground_tint=(.95, .8, .7))
