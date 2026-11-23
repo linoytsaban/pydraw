@@ -175,6 +175,7 @@ def layout(scene, W, H, rng, trace):
         rels.append((s, rel, o))
     # rule: flying things fly unless a ground relation pins them; 'above' a grounded thing = flying over it if they can fly
     pinned = {s for s, rel, o in rels if rel in ("on", "next_to", "under", "in_front_of", "behind")}
+    pinned |= {o for s, rel, o in rels if rel == "above"}   # rule: the thing something is above stays on the ground
     for it in insts:
         if it.info["flying"] and it.ent not in pinned and it.pose not in ("perched", "sitting", "standing"):
             it.pose = "flying"
@@ -464,6 +465,10 @@ def layout(scene, W, H, rng, trace):
                 it.d = focal * cam / (want_y - y0)
                 project(it, focal, cam, y0)
                 it.x = b.x
+                if it.h < b.h * .8:   # rule: the thing standing behind-and-above stays big enough to recognise
+                    k = b.h * .8 / it.h
+                    it.h *= k
+                    it.w *= k
             else:
                 # rule: no room behind (the thing below reaches the horizon) -> fall back to stacking on top
                 it.rel = "on"
@@ -522,8 +527,8 @@ def layout(scene, W, H, rng, trace):
                     it.w *= k
                     if len(sibs) > 1 or it.w > b.w * .9:
                         it.x = b.x - b.w * .35 + (j + .5) * b.w * .7 / len(sibs)
-                if it.h < H * .13 and getattr(it, "stack_top", False):   # rule: a stacked thing stays big enough to see
-                    k = H * .13 / it.h
+                if it.h < H * .16 and getattr(it, "stack_top", False):   # rule: a stacked thing stays big enough to see
+                    k = H * .16 / it.h
                     it.h *= k
                     it.w *= k
                 if it.h > b.h * 1.2 and not getattr(it, "riding", False):   # rule: a rider can't dwarf what it sits on (except real riders)
@@ -673,6 +678,13 @@ def layout(scene, W, H, rng, trace):
         it.bound, it.rel, it.d = w8, "on", w8.d
         it.facing = w8.facing
         trace.append("layout: %s worn by %s on the %s" % (it.concept, w8.concept, kind))
+    # rule: final size floor: every named ground thing is at least 12% of the frame tall (grown in place)
+    for it in ground:
+        if hasattr(it, "h") and it.h < H * .12 and not getattr(it, "stacked", False) and getattr(it, "worn_by", None) is None \
+                and getattr(it, "held_by", None) is None and not it.implicit:
+            k = H * .12 / it.h
+            it.h *= k
+            it.w *= k
     # rule: something resting on a flying thing travels with it (drawn just above it)
     for it in insts:
         if not hasattr(it, "x") and it.bound is not None and hasattr(it.bound, "x") and it.bound.pose == "flying":
