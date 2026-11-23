@@ -5,6 +5,8 @@ from .shading import Light, mix, scale, fbm
 from .registry import CONCEPTS
 from .scenes import SCENES, weather, INDOOR, features
 from .colorcheck import enforce
+import os
+EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
 
 
 class Ctx:
@@ -46,11 +48,14 @@ def shadow(cv, ctx, it):
     stretch = {"day": 1.0, "sunset": 2.0, "night": 1.0}[ctx.time]
     w = it.w * (.52 if it.concept not in ("tree", "pine") else .45)
     off = -L.d[0] * it.w * .16 * stretch   # rule: shadows fall away from the light
-    cv.ellipse(it.x + off, it.y, w * (1 + .3 * (stretch - 1)), max(1.0, it.h * .045), (25, 30, 45), alpha=alpha)
-
-
-import os
-EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    col = (25, 30, 45)
+    if EXP.get("shcol", "sky") == "sky":   # rule: shadows are lit by the sky, so they take its hue instead of neutral grey
+        col = (L.sky[0] * .22 + 8, L.sky[1] * .22 + 8, L.sky[2] * .26 + 14)
+    cv.ellipse(it.x + off, it.y, w * (1 + .3 * (stretch - 1)), max(1.0, it.h * .045), col, alpha=alpha)
+    if EXP.get("ao", "1") != "0":
+        # rule: contact shadow - a small, darker pool right under the object where sky light can't reach
+        k = float(EXP.get("ao", "1"))
+        cv.ellipse(it.x, it.y, it.w * .3, max(.8, it.h * .025), (col[0] * .6, col[1] * .6, col[2] * .6), alpha=min(.9, alpha * 1.4 * k))
 
 
 def grade(cv, scene, skip=()):
@@ -135,7 +140,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         cv.cur_id = None
         if getattr(it, "material", None):   # rule: materials re-skin the object's pixels, keeping its shading
             from .materials import apply as apply_material
-            apply_material(cv, oid[0], it.material, trace, it.concept)
+            apply_material(cv, oid[0], it.material, trace, it.concept, color=it.color)
         elif it.color and getattr(it, "color_explicit", True):   # rule: an explicitly requested colour must dominate the object
             # (colours implied by the noun, like "school bus" -> yellow, are left to the concept's own drawing)
             enforce(cv, oid[0], it.color, trace, it.concept)
@@ -162,6 +167,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         if it.bound is not None and scene["place"] not in INDOOR:
             draw(it)
     trace.append("compose: drew %d objects far-to-near" % len(insts))
+    cv.light_dx, cv.time, cv.place = ctx.L.d[0], ctx.time, ctx.place   # read by pixelart.finish (rim pixels, bloom)
     finish(cv, ctx, scene, rng, insts, trace)
     return cv, outline_ids
 

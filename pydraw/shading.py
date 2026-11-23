@@ -1,5 +1,7 @@
 """Lighting rules shared by every object: one key light, sky fill, rim light. Plus noise."""
-import math
+import math, os
+_EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+_RAMP = float(_EXP.get("ramp", 1))
 
 
 def mix(a, b, t):
@@ -30,6 +32,12 @@ class Light:
         d = d if d > 0 else 0
         sky = (-ny if ny < 0 else 0) * self.sky_amount
         r = (1 - nz) ** 3 * self.rim * .5
+        if _RAMP:
+            # rule: hue-shifted ramp - the unlit side drifts toward cool violet, the lit side toward warm yellow,
+            # keeping value roughly the same (classic pixel-art shading instead of plain darkening)
+            k = _RAMP * (1 - d) * (1 - d)
+            w = _RAMP * d * d
+            base = (base[0] * (1 - .06 * k + .05 * w), base[1] * (1 - .1 * k + .02 * w), base[2] * (1 + .12 * k - .06 * w))
         return clamp(tuple(base[i] * (self.ambient + self.strength * d * self.key[i])
                            + self.sky[i] * sky + 255 * r * self.key[i] for i in range(3)))
 
