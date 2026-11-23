@@ -84,6 +84,10 @@ ROOMS = tuple(sorted(set(_INDOOR) - {"table", "studio"}))
 def layout(scene, W, H, rng, trace):
     focal = float(H)
     scene["place"] = choose_place(scene, trace)
+    fv = scene.get("vary", {}).get("field_variant")
+    if scene["place"] == "field" and fv:
+        scene["place"] = fv   # rule (variation): an unnamed field may be a park, a farm or a mountain meadow
+        trace.append("vary: field -> %s" % fv)
     if scene["place"] == "beach" and scene["entities"] and all(CONCEPTS[e["concept"]]["setting"] == "underwater" for e in scene["entities"]):
         scene["place"] = "underwater"   # rule: only sea creatures + "ocean/sea" = under the sea
         trace.append("layout: only sea creatures -> underwater")
@@ -123,7 +127,7 @@ def layout(scene, W, H, rng, trace):
                               side=e.get("side"), depth=e.get("depth"), color_explicit=e.get("color_explicit", True),
                               hair=e.get("hair"), beard=e.get("beard"), expression=e.get("expression"),
                               rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place))
-    y0 = H * HORIZON.get(place, .5)
+    y0 = H * (HORIZON.get(place, .5) + scene.get("vary", {}).get("horizon_dy", 0))
     if scene.get("camera") == "high":   # rule: seen from above = high horizon, more ground
         y0 = H * .22
     elif scene.get("camera") == "low":  # rule: from below = low horizon, subject towers
@@ -311,6 +315,7 @@ def layout(scene, W, H, rng, trace):
     import os
     _E = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
     target_px = H * float(_E.get("subj", .52)) / (1 + .3 * (n_subj - 1))
+    target_px *= scene.get("vary", {}).get("size_k", 1.0)
     if scene.get("distance") == "far":   # rule: "in the distance" = small and far
         target_px *= .4
 

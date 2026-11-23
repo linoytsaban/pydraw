@@ -13,19 +13,24 @@ from .layout import layout
 from .compose import compose
 from .canvas import Image
 from . import pixelart, styles
+from .variation import vary
 
 __all__ = ["plot", "Image", "CONCEPTS"]
 
 
-def plot(text, seed=0, size=512, style="pixel", res=None):
+def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     """Render `text` into an Image of size x size pixels. Same text + seed -> same image.
     style="pixel": drawn at `res` (default size/2) with crisp edges, outlined, palette-snapped, then upscaled 2x.
     style="smooth": anti-aliased drawing (at size/2, upscaled), used automatically for painterly prompt styles.
     Style words in the prompt ("watercolor", "sketch", "black and white", "neon", "sepia", "pastel", "oil painting")
-    override the default renderer and add a finishing pass."""
+    override the default renderer and add a finishing pass.
+    variation (0..1): how much the seed may vary what the prompt leaves open (breed, time of day, setting, framing, mood)."""
     trace = []
     rng = random.Random(seed)
     scene = parse(text, trace)
+    import os as _os
+    _ev = dict(kv.split("=") for kv in _os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    vary(scene, trace, random.Random(seed * 7919 + 13), float(_ev.get("vary", variation)))
     pstyle = scene.get("style")
     if pstyle == "abstract":
         import re as _re

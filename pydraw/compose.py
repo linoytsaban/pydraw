@@ -64,6 +64,12 @@ def grade(cv, scene, skip=()):
     t = scene["time"]
     warm = {"day": (1.06, 1.0, .9), "sunset": (1.1, .96, .85), "night": (.95, 1.0, 1.1)}[t]
     cool = (.85, .95, 1.12)
+    mood = scene.get("vary", {}).get("mood", "neutral")
+    if mood == "warm":     # rule (variation): colour moods shift the grade's highlight/shadow tints
+        warm, cool = (1.1, 1.0, .84), (.92, .94, 1.04)
+    elif mood == "cool":
+        warm, cool = (1.0, 1.0, 1.0), (.82, .95, 1.18)
+    sat = 1.15 if mood == "vivid" else 1.0
     for y, row in enumerate(cv.px):
         idr = cv.ids[y]
         for x, p in enumerate(row):
@@ -76,6 +82,10 @@ def grade(cv, scene, skip=()):
                 v = p[i] * m[i]
                 v = 255 * ((v / 255) * .85 + .15 * ((v / 255) ** 2 * (3 - 2 * v / 255)))
                 p[i] = v
+            if sat != 1.0:
+                l2 = .3 * p[0] + .59 * p[1] + .11 * p[2]
+                for i in range(3):
+                    p[i] = min(255, max(0, l2 + (p[i] - l2) * sat))
 
 
 def compose(scene, insts, y0, W, H, rng, trace, ss=2):

@@ -1,0 +1,86 @@
+"""Variation rules: vary what the prompt leaves open, never what it pins down.
+Different seeds then give different breeds, times of day, settings, framings and colour moods for the same prompt."""
+
+VARIANTS = {
+    "dog": ["dog", "dog", "corgi", "husky", "dalmatian", "poodle", "beagle", "golden retriever", "dachshund", "bulldog", "terrier"],
+    "cat": ["cat", "cat", "kitten", "siamese"],
+    "tree": ["tree", "tree", "birch", "oak", "maple", "cherry blossom", "willow", "apple tree"],
+    "house": ["house", "house", "cottage", "cabin"],
+    "car": ["car", "car", "car", "sports car", "jeep", "convertible", "vintage car"],
+    "flower": ["flower", "rose", "tulip", "daisy", "sunflower", "lily"],
+    "bird": ["bird", "bird", "robin", "sparrow", "bluebird", "cardinal", "seagull"],
+    "ball": ["ball", "soccer ball", "basketball", "beach ball", "tennis ball"],
+    "horse": ["horse", "horse", "pony"],
+    "boat": ["boat", "boat", "sailboat", "rowboat", "canoe"],
+}
+# objects whose colour is arbitrary in real life: an unnamed colour may vary per seed (not colour-checked)
+VARY_COLOR = {
+    "car": ["red", "blue", "white", "black", "silver", "green", "yellow", "orange"],
+    "couch": ["blue", "red", "green", "gray", "brown", "yellow", "beige", "teal"],
+    "chair": ["brown", "red", "blue", "green", "white", "black"],
+    "bed": ["blue", "white", "red", "green", "pink", "yellow"],
+    "umbrella": ["red", "blue", "yellow", "green", "purple", "black", "pink"],
+    "ball": ["red", "blue", "yellow", "green", "orange", "white"],
+    "cup": ["white", "red", "blue", "yellow", "green", "black"],
+    "bicycle": ["red", "blue", "green", "yellow", "black", "orange", "white"],
+    "motorcycle": ["red", "black", "blue", "silver", "orange"],
+    "truck": ["red", "blue", "white", "green", "yellow", "orange"],
+    "boat": ["red", "blue", "white", "green", "yellow"],
+    "kite": ["red", "blue", "yellow", "green", "purple", "orange"],
+    "balloon": ["red", "blue", "yellow", "green", "pink", "purple", "orange"],
+    "backpack": ["red", "blue", "green", "yellow", "black", "purple"],
+    "suitcase": ["red", "blue", "black", "green", "silver", "orange"],
+    "vase": ["blue", "white", "red", "green", "yellow", "purple"],
+    "bowl": ["white", "blue", "red", "green", "yellow"],
+    "hat": ["red", "blue", "black", "brown", "green"],
+    "tent": ["orange", "red", "blue", "green", "yellow"],
+    "skateboard": ["red", "blue", "green", "yellow", "black", "orange"],
+}
+OUTDOOR = {"field", "park", "farm", "mountains", "forest", "beach", "snow", "desert", "savanna", "water", "street", "sky", "jungle"}
+
+
+def vary(scene, trace, rng, strength=1.0):
+    """Decide the open choices up front (before layout) and record them in the scene."""
+    if strength <= 0:
+        return
+    said = " ".join(trace)
+    explicit_time = "time=" in said
+    explicit_place = "place=" in said or scene.get("place") is not None
+    explicit_season = "season=" in said
+    v = {}
+    # rule: variants for generic nouns with no colour / variant word ("a dog" may be a corgi on another seed)
+    for e in scene["entities"]:
+        opts = VARIANTS.get(e["concept"])
+        color_ok = e["concept"] in ("car", "house", "boat", "ball", "flower")   # variants whose look doesn't fight a named colour
+        if opts and e["word"] in (e["concept"], e["concept"] + "s") and (not e.get("color") or color_ok) and not e.get("material") and rng.random() < .7 * strength:
+            w = rng.choice(opts)
+            if w != e["concept"]:
+                e["word"] = w
+                trace.append("vary: %s drawn as %s" % (e["concept"], w))
+    for e in scene["entities"]:
+        opts = VARY_COLOR.get(e["concept"])
+        if opts and not e.get("color") and not e.get("material") and rng.random() < .75 * strength:
+            e["color"] = rng.choice(opts)
+            e["color_explicit"] = False
+            trace.append("vary: %s coloured %s" % (e["concept"], e["color"]))
+    # rule: time of day, only if the prompt names none (mostly day, sometimes golden hour)
+    if not explicit_time and scene.get("style") not in ("neon", "silhouette") and rng.random() < .25 * strength:
+        v["time"] = "sunset"
+    # rule: season, only outdoors and only if unnamed
+    if not explicit_season and rng.random() < .15 * strength:
+        v["season"] = "autumn"
+    # rule: setting variant for an unnamed outdoor place (decided after the layout picks "field")
+    if not explicit_place:
+        r = rng.random()
+        v["field_variant"] = "park" if r < .2 * strength else "farm" if r < .3 * strength else "mountains" if r < .42 * strength else None
+    # rule: composition jitter: subject size, horizon height, colour mood
+    v["size_k"] = 1 + rng.uniform(-.12, .14) * strength
+    v["horizon_dy"] = rng.uniform(-.04, .04) * strength
+    r = rng.random()
+    v["mood"] = "warm" if r < .2 * strength else "cool" if r < .33 * strength else "vivid" if r < .46 * strength else "neutral"
+    scene["vary"] = v
+    if v.get("time"):
+        scene["time"] = v["time"]
+    if v.get("season"):
+        scene["season"] = v["season"]
+    trace.append("vary: %s" % ", ".join("%s=%s" % (k, (round(x, 2) if isinstance(x, float) else x)) for k, x in v.items() if x is not None))
