@@ -138,6 +138,14 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             it.y -= sink
             cv.clip_y = None
         cv.cur_id = None
+        if scene.get("style") == "silhouette":
+            # rule: silhouette style = every object becomes one flat dark shape against the sky
+            for yy in range(cv.h):
+                idr, row = cv.ids[yy], cv.px[yy]
+                for xx in range(cv.w):
+                    if idr[xx] == oid[0]:
+                        row[xx][0], row[xx][1], row[xx][2] = 22, 18, 30
+            return
         if getattr(it, "material", None):   # rule: materials re-skin the object's pixels, keeping its shading
             from .materials import apply as apply_material
             apply_material(cv, oid[0], it.material, trace, it.concept, color=it.color)

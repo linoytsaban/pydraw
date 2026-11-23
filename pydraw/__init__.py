@@ -44,6 +44,8 @@ def plot(text, seed=0, size=512, style="pixel", res=None):
         pstyle = scene["style"] = None
     if pstyle == "neon":
         scene["time"] = "night"   # rule: neon only reads at night
+    if pstyle == "silhouette" and scene["time"] == "day":
+        scene["time"] = "sunset"   # rule: silhouettes read best against a sunset sky
     renderer = style
     if pstyle in styles.SMOOTH_STYLES:
         renderer = "smooth"

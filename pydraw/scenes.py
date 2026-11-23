@@ -3,7 +3,7 @@ import math, os
 EXP_TABLE = os.environ.get("PYDRAW_EXP", "").find("table=0") < 0
 from .shading import mix, scale, fbm, lit_ellipse, lit_capsule
 
-HORIZON = {"studio": .58, "space": .62, "moon": .58, "underwater": .55, "savanna": .52, "kitchen": .45, "bathroom": .5,
+HORIZON = {"court": .42, "studio": .58, "space": .62, "moon": .58, "underwater": .55, "savanna": .52, "kitchen": .45, "bathroom": .5,
            "bedroom": .52, "office": .5, "field": .5, "beach": .48, "snow": .5, "table": .4, "room": .52, "street": .5, "sky": .84,
            "water": .5, "mountains": .55, "forest": .5, "desert": .52}
 INDOOR = {"studio", "table", "room", "kitchen", "bathroom", "bedroom", "office"}
@@ -858,11 +858,47 @@ SCENES = {"studio": studio, "space": space, "moon": moon, "underwater": underwat
           "water": water, "street": street, "sky": sky, "room": room, "table": table}
 
 
+def court(cv, ctx, scene, rng, trace):
+    """Tennis / sports court: coloured hard court with white lines in perspective and a net."""
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    cv.rows(y0 - H * .06, y0 + 1, lambda x, y: L.ground((40, 90, 60)))   # rule: a dark fence/hedge band behind the court
+    surf = rng.choice([(60, 110, 170), (70, 140, 80), (190, 100, 70)])
+    cv.rows(y0, H, lambda x, y: L.ground(scale(surf, .9 + .15 * (y - y0) / (H - y0))))
+    vx = W / 2
+    def X(xn, y):   # court x in [-1, 1] -> screen x at row y (perspective toward vx)
+        t = (y - y0) / (H - y0)
+        return vx + xn * W * (.12 + .75 * t)
+    for xn in (-1, -.75, .75, 1, 0):
+        cv.capsule(X(xn, y0 + 2), y0 + 2, X(xn, H), H, .45 * u, (245, 245, 240))
+    for yy in (y0 + 2, y0 + (H - y0) * .55, H - 2):
+        cv.capsule(X(-1, yy), yy, X(1, yy), yy, .45 * u, (245, 245, 240))
+    ny = y0 + (H - y0) * .3
+    cv.poly([(X(-1.1, ny), ny), (X(1.1, ny), ny), (X(1.1, ny), ny - H * .05), (X(-1.1, ny), ny - H * .05)],
+            lambda x, y: (240, 240, 240) if int(x) % 2 == 0 or y < ny - H * .045 else (40, 40, 45), alpha=.85)
+    trace.append("scene: court -> hard court, lines, net")
+
+
+SCENES["court"] = court
+
+
 def features(cv, ctx, scene, rng, trace):
     """Scenery features named in the prompt, drawn after the setting and before objects."""
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     u = H / 128.0
     fs = scene.get("features", [])
+    if "waterfall" in fs and scene["place"] not in ("room", "table", "kitchen", "bathroom", "bedroom", "office", "studio", "space"):
+        # rule: a waterfall = a dark cliff with a white-blue cascade falling into a foaming pool
+        wx = W * (.7 if ctx.sun[0] < W / 2 else .3)
+        top, bot = y0 - H * .3, y0 + (H - y0) * .25
+        cv.poly([(wx - W * .22, bot), (wx - W * .16, top + H * .04), (wx - W * .05, top), (wx + W * .07, top + H * .02),
+                 (wx + W * .2, top + H * .06), (wx + W * .26, bot)], L.ground((95, 90, 85)))
+        cv.poly([(wx - W * .05, top + 1), (wx + W * .06, top + 1), (wx + W * .08, bot), (wx - W * .07, bot)],
+                lambda x, y: mix((230, 245, 250), (150, 200, 230), .5 + .5 * math.sin(x * 1.3 + y * .2)))
+        cv.ellipse(wx, bot, W * .16, H * .03, (225, 240, 248))
+        cv.ellipse(wx, bot + H * .02, W * .22, H * .03, (90, 150, 190), alpha=.8)
+        trace.append("scene: waterfall")
     if "rainbow" in fs:
         # rule: a rainbow is six concentric translucent arcs rising from the horizon
         cx, r0 = W * (.5 + (.15 if ctx.sun[0] < W / 2 else -.15)), W * .5

@@ -107,7 +107,7 @@ STYLES = {"watercolor": "watercolor", "watercolour": "watercolor", "sketch": "sk
           "woodblock": "comic", "anime": "comic", "stained": "comic", "popart": "pop", "warhol": "pop", "lichtenstein": "pop",
           "gogh": "oil", "monet": "oil", "renoir": "oil", "rembrandt": "oil", "vermeer": "oil", "cezanne": "oil",
           "turner": "watercolor", "hokusai": "comic", "picasso": "pop", "dali": "oil", "klimt": "pop",
-          "futuristic": "neon", "scifi": "neon", "dystopian": "neon", "abstract": "abstract", "geometric": "abstract", "cubism": "pop", "cubist": "pop", "minimalist": "abstract",
+          "silhouette": "silhouette", "silhouetted": "silhouette", "shadow puppet": "silhouette", "futuristic": "neon", "scifi": "neon", "dystopian": "neon", "abstract": "abstract", "geometric": "abstract", "cubism": "pop", "cubist": "pop", "minimalist": "abstract",
           "painting": "oil", "drawing": "sketch", "doodle": "sketch", "crayon": "pastel", "chalk": "pastel"}
 
 POSES = {"flying": "flying", "sitting": "sitting", "running": "running", "sleeping": "sleeping", "perched": "perched",
@@ -203,7 +203,7 @@ def parse(text, trace):
     FEATURES = {"rainbow": "rainbow", "rainbows": "rainbow", "river": "river", "stream": "river", "creek": "river",
                 "path": "path", "trail": "path", "pathway": "path", "dirt road": "path", "clouds": "clouds", "cloud": "clouds",
                 "cloudy": "clouds", "aurora": "aurora", "northern lights": "aurora", "shooting star": "meteor",
-                "comet": "meteor", "meteor": "meteor", "meteors": "meteor", "meteor shower": "meteor", "lightning": "lightning", "fireworks": "fireworks", "firework": "fireworks"}
+                "comet": "meteor", "waterfall": "waterfall", "waterfalls": "waterfall", "cascade": "waterfall", "meteor": "meteor", "meteors": "meteor", "meteor shower": "meteor", "lightning": "lightning", "fireworks": "fireworks", "firework": "fireworks"}
     scene["features"] = []
     for w, f in FEATURES.items():
         if tuple(w.split()) in index() and f not in ("rainbow", "river", "path"):
@@ -229,7 +229,7 @@ def parse(text, trace):
                              ("under the sea", "place", "underwater"), ("under water", "place", "underwater"),
                              ("under the ocean", "place", "underwater"), ("bottom of the ocean", "place", "underwater"),
                              ("ocean floor", "place", "underwater"), ("living room", "place", "room"),
-                             ("in space", "place", "space"), ("at night", "time", "night")):
+                             ("in space", "place", "space"), ("tennis court", "place", "court"), ("basketball court", "place", "court"), ("at night", "time", "night")):
         if phrase in joined:
             if phrase == "black and white":
                 after = joined.split("black and white", 1)[1].split()
@@ -237,9 +237,12 @@ def parse(text, trace):
                     continue   # rule: "a black and white cat" = colours of the cat, not a monochrome picture
             scene[key] = val
             trace.append("understand: phrase '%s' -> %s=%s" % (phrase, key, val))
-            for w in phrase.split():
-                if w not in ("the", "on", "in", "at", "of", "and", "a"):
-                    toks = [t if t != w else "_" for t in toks]
+            # remove only this occurrence of the phrase, not every copy of its words ("tennis ball on a tennis court")
+            pw = phrase.split()
+            for k_ in range(len(toks) - len(pw), -1, -1):
+                if toks[k_:k_ + len(pw)] == pw:
+                    toks = toks[:k_] + [w if w in ("the", "on", "in", "at", "of", "and", "a") else "_" for w in pw] + toks[k_ + len(pw):]
+                    break
     jt = " " + " ".join(toks) + " "
     # rule: arrangement / camera / distance phrases
     for phrase, key, val in ((" facing each other ", "arrange", "facing"), (" looking at each other ", "arrange", "facing"),
