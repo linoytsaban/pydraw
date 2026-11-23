@@ -502,6 +502,81 @@ SCENES = {"studio": studio, "space": space, "moon": moon, "underwater": underwat
           "water": water, "street": street, "sky": sky, "room": room, "table": table}
 
 
+def features(cv, ctx, scene, rng, trace):
+    """Scenery features named in the prompt, drawn after the setting and before objects."""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    fs = scene.get("features", [])
+    if "rainbow" in fs:
+        # rule: a rainbow is six concentric translucent arcs rising from the horizon
+        cx, r0 = W * (.5 + (.15 if ctx.sun[0] < W / 2 else -.15)), W * .5
+        cols = [(230, 60, 60), (240, 150, 50), (245, 225, 70), (80, 190, 90), (70, 120, 220), (140, 80, 200)]
+        for k, c in enumerate(cols):
+            r = r0 - k * 2.2 * u
+            ro, ri = r, r - 2.2 * u
+
+            def inside(x, y, ro=ro, ri=ri):
+                d = math.hypot(x - cx, (y - y0) * 1.0)
+                return ri <= d <= ro and y < y0
+            cv.fill(inside, (cx - ro, y0 - ro, cx + ro, y0), c, .55)
+    if "aurora" in fs:
+        for k in range(3):
+            base = y0 * (.25 + .12 * k)
+            for x in range(0, W):
+                yy = base + math.sin(x / W * 6 + k) * H * .04
+                cv.poly([(x, yy), (x + 1, yy), (x + 1, yy + H * .12), (x, yy + H * .12)], (90, 240, 160) if k != 1 else (150, 120, 240), alpha=.12)
+    if "meteor" in fs:
+        x, y = W * .7, y0 * .15
+        cv.capsule(x, y, x - W * .3, y + y0 * .2, .8 * u, (255, 250, 220), alpha=.7)
+        cv.ellipse(x, y, 1.5 * u, 1.5 * u, (255, 255, 240))
+    if "fireworks" in fs:
+        for _ in range(3):
+            cx, cy = rng.uniform(.15, .85) * W, rng.uniform(.15, .45) * y0
+            col = rng.choice([(255, 90, 90), (90, 200, 255), (255, 220, 90), (200, 120, 255)])
+            for a in range(14):
+                ang = a * math.pi * 2 / 14
+                cv.capsule(cx, cy, cx + math.cos(ang) * 8 * u, cy + math.sin(ang) * 8 * u, .45 * u, col, alpha=.85)
+    if "lightning" in fs:
+        x, y = rng.uniform(.3, .7) * W, 0
+        while y < y0 * .9:
+            nx, ny = x + rng.uniform(-4, 4) * u, y + rng.uniform(4, 8) * u
+            cv.capsule(x, y, nx, ny, .6 * u, (255, 255, 230))
+            x, y = nx, ny
+    if "clouds" in fs and scene["place"] not in ("room", "table", "kitchen", "bathroom", "bedroom", "office", "studio", "space", "underwater"):
+        for _ in range(4):
+            cx, cy = rng.uniform(.05, .95) * W, rng.uniform(.1, .6) * y0
+            s = rng.uniform(.6, 1.1) * H / 384
+            for k in range(5):
+                lit_ellipse(cv, L, cx + k * 14 * s - 28 * s, cy - (8 * s if k in (1, 2) else 0), 20 * s, 13 * s, (238, 242, 250), alpha=.97)
+    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert"):
+        # rule: a river winds from the horizon to the bottom edge, widening with nearness
+        top, hor = sky_colors(scene)
+        pts_l, pts_r = [], []
+        for k in range(0, 41):
+            t = k / 40
+            yy = y0 + 1 + (H - y0) * t
+            cx = W * (.5 + .22 * math.sin(t * 3.2 + 1))
+            half = W * (.01 + .2 * t * t)
+            pts_l.append((cx - half, yy))
+            pts_r.append((cx + half, yy))
+        cv.poly(pts_l + pts_r[::-1], lambda x, y: L.ground(mix(mix(hor, (60, 120, 170), .5), (40, 95, 150), (y - y0) / (H - y0))))
+        for _ in range(25):
+            t = rng.random()
+            yy = y0 + (H - y0) * t
+            cx = W * (.5 + .22 * math.sin(t * 3.2 + 1))
+            cv.capsule(cx - W * .05 * t, yy, cx + W * .03 * t, yy, .35 * u, (220, 240, 250), alpha=.5)
+    if "path" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert"):
+        pts_l, pts_r = [], []
+        for k in range(0, 31):
+            t = k / 30
+            yy = y0 + 1 + (H - y0) * t
+            cx = W * (.55 - .1 * math.sin(t * 2.5))
+            half = W * (.005 + .16 * t)
+            pts_l.append((cx - half, yy))
+            pts_r.append((cx + half, yy))
+        cv.poly(pts_l + pts_r[::-1], lambda x, y: L.ground(mix((200, 175, 130), (165, 135, 95), fbm(x * .1 * 128 / H, y * .1 * 128 / H, 4))))
+
+
 def weather(cv, ctx, scene, rng, trace):
     W, H = cv.w, cv.h
     u = H / 128

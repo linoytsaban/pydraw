@@ -185,6 +185,18 @@ def parse(text, trace):
     trace.append("understand: tokens=%s" % " ".join(toks))
     scene = {"text": raw, "entities": [], "relations": [], "time": "day", "place": None, "season": None,
              "weather": None, "unknown": [], "style": None, "room": None}
+    FEATURES = {"rainbow": "rainbow", "rainbows": "rainbow", "river": "river", "stream": "river", "creek": "river",
+                "path": "path", "trail": "path", "pathway": "path", "dirt road": "path", "clouds": "clouds", "cloud": "clouds",
+                "cloudy": "clouds", "aurora": "aurora", "northern lights": "aurora", "shooting star": "meteor",
+                "comet": "meteor", "lightning": "lightning", "fireworks": "fireworks", "firework": "fireworks"}
+    scene["features"] = []
+    for w, f in FEATURES.items():
+        if (" " + w + " ") in (" " + " ".join(toks) + " ") and f not in scene["features"] and not (w in ("rainbow",) and "unicorn" in toks):
+            scene["features"].append(f)
+            trace.append("understand: scenery feature '%s'" % f)
+            if f in ("aurora", "fireworks", "meteor"):
+                scene["time"] = "night"
+            toks = [t for t in toks if t not in w.split()]
     joined = " ".join(toks)
     # rule: multi-word style / setting phrases are read before the word loop
     for phrase, key, val in (("black and white", "style", "bw"), ("oil painting", "style", "oil"),

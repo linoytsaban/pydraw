@@ -3,7 +3,7 @@ import math
 from .canvas import Canvas
 from .shading import Light, mix, scale, fbm
 from .registry import CONCEPTS
-from .scenes import SCENES, weather, INDOOR
+from .scenes import SCENES, weather, INDOOR, features
 from .colorcheck import enforce
 
 
@@ -103,6 +103,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                 for i in range(3):
                     v = l + (p[i] - l) * (1 - .35 * k)
                     p[i] = v + (hc[i] - v) * .18 * k
+    features(cv, ctx, scene, rng, trace)
     concepts_used = {it.concept for it in insts}
     ctx.deco_flowers = scene["place"] == "field" and "flower" not in concepts_used and scene["time"] != "night"
     riders = [it for it in insts if it.rel == "on" and it.pose != "flying"]
