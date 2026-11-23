@@ -209,7 +209,7 @@ def parse(text, trace):
             GROUPS = {"family": 3, "crowd": 5, "couple": 2, "friends": 3, "group": 3, "herd": 4, "flock": 5,
                       "pack": 4, "team": 4, "families": 6, "crowds": 7}
             gw = " ".join(toks[i:i + ln])
-            if count is None and gw in GROUPS:   # rule: group nouns imply a count
+            if gw in GROUPS and (count is None or count == 1):   # rule: group nouns imply a count ("a family" = 3)
                 count = GROUPS[gw]
             if count is None:
                 count = 2 if plural else 1

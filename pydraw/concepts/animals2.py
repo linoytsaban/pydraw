@@ -1022,17 +1022,18 @@ def draw_dinosaur(cv, ctx, inst):
     # rule: T-rex = huge head, tiny arms, two thick legs and a long horizontal tail balancing the body
     F.taper([(-.08, .5), (-.06, .3), (-.0, .05)], .09, .05, far)
     F.ell(.04, .03, .07, .03, far)
-    F.blob([("e", -.08, .56, .22, .16), ("c", -.2, .58, -.7, .5, .08), ("c", .1, .6, .26, .78, .1),
-            ("e", .34, .84, .16, .1), ("e", -.1, .48, .14, .16)], base, pat)
-    F.taper([(-.25, .58), (-.5, .54), (-.68, .5)], .1, .03, base, pat)
-    # open jaw + teeth
-    F.poly([(.22, .78), (.48, .75), (.46, .72), (.24, .72)], scale(base, .85), (0, .3, .9))
-    F.cap(.3, .78, .49, .77, .006, (40, 20, 20), lit=False)
+    F.taper([(-.22, .6), (-.42, .55), (-.58, .48), (-.72, .4)], .13, .02, base, pat)
+    F.blob([("e", -.08, .58, .22, .17), ("c", .08, .62, .24, .8, .1),
+            ("e", .34, .86, .18, .1), ("e", -.1, .5, .14, .16)], base, pat)
+    # open jaw + teeth (rule: the head is huge and boxy with a toothy jaw)
+    F.poly([(.22, .8), (.52, .77), (.5, .72), (.24, .72)], scale(base, .85), (0, .3, .9))
+    F.cap(.3, .79, .52, .785, .007, (40, 20, 20), lit=False)
     for i in range(5):
-        u = .3 + i * .04
-        F.poly([(u, .78), (u + .02, .78), (u + .01, .755)], (245, 240, 225))
-    F.dot(.33, .87, .018, (240, 200, 50))
-    F.dot(.335, .87, .009, EYE)
+        u = .32 + i * .04
+        F.poly([(u, .785), (u + .02, .785), (u + .01, .76)], (245, 240, 225))
+    F.dot(.35, .9, .02, (240, 200, 50))
+    F.dot(.355, .9, .01, EYE)
+    F.cap(.3, .93, .4, .935, .015, scale(base, .75))
     # tiny arms
     F.taper([(.17, .58), (.23, .52), (.26, .54)], .02, .014, scale(base, .9))
     # near leg: thick thigh
@@ -1075,10 +1076,9 @@ def draw_panda(cv, ctx, inst):
     F.cap(.2, .35, .21, .34, .03, (80, 130, 50))
     # rule: a white body with black legs, black arms joined by a black shoulder band, black ears and eye patches
     F.ell(0, .38, .3, .32, white)
-    F.ell(-.18, .12, .13, .11, blk)
-    F.ell(.2, .12, .13, .11, blk)
-    F.ell(-.17, .08, .07, .06, scale(blk, 1.6), lit=False)
-    F.ell(.21, .08, .07, .06, scale(blk, 1.6), lit=False)
+    # rule: black hind legs splay forward as soft ovals (no pale pads, which read as wheels)
+    F.ell(-.2, .1, .12, .1, blk, rot=.35)
+    F.ell(.2, .1, .12, .1, blk, rot=-.35)
     F.cap(-.28, .58, .28, .58, .085, blk)
     F.cap(-.26, .55, -.22, .3, .075, blk)
     F.cap(.26, .55, .2, .38, .075, blk)
