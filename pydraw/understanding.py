@@ -28,7 +28,19 @@ RELATIONS = [
     (("behind",), "behind"), (("on",), "on"), (("atop",), "on"), (("upon",), "on"), (("onto",), "on"),
     (("above",), "above"), (("over",), "above"), (("inside",), "in"), (("in",), "in"), (("at",), "at"),
     (("holding",), "holding"), (("riding",), "riding"), (("carrying",), "holding"), (("wearing",), "holding"),
+    (("with", "a"), "next_to"), (("chasing",), "toward"), (("looking", "at"), "toward"), (("watching",), "toward"),
+    (("following",), "toward"), (("running", "toward"), "toward"), (("running", "towards"), "toward"),
+    (("walking", "toward"), "toward"), (("walking", "towards"), "toward"), (("playing", "with"), "toward"),
+    (("staring", "at"), "toward"), (("barking", "at"), "toward"), (("eating",), "toward"), (("hugging",), "toward"),
+    (("feeding",), "toward"), (("petting",), "toward"), (("talking", "to"), "toward"), (("sniffing",), "toward"),
+    (("sitting", "on"), "on"), (("standing", "on"), "on"), (("lying", "on"), "on"), (("sleeping", "on"), "on"),
+    (("perched", "on"), "on"), (("sitting", "in"), "on"), (("sitting", "under"), "under"), (("standing", "under"), "under"),
+    (("lying", "under"), "under"), (("hiding", "behind"), "behind"), (("standing", "next", "to"), "next_to"),
+    (("sitting", "next", "to"), "next_to"), (("flying", "over"), "above"), (("flying", "above"), "above"),
+    (("hanging", "above"), "above"), (("jumping", "over"), "above"),
 ]
+
+RELATIONS.sort(key=lambda r: -len(r[0]))
 
 SETTINGS = {
     "night": ("time", "night"), "nighttime": ("time", "night"), "midnight": ("time", "night"), "moon": ("time", "night"),
@@ -57,9 +69,14 @@ SETTINGS = {
     "seabed": ("place", "underwater"), "aquarium": ("place", "underwater"),
     "savanna": ("place", "savanna"), "savannah": ("place", "savanna"), "safari": ("place", "savanna"), "africa": ("place", "savanna"),
     "living": ("room", "living"), "livingroom": ("room", "living"), "autumn": ("season", "autumn"), "fall": ("season", "autumn"), "spring": ("season", "spring"),
+    "stormy": ("weather", "rain"), "storm": ("weather", "rain"), "thunderstorm": ("weather", "rain"),
+    "cloudy": ("weather", "fog"), "overcast": ("weather", "fog"), "misty": ("weather", "fog"), "mist": ("weather", "fog"),
+    "snowing": ("place", "snow"), "snowfall": ("place", "snow"), "blizzard": ("place", "snow"),
+    "morning": ("time", "day"), "afternoon": ("time", "day"), "daylight": ("time", "day"), "golden": None,
     "rain": ("weather", "rain"), "rainy": ("weather", "rain"), "raining": ("weather", "rain"), "foggy": ("weather", "fog"), "fog": ("weather", "fog"),
 }
 SETTINGS = {k: v for k, v in SETTINGS.items() if v}
+SETTINGS.pop("golden", None)
 
 STYLES = {"watercolor": "watercolor", "watercolour": "watercolor", "sketch": "sketch", "pencil": "sketch",
           "charcoal": "sketch", "lineart": "sketch", "ink": "sketch", "monochrome": "bw", "grayscale": "bw",

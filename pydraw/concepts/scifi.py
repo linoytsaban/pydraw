@@ -678,9 +678,6 @@ def draw_ghost(cv, ctx, inst):
     for s in (-1, 1):
         cv.ellipse(x + s * rx * 1.05, top + h * .5, w * .14, h * .07, L.shade(scale(c, .92), s * .5, 0, .9), rot=-s * .5)
     cv.poly(pts, shade)
-    alpha_glow = .25 if _night(ctx) else .0
-    if alpha_glow:
-        cv.ellipse(x, top + h * .45, rx * 1.6, h * .55, (220, 235, 255), alpha=alpha_glow)
     # face: two big black ovals + an "O" mouth
     ey = top + rx * .95
     for s in (-1, 1):

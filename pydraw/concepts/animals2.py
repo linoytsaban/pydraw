@@ -429,11 +429,7 @@ def draw_butterfly(cv, ctx, inst):
 def fish_shape(cv, L, cx, cy, ln, ang, f, col, fin, px=1.0):
     """Side-view fish centred at (cx, cy), length ln, nose-up angle ang, facing f."""
     dx, dy = f * math.cos(ang), -math.sin(ang)
-    nx, ny = dy * -f * -1, dx * f      # perpendicular pointing "up" relative to the fish
-    nx, ny = -dy * f, dx * f
-    if f < 0:
-        nx, ny = -nx, -ny
-    nx, ny = (dy, -dx) if f > 0 else (-dy, dx)
+    nx, ny = (dy, -dx) if f > 0 else (-dy, dx)      # perpendicular pointing "up" relative to the fish
 
     def P(a, b):            # a along the body (+ toward the nose), b up
         return (cx + dx * a * ln + nx * b * ln, cy + dy * a * ln + ny * b * ln)
@@ -687,6 +683,8 @@ def draw_chicken(cv, ctx, inst):
         F.dot(.225, .71, .008, (255, 255, 255))
         return
     rooster = word.startswith(("rooster", "cock"))
+    if rooster and not inst.color:
+        base = color_of(inst, (178, 78, 36))     # rule: an un-coloured rooster is red-brown, not a white hen
     # legs
     for du, sh in ((-.05, .8), (.05, 1.0)):
         F.cap(du, .3, du + .02, .04, .022, scale(leg, sh))
@@ -848,8 +846,9 @@ def draw_turtle(cv, ctx, inst):
                     d2 = d
         return line if (d2 - d1) < .16 else scale(b, .95 + .1 * (1 - d1))
     # far legs
-    F.cap(.24, .2, .27, .03, .045, scale(skin, .75))
-    F.cap(-.24, .2, -.27, .03, .045, scale(skin, .75))
+    # rule: stumpy elephant-like legs splayed outward, never thin table legs
+    F.cap(.22, .2, .3, .04, .065, scale(skin, .75))
+    F.cap(-.22, .2, -.3, .04, .065, scale(skin, .75))
     # head + neck poking out
     F.taper([(.3, .3), (.42, .36), (.5, .4)], .07, .065, skin)
     F.ell(.53, .42, .1, .08, skin)
@@ -861,8 +860,10 @@ def draw_turtle(cv, ctx, inst):
         F.ell(0, .2, .44, .62 * dome, shell, pattern=scutes)
     F.cap(-.44, .2, .44, .2, .04, mix(shell, (200, 180, 120), .3))      # rim
     # near legs: stubby
-    F.cap(.28, .17, .31, .03, .05, skin)
-    F.cap(-.2, .17, -.23, .03, .05, skin)
+    F.cap(.27, .18, .34, .04, .07, skin)
+    F.cap(-.18, .18, -.25, .04, .07, skin)
+    for u in (.37, -.22):
+        F.ell(u, .02, .05, .02, scale(skin, .8))
 
 
 # ---------------------------------------------------------------- snake
@@ -1228,10 +1229,10 @@ concept("pig", height=.8, aspect=1.5, row="front", setting="field", animal=True,
         natural_colors={"pink": (244, 176, 180), "black": (50, 44, 46), "brown": (150, 100, 70)},
         plurals={"piggy": "piggies"})(draw_pig)
 concept("chicken", height=.45, aspect=.95, row="front", setting="field", animal=True, on_top=.85,
-        default_color=(245, 242, 232), synonyms=["hen", "rooster", "cockerel", "chick", "poultry"],
+        default_color=(245, 242, 232), synonyms=["hen", "rooster", "cockerel", "poultry"],
         natural_colors={"brown": (160, 90, 45), "white": (245, 242, 232), "yellow": (250, 215, 60),
                         "red": (180, 70, 35)},
-        implied_colors={"baby chick": "yellow"})(draw_chicken)
+        implied_colors={"chick": "yellow", "baby chick": "yellow"})(draw_chicken)
 concept("deer", height=1.5, aspect=1.15, row="mid", setting="field", animal=True, on_top=.55,
         default_color=(165, 108, 62), synonyms=["stag", "doe", "fawn", "reindeer", "caribou", "buck", "elk"],
         natural_colors=NAT, plurals={"deer": "deer", "reindeer": "reindeer", "caribou": "caribou", "elk": "elk"})(draw_deer)

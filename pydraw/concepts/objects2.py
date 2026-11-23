@@ -761,10 +761,12 @@ def draw_hat(cv, ctx, inst):
                 cyl_shade(L, c, x, rx))
         cv.poly(quad(x - rx * .98, by - h * .12, x + rx * .98, by - h * .01), cyl_shade(L, (190, 150, 50), x, rx))
     elif kind == "bowler":
-        rx = w * .24
-        lit_ellipse(cv, L, x, by - h * .04, rx, h * .55, c)
-        cv.poly(quad(x - rx, by - h * .04, x + rx, by), L.shade(c, 0, 0, 1))
-        cv.poly(quad(x - rx, by - h * .16, x + rx, by - h * .05), cyl_shade(L, band, x, rx))
+        rx = w * .23
+        # rule: bowler = tall rounded half-dome on a narrow brim
+        dome = arc_pts(x, by - h * .02, rx, h * .62, math.pi, 2 * math.pi, 14) + arc_pts(x, by - h * .02, rx, bry * .35, 0, math.pi, 8)[::-1][1:]
+        cv.poly(dome, lambda px, py: L.shade(c, (px - x) / rx * .8, -.5, .7))
+        band_pts = [(x - rx, by - h * .14), (x + rx, by - h * .14)] + arc_pts(x, by - h * .02, rx, bry * .35, 0, math.pi, 8)
+        cv.poly(band_pts, cyl_shade(L, band, x, rx))
 
 
 SNEAKER_SOLE = [(0, .02), (.02, .2), (.97, .2), (1.0, .12), (.97, .02)]
@@ -780,12 +782,15 @@ def draw_shoe(cv, ctx, inst):
     word = inst.word or ""
     dress = any(k in word for k in ("dress shoe", "loafer", "oxford"))
     if dress:
-        cs = [(.02, .1), (0, .45), (.08, .62), (.32, .55), (.55, .52), (.8, .4), (.98, .25), (1, .1)]
-        cv.poly([P(*p) for p in [(0, 0), (.25, 0), (.25, .1)] + [(.98, .1), (1, 0)]] , (40, 30, 25))
-        cv.poly([P(0, 0), P(.22, 0), P(.22, .14), P(0, .14)], (40, 30, 25))
-        cv.poly([P(*p) for p in cs], L.shade(c, 0, -.3, .9))
-        cv.ellipse(*P(.24, .56), w * .13, h * .06, (30, 22, 18))
-        cv.poly([P(0, .1), P(1, .1), P(1, .04), P(.02, .04)], (45, 32, 26))
+        # rule: dress shoe = low dark leather profile, small opening, dark sole with a heel block
+        c = color_of(inst, (62, 38, 26))
+        cv.poly([P(0, 0), P(.22, 0), P(.22, .1), P(0, .1)], (30, 22, 18))
+        cv.poly([P(.22, .02), P(.97, .02), P(1, .08), P(.22, .08)], (35, 26, 20))
+        up = [(.01, .08), (0, .5), (.06, .62), (.3, .56), (.42, .58), (.62, .48), (.82, .36), (.96, .25), (1, .13), (.97, .08)]
+        cv.poly([P(*p) for p in up], L.shade(c, 0, -.3, .95))
+        cv.poly([P(.08, .6), P(.3, .55), P(.28, .5), P(.1, .52)], (25, 18, 15))
+        cv.capsule(*P(.34, .55), *P(.5, .5), lw(cv, h * .03, .5), lighter(c, .3))
+        cv.ellipse(*P(.86, .3), w * .06, h * .04, lighter(c, .4), alpha=.5)
         return
     # sole (white, thick, tread line)
     cv.poly([P(0, .0), P(0, .2), P(.96, .2), P(1, .13), P(.97, .0)], L.shade((245, 243, 238), 0, 0, 1))

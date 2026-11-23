@@ -105,8 +105,22 @@ def layout(scene, W, H, rng, trace):
                     if it.pose is None:
                         # rule: you stand on boards and sit on animals and bikes
                         it.pose = "standing" if oc in ("skateboard", "surfboard", "snowboard", "skis") else "sitting"
-        if rel == "holding":
+        if rel == "toward":
+            # rule: chasing / looking at / playing with = stand near the target and face it
+            for it in insts:
+                if it.ent == s:
+                    it.face_target = o
             rel = "next_to"
+        if rel == "holding":
+            if scene["entities"][s]["concept"] in ("person",):
+                for it in insts:
+                    if it.ent == o:
+                        it.held_by = s
+                rel = None
+            else:
+                rel = "next_to"
+        if rel is None:
+            continue
         rels.append((s, rel, o))
     # rule: flying things fly unless a ground relation pins them; 'above' a grounded thing = flying over it if they can fly
     pinned = {s for s, rel, o in rels if rel in ("on", "next_to", "under", "in_front_of", "behind")}
@@ -470,6 +484,28 @@ def layout(scene, W, H, rng, trace):
                 a.x = B[0].x - (a.w + B[0].w) * .5
             if B and rel == "right_of" and a.x < B[0].x:
                 a.x = B[0].x + (a.w + B[0].w) * .5
+    # rule: held things go in the holder's hand (umbrellas over the head), sized to the holder, drawn after it
+    for it in insts:
+        hb = getattr(it, "held_by", None)
+        if hb is None or hb not in first:
+            continue
+        hold = first[hb]
+        if not hasattr(hold, "x"):
+            continue
+        side = 1 if hold.facing != "left" else -1
+        it.pose = it.pose if it.pose != "flying" else None
+        if it.concept == "umbrella":
+            it.h = hold.h * .8
+            it.w = it.h * it.info["aspect"]
+            it.x = hold.x + side * hold.w * .2
+            it.y = hold.y - hold.h * .58   # rule: the canopy clears the head
+        else:
+            it.h = max(H * .07, min(hold.h * .45, hold.h * it.info["height"] / max(.3, hold.info["height"]) * 1.5))
+            it.w = it.h * it.info["aspect"]
+            it.x = hold.x + side * (hold.w * .5 + it.w * .3)
+            it.y = hold.y - hold.h * .38 + it.h * .5
+        it.bound, it.rel, it.d = hold, "on", hold.d
+        trace.append("layout: %s held by %s" % (it.concept, hold.concept))
     # rule: something resting on a flying thing travels with it (drawn just above it)
     for it in insts:
         if not hasattr(it, "x") and it.bound is not None and hasattr(it.bound, "x") and it.bound.pose == "flying":
@@ -490,6 +526,10 @@ def layout(scene, W, H, rng, trace):
             it.x = max(half, min(W - half, it.x))
     for it in ground:
         it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in ("table", "room", "kitchen", "bathroom", "bedroom", "office", "space", "underwater") else 0
+    for it in insts:
+        if getattr(it, "face_target", None) is not None and it.ent in first and it.face_target in first:
+            tx = first[it.face_target].x
+            it.facing = "right" if tx > it.x else "left"
     for it in insts:
         if it.facing is None:
             if abs(it.x - W / 2) < W * .08:

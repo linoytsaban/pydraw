@@ -367,6 +367,9 @@ def draw_person(cv, ctx, inst):
     L, rng, x, y = ctx.L, inst.rng, inst.x, inst.y
     H = inst.h
     f = -1 if inst.facing == "left" else 1
+    in_chair = inst.bound is not None and getattr(inst.bound, "concept", "") == "wheelchair" and inst.rel == "on"
+    if in_chair:
+        f = -1 if inst.bound.facing == "left" else 1   # rule: a person in a wheelchair sits in it, facing its way
     word, role_name, age, gender = _role_age(getattr(inst, "word", ""))
     R = ROLES.get(role_name, {})
     skin = rng.choice(SKINS)
@@ -489,7 +492,7 @@ def draw_person(cv, ctx, inst):
     h = H * bodyk
     stoop = h * .025 * f if age == "old" else 0
 
-    pose = inst.pose
+    pose = "sitting" if in_chair else inst.pose
     if R.get("arms") == "up" and pose in (None, "standing"):
         pose = "arms_up"
     seated_on = pose == "sitting" and inst.bound is not None and inst.rel == "on"
