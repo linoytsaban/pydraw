@@ -78,6 +78,14 @@ def layout(scene, W, H, rng, trace):
         supported |= {o for s, rel, o in scene["relations"] if rel in ("wearing", "holding")}
         loose = [i for i, e in enumerate(scene["entities"]) if CONCEPTS[e["concept"]]["setting"] == "table" and i not in supported
                  and e["concept"] not in ("clock", "window", "mirror") and not e.get("wall")]
+        existing = [i for i, e in enumerate(scene["entities"]) if e["concept"] == "dining table"]
+        if loose and existing:
+            # rule: if the prompt already has a table, loose tabletop things go on it instead of a new one
+            for i in loose:
+                if i != existing[0]:
+                    scene["relations"].append((i, "on", existing[0]))
+            trace.append("layout: tabletop things put on the prompt's own table")
+            loose = []
         if loose and len(loose) < len(scene["entities"]) + 1:
             scene["entities"].append({"concept": "dining table", "word": "table", "count": 1, "color": None, "shade": 1.0,
                                       "size": 1.0, "pose": None, "facing": None, "implicit": True})
@@ -550,11 +558,22 @@ def layout(scene, W, H, rng, trace):
         if not A or not B:
             continue
         b = B[0]
+        if b.rel == "on" and b.bound is not None and hasattr(b.bound, "x") and A[0].rel != "on":
+            b = b.bound   # rule: "right of the sandwich (on a table)" = beside the table, clear of its legs
         for a in A:
             if rel == "left_of" and a.x > b.x - (a.w + b.w) * .3:
                 a.x = b.x - (a.w + b.w) * .5
             if rel == "right_of" and a.x < b.x + (a.w + b.w) * .3:
                 a.x = b.x + (a.w + b.w) * .5
+            # rule: if that pushes the thing out of frame, slide the reference (and what sits on it) the other way
+            over = (a.x + a.w / 2 - W) if rel == "right_of" else (a.w / 2 - a.x) if rel == "left_of" else 0
+            if over > 0:
+                shift = -over if rel == "right_of" else over
+                a.x += shift
+                movers = [b] + [o for o in insts if getattr(o, "bound", None) is b]
+                for m in movers:
+                    if hasattr(m, "x"):
+                        m.x += shift
     # flying things: in the sky band; subject flyers get big
     for it in flying:
         it.d = 0
