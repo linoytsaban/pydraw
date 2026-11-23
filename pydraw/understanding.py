@@ -42,9 +42,9 @@ SETTINGS = {
     "field": ("place", "field"), "meadow": ("place", "field"), "park": ("place", "field"), "grass": ("place", "field"),
     "garden": ("place", "field"), "yard": ("place", "field"), "farm": ("place", "field"), "countryside": ("place", "field"),
     "outdoors": ("place", "field"), "outside": ("place", "field"),
-    "kitchen": ("place", "table"), "desk": ("place", "table"), "counter": ("place", "table"), "tabletop": ("place", "table"),
-    "room": ("place", "room"), "bedroom": ("place", "room"), "indoors": ("place", "room"), "inside": ("place", "room"),
-    "office": ("place", "room"), "bathroom": ("place", "room"), "house": None,
+    "kitchen": ("place", "kitchen"), "desk": ("place", "table"), "counter": ("place", "table"), "tabletop": ("place", "table"),
+    "room": ("place", "room"), "bedroom": ("place", "bedroom"), "indoors": ("place", "room"), "inside": ("place", "room"),
+    "office": ("place", "office"), "bathroom": ("place", "bathroom"), "house": None,
     "street": ("place", "street"), "road": ("place", "street"), "city": ("place", "street"), "town": ("place", "street"),
     "highway": ("place", "street"), "downtown": ("place", "street"), "sidewalk": ("place", "street"),
     "sky": ("place", "sky"), "clouds": ("place", "sky"), "air": ("place", "sky"),
@@ -52,10 +52,22 @@ SETTINGS = {
     "water": ("place", "water"), "mountains": ("place", "mountains"), "mountain": ("place", "mountains"), "hills": ("place", "mountains"),
     "forest": ("place", "forest"), "woods": ("place", "forest"), "jungle": ("place", "forest"),
     "desert": ("place", "desert"), "dunes": ("place", "desert"),
-    "autumn": ("season", "autumn"), "fall": ("season", "autumn"), "spring": ("season", "spring"),
+    "space": ("place", "space"), "galaxy": ("place", "space"), "planet": ("place", "space"), "cosmos": ("place", "space"),
+    "orbit": ("place", "space"), "underwater": ("place", "underwater"), "reef": ("place", "underwater"),
+    "seabed": ("place", "underwater"), "aquarium": ("place", "underwater"),
+    "savanna": ("place", "savanna"), "savannah": ("place", "savanna"), "safari": ("place", "savanna"), "africa": ("place", "savanna"),
+    "living": ("room", "living"), "livingroom": ("room", "living"), "autumn": ("season", "autumn"), "fall": ("season", "autumn"), "spring": ("season", "spring"),
     "rain": ("weather", "rain"), "rainy": ("weather", "rain"), "raining": ("weather", "rain"), "foggy": ("weather", "fog"), "fog": ("weather", "fog"),
 }
 SETTINGS = {k: v for k, v in SETTINGS.items() if v}
+
+STYLES = {"watercolor": "watercolor", "watercolour": "watercolor", "sketch": "sketch", "pencil": "sketch",
+          "charcoal": "sketch", "lineart": "sketch", "ink": "sketch", "monochrome": "bw", "grayscale": "bw",
+          "greyscale": "bw", "noir": "bw", "sepia": "sepia", "vintage": "sepia", "retro": "sepia", "antique": "sepia",
+          "pastel": "pastel", "neon": "neon", "cyberpunk": "neon", "synthwave": "neon", "vaporwave": "neon",
+          "oil": "oil", "impressionist": "oil", "impressionism": "oil", "painted": "oil", "realistic": "smooth",
+          "photorealistic": "smooth", "hyperrealistic": "smooth", "smooth": "smooth", "vector": "smooth",
+          "pixel": "pixel", "8bit": "pixel", "16bit": "pixel", "retro game": "pixel"}
 
 POSES = {"flying": "flying", "sitting": "sitting", "running": "running", "sleeping": "sleeping", "perched": "perched",
          "standing": "standing", "lying": "lying", "jumping": "jumping", "walking": "walking", "floating": "floating",
@@ -126,7 +138,30 @@ def parse(text, trace):
     toks = [TYPOS.get(t, t) for t in toks]
     trace.append("understand: tokens=%s" % " ".join(toks))
     scene = {"text": raw, "entities": [], "relations": [], "time": "day", "place": None, "season": None,
-             "weather": None, "unknown": []}
+             "weather": None, "unknown": [], "style": None, "room": None}
+    joined = " ".join(toks)
+    # rule: multi-word style / setting phrases are read before the word loop
+    for phrase, key, val in (("black and white", "style", "bw"), ("oil painting", "style", "oil"),
+                             ("line drawing", "style", "sketch"), ("pencil drawing", "style", "sketch"),
+                             ("pixel art", "style", "pixel"), ("outer space", "place", "space"),
+                             ("on the moon", "place", "moon"), ("on moon", "place", "moon"), ("lunar", "place", "moon"),
+                             ("under the sea", "place", "underwater"), ("under water", "place", "underwater"),
+                             ("under the ocean", "place", "underwater"), ("bottom of the ocean", "place", "underwater"),
+                             ("ocean floor", "place", "underwater"), ("living room", "place", "room"),
+                             ("in space", "place", "space"), ("at night", "time", "night")):
+        if phrase in joined:
+            scene[key] = val
+            trace.append("understand: phrase '%s' -> %s=%s" % (phrase, key, val))
+            for w in phrase.split():
+                if w not in ("the", "on", "in", "at", "of", "and", "a"):
+                    toks = [t if t != w else "_" for t in toks]
+    n = len(toks)
+    for t in toks:
+        if t in STYLES and not scene["style"]:
+            scene["style"] = STYLES[t]
+            trace.append("understand: style word '%s' -> %s" % (t, STYLES[t]))
+    toks = [t for t in toks if t not in STYLES and t != "_"]
+    n = len(toks)
     mods = {}
     pending_rel = None
     rel_subject = None

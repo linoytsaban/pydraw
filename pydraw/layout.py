@@ -44,14 +44,30 @@ def choose_place(scene, trace):
         place = others[0] if others else "sky"
         if place in ("table", "room"):
             place = "field"
+    if place == "table" and scene["entities"] and False:
+        pass
     trace.append("layout: no place named -> %s (from concept settings %s)" % (place, ",".join(settings)))
     return place
+
+
+ROOMS = ("room", "kitchen", "bathroom", "bedroom", "office")
 
 
 def layout(scene, W, H, rng, trace):
     focal = float(H)
     scene["place"] = choose_place(scene, trace)
     place = scene["place"]
+    if place in ROOMS and "dining table" in CONCEPTS:
+        # rule: in a room, tabletop things stand on a table (added if the prompt names no support)
+        supported = {s for s, rel, o in scene["relations"] if rel in ("on", "under", "above", "below")}
+        loose = [i for i, e in enumerate(scene["entities"]) if CONCEPTS[e["concept"]]["setting"] == "table" and i not in supported]
+        if loose and len(loose) < len(scene["entities"]) + 1:
+            scene["entities"].append({"concept": "dining table", "word": "table", "count": 1, "color": None, "shade": 1.0,
+                                      "size": 1.0, "pose": None, "facing": None, "implicit": True})
+            t = len(scene["entities"]) - 1
+            for i in loose:
+                scene["relations"].append((i, "on", t))
+            trace.append("layout: added a table to hold %s" % ", ".join(scene["entities"][i]["concept"] for i in loose))
     insts = []
     for ei, e in enumerate(scene["entities"]):
         info = CONCEPTS[e["concept"]]
@@ -470,7 +486,7 @@ def layout(scene, W, H, rng, trace):
             half = min(it.w / 2, W * .47)
             it.x = max(half, min(W - half, it.x))
     for it in ground:
-        it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in ("table", "room") else 0
+        it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in ("table", "room", "kitchen", "bathroom", "bedroom", "office", "space", "underwater") else 0
     for it in insts:
         if it.facing is None:
             if abs(it.x - W / 2) < W * .08:

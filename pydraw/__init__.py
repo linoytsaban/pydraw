@@ -12,7 +12,7 @@ from .understanding import parse
 from .layout import layout
 from .compose import compose
 from .canvas import Image
-from . import pixelart
+from . import pixelart, styles
 
 __all__ = ["plot", "Image", "CONCEPTS"]
 
@@ -20,20 +20,31 @@ __all__ = ["plot", "Image", "CONCEPTS"]
 def plot(text, seed=0, size=512, style="pixel", res=None):
     """Render `text` into an Image of size x size pixels. Same text + seed -> same image.
     style="pixel": drawn at `res` (default 128) with crisp edges, outlined, palette-snapped, then upscaled.
-    style="smooth": drawn directly at `size` with anti-aliasing."""
+    style="smooth": anti-aliased drawing (at size/2, upscaled), used automatically for painterly prompt styles.
+    Style words in the prompt ("watercolor", "sketch", "black and white", "neon", "sepia", "pastel", "oil painting")
+    override the default renderer and add a finishing pass."""
     trace = []
     rng = random.Random(seed)
     scene = parse(text, trace)
-    if style == "pixel":
-        res = res or 128
-        R = res
+    pstyle = scene.get("style")
+    if pstyle == "neon":
+        scene["time"] = "night"   # rule: neon only reads at night
+    renderer = style
+    if pstyle in styles.SMOOTH_STYLES:
+        renderer = "smooth"
+    elif pstyle == "pixel":
+        renderer = "pixel"
+    if renderer == "pixel":
+        R = res or 128
         insts, y0 = layout(scene, R, R, rng, trace)
         cv, outline_ids = compose(scene, insts, y0, R, R, rng, trace, ss=1)
         pixelart.finish(cv, outline_ids, trace)
-        k = max(1, size // R)
-        pixels = pixelart.upscale(cv.px, k)
+        styles.apply(pstyle, cv.px, seed, trace)   # rule: tone styles run after the palette snap so it can't undo them
+        pixels = pixelart.upscale(cv.px, max(1, size // R))
     else:
-        insts, y0 = layout(scene, size, size, rng, trace)
-        cv, _ = compose(scene, insts, y0, size, size, rng, trace, ss=2)
-        pixels = cv.px
+        R = res or max(128, size // 2)
+        insts, y0 = layout(scene, R, R, rng, trace)
+        cv, _ = compose(scene, insts, y0, R, R, rng, trace, ss=2)
+        styles.apply(pstyle, cv.px, seed, trace)
+        pixels = styles.upscale_bilinear(cv.px, size) if R != size else cv.px
     return Image(pixels, scene, trace)

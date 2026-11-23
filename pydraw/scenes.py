@@ -2,9 +2,10 @@
 import math
 from .shading import mix, scale, fbm, lit_ellipse, lit_capsule
 
-HORIZON = {"field": .5, "beach": .48, "snow": .5, "table": .4, "room": .52, "street": .5, "sky": .84,
+HORIZON = {"space": .62, "moon": .58, "underwater": .55, "savanna": .52, "kitchen": .45, "bathroom": .5,
+           "bedroom": .52, "office": .5, "field": .5, "beach": .48, "snow": .5, "table": .4, "room": .52, "street": .5, "sky": .84,
            "water": .5, "mountains": .55, "forest": .5, "desert": .52}
-INDOOR = {"table", "room"}
+INDOOR = {"table", "room", "kitchen", "bathroom", "bedroom", "office"}
 
 
 def sky_colors(scene):
@@ -240,10 +241,14 @@ def sky(cv, ctx, scene, rng, trace):
 WALLS = [(222, 205, 180), (200, 215, 205), (215, 200, 215), (230, 220, 195), (190, 205, 222)]
 
 
-def room(cv, ctx, scene, rng, trace):
+def room(cv, ctx, scene, rng, trace, kind="living"):
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     ctx.haze_color = (200, 195, 190)
     wall = rng.choice(WALLS)
+    if kind == "bathroom":
+        wall = (215, 230, 235)
+    if kind == "bedroom":
+        wall = rng.choice([(205, 190, 220), (190, 210, 230), (230, 205, 200)])
     night = scene["time"] == "night"
     k = .55 if night else 1.0
     cv.rows(0, y0, lambda x, y: scale(mix(wall, scale(wall, .85), y / y0 * .6), k * (1 - .1 * ((x / W - .5) ** 2) * 4)))
@@ -269,8 +274,35 @@ def room(cv, ctx, scene, rng, trace):
         return scale(floor, k * ((.9 + .12 * plank) * (.85 + .25 * n) * (.8 + .3 * t)))
     cv.rows(y0, H, fl)
     cv.rows(y0 - H * .015, y0 + 1, lambda x, y: scale((245, 240, 232), k * .9))
+    if kind in ("kitchen", "bathroom"):
+        # rule: kitchens and bathrooms get a tiled wall band and a tiled floor
+        tb = y0 * .55
+        cv.rows(tb, y0 - H * .015, lambda x, y: scale((240, 242, 240) if kind == "bathroom" else (235, 225, 205), k * (.86 if (int(x / (W * .06)) + int(y / (W * .06))) % 2 else .97)))
+        cv.rows(y0, H, lambda x, y: scale((210, 210, 215) if kind == "bathroom" else (180, 150, 120), k * (.8 + .2 * (((int((x - W / 2) / ((y - y0) / (H - y0) + .05) / (W * .08))) + int((y - y0) / (H * .05))) % 2)) * (.85 + .25 * (y - y0) / (H - y0))))
+    if kind == "kitchen":
+        # upper cabinets + counter line on the back wall
+        cab = scale(rng.choice([(150, 175, 160), (235, 232, 225), (170, 120, 85)]), k)
+        cv.rows(0, y0 * .32, lambda x, y: scale(cab, .9 + .1 * ((int(x / (W * .2))) % 2)))
+        for i in range(6):
+            cv.rows(y0 * .32 - 1, y0 * .32, lambda x, y: scale(cab, .6))
+        cv.rows(y0 * .78, y0 * .82, lambda x, y: scale((120, 110, 100), k))
+        cv.rows(y0 * .82, y0 - H * .015, lambda x, y: scale(cab, .8 + .1 * ((int(x / (W * .16))) % 2)))
+    if kind == "bedroom":
+        # wallpaper stripes
+        for i in range(0, W, max(2, int(W * .08))):
+            cv.poly([(i, 0), (i + W * .02, 0), (i + W * .02, y0 - H * .015), (i, y0 - H * .015)], scale(wall, k * .93))
+    if kind == "office":
+        # a shelf with book spines on the wall
+        sy = y0 * .3
+        cv.rows(sy, sy + H * .015, lambda x, y: scale((120, 85, 60), k))
+        x = W * .05
+        while x < W * .4:
+            bw = W * rng.uniform(.015, .03)
+            col = rng.choice([(170, 50, 50), (50, 90, 160), (60, 130, 70), (200, 160, 60), (110, 70, 140)])
+            cv.poly([(x, sy), (x + bw, sy), (x + bw, sy - H * rng.uniform(.06, .09)), (x, sy - H * rng.uniform(.06, .09))], scale(col, k))
+            x += bw + 1
     ctx.L.ambient += .05
-    trace.append("scene: room -> wall with window, plank floor in perspective")
+    trace.append("scene: %s room -> wall with window, floor in perspective" % kind)
 
 
 def table(cv, ctx, scene, rng, trace):
@@ -296,7 +328,120 @@ def table(cv, ctx, scene, rng, trace):
     trace.append("scene: tabletop -> wall, wooden table surface")
 
 
-SCENES = {"field": field, "mountains": mountains, "forest": forest, "snow": snow, "desert": desert, "beach": beach,
+def starfield(cv, ctx, rng, y1, density=1.0):
+    W, H = cv.w, cv.h
+    u = H / 128.0
+    for _ in range(int(W * y1 / (90 * u * u) * density)):
+        x, y = rng.uniform(0, W), rng.uniform(0, y1)
+        r = rng.choice([.5, .5, .6, .9]) * u
+        c = rng.choice([(255, 255, 240), (200, 220, 255), (255, 230, 200)])
+        cv.ellipse(x, y, r, r, c, alpha=rng.uniform(.4, 1))
+
+
+def space(cv, ctx, scene, rng, trace):
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    ctx.haze_color = (40, 40, 80)
+    cv.rows(0, H, lambda x, y: mix((8, 6, 28), (30, 18, 60), fbm(x * .02 * 128 / H, y * .02 * 128 / H, 41) * 1.2))
+    # rule: space gets a nebula wash, stars, and a big ringed planet in a corner
+    for _ in range(3):
+        cx, cy, r = rng.uniform(0, W), rng.uniform(0, H * .6), rng.uniform(.2, .4) * W
+        col = rng.choice([(120, 50, 140), (40, 80, 150), (150, 60, 90)])
+        cv.ellipse(cx, cy, r, r * .6, col, alpha=.12)
+    starfield(cv, ctx, rng, H, 1.4)
+    px_, py_ = (W * .8 if ctx.sun[0] > W / 2 else W * .2), H * .22
+    pr = W * .13
+    lit_ellipse(cv, L, px_, py_, pr, pr, rng.choice([(210, 140, 90), (120, 160, 210), (190, 170, 120)]))
+    cv.ellipse(px_, py_, pr * 1.9, pr * .35, (230, 210, 170), rot=-.3, alpha=.45)
+    # a distant planet surface curve at the bottom
+    cv.ellipse(W / 2, H + W * .55 - (H - y0) * .55, W * 1.1, W * .6, lambda x, y: mix((70, 110, 170), (30, 50, 90), (y - y0) / (H - y0)))
+    trace.append("scene: space -> nebula, stars, ringed planet, planet horizon")
+
+
+def moon(cv, ctx, scene, rng, trace):
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    ctx.haze_color = (60, 60, 70)
+    cv.rows(0, y0 + 2, lambda x, y: (6, 6, 14))
+    starfield(cv, ctx, rng, y0, 1.0)
+    # rule: on the moon, the earth hangs in the black sky
+    ex, ey, er = W * (.22 if ctx.sun[0] > W / 2 else .78), y0 * .3, W * .08
+    lit_ellipse(cv, L, ex, ey, er, er, (60, 110, 200))
+    for _ in range(4):
+        cv.ellipse(ex + rng.uniform(-.5, .5) * er, ey + rng.uniform(-.5, .5) * er, er * .35, er * .2, (70, 150, 70), alpha=.8)
+    hills(cv, ctx, rng, (150, 150, 155), layers=((-.02, .03, 0),))
+    ground_plane(cv, ctx, (105, 105, 110), (175, 175, 178), seed=51, grain=.45)
+    u = H / 128
+    for _ in range(14):   # craters
+        cx, cy = rng.uniform(0, W), rng.uniform(y0 + 4 * u, H)
+        t = (cy - y0) / (H - y0)
+        r = (2 + 7 * t) * u * rng.uniform(.6, 1.2)
+        cv.ellipse(cx, cy, r, r * .35, (85, 85, 92))
+        cv.ellipse(cx, cy - r * .06, r * .8, r * .25, (120, 120, 126))
+    trace.append("scene: moon -> black sky, earth, grey cratered ground")
+
+
+def underwater(cv, ctx, scene, rng, trace):
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    ctx.haze_color = (40, 120, 150)
+    cv.rows(0, H, lambda x, y: mix((70, 180, 200), (15, 55, 110), (y / H) ** .8))
+    u = H / 128
+    # rule: light rays fan down from the surface
+    for k in range(6):
+        x0 = rng.uniform(0, W)
+        cv.poly([(x0, 0), (x0 + W * .06, 0), (x0 + W * .2, H * .8), (x0 + W * .08, H * .8)], (200, 240, 250), alpha=.07)
+    ground_plane(cv, ctx, (175, 155, 110), (210, 195, 150), seed=61)
+    for _ in range(9):   # seaweed + coral
+        x = rng.uniform(0, W)
+        yb = rng.uniform(y0 + 6 * u, H)
+        t = (yb - y0) / (H - y0)
+        hgt = (8 + 22 * t) * u
+        if rng.random() < .6:
+            pts = [(x + math.sin(i * .9) * 2 * u, yb - hgt * i / 6) for i in range(7)]
+            for i in range(6):
+                cv.capsule(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], (1.2 + t) * u, (40, 130, 70))
+        else:
+            col = rng.choice([(240, 110, 120), (250, 160, 80), (190, 90, 190)])
+            for k in range(5):
+                a = -math.pi / 2 + (k - 2) * .4
+                cv.capsule(x, yb, x + math.cos(a) * hgt * .5, yb + math.sin(a) * hgt * .6, (1 + t) * u, col)
+    for _ in range(25):   # bubbles
+        r = rng.uniform(.5, 1.5) * u
+        cv.ellipse(rng.uniform(0, W), rng.uniform(0, H * .9), r, r, (220, 245, 255), alpha=.5)
+    trace.append("scene: underwater -> light rays, sand, seaweed, coral, bubbles")
+
+
+def savanna(cv, ctx, scene, rng, trace):
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    hills(cv, ctx, rng, (190, 160, 100), layers=((-.02, .02, .45),))
+    ground_plane(cv, ctx, (175, 140, 70), (220, 190, 110), seed=71)
+    # rule: savanna = golden grass + a flat-topped acacia on the horizon
+    ax = W * (.75 if ctx.sun[0] < W / 2 else .25)
+    h = H * .14
+    col = L.ground(mix((70, 90, 40), ctx.haze_color, .35))
+    cv.capsule(ax, y0 + 1, ax + 1, y0 - h * .6, h * .04, L.ground(mix((80, 60, 40), ctx.haze_color, .35)))
+    cv.ellipse(ax, y0 - h * .7, h * .7, h * .16, col)
+    cv.ellipse(ax - h * .3, y0 - h * .62, h * .35, h * .1, col)
+    trace.append("scene: savanna -> golden grass, acacia")
+
+
+def kitchen(cv, ctx, scene, rng, trace):
+    room(cv, ctx, scene, rng, trace, kind="kitchen")
+
+
+def bathroom(cv, ctx, scene, rng, trace):
+    room(cv, ctx, scene, rng, trace, kind="bathroom")
+
+
+def bedroom(cv, ctx, scene, rng, trace):
+    room(cv, ctx, scene, rng, trace, kind="bedroom")
+
+
+def office(cv, ctx, scene, rng, trace):
+    room(cv, ctx, scene, rng, trace, kind="office")
+
+
+SCENES = {"space": space, "moon": moon, "underwater": underwater, "savanna": savanna, "kitchen": kitchen,
+          "bathroom": bathroom, "bedroom": bedroom, "office": office, "field": field, "mountains": mountains, "forest": forest, "snow": snow, "desert": desert, "beach": beach,
           "water": water, "street": street, "sky": sky, "room": room, "table": table}
 
 
