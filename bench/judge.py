@@ -197,19 +197,21 @@ def main():
             json.dump(res, open(os.path.join(run_dir, "scores.json"), "w"), indent=0)
             print("parti", name, res["parti"]["vqascore"])
             continue
-        if os.path.isdir(os.path.join(run_dir, "geneval")):
+        def has(d):
+            return os.path.isdir(os.path.join(run_dir, d)) and len(os.listdir(os.path.join(run_dir, d))) > 0
+        if has("geneval"):
             res["geneval"] = judge_geneval(J, run_dir)
             res["geneval_aesthetic"] = judge_aesthetic_geneval(J, run_dir)
             res["false_positive"] = judge_false_positive(J, run_dir)
-        if os.path.isdir(os.path.join(run_dir, "diverse")):
+        if has("diverse"):
             res["diverse"] = judge_diverse(J, run_dir)
-        if os.path.isdir(os.path.join(run_dir, "parti")):
+        if has("parti"):
             res["parti"] = judge_parti(J, run_dir)
         json.dump(res, open(os.path.join(run_dir, "scores.json"), "w"), indent=0)
         if "parti" in res:
             print("parti vqascore=%.3f aes=%.2f" % (res["parti"]["vqascore"], res["parti"]["aesthetic"]), end=" | ")
         g = res.get("geneval", {})
-        d = res.get("diverse", {})
+        d = res.get("diverse", {"dev": {"align": -1, "strict": -1, "aesthetic": -1}, "heldout": {"align": -1, "strict": -1, "aesthetic": -1}})
         print("FP=%.3f" % res.get("false_positive", -1), end=" ")
         print("%s geneval=%.3f %s | aes(gen)=%.2f | diverse dev align=%.3f strict=%.2f aes=%.2f | heldout align=%.3f strict=%.2f aes=%.2f" % (
             name, g.get("overall", -1), {k: round(v, 2) for k, v in g.get("per_tag", {}).items()}, res.get("geneval_aesthetic", -1),
