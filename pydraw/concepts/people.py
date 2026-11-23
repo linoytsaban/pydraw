@@ -160,7 +160,6 @@ def draw_person(cv, ctx, inst):
     # ear on the far side of the face (visible in 3/4)
     cv.ellipse(head_cx - f * hr_x * .72, head_cy + h * .012, h * .013, h * .019, scale(skin, .88))
     # face details: only when the head is big enough to carry them (rule: < ~1 px details are skipped)
-    px_scale = h / max(cv.h, 1)
     ey = head_cy + h * .006
     er = max(h * .0085, .55)
     for e in (-1, 1):
@@ -185,7 +184,7 @@ def draw_umbrella(cv, ctx, inst):
     for i in range(6):
         a0, a1 = math.pi * i / 6, math.pi * (i + 1) / 6
         r = h * .055
-        cv.capsule(x - r + r * math.cos(a0) * -1 + 0, y - h * .1 + r * math.sin(a0),
+        cv.capsule(x - r - r * math.cos(a0), y - h * .1 + r * math.sin(a0),
                    x - r - r * math.cos(a1), y - h * .1 + r * math.sin(a1), sr * 1.2, (110, 65, 40))
     _ground_shadow(cv, x, y, rx * .7, h * .03)
     # canopy: dome with scalloped rim, alternating lit gores
@@ -237,7 +236,6 @@ def draw_tie(cv, ctx, inst):
         return L.shade(base, (px - x) / (w * .6), 0, .95)
     cv.poly(blade, blade_col)
     cv.poly([(x - w * .2, kt), (x + w * .2, kt), (x + w * .12, kb), (x - w * .12, kb)], L.shade(c, 0, -.3, .9))
-    cv.poly([(x - w * .2, kt), (x + w * .2, kt), (x + w * .12, kb), (x - w * .12, kb)], lambda px, py: L.shade(scale(c, .85), 0, -.3, .9), alpha=.5)
 
 
 # ---------------------------------------------------------------- backpack
@@ -292,7 +290,6 @@ def draw_handbag(cv, ctx, inst):
     hr = max(.8, h * .035)
     for s, k in ((-1, .82), (1, 1.0)):
         cx = x + s * w * .03
-        pts = [(cx - w * .26 + math.cos(a) * 0, 0) for a in ()]
         prev = None
         for i in range(17):
             a = math.pi * i / 16

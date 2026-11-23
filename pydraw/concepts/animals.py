@@ -160,7 +160,7 @@ def fur(F, k=.18, seed=3, base_fn=None):
     return pat
 
 
-def stripe_pattern(F, dark, light_override=None):
+def stripe_pattern(F, dark, light_override=None, duty=.46):
     """Zebra stripes: vertical on the body, bending to diagonal on the haunch, horizontal on legs."""
     # rule: stripe period never drops below 3 reference pixels, so stripes survive at 128 px
     per = max(3.0 * F.px, F.s * .062)
@@ -178,7 +178,7 @@ def stripe_pattern(F, dark, light_override=None):
         else:                               # body, neck, head: vertical with a slight bend
             ph = du + math.sin(v * 7) * F.s * .02
         t = (ph / per) % 1.0
-        return dark if t < .46 else b
+        return dark if t < duty else b
     return pat
 
 
@@ -221,7 +221,8 @@ def draw_equine(cv, ctx, inst, zebra=False):
         # rule: zebra prompt colour is the base coat, stripes stay dark (black zebra -> white stripes)
         dark = (30, 26, 30) if inst.color != "black" else (236, 234, 228)
         base = c
-        pat = stripe_pattern(F, dark)
+        # rule: coloured zebras get thinner stripes so the prompt colour owns most of the coat
+        pat = stripe_pattern(F, dark, duty=.46 if inst.color in (None, "white", "black") else .36)
         mane = dark
         leg_lo = base
         muzzle = (40, 34, 36) if inst.color != "black" else (60, 56, 58)
@@ -294,7 +295,7 @@ def draw_giraffe(cv, ctx, inst):
     F = Frame(cv, ctx, inst)
     patch = coat_of(inst, None)
     # rule: coloured giraffes keep the net pale but tinted, so the prompt colour dominates the coat
-    line = CREAM if not inst.color else mix(patch, (255, 252, 240), .62)
+    line = CREAM if not inst.color else mix(patch, (255, 252, 240), .45)
     if inst.color == "white":
         line = (200, 190, 170)
     pat = giraffe_pattern(F, patch, line)
@@ -357,7 +358,7 @@ def draw_elephant(cv, ctx, inst):
     F.ell(.26, .63, .175, .255, scale(base, .45), rot=-.12, lit=False)
     F.ell(.265, .635, .158, .238, scale(base, .92), rot=-.12)
     F.ell(.25, .65, .1, .17, scale(base, .7), rot=-.12, lit=False, alpha=.4)
-    F.dot(.43, .73, .014, EYE)
+    F.dot(.475, .74, .014, EYE)
     # near legs with toenails
     for u, r in ((.3, .09), (-.27, .095)):
         for d in (-.04, 0, .04):

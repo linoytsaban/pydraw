@@ -14,7 +14,7 @@ if which == "klein9b":
     kw = dict(num_inference_steps=4, guidance_scale=1.0, height=512, width=512)
 else:
     from diffusers import StableDiffusionPipeline
-    pipe = StableDiffusionPipeline.from_pretrained("stable-diffusion-v1-5/stable-diffusion-v1-5", torch_dtype=torch.float16, safety_checker=None).to("cuda")
+    pipe = StableDiffusionPipeline.from_pretrained("stable-diffusion-v1-5/stable-diffusion-v1-5", torch_dtype=torch.float16, variant="fp16", safety_checker=None).to("cuda")
     kw = dict(num_inference_steps=30, guidance_scale=7.5, height=512, width=512)
 pipe.set_progress_bar_config(disable=True)
 bs = 8

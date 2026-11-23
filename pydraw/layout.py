@@ -59,7 +59,7 @@ def layout(scene, W, H, rng, trace):
             # rule: repeated instances vary a little in size so a group doesn't look cloned
             jitter = rng.uniform(.92, 1.06) if e["count"] > 1 else 1.0
             insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], shade=e.get("shade", 1.0),
-                              pose=e["pose"], facing=e["facing"], world_h=info["height"] * e["size"] * jitter,
+                              pose=e["pose"], facing=e["facing"], world_h=info["height"] * e["size"] * jitter, word=e.get("word", ""),
                               rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place))
     y0 = H * HORIZON.get(place, .5)
     if not insts:
@@ -83,6 +83,12 @@ def layout(scene, W, H, rng, trace):
             continue
         if rel == "riding":
             rel = "on"
+            for it in insts:
+                if it.ent == s:
+                    it.riding = True
+                    if it.pose is None:
+                        # rule: you stand on boards and sit on animals and bikes
+                        it.pose = "standing" if oc in ("skateboard", "surfboard", "snowboard", "skis") else "sitting"
         if rel == "holding":
             rel = "next_to"
         rels.append((s, rel, o))
@@ -105,6 +111,12 @@ def layout(scene, W, H, rng, trace):
                 for it in src:
                     it.pose, it.bound, it.rel = "flying", tgt, "above"
                 trace.append("layout: entity %d flies above entity %d" % (s, o))
+                continue
+            if src[0].world_h > tgt.world_h * .7:
+                # rule: a big thing "above" a small thing stands further back so it appears higher, rather than balancing on it
+                for it in src:
+                    it.bound, it.rel = tgt, "above_far"
+                trace.append("layout: entity %d above entity %d -> stands behind it, higher in frame" % (s, o))
                 continue
             rel = "on"   # rule: something that can't fly and is above something sits on top of it
             trace.append("layout: entity %d above entity %d -> stacked on top" % (s, o))
@@ -134,6 +146,8 @@ def layout(scene, W, H, rng, trace):
             if it.concept == ref.concept:
                 continue
             ratio = it.world_h / href
+            if getattr(it, "riding", False) or any(getattr(o, "riding", False) and o.bound is it for o in insts):
+                continue   # rule: riders and their mounts keep real proportions
             keep = .6 if it.rel in ("on", "under") or (it.bound is None and any(o.bound is it and o.rel in ("on", "under") for o in insts)) else .42
             new = href * ratio ** keep
             if abs(math.log(ratio)) > .4:
@@ -282,12 +296,34 @@ def layout(scene, W, H, rng, trace):
         x = gap
         if len(row) == 1 and total < W * .45 and len(rows) > 1:
             x = gap * (.7 if rng.random() < .5 else 1.3)
-        if getattr(row[0][0], "stagger", False):
-            x += gap * .5   # rule: a back row is offset half a gap so nothing hides exactly behind a front item
+        if getattr(row[0][0], "stagger", False) and ri >= 2:
+            # rule: a back row stands in the gaps between front-row items so nothing hides behind them
+            fx = sorted(u[0].x for u in rows[ri - 2])
+            slots = [(fx[i] + fx[i + 1]) / 2 for i in range(len(fx) - 1)] or [W / 2]
+            if len(slots) < len(row):
+                slots += [fx[-1] + (fx[-1] - fx[0]) / max(1, len(fx) - 1) * .5]
+            for u, sx in zip(row, slots):
+                uw = unit_w(u)
+                place_unit(u, sx - uw / 2, uw, trace)
+            continue
         for u in row:
             uw = unit_w(u)
             place_unit(u, x, uw, trace)
             x += uw + gap
+    for it in ground:
+        if it.rel == "above_far" and hasattr(it.bound, "x"):
+            b = it.bound
+            want_y = b.y - b.h * 1.05
+            if want_y - y0 > H * .03:
+                it.d = focal * cam / (want_y - y0)
+                project(it, focal, cam, y0)
+                it.x = b.x
+            else:
+                # rule: no room behind (the thing below reaches the horizon) -> fall back to stacking on top
+                it.rel = "on"
+                it.y = b.y - b.h * b.info["on_top"]
+                it.x = b.x
+                trace.append("layout: no room to stand behind -> %s stacked on %s" % (it.concept, b.concept))
     # rule: if everything stands up near the horizon, raise the camera (look down a little) so the group
     # sits in the lower part of the frame; the horizon stays put, ground offsets stretch
     grounded = [it for it in ground if it.rel != "on" and hasattr(it, "x")]
@@ -311,7 +347,7 @@ def layout(scene, W, H, rng, trace):
                 if b.concept in ("tree", "pine"):
                     it.x = b.x + b.w * .22 * (1 if j % 2 == 0 else -1)
                 it.y = b.y - b.h * b.info["on_top"]
-                if it.h > b.h * 1.2:   # rule: a rider can't dwarf what it sits on
+                if it.h > b.h * 1.2 and not getattr(it, "riding", False):   # rule: a rider can't dwarf what it sits on (except real riders)
                     s = b.h * 1.2 / it.h
                     it.h *= s
                     it.w *= s

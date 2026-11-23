@@ -24,7 +24,7 @@ def make_light(scene, sun_x, sun_y, W, H, trace):
     if scene["place"] in INDOOR:
         L.sky, L.sky_amount, L.rim = (230, 220, 205), .12, .15   # rule: indoor fill light is warm, not sky blue
         if t == "night":
-            L.key, L.strength, L.ambient, L.ground_tint = (255, 210, 150), .6, .35, (.75, .65, .5)  # lamp light
+            L.key, L.strength, L.ambient, L.ground_tint = (1.0, .82, .59), .6, .35, (.75, .65, .5)  # lamp light (key is 0..1)
     if scene["place"] == "snow" and t == "day" or scene.get("weather") in ("rain", "fog"):
         L.strength, L.ambient = .5, .62   # rule: overcast = soft light, bright fill
     trace.append("compose: light=%s from %s" % (t, "right" if dx > 0 else "left"))
@@ -117,9 +117,14 @@ def finish(cv, ctx, scene, rng, insts, trace):
             gx, gy = rng.uniform(0, W), rng.uniform(y0 + (H - y0) * .1, H)
             t = (gy - y0) / (H - y0)
             hgt = (1 + 4 * t) * u
-            for a in animals:   # rule: grass never buries what stands in it
+            skip = False
+            for a in animals:   # rule: grass never paints over things; only short tufts at their feet
                 if abs(gx - a.x) < a.w * .55 and a.y - a.h < gy < a.y + 2 * u:
+                    if gy < a.y - 2 * u:
+                        skip = True
                     hgt *= .3
+            if skip:
+                continue
             g = L.ground(mix((75, 145, 58), (40, 95, 35), rng.random()))
             cv.capsule(gx, gy, gx + rng.uniform(-1, 1) * u, gy - rng.uniform(.5, 1) * hgt, .3 * u, g, alpha=.7)
         if ctx.deco_flowers:

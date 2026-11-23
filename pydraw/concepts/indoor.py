@@ -615,20 +615,20 @@ def draw_sink(cv, ctx, inst):
     cv.poly([(x - w * .1, rim_y + h * .1), (x + w * .1, rim_y + h * .1), (x + w * .15, y), (x - w * .15, y)],
             lambda px, py: L.shade(c, (px - x) / (w * .15), .1, .85))
     cv.ellipse(x, y - h * .01, w * .17, h * .025, L.shade(scale(c, .85), 0, .5, .8))
-    # basin front (half bowl under the rim)
-    cv.ellipse(x, rim_y + h * .02, w * .48, h * .2, lambda px, py: L.shade(c, (px - x) / (w * .5), .3, .8))
-    # tap behind the rim
-    tx = x
-    cv.capsule(tx, rim_y - h * .1, tx, rim_y - h * .28, max(u * .8, w * .035), L.shade(chrome, 0, 0, 1))
-    cv.capsule(tx, rim_y - h * .28, tx, rim_y - h * .18, max(u * .7, w * .03), L.shade(chrome, 0, -.5, .8))
-    for s in (-1, 1):
-        lit_ellipse(cv, L, tx + s * w * .12, rim_y - h * .17, max(u, w * .04), max(u * .8, h * .03), chrome)
-    # top rim + bowl interior
-    lit_ellipse(cv, L, x, rim_y, w * .5, h * .13, lighter(c, .06))
-    cv.ellipse(x, rim_y + h * .01, w * .4, h * .09, lambda px, py: L.shade(scale(c, .9), 0, (py - rim_y) / (h * .09) - .5, .7))
-    cv.ellipse(x, rim_y + h * .03, w * .045, h * .015, (70, 72, 78))
-    # spout over the bowl
-    cv.capsule(tx, rim_y - h * .28, tx, rim_y - h * .2, max(u * .6, w * .025), chrome)
+    # basin front: only the lower half-ellipse hangs under the rim (rule: a bowl, not a lens)
+    bowl = [(x + w * .48 * math.cos(math.pi * k / 16), rim_y + h * .22 * math.sin(math.pi * k / 16)) for k in range(17)]
+    cv.poly(bowl, lambda px, py: L.shade(c, (px - x) / (w * .5), .2 + (py - rim_y) / (h * .25), .75))
+    # top rim + bowl interior (darker toward the back wall of the bowl) + drain
+    lit_ellipse(cv, L, x, rim_y, w * .5, h * .11, lighter(c, .06))
+    cv.ellipse(x, rim_y + h * .01, w * .4, h * .075, lambda px, py: L.shade(scale(c, .88), 0, (py - rim_y) / (h * .075) - .6, .7))
+    cv.ellipse(x, rim_y + h * .035, max(u * .7, w * .045), max(u * .5, h * .014), (70, 72, 78))
+    # chrome tap standing on the back rim, spout arching over the bowl, two knobs
+    ty = rim_y - h * .08
+    tr = max(u * .9, w * .04)
+    lit_capsule(cv, L, x, ty, x, ty - h * .2, tr, chrome)
+    lit_capsule(cv, L, x, ty - h * .2, x, ty - h * .06, tr * .8, chrome)
+    for s_ in (-1, 1):
+        lit_ellipse(cv, L, x + s_ * w * .14, ty - h * .01, max(u, w * .05), max(u * .8, h * .03), chrome)
 
 
 def draw_refrigerator(cv, ctx, inst):
@@ -664,7 +664,8 @@ BOOK_COLORS = [(185, 50, 50), (45, 95, 170), (60, 140, 80), (220, 160, 40), (120
 
 def draw_book(cv, ctx, inst):
     L, u = ctx.L, unit(cv)
-    c = color_of(inst) if inst.color else BOOK_COLORS[(inst.k + inst.rng.randrange(6)) % 6]
+    # rule: uncoloured books in a group get distinct cover colours so each one is countable
+    c = color_of(inst) if inst.color else BOOK_COLORS[inst.k % len(BOOK_COLORS)]
     f = -1 if inst.facing == "left" else 1
     # rule: closed hardcover lying flat at an angle: coloured cover on top, thick cream page block with page
     # lines on the visible edges, spine in the cover colour, a ribbon bookmark

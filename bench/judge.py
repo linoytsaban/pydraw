@@ -146,6 +146,22 @@ def judge_diverse(J, run_dir):
     return res
 
 
+def judge_false_positive(J, run_dir, n=200):
+    """Calibration: ask about a class that is NOT in the prompt. A lenient judge says yes too often."""
+    meta = [json.loads(l) for l in open(os.path.join(HERE, "..", "bench_geneval.jsonl"))]
+    classes = sorted({o["class"] for m in meta for o in m["include"]})
+    items = []
+    for i in range(0, len(meta), max(1, len(meta) // n)):
+        present = {o["class"] for o in meta[i]["include"]}
+        k = (i * 37) % len(classes)
+        while classes[k] in present:
+            k = (k + 1) % len(classes)
+        img = Image.open(os.path.join(run_dir, "geneval", "%03d.png" % i)).convert("RGB")
+        items.append((img, "Is there a %s in this image?" % classes[k]))
+    p = J.yesno(items)
+    return sum(x > .5 for x in p) / len(p)
+
+
 def judge_aesthetic_geneval(J, run_dir, n=120):
     imgs = [Image.open(os.path.join(run_dir, "geneval", "%03d.png" % i)).convert("RGB") for i in range(0, 553, 553 // n)][:n]
     r = J.rating(imgs)
@@ -160,11 +176,13 @@ def main():
         if os.path.isdir(os.path.join(run_dir, "geneval")):
             res["geneval"] = judge_geneval(J, run_dir)
             res["geneval_aesthetic"] = judge_aesthetic_geneval(J, run_dir)
+            res["false_positive"] = judge_false_positive(J, run_dir)
         if os.path.isdir(os.path.join(run_dir, "diverse")):
             res["diverse"] = judge_diverse(J, run_dir)
         json.dump(res, open(os.path.join(run_dir, "scores.json"), "w"), indent=0)
         g = res.get("geneval", {})
         d = res.get("diverse", {})
+        print("FP=%.3f" % res.get("false_positive", -1), end=" ")
         print("%s geneval=%.3f %s | aes(gen)=%.2f | diverse dev align=%.3f strict=%.2f aes=%.2f | heldout align=%.3f strict=%.2f aes=%.2f" % (
             name, g.get("overall", -1), {k: round(v, 2) for k, v in g.get("per_tag", {}).items()}, res.get("geneval_aesthetic", -1),
             d["dev"]["align"], d["dev"]["strict"], d["dev"]["aesthetic"], d["heldout"]["align"], d["heldout"]["strict"], d["heldout"]["aesthetic"]))
