@@ -143,7 +143,7 @@ def layout(scene, W, H, rng, trace):
         if s not in first or o not in first or s == o:
             continue
         oc = scene["entities"][o]["concept"]
-        HOLDERS = {"plate", "bowl", "basket", "dining table", "bed", "couch", "bench", "boat", "tray", "frying pan", "truck", "chair"}
+        HOLDERS = {"cake", "plate", "bowl", "basket", "dining table", "bed", "couch", "bench", "boat", "tray", "frying pan", "truck", "chair"}
         sc_ = scene["entities"][s]["concept"]
         if rel == "next_to" and sc_ in HOLDERS and oc not in HOLDERS and CONCEPTS[oc]["height"] < CONCEPTS[sc_]["height"] * 3:
             # rule: "a plate with apples" / "a bed with a cat" = the second thing sits on/in the holder
@@ -181,7 +181,17 @@ def layout(scene, W, H, rng, trace):
                     it.worn_by = s
             continue
         if rel == "in_a":
-            rel = "on"
+            # rule: "in a <x>": wearables are worn ("a man in a suit"), containers / vehicles hold ("a cat in a box"),
+            # anything else is just nearby
+            WEARABLE = {"tie", "hat", "crown", "sunglasses", "backpack", "scarf", "helmet", "shoe", "boot"}
+            CONTAIN = {"box", "basket", "bowl", "cup", "car", "boat", "bed", "bucket", "jar", "truck", "bus", "train",
+                       "shopping cart", "wheelbarrow", "aquarium", "bathtub", "sleeping bag", "wheelchair", "chair", "couch"}
+            if oc in WEARABLE:
+                for it in insts:
+                    if it.ent == o:
+                        it.worn_by = s
+                continue
+            rel = "on" if oc in CONTAIN else "next_to"
         if rel == "holding":
             if scene["entities"][s]["concept"] in ("person",):
                 for it in insts:

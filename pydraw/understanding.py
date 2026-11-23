@@ -65,8 +65,8 @@ SETTINGS = {
     "beach": ("place", "beach"), "sea": ("place", "beach"), "ocean": ("place", "beach"), "seaside": ("place", "beach"),
     "shore": ("place", "beach"), "sand": ("place", "beach"),
     "snow": ("place", "snow"), "snowy": ("place", "snow"), "winter": ("place", "snow"),
-    "field": ("place", "field"), "meadow": ("place", "field"), "park": ("place", "field"), "grass": ("place", "field"),
-    "garden": ("place", "field"), "yard": ("place", "field"), "farm": ("place", "field"), "countryside": ("place", "field"),
+    "field": ("place", "field"), "meadow": ("place", "field"), "park": ("place", "park"), "grass": ("place", "field"),
+    "garden": ("place", "field"), "yard": ("place", "field"), "farm": ("place", "farm"), "countryside": ("place", "field"),
     "outdoors": ("place", "field"), "outside": ("place", "field"),
     "kitchen": ("place", "kitchen"), "desk": ("place", "table"), "counter": ("place", "table"), "tabletop": ("place", "table"),
     "room": ("place", "room"), "bedroom": ("place", "bedroom"), "indoors": ("place", "room"), "inside": ("place", "room"),
@@ -76,7 +76,7 @@ SETTINGS = {
     "sky": ("place", "sky"), "clouds": ("place", "sky"), "air": ("place", "sky"),
     "lake": ("place", "water"), "river": ("place", "water"), "pond": ("place", "water"), "harbor": ("place", "water"),
     "water": ("place", "water"), "mountains": ("place", "mountains"), "mountain": ("place", "mountains"), "hills": ("place", "mountains"),
-    "forest": ("place", "forest"), "woods": ("place", "forest"), "jungle": ("place", "forest"),
+    "forest": ("place", "forest"), "woods": ("place", "forest"), "jungle": ("place", "jungle"),
     "desert": ("place", "desert"), "dunes": ("place", "desert"),
     "space": ("place", "space"), "galaxy": ("place", "space"), "planet": ("place", "space"), "cosmos": ("place", "space"),
     "orbit": ("place", "space"), "underwater": ("place", "underwater"), "reef": ("place", "underwater"),
@@ -91,6 +91,22 @@ SETTINGS = {
     "cloudy": ("weather", "fog"), "overcast": ("weather", "fog"), "misty": ("weather", "fog"), "mist": ("weather", "fog"),
     "snowing": ("place", "snow"), "snowfall": ("place", "snow"), "blizzard": ("place", "snow"),
     "morning": ("time", "day"), "afternoon": ("time", "day"), "daylight": ("time", "day"), "golden": None,
+    "restaurant": ("place", "restaurant"), "restaurants": ("place", "restaurant"), "diner": ("place", "restaurant"),
+    "bistro": ("place", "restaurant"), "cafe": ("place", "cafe"), "caf\u00e9": ("place", "cafe"), "cafeteria": ("place", "cafe"),
+    "coffeehouse": ("place", "cafe"), "coffeeshop": ("place", "cafe"), "library": ("place", "library"), "bookstore": ("place", "library"),
+    "classroom": ("place", "classroom"), "schoolroom": ("place", "classroom"), "supermarket": ("place", "supermarket"),
+    "grocery": ("place", "supermarket"), "store": ("place", "supermarket"), "shop": ("place", "supermarket"),
+    "garage": ("place", "garage"), "workshop": ("place", "garage"), "cave": ("place", "cave"), "cavern": ("place", "cave"),
+    "rainforest": ("place", "jungle"), "tropics": ("place", "jungle"), "swamp": ("place", "swamp"), "marsh": ("place", "swamp"),
+    "bog": ("place", "swamp"), "wetland": ("place", "swamp"), "wetlands": ("place", "swamp"), "bayou": ("place", "swamp"),
+    "arctic": ("place", "arctic"), "antarctic": ("place", "arctic"), "antarctica": ("place", "arctic"), "tundra": ("place", "arctic"),
+    "glacier": ("place", "arctic"), "iceberg": ("place", "arctic"), "polar": ("place", "arctic"),
+    "rooftop": ("place", "rooftop"), "rooftops": ("place", "rooftop"), "alley": ("place", "alley"), "alleyway": ("place", "alley"),
+    "farmyard": ("place", "farm"), "barnyard": ("place", "farm"), "ranch": ("place", "farm"),
+    "throne": ("place", "throne room"), "stadium": ("place", "stadium"), "arena": ("place", "stadium"),
+    "station": ("place", "station"), "platform": ("place", "station"), "railway": ("place", "station"),
+    "airport": ("place", "airport"), "runway": ("place", "airport"), "airfield": ("place", "airport"),
+    "volcanic": ("place", "volcanic"), "lava": ("place", "volcanic"),
     "rain": ("weather", "rain"), "rainy": ("weather", "rain"), "raining": ("weather", "rain"), "foggy": ("weather", "fog"), "fog": ("weather", "fog"),
 }
 SETTINGS = {k: v for k, v in SETTINGS.items() if v}
@@ -435,7 +451,7 @@ def parse(text, trace):
         PARTS = {"blade", "blades", "wheel", "wheels", "wing", "wings", "leg", "legs", "window", "windows", "door", "doors",
                  "eye", "eyes", "ear", "ears", "horn", "horns", "tail", "tails", "handle", "handles", "roof", "sail", "sails",
                  "petal", "petals", "button", "buttons", "tire", "tires", "rims", "keys", "strings", "spokes", "fins", "paws",
-                 "teeth", "antlers", "feathers", "leaves", "branches", "candles", "lights", "stars", "spikes", "scales"}
+                 "teeth", "antlers", "feathers", "branches", "spikes", "scales"}
         if hit and toks[i] in PARTS and scene["entities"] and pending_rel == "next_to" and rel_subject == len(scene["entities"]) - 1:
             pending_rel = None
             trace.append("understand: '%s' are parts of entity %d, not new objects" % (toks[i], len(scene["entities"]) - 1))
@@ -445,6 +461,16 @@ def parse(text, trace):
         # rule: "crane" near bird words is the bird
         if hit and toks[i] in ("crane", "cranes") and any(w in toks for w in ("flying", "bird", "birds", "lake", "pond", "wings", "marsh", "river")) and "stork" in CONCEPTS:
             hit = ("stork", None, toks[i] == "cranes")
+        # rule: "tulip field" / "flower garden" / "pine forest": a noun right before a place word describes the place
+        if hit and i + ln < n and toks[i + ln] in SETTINGS and SETTINGS[toks[i + ln]][0] == "place" and not match_noun(toks, i + ln, fallback=False)[0]:
+            if hit[0] in ("flower",):
+                scene["flower_field"] = mods.get("color") or hit[1] or "mixed"
+            elif hit[0] in ("pine", "tree") and toks[i + ln] in ("forest", "woods"):
+                pass
+            trace.append("understand: '%s %s' -> describes the place" % (" ".join(toks[i:i + ln]), toks[i + ln]))
+            mods = {k: v for k, v in mods.items() if k != "color"}
+            i += ln
+            continue
         # rule: a colour word that is also a noun ("orange") is a colour when another noun follows it
         if hit and ln == 1 and t in COLORS:
             nxt = i + 1

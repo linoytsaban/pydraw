@@ -204,7 +204,21 @@ def finish(cv, ctx, scene, rng, insts, trace):
                 continue
             g = L.ground(mix((75, 145, 58), (40, 95, 35), rng.random()))
             cv.capsule(gx, gy, gx + rng.uniform(-1, 1) * u, gy - rng.uniform(.5, 1) * hgt, .3 * u, g, alpha=.7)
-        if ctx.deco_flowers:
+        if scene.get("flower_field"):
+            # rule: "tulip field" = rows of bigger flowers in the named colour (or mixed) over the whole ground
+            from .understanding import COLORS
+            fc = scene["flower_field"]
+            pal = [COLORS[fc]] if fc in COLORS else [(235, 60, 80), (250, 200, 50), (240, 130, 170), (250, 245, 245), (150, 80, 200)]
+            for _ in range(int(W * H / (45 * u * u))):
+                fx, fy = rng.uniform(0, W), rng.uniform(y0 + (H - y0) * .05, H)
+                if cv.ids[min(H - 1, int(fy))][min(W - 1, int(fx))]:
+                    continue   # rule: field flowers never paint over objects
+                t = (fy - y0) / (H - y0)
+                r = (.4 + 1.3 * t) * u
+                cv.capsule(fx, fy, fx, fy + r * 1.6, max(.4, r * .25), L.ground((60, 130, 50)))
+                cv.ellipse(fx, fy, r, r * 1.2, L.ground(rng.choice(pal)))
+            trace.append("compose: flower field (%s)" % fc)
+        elif ctx.deco_flowers:
             for _ in range(int(14 * W / 384 * 2)):
                 fx, fy = rng.uniform(0, W), rng.uniform(y0 + (H - y0) * .3, H - 2 * u)
                 col = L.ground(rng.choice([(250, 245, 250), (252, 216, 70), (238, 120, 165)]))
