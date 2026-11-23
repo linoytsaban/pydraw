@@ -27,7 +27,7 @@ RELATIONS = [
     (("under",), "under"), (("underneath",), "under"), (("below",), "below"), (("beneath",), "under"),
     (("behind",), "behind"), (("on",), "on"), (("atop",), "on"), (("upon",), "on"), (("onto",), "on"),
     (("above",), "above"), (("over",), "above"), (("inside",), "in"), (("in",), "in"), (("at",), "at"),
-    (("holding",), "holding"), (("riding",), "riding"), (("carrying",), "holding"), (("wearing",), "holding"),
+    (("holding",), "holding"), (("riding",), "riding"), (("carrying",), "holding"), (("wearing",), "wearing"), (("in", "a"), "in_a"),
     (("with", "a"), "next_to"), (("chasing",), "toward"), (("looking", "at"), "toward"), (("watching",), "toward"),
     (("following",), "toward"), (("running", "toward"), "toward"), (("running", "towards"), "toward"),
     (("walking", "toward"), "toward"), (("walking", "towards"), "toward"), (("playing", "with"), "toward"),
@@ -48,7 +48,7 @@ VERB_RELATIONS = [(("watches",), "toward"), (("chases",), "toward"), (("eats",),
                   (("sits", "under"), "under"), (("stands", "under"), "under"), (("sits", "next", "to"), "next_to"),
                   (("stands", "next", "to"), "next_to"), (("hides", "behind"), "behind"), (("faces",), "toward"),
                   (("drinks",), "toward"), (("kicks",), "toward"), (("catches",), "toward"), (("pulls",), "toward"),
-                  (("pushes",), "toward"), (("wears",), "holding"), (("sits", "in"), "on"), (("lies", "on"), "on")]
+                  (("pushes",), "toward"), (("wears",), "wearing"), (("sits", "in"), "on"), (("lies", "on"), "on")]
 VERB_RELATIONS.sort(key=lambda r: -len(r[0]))
 RELATIONS.sort(key=lambda r: -len(r[0]))
 

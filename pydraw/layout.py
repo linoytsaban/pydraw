@@ -63,6 +63,7 @@ def layout(scene, W, H, rng, trace):
     if place in ROOMS and "dining table" in CONCEPTS:
         # rule: in a room, tabletop things stand on a table (added if the prompt names no support)
         supported = {s for s, rel, o in scene["relations"] if rel in ("on", "under", "above", "below")}
+        supported |= {o for s, rel, o in scene["relations"] if rel in ("wearing", "holding")}
         loose = [i for i, e in enumerate(scene["entities"]) if CONCEPTS[e["concept"]]["setting"] == "table" and i not in supported]
         if loose and len(loose) < len(scene["entities"]) + 1:
             scene["entities"].append({"concept": "dining table", "word": "table", "count": 1, "color": None, "shade": 1.0,
@@ -121,6 +122,14 @@ def layout(scene, W, H, rng, trace):
                 if it.ent == s:
                     it.face_target = o
             rel = "next_to"
+        if rel == "wearing":
+            # rule: worn things go on the wearer (hat/crown on the head, glasses on the eyes, tie on the chest)
+            for it in insts:
+                if it.ent == o:
+                    it.worn_by = s
+            continue
+        if rel == "in_a":
+            rel = "on"
         if rel == "holding":
             if scene["entities"][s]["concept"] in ("person",):
                 for it in insts:
@@ -539,6 +548,47 @@ def layout(scene, W, H, rng, trace):
             it.y = hold.y - hold.h * .38 + it.h * .5
         it.bound, it.rel, it.d = hold, "on", hold.d
         trace.append("layout: %s held by %s" % (it.concept, hold.concept))
+    # wearables: (kind, size as fraction of wearer height for person, for animal, anchor height fraction)
+    WEAR = {"hat": ("head", .17, .32, 1.0), "crown": ("head", .12, .26, 1.0), "headphones": ("head", .12, .26, .93),
+            "sunglasses": ("eyes", .05, .12, .9), "tie": ("chest", .2, .22, .7), "scarf": ("neck", .1, .2, .8),
+            "backpack": ("back", .3, .32, .65), "watch": ("wrist", .05, .1, .45)}
+    for it in insts:
+        wb = getattr(it, "worn_by", None)
+        if wb is None or wb not in first or not hasattr(first[wb], "x"):
+            continue
+        w8 = first[wb]
+        kind, sp, sa, anchor = WEAR.get(it.concept, ("head", .15, .28, 1.0))
+        side = 1 if w8.facing != "left" else -1
+        person = w8.concept == "person"
+        it.h = max(H * .04, w8.h * (sp if person else sa))
+        it.w = it.h * it.info["aspect"]
+        # rule: head anchors per concept: (x toward the face as fraction of width, head-top height as fraction of box)
+        HEAD = {"frog": (.15, .8), "bear": (.38, .62), "pig": (.4, .72), "sheep": (.4, .82), "cow": (.42, .85),
+                "horse": (.42, .98), "elephant": (.38, .9), "lion": (.38, .85), "tiger": (.4, .75), "fox": (.36, .8),
+                "wolf": (.38, .82), "rabbit": (.2, 1.0), "duck": (.3, .95), "chicken": (.3, .95), "turtle": (.42, .55),
+                "penguin": (.05, 1.0), "owl": (0, 1.0), "monkey": (.15, 1.0), "teddy bear": (0, 1.0), "giraffe": (.4, 1.0),
+                "zebra": (.42, .95), "deer": (.4, .9), "camel": (.42, .9), "kangaroo": (.2, 1.0), "panda": (0, 1.0),
+                "koala": (0, 1.0), "squirrel": (.2, 1.0), "snowman": (0, 1.0), "robot": (0, 1.0), "alien": (0, 1.0),
+                "dinosaur": (.38, 1.0), "unicorn": (.42, .98), "gorilla": (.35, .85), "cat": (.36, .98), "dog": (.38, .98)}
+        CHILD = {"child", "kid", "boy", "girl", "children", "kids", "boys", "girls", "schoolboy", "schoolgirl", "toddler"}
+        hxf, htf = HEAD.get(w8.concept, (.36, .98))
+        if person:
+            htf = .64 if getattr(w8, "word", "") in CHILD else .42 if getattr(w8, "word", "") in ("baby", "infant", "babies") else 1.0
+            hxf = 0
+        top = w8.y - w8.h * htf
+        if person:
+            hx = w8.x + (side * w8.w * -.3 if kind == "back" else 0)
+        else:   # rule: an animal's head is at the front-top of its box
+            hx = w8.x + side * w8.w * (hxf if kind in ("head", "eyes") else hxf * .7 if kind in ("neck", "chest") else -.1)
+            anchor = anchor * htf
+        it.x = hx
+        if kind == "head":
+            it.y = top + it.h * .45 + (0 if person else w8.h * .02)
+        else:
+            it.y = w8.y - w8.h * anchor + it.h * .5
+        it.bound, it.rel, it.d = w8, "on", w8.d
+        it.facing = w8.facing
+        trace.append("layout: %s worn by %s on the %s" % (it.concept, w8.concept, kind))
     # rule: something resting on a flying thing travels with it (drawn just above it)
     for it in insts:
         if not hasattr(it, "x") and it.bound is not None and hasattr(it.bound, "x") and it.bound.pose == "flying":
