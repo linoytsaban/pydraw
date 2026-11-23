@@ -146,6 +146,16 @@ def judge_diverse(J, run_dir):
     return res
 
 
+def judge_parti(J, run_dir):
+    """VQAScore-style: P(yes) that the image shows the prompt. Unseen prompts (never inspected while iterating)."""
+    D = json.load(open(os.path.join(HERE, "parti100.json")))
+    items = [(Image.open(os.path.join(run_dir, "parti", "%03d.png" % d["id"])).convert("RGB"),
+              'Does this figure show "%s"?' % d["prompt"]) for d in D]
+    p = J.yesno(items)
+    rat = J.rating([im for im, _ in items])
+    return dict(vqascore=sum(p) / len(p), aesthetic=sum(rat) / len(rat), per_prompt=p)
+
+
 def judge_false_positive(J, run_dir, n=200):
     """Calibration: ask about a class that is NOT in the prompt. A lenient judge says yes too often."""
     meta = [json.loads(l) for l in open(os.path.join(HERE, "..", "bench_geneval.jsonl"))]
@@ -179,7 +189,11 @@ def main():
             res["false_positive"] = judge_false_positive(J, run_dir)
         if os.path.isdir(os.path.join(run_dir, "diverse")):
             res["diverse"] = judge_diverse(J, run_dir)
+        if os.path.isdir(os.path.join(run_dir, "parti")):
+            res["parti"] = judge_parti(J, run_dir)
         json.dump(res, open(os.path.join(run_dir, "scores.json"), "w"), indent=0)
+        if "parti" in res:
+            print("parti vqascore=%.3f aes=%.2f" % (res["parti"]["vqascore"], res["parti"]["aesthetic"]), end=" | ")
         g = res.get("geneval", {})
         d = res.get("diverse", {})
         print("FP=%.3f" % res.get("false_positive", -1), end=" ")

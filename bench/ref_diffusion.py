@@ -5,8 +5,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 which = sys.argv[1]
 prompts = [(os.path.join("geneval", "%03d.png" % i), json.loads(l)["prompt"], i) for i, l in enumerate(open(os.path.join(HERE, "..", "bench_geneval.jsonl")))]
 prompts += [(os.path.join("diverse", "%03d.png" % d["id"]), d["prompt"], d["id"]) for d in json.load(open(os.path.join(HERE, "diverse.json")))]
+prompts += [(os.path.join("parti", "%03d.png" % d["id"]), d["prompt"], d["id"]) for d in json.load(open(os.path.join(HERE, "parti100.json")))]
 out = os.path.join(HERE, "runs", "ref_" + which)
-for sub in ("geneval", "diverse"):
+for sub in ("geneval", "diverse", "parti"):
     os.makedirs(os.path.join(out, sub), exist_ok=True)
 if which == "klein9b":
     from diffusers import Flux2KleinPipeline

@@ -34,11 +34,13 @@ def plot(text, seed=0, size=512, style="pixel", res=None):
         renderer = "smooth"
     elif pstyle == "pixel":
         renderer = "pixel"
+    import os
+    EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)   # dev-only A/B knobs
     if renderer == "pixel":
-        R = res or 128
+        R = res or int(EXP.get("res", 128))
         insts, y0 = layout(scene, R, R, rng, trace)
         cv, outline_ids = compose(scene, insts, y0, R, R, rng, trace, ss=1)
-        pixelart.finish(cv, outline_ids, trace)
+        pixelart.finish(cv, outline_ids if EXP.get("outline", "1") == "1" else set(), trace, dither=float(EXP.get("dither", 12.0)))
         styles.apply(pstyle, cv.px, seed, trace)   # rule: tone styles run after the palette snap so it can't undo them
         pixels = pixelart.upscale(cv.px, max(1, size // R))
     else:

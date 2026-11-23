@@ -1,0 +1,602 @@
+[
+{
+"id": 0,
+"prompt": "four green glass bottles",
+"category": "Artifacts",
+"challenge": "Quantity"
+},
+{
+"id": 1,
+"prompt": "a child",
+"category": "People",
+"challenge": "Basic"
+},
+{
+"id": 2,
+"prompt": "inertia",
+"category": "Abstract",
+"challenge": "Basic"
+},
+{
+"id": 3,
+"prompt": "a road",
+"category": "Outdoor Scenes",
+"challenge": "Basic"
+},
+{
+"id": 4,
+"prompt": "Portrait of a gecko wearing a train conductor\u2019s hat and holding a flag that has a yin-yang symbol on it. Oil on canvas.",
+"category": "Animals",
+"challenge": "Style & Format"
+},
+{
+"id": 5,
+"prompt": "a sunset",
+"category": "Outdoor Scenes",
+"challenge": "Basic"
+},
+{
+"id": 6,
+"prompt": "a ladder",
+"category": "Artifacts",
+"challenge": "Basic"
+},
+{
+"id": 7,
+"prompt": "the moon",
+"category": "Outdoor Scenes",
+"challenge": "Basic"
+},
+{
+"id": 8,
+"prompt": "The trophy doesn't fit into the brown suitcase because it's too small",
+"category": "Artifacts",
+"challenge": "Linguistic Structures"
+},
+{
+"id": 9,
+"prompt": "a rabbit with white fur and black-tipped ears",
+"category": "Animals",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 10,
+"prompt": "Fibonacci number",
+"category": "Abstract",
+"challenge": "Basic"
+},
+{
+"id": 11,
+"prompt": "a cup of boba",
+"category": "Food & Beverage",
+"challenge": "Basic"
+},
+{
+"id": 12,
+"prompt": "0",
+"category": "Abstract",
+"challenge": "Basic"
+},
+{
+"id": 13,
+"prompt": "a person with arms like a tree branch",
+"category": "People",
+"challenge": "Imagination"
+},
+{
+"id": 14,
+"prompt": "a drawing of a space shuttle in the style of da Vinci",
+"category": "Arts",
+"challenge": "Style & Format"
+},
+{
+"id": 15,
+"prompt": "a green clock",
+"category": "Artifacts",
+"challenge": "Simple Detail"
+},
+{
+"id": 16,
+"prompt": "a drawing of a hammer",
+"category": "Illustrations",
+"challenge": "Style & Format"
+},
+{
+"id": 17,
+"prompt": "four people riding in a convertible car",
+"category": "People",
+"challenge": "Quantity"
+},
+{
+"id": 18,
+"prompt": "a tree reflected in the sunroof of a blue car",
+"category": "Produce & Plants",
+"challenge": "Complex"
+},
+{
+"id": 19,
+"prompt": "a volcano",
+"category": "Outdoor Scenes",
+"challenge": "Basic"
+},
+{
+"id": 20,
+"prompt": "a professional photo of a sunset behind the grand canyon",
+"category": "Outdoor Scenes",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 21,
+"prompt": "a windmill",
+"category": "Outdoor Scenes",
+"challenge": "Basic"
+},
+{
+"id": 22,
+"prompt": "artificial intelligence",
+"category": "Abstract",
+"challenge": "Basic"
+},
+{
+"id": 23,
+"prompt": "a pumpkin with a candle in it",
+"category": "Produce & Plants",
+"challenge": "Simple Detail"
+},
+{
+"id": 24,
+"prompt": "a tiger standing by some flowers",
+"category": "Animals",
+"challenge": "Simple Detail"
+},
+{
+"id": 25,
+"prompt": "a chemtrail passing between two clouds",
+"category": "Outdoor Scenes",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 26,
+"prompt": "a power drill",
+"category": "Artifacts",
+"challenge": "Basic"
+},
+{
+"id": 27,
+"prompt": "a small airplane",
+"category": "Vehicles",
+"challenge": "Simple Detail"
+},
+{
+"id": 28,
+"prompt": "A van parked on grass",
+"category": "Vehicles",
+"challenge": "Simple Detail"
+},
+{
+"id": 29,
+"prompt": "a violin",
+"category": "Artifacts",
+"challenge": "Basic"
+},
+{
+"id": 30,
+"prompt": "a drawing of a bust of homer",
+"category": "People",
+"challenge": "Style & Format"
+},
+{
+"id": 31,
+"prompt": "a wooden deck",
+"category": "Outdoor Scenes",
+"challenge": "Basic"
+},
+{
+"id": 32,
+"prompt": "a wood treehouse in an oak tree",
+"category": "Artifacts",
+"challenge": "Simple Detail"
+},
+{
+"id": 33,
+"prompt": "A heavy metal tiger standing on a rooftop while singing and jamming on an electric guitar under a spotlight. anime illustration.",
+"category": "Animals",
+"challenge": "Style & Format"
+},
+{
+"id": 34,
+"prompt": "a whale",
+"category": "Animals",
+"challenge": "Basic"
+},
+{
+"id": 35,
+"prompt": "a cricketer standing next to a wicket",
+"category": "People",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 36,
+"prompt": "a painting of black and white with a red border",
+"category": "Illustrations",
+"challenge": "Simple Detail"
+},
+{
+"id": 37,
+"prompt": "a hammer",
+"category": "Artifacts",
+"challenge": "Basic"
+},
+{
+"id": 38,
+"prompt": "An oil painting of a two-story house lifting off the ground like a rocket.",
+"category": "Arts",
+"challenge": "Imagination"
+},
+{
+"id": 39,
+"prompt": "a cat coming through a cat door",
+"category": "Animals",
+"challenge": "Simple Detail"
+},
+{
+"id": 40,
+"prompt": "The trophy doesn't fit into the brown suitcase because it's too large",
+"category": "Artifacts",
+"challenge": "Linguistic Structures"
+},
+{
+"id": 41,
+"prompt": "a child eating a birthday cake near some palm trees",
+"category": "People",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 42,
+"prompt": "a car's wheel crushing a pair of headphones",
+"category": "Vehicles",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 43,
+"prompt": "a dragon breathing fire",
+"category": "Animals",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 44,
+"prompt": "two chemtrails forming an X in blue sky",
+"category": "Outdoor Scenes",
+"challenge": "Quantity"
+},
+{
+"id": 45,
+"prompt": "a robot cooking",
+"category": "Artifacts",
+"challenge": "Simple Detail"
+},
+{
+"id": 46,
+"prompt": "concentric circles",
+"category": "Illustrations",
+"challenge": "Basic"
+},
+{
+"id": 47,
+"prompt": "a squirrel in a forest",
+"category": "Animals",
+"challenge": "Simple Detail"
+},
+{
+"id": 48,
+"prompt": "a TV",
+"category": "Artifacts",
+"challenge": "Basic"
+},
+{
+"id": 49,
+"prompt": "water",
+"category": "Abstract",
+"challenge": "Basic"
+},
+{
+"id": 50,
+"prompt": "a panda bear with aviator glasses on its head",
+"category": "Animals",
+"challenge": "Imagination"
+},
+{
+"id": 51,
+"prompt": "a giraffe wearing a white bathing suit and carefully stepping to the edge of a diving board and preparing to dive",
+"category": "Animals",
+"challenge": "Complex"
+},
+{
+"id": 52,
+"prompt": "A picture of a very tall stop sign",
+"category": "Outdoor Scenes",
+"challenge": "Simple Detail"
+},
+{
+"id": 53,
+"prompt": "Zoomed out view of a giraffe and a zebra in the middle of a field covered with colorful flowers",
+"category": "Animals",
+"challenge": "Perspective"
+},
+{
+"id": 54,
+"prompt": "the mona lisa wearing a cowboy hat and screaming a punk song into a microphone",
+"category": "People",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 55,
+"prompt": "a city intersection",
+"category": "Outdoor Scenes",
+"challenge": "Basic"
+},
+{
+"id": 56,
+"prompt": "a dragon",
+"category": "Animals",
+"challenge": "Basic"
+},
+{
+"id": 57,
+"prompt": "a stained glass window depicting a calm tyrannosaurus rex",
+"category": "Illustrations",
+"challenge": "Style & Format"
+},
+{
+"id": 58,
+"prompt": "an owl family in the forest",
+"category": "Animals",
+"challenge": "Simple Detail"
+},
+{
+"id": 59,
+"prompt": "A smiling sloth wearing a bowtie and holding a quarterstaff and a big book.",
+"category": "Animals",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 60,
+"prompt": "waterfall",
+"category": "Outdoor Scenes",
+"challenge": "Basic"
+},
+{
+"id": 61,
+"prompt": "children on a couch",
+"category": "People",
+"challenge": "Simple Detail"
+},
+{
+"id": 62,
+"prompt": "a great gray owl with a mouse in its beak",
+"category": "Animals",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 63,
+"prompt": "a paranoid android freaking out and jumping into the air because it is surrounded by colorful Easter eggs",
+"category": "Artifacts",
+"challenge": "Complex"
+},
+{
+"id": 64,
+"prompt": "an espresso machine",
+"category": "Artifacts",
+"challenge": "Basic"
+},
+{
+"id": 65,
+"prompt": "a man riding a cat",
+"category": "People",
+"challenge": "Imagination"
+},
+{
+"id": 66,
+"prompt": "a fire hydrant",
+"category": "Artifacts",
+"challenge": "Basic"
+},
+{
+"id": 67,
+"prompt": "a horse running in a field",
+"category": "Animals",
+"challenge": "Simple Detail"
+},
+{
+"id": 68,
+"prompt": "a racoon detective using a microscope while riding in a train",
+"category": "Animals",
+"challenge": "Complex"
+},
+{
+"id": 69,
+"prompt": "Dogs playing poker",
+"category": "Animals",
+"challenge": "Imagination"
+},
+{
+"id": 70,
+"prompt": "a tennis court with tennis balls scattered all over it",
+"category": "Outdoor Scenes",
+"challenge": "Quantity"
+},
+{
+"id": 71,
+"prompt": "food",
+"category": "Food & Beverage",
+"challenge": "Basic"
+},
+{
+"id": 72,
+"prompt": "a black background with a large yellow circle and a small red square",
+"category": "Illustrations",
+"challenge": "Properties & Positioning"
+},
+{
+"id": 73,
+"prompt": "people packed on a double-decker bus",
+"category": "People",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 74,
+"prompt": "a store front",
+"category": "Outdoor Scenes",
+"challenge": "Basic"
+},
+{
+"id": 75,
+"prompt": "A black and white landscape photograph of a black tree",
+"category": "Outdoor Scenes",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 76,
+"prompt": "a politician giving a speech at a podium",
+"category": "People",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 77,
+"prompt": "a girl with curly black hair jumping off a boulder",
+"category": "People",
+"challenge": "Complex"
+},
+{
+"id": 78,
+"prompt": "A photo of an astronaut riding a horse in the forest.",
+"category": "People",
+"challenge": "Imagination"
+},
+{
+"id": 79,
+"prompt": "a four-piece band on a stage in front of a small crowd",
+"category": "People",
+"challenge": "Quantity"
+},
+{
+"id": 80,
+"prompt": "a teapot",
+"category": "Artifacts",
+"challenge": "Basic"
+},
+{
+"id": 81,
+"prompt": "a sad man with green hair",
+"category": "People",
+"challenge": "Simple Detail"
+},
+{
+"id": 82,
+"prompt": "Mars rises on the horizon.",
+"category": "Outdoor Scenes",
+"challenge": "Perspective"
+},
+{
+"id": 83,
+"prompt": "a bookshelf without any books on it",
+"category": "Artifacts",
+"challenge": "Linguistic Structures"
+},
+{
+"id": 84,
+"prompt": "a friendly car in the city",
+"category": "Vehicles",
+"challenge": "Simple Detail"
+},
+{
+"id": 85,
+"prompt": "a grand piano next to the net of a tennis court",
+"category": "Outdoor Scenes",
+"challenge": "Imagination"
+},
+{
+"id": 86,
+"prompt": "Portrait of a gecko wearing a train conductor\u2019s hat and holding a flag that has a yin-yang symbol on it. Photograph.",
+"category": "Animals",
+"challenge": "Style & Format"
+},
+{
+"id": 87,
+"prompt": "a dolphin in an astronaut suit",
+"category": "Animals",
+"challenge": "Simple Detail"
+},
+{
+"id": 88,
+"prompt": "Sunset over the sea",
+"category": "Outdoor Scenes",
+"challenge": "Simple Detail"
+},
+{
+"id": 89,
+"prompt": "a cow",
+"category": "Animals",
+"challenge": "Basic"
+},
+{
+"id": 90,
+"prompt": "a horse in a field of flowers",
+"category": "Outdoor Scenes",
+"challenge": "Simple Detail"
+},
+{
+"id": 91,
+"prompt": "an oil painting of a cat playing checkers",
+"category": "Arts",
+"challenge": "Style & Format"
+},
+{
+"id": 92,
+"prompt": "brown white and black white guinea pigs eating parsley handed to them",
+"category": "Animals",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 93,
+"prompt": "five frosted glass bottles",
+"category": "Artifacts",
+"challenge": "Quantity"
+},
+{
+"id": 94,
+"prompt": "wine bottles",
+"category": "Food & Beverage",
+"challenge": "Simple Detail"
+},
+{
+"id": 95,
+"prompt": "four teacups surounding a kettle",
+"category": "Artifacts",
+"challenge": "Quantity"
+},
+{
+"id": 96,
+"prompt": "A city in 4-dimensional space-time",
+"category": "Abstract",
+"challenge": "Imagination"
+},
+{
+"id": 97,
+"prompt": "a young girl wearing a tiara and frilly dress",
+"category": "People",
+"challenge": "Fine-grained Detail"
+},
+{
+"id": 98,
+"prompt": "A set of 2x2 emoji icons with happy, angry, surprised and sobbing faces. The emoji icons look like dogs. All of the dogs are wearing blue turtlenecks.",
+"category": "Illustrations",
+"challenge": "Complex"
+},
+{
+"id": 99,
+"prompt": "an ornate metal bench by a nature path",
+"category": "Outdoor Scenes",
+"challenge": "Fine-grained Detail"
+}
+]

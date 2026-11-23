@@ -1,5 +1,6 @@
 """Settings: each draws sky/ground/background for one kind of place. Horizon fractions per setting."""
-import math
+import math, os
+EXP_TABLE = os.environ.get("PYDRAW_EXP", "").find("table=0") < 0
 from .shading import mix, scale, fbm, lit_ellipse, lit_capsule
 
 HORIZON = {"space": .62, "moon": .58, "underwater": .55, "savanna": .52, "kitchen": .45, "bathroom": .5,
@@ -197,8 +198,11 @@ def street(cv, ctx, scene, rng, trace):
     while x < W:
         bw = W * rng.uniform(.08, .16)
         bh = H * rng.uniform(.12, .32)
-        col = L.ground(mix(rng.choice([(150, 140, 135), (170, 150, 130), (120, 125, 140), (185, 170, 150)]), ctx.haze_color, .35))
+        col = L.ground(mix(rng.choice([(176, 120, 100), (200, 170, 130), (120, 140, 170), (215, 195, 160), (150, 120, 140), (110, 150, 140)]), ctx.haze_color, .4))
         cv.poly([(x, y0 + 1), (x + bw, y0 + 1), (x + bw, y0 - bh), (x, y0 - bh)], col)
+        cv.poly([(x - 1, y0 - bh), (x + bw + 1, y0 - bh), (x + bw + 1, y0 - bh - max(1, H * .01)), (x - 1, y0 - bh - max(1, H * .01))], scale(col, .8))   # rule: roof ledge
+        if rng.random() < .3:   # rooftop water tank / antenna
+            cv.poly([(x + bw * .3, y0 - bh), (x + bw * .5, y0 - bh), (x + bw * .5, y0 - bh - H * .025), (x + bw * .3, y0 - bh - H * .025)], scale(col, .7))
         wx_step, wy_step = max(2, bw / 4), max(2, H * .03)
         yy = y0 - bh + wy_step * .6
         while yy < y0 - wy_step * .5:
@@ -251,7 +255,8 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
         wall = rng.choice([(205, 190, 220), (190, 210, 230), (230, 205, 200)])
     night = scene["time"] == "night"
     k = .55 if night else 1.0
-    cv.rows(0, y0, lambda x, y: scale(mix(wall, scale(wall, .85), y / y0 * .6), k * (1 - .1 * ((x / W - .5) ** 2) * 4)))
+    # rule: walls are nearly flat with a faint paint texture (gradients band badly in pixel art)
+    cv.rows(0, y0, lambda x, y: scale(wall, k * (.95 + .05 * (y / y0) + .03 * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 13) - .5))))
     # window on the back wall showing the sky (rule: indoor scenes get a window for light direction)
     wx = W * (.18 if ctx.sun[0] < W / 2 else .62)
     ww, wh = W * .22, y0 * .45
@@ -271,7 +276,7 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
         u = (x - vx) / (t + .05)
         plank = int(u / (W * .06)) % 2
         n = fbm(u * .02, y * .3, 3)
-        return scale(floor, k * ((.9 + .12 * plank) * (.85 + .25 * n) * (.8 + .3 * t)))
+        return scale(floor, k * ((.94 + .06 * plank) * (.92 + .12 * n) * (.82 + .25 * t)))
     cv.rows(y0, H, fl)
     cv.rows(y0 - H * .015, y0 + 1, lambda x, y: scale((245, 240, 232), k * .9))
     if kind in ("kitchen", "bathroom"):
@@ -311,10 +316,43 @@ def table(cv, ctx, scene, rng, trace):
     wall = rng.choice(WALLS)
     night = scene["time"] == "night"
     k = .6 if night else 1.0
-    cv.rows(0, y0, lambda x, y: scale(mix(scale(wall, .92), wall, y / y0), k * (1 - .15 * ((x / W - .5) ** 2) * 4)))
+    cv.rows(0, y0, lambda x, y: scale(wall, k * (.93 + .07 * (y / y0) + .03 * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 13) - .5))))
     # rule: a chair-rail line on the wall gives the back plane structure without competing with the subject
     cv.rows(y0 * .62, y0 * .62 + max(1, H * .012), lambda x, y: scale(wall, k * .82))
     wood = rng.choice([(176, 124, 80), (196, 150, 104), (150, 100, 66), (130, 85, 58)])  # rule: no pale wood, silver must contrast
+    # rule: the back wall carries one quiet feature (window with sky, or a framed picture) for depth and light
+    if EXP_TABLE:
+        top, hor = sky_colors(scene)
+        if rng.random() < .55:
+            wx = W * (.62 if ctx.sun[0] > W / 2 else .12)
+            ww, wh, wy = W * .26, y0 * .5, y0 * .14
+            cv.poly([(wx - 2, wy - 2), (wx + ww + 2, wy - 2), (wx + ww + 2, wy + wh + 2), (wx - 2, wy + wh + 2)], scale((245, 240, 230), k))
+            cv.poly([(wx, wy), (wx + ww, wy), (wx + ww, wy + wh), (wx, wy + wh)], lambda x, y: scale(mix(top, hor, (y - wy) / wh), k))
+            cv.poly([(wx + ww / 2 - .6, wy), (wx + ww / 2 + .6, wy), (wx + ww / 2 + .6, wy + wh), (wx + ww / 2 - .6, wy + wh)], scale((245, 240, 230), k))
+            # sill + soft light falling onto the table under the window
+            cv.poly([(wx - 3, wy + wh + 2), (wx + ww + 3, wy + wh + 2), (wx + ww + 3, wy + wh + 4), (wx - 3, wy + wh + 4)], scale((235, 228, 215), k))
+        else:
+            fx = W * (.15 if ctx.sun[0] > W / 2 else .62)
+            fw, fh, fy = W * .22, y0 * .42, y0 * .18
+            cv.poly([(fx - 2, fy - 2), (fx + fw + 2, fy - 2), (fx + fw + 2, fy + fh + 2), (fx - 2, fy + fh + 2)], scale((90, 60, 40), k))
+            pal = rng.choice([((235, 200, 120), (120, 160, 200)), ((200, 120, 110), (240, 220, 180)), ((120, 170, 130), (230, 230, 210))])
+            cv.poly([(fx, fy), (fx + fw, fy), (fx + fw, fy + fh), (fx, fy + fh)], lambda x, y: scale(mix(pal[1], pal[0], (y - fy) / fh), k))
+            cv.ellipse(fx + fw * .65, fy + fh * .35, fw * .14, fw * .14, scale((250, 240, 200), k))
+            cv.poly([(fx, fy + fh), (fx + fw * .4, fy + fh * .55), (fx + fw * .7, fy + fh * .8), (fx + fw, fy + fh * .6), (fx + fw, fy + fh)], scale(mix(pal[0], (60, 90, 60), .6), k))
+        if rng.random() < .3:
+            # gingham tablecloth instead of bare wood
+            cloth = rng.choice([(200, 60, 60), (70, 110, 180), (90, 150, 90)])
+            def tc(x, y):
+                t = (y - y0) / (H - y0)
+                u = (x - W / 2) / (t + .2)
+                a = int(u / (W * .07)) % 2
+                b = int((y - y0) / ((H - y0) * .07 * (t + .3))) % 2
+                c = mix((246, 244, 238), cloth, .5 * (a + b))
+                return scale(c, k * (.88 + .14 * t))
+            cv.rows(y0, H, tc)
+            cv.rows(y0, y0 + max(1, H * .01), lambda x, y: scale((250, 248, 244), k))
+            trace.append("scene: tabletop -> gingham tablecloth")
+            return
 
     def tb(x, y):
         t = (y - y0) / (H - y0)
@@ -322,7 +360,7 @@ def table(cv, ctx, scene, rng, trace):
         u = (x - vx) / (t + .2)
         grain = fbm(u * .03, y * .02 * 128 / H, 7)
         stripe = .5 + .5 * math.sin(u * .05 + grain * 6)
-        return scale(wood, k * (.82 + .1 * stripe + .18 * t))
+        return scale(wood, k * (.86 + .06 * stripe + .16 * t))
     cv.rows(y0, H, tb)
     cv.rows(y0, y0 + max(1, H * .01), lambda x, y: scale(wood, k * 1.15))
     trace.append("scene: tabletop -> wall, wooden table surface")

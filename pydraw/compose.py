@@ -49,6 +49,26 @@ def shadow(cv, ctx, it):
     cv.ellipse(it.x + off, it.y, w * (1 + .3 * (stretch - 1)), max(1.0, it.h * .045), (25, 30, 45), alpha=alpha)
 
 
+import os
+EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+
+
+def grade(cv, scene):
+    """Colour grade: warm highlights, cool shadows, gentle S-curve."""
+    t = scene["time"]
+    warm = {"day": (1.06, 1.0, .9), "sunset": (1.1, .96, .85), "night": (.95, 1.0, 1.1)}[t]
+    cool = (.85, .95, 1.12)
+    for row in cv.px:
+        for p in row:
+            l = (.3 * p[0] + .59 * p[1] + .11 * p[2]) / 255
+            s = l * l * (3 - 2 * l)
+            m = [warm[i] * s + cool[i] * (1 - s) for i in range(3)]
+            for i in range(3):
+                v = p[i] * m[i]
+                v = 255 * ((v / 255) * .85 + .15 * ((v / 255) ** 2 * (3 - 2 * v / 255)))
+                p[i] = v
+
+
 def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     ctx = Ctx()
     ctx.time, ctx.place, ctx.season, ctx.y0 = scene["time"], scene["place"], scene["season"], y0
@@ -62,6 +82,9 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         sy = y0 * .15
     ctx.sun = (sx, sy)
     ctx.L = make_light(scene, sx, sy, W, H, trace)
+    if EXP.get("light") == "drama":
+        ctx.L.strength *= 1.25
+        ctx.L.ambient *= .8
     ctx.haze_color = (200, 220, 240)
     cv = Canvas(W, H, ss=ss)
     cv.unit = H / 128.0
@@ -70,6 +93,16 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         bg(cv, ctx, scene, rng, trace, insts)
     else:
         bg(cv, ctx, scene, rng, trace)
+    if EXP.get("bgsoft", "0") != "0":
+        # rule: the background is a little softer (lower contrast, toward the haze colour) so subjects pop
+        k = float(EXP.get("bgsoft"))
+        hc = ctx.haze_color
+        for row in cv.px:
+            for p in row:
+                l = .3 * p[0] + .59 * p[1] + .11 * p[2]
+                for i in range(3):
+                    v = l + (p[i] - l) * (1 - .35 * k)
+                    p[i] = v + (hc[i] - v) * .18 * k
     concepts_used = {it.concept for it in insts}
     ctx.deco_flowers = scene["place"] == "field" and "flower" not in concepts_used and scene["time"] != "night"
     riders = [it for it in insts if it.rel == "on" and it.pose != "flying"]
@@ -116,7 +149,7 @@ def finish(cv, ctx, scene, rng, insts, trace):
     u = H / 128.0
     animals = [it for it in insts if it.pose != "flying"]
     if scene["place"] in ("field", "mountains", "forest") and scene.get("season") != "autumn":
-        for _ in range(int(W * H / (60 * u * u))):
+        for _ in range(int(W * H / (60 * u * u) * float(EXP.get("grass", .4)))):
             gx, gy = rng.uniform(0, W), rng.uniform(y0 + (H - y0) * .1, H)
             t = (gy - y0) / (H - y0)
             hgt = (1 + 4 * t) * u
@@ -137,6 +170,8 @@ def finish(cv, ctx, scene, rng, insts, trace):
                 cv.ellipse(fx, fy, .7 * u, .7 * u, col)
             trace.append("compose: decorative flowers (flower not in prompt)")
     weather(cv, ctx, scene, rng, trace)
+    if EXP.get("grade", "1") == "1":   # rule: colour grade (warm highlights, cool shadows): +0.13 judge aesthetic
+        grade(cv, scene)
     # vignette (rule: darken corners to focus the subject; pixel art skips it because it bands into rings)
     if cv.ss == 1:
         return

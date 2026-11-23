@@ -89,6 +89,10 @@ GENERIC_IRREGULAR = {"knife": "knives", "sheep": "sheep", "mouse": "mice", "pers
                      "cactus": "cacti", "moose": "moose", "bison": "bison"}
 
 _INDEX = None
+FLAVOR_COLORS = {"chocolate": "brown", "strawberry": "pink", "lemon": "yellow", "orange": "orange", "cherry": "red",
+                 "banana": "yellow", "apple": "red", "blueberry": "blue", "grape": "purple", "grapes": "purple",
+                 "watermelon": "pink", "coffee": "brown", "pumpkin": "orange", "carrot": "orange", "cheese": "yellow",
+                 "tomato": "red", "milk": "white", "pineapple": "yellow", "peach": "orange", "corn": "yellow"}
 
 
 def plural_forms(word):
@@ -178,6 +182,18 @@ def parse(text, trace):
                 nxt += 1
             if nxt < n and match_noun(toks, nxt)[0]:
                 hit = None
+        # rule: a noun directly followed by another noun modifies it ("chocolate ice cream", "apple tree"):
+        # for foods it gives a flavour colour, otherwise it is dropped
+        if hit and i + ln < n:
+            nxt_hit, nln = match_noun(toks, i + ln)
+            if nxt_hit and nxt_hit[0] != hit[0]:
+                head = CONCEPTS[nxt_hit[0]]
+                word = " ".join(toks[i:i + ln])
+                if head["setting"] == "table" and word in FLAVOR_COLORS and "color" not in mods:
+                    mods["color"] = FLAVOR_COLORS[word]
+                trace.append("understand: '%s' modifies '%s'" % (word, " ".join(toks[i + ln:i + ln + nln])))
+                i += ln
+                continue
         if hit and not (t in SETTINGS and ln == 1 and scene["entities"] and pending_rel is None and toks[i - 1] in ("in", "at", "on", "the")):
             concept, implied_color, plural = hit
             count = mods.get("count")

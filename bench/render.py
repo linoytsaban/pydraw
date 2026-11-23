@@ -53,7 +53,7 @@ def main():
     ap.add_argument("--style", default="pixel")
     ap.add_argument("--size", type=int, default=512)
     ap.add_argument("--procs", type=int, default=22)
-    ap.add_argument("--sets", default="geneval,diverse")
+    ap.add_argument("--sets", default="geneval,diverse,parti")
     a = ap.parse_args()
     out = os.path.join(HERE, "runs", a.name)
     jobs = []
@@ -66,6 +66,10 @@ def main():
         os.makedirs(os.path.join(out, "diverse"), exist_ok=True)
         for d in json.load(open(os.path.join(HERE, "diverse.json"))):
             jobs.append((os.path.join(out, "diverse", "%03d.png" % d["id"]), d["prompt"], d["id"], a.style, a.size))
+    if "parti" in sets:
+        os.makedirs(os.path.join(out, "parti"), exist_ok=True)
+        for d in json.load(open(os.path.join(HERE, "parti100.json"))):
+            jobs.append((os.path.join(out, "parti", "%03d.png" % d["id"]), d["prompt"], d["id"], a.style, a.size))
     t = time.time()
     with Pool(a.procs, initializer=init, initargs=(os.path.abspath(a.code),)) as p:
         res = p.map(job, jobs, chunksize=2)
