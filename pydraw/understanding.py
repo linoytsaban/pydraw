@@ -208,6 +208,9 @@ def parse(text, trace):
     for w, f in FEATURES.items():
         if tuple(w.split()) in index() and f not in ("rainbow", "river", "path"):
             continue   # rule: a registered concept with this name wins over the scenery feature
+        jt_ = " ".join(toks)
+        if any(len(k) > 1 and k[0] == w and (" ".join(k) in jt_) for k in index()):
+            continue   # rule: "lightning bolt" is an object, not the lightning feature
         if (" " + w + " ") in (" " + " ".join(toks) + " ") and f not in scene["features"] and not (w in ("rainbow",) and "unicorn" in toks):
             scene["features"].append(f)
             trace.append("understand: scenery feature '%s'" % f)
@@ -261,10 +264,14 @@ def parse(text, trace):
         # rule: "vintage car" / "retro radio": a tone-style word right before a noun is an adjective, not a style
         if t in ("vintage", "retro", "antique") and k_ + 1 < len(toks) and match_noun(toks, k_ + 1)[0]:
             continue
+        # rule: style words that are also objects ("a pencil", "a crayon") are objects unless used as a medium
+        if t in STYLES and (t,) in index() and not (k_ + 1 < len(toks) and toks[k_ + 1] in ("drawing", "drawings", "sketch", "art", "style", "painting", "illustration", "portrait")):
+            continue
         if t in STYLES and not scene["style"]:
             scene["style"] = STYLES[t]
             trace.append("understand: style word '%s' -> %s" % (t, STYLES[t]))
-    toks = [t for k_, t in enumerate(toks) if t != "_" and (t not in STYLES or (t in ("vintage", "retro", "antique") and k_ + 1 < len(toks) and match_noun(toks, k_ + 1)[0]))]
+    toks = [t for k_, t in enumerate(toks) if t != "_" and (t not in STYLES or (t in ("vintage", "retro", "antique") and k_ + 1 < len(toks) and match_noun(toks, k_ + 1)[0])
+            or ((t,) in index() and not (k_ + 1 < len(toks) and toks[k_ + 1] in ("drawing", "drawings", "sketch", "art", "style", "painting", "illustration", "portrait"))))]
     n = len(toks)
     mods = {}
     pending_rel = None
@@ -508,7 +515,7 @@ def parse(text, trace):
         if t == "and":
             i += 1
             continue
-        if t in ("facing", "looking", "heading", "driving", "walking") and i + 1 < n and toks[i + 1] in FACING and scene["entities"]:
+        if t in ("facing", "looking", "heading", "driving", "walking", "pointing", "turned", "flying", "swimming", "running") and i + 1 < n and toks[i + 1] in FACING and scene["entities"]:
             scene["entities"][-1]["facing"] = FACING[toks[i + 1]]
             trace.append("understand: facing %s -> entity %d" % (toks[i + 1], len(scene["entities"]) - 1))
             i += 2
