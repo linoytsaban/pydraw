@@ -294,8 +294,8 @@ def draw_handbag(cv, ctx, inst):
         cx = x + s * w * .03
         pts = [(cx - w * .26 + math.cos(a) * 0, 0) for a in ()]
         prev = None
-        for i in range(9):
-            a = math.pi * i / 8
+        for i in range(17):
+            a = math.pi * i / 16
             px, py = cx - math.cos(a) * w * .25, bt - math.sin(a) * h * .38
             if prev:
                 cv.capsule(prev[0], prev[1], px, py, hr, scale(c, .6 * k + .1))

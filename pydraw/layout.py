@@ -369,6 +369,20 @@ def layout(scene, W, H, rng, trace):
                 a.x = B[0].x - (a.w + B[0].w) * .5
             if B and rel == "right_of" and a.x < B[0].x:
                 a.x = B[0].x + (a.w + B[0].w) * .5
+    # rule: something resting on a flying thing travels with it (drawn just above it)
+    for it in insts:
+        if not hasattr(it, "x") and it.bound is not None and hasattr(it.bound, "x") and it.bound.pose == "flying":
+            it.pose, it.rel = "flying", "above"
+            it.x = it.bound.x
+            it.y = it.bound.y - it.bound.h * .9
+            trace.append("layout: %s rides the flying %s" % (it.concept, it.bound.concept))
+    for it in insts:   # safety net: nothing is ever left unplaced
+        if not hasattr(it, "x"):
+            it.x, it.y = W / 2, H * .85
+            if not hasattr(it, "h"):
+                it.h = H * .3
+                it.w = it.h * it.info["aspect"]
+            trace.append("layout: %s had no placement -> centre" % it.concept)
     for it in insts:
         if hasattr(it, "x"):
             half = min(it.w / 2, W * .47)

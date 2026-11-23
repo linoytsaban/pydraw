@@ -101,8 +101,9 @@ class Frame:
 
         def color(px, py):
             u, v = self.uv(px, py)
-            gu = (heights(u + e, v) - heights(u - e, v)) / (2 * e)
-            gv = (heights(u, v + e) - heights(u, v - e)) / (2 * e)
+            h0 = heights(u, v)
+            gu = (heights(u + e, v) - h0) / e
+            gv = (heights(u, v + e) - h0) / e
             nx, ny, nz = -f * gu, gv, 1.0
             n = math.sqrt(nx * nx + ny * ny + 1) or 1
             b = pattern(px, py, col) if pattern else col

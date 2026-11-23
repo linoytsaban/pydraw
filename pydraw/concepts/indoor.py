@@ -294,19 +294,20 @@ def draw_toilet(cv, ctx, inst):
     tx0, tx1 = x - w * .36 + sh, x + w * .36 + sh
     fbox(cv, L, tx0, y - h, tx1, y - h * .55, w * .12, c, lit_side(ctx))
     cv.ellipse(tx1 - w * .12 if f > 0 else tx0 + w * .12, y - h * .84, max(u, w * .035), max(u * .7, h * .02), (190, 195, 200))
-    # raised lid, leaning on the tank
-    cv.poly(rrect(x - w * .3 + sh * .5, y - h * .8, x + w * .3 + sh * .5, y - h * .45, w * .2),
-            lambda px, py: L.shade(c, 0, -.3 + .6 * (py - (y - h * .8)) / (h * .35), .85))
-    # bowl body: tapers from the rim to a narrow foot, shaded like a cylinder
+    # raised lid, leaning on the tank: lighter edge + darker inside (it sits in the tank's shadow)
+    lx0, lx1 = x - w * .3 + sh * .5, x + w * .3 + sh * .5
+    cv.poly(rrect(lx0, y - h * .82, lx1, y - h * .45, w * .22), L.shade(lighter(c, .1), 0, -.5, .8))
+    cv.poly(rrect(lx0 + w * .05, y - h * .78, lx1 - w * .05, y - h * .45, w * .17),
+            lambda px, py: L.shade(scale(c, .82), 0, -.2 + .6 * (py - (y - h * .78)) / (h * .33), .85))
+    # rule: bowl body bulges under the rim, pinches in, then flares into a foot: an S-curve, not a bucket
     rim_y = y - h * .46
+    prof = [(0, .46), (.2, .44), (.42, .36), (.65, .25), (.85, .2), (1, .24)]
     pts = []
-    for k in range(9):
-        t = k / 8
-        hw = w * (.45 - .25 * t ** .7)
-        pts.append((x + hw, rim_y + (y - rim_y) * t))
+    for t, hw in prof:
+        pts.append((x + w * hw, rim_y + (y - rim_y) * t))
     pts += [(2 * x - px, py) for px, py in reversed(pts)]
-    cv.poly(pts, lambda px, py: L.shade(c, (px - x) / (w * .45), .2, .8))
-    cv.poly(quad(x - w * .22, y - h * .04, x + w * .22, y), L.shade(scale(c, .9), 0, .3, .9))
+    cv.poly(pts, lambda px, py: L.shade(c, (px - x) / (w * .46), -.1 + .7 * (py - rim_y) / (y - rim_y), .75))
+    cv.poly(quad(x - w * .24, y - max(u * .6, h * .015), x + w * .24, y), scale(c, .6))
     # seat ring + water
     lit_ellipse(cv, L, x, rim_y, w * .47, h * .12, lighter(c, .08))
     cv.ellipse(x, rim_y + h * .005, w * .32, h * .075, scale(c, .7))
@@ -381,14 +382,14 @@ def draw_mouse(cv, ctx, inst):
     # rule: computer mouse = elongated egg seen from above, nose turned up-and-away, with a dark button split,
     # a scroll wheel and a curly cable leaving the nose; the cable is what separates it from a pebble
     bw, bh = h * .3, h * .46                     # half width across, half length along the axis
-    bx, by = x - f * w * .12, y - bh - h * .03
+    bx, by = x - f * w * .15, y - bh - h * .03
     ang = f * .45                                 # nose points up and toward `facing`
     ax, ay = math.sin(ang), -math.cos(ang)        # unit axis toward the nose
     nose = (bx + ax * bh * .95, by + ay * bh * .95)
     cab = [nose]
     for k in range(1, 10):
         t = k / 9
-        cab.append((nose[0] + f * w * .55 * t, nose[1] - h * .08 * math.sin(t * 3.2) + h * .5 * t * t))
+        cab.append((nose[0] + f * w * .4 * t, nose[1] - h * .1 * math.sin(t * 3.2) + h * .55 * t * t))
     for a, b in zip(cab, cab[1:]):
         cv.capsule(a[0], a[1], b[0], b[1], max(u * .6, h * .035), (40, 40, 46))
     cv.ellipse(bx, by + h * .05, bw * 1.04, bh * 1.01, L.shade(scale(c, .6), 0, .6, .6), rot=ang)   # side wall
@@ -473,7 +474,7 @@ def draw_phone(cv, ctx, inst):
     cv.poly(edge, L.shade(scale(c, .8), side, 0, .5))
     body = rrect(fx0, y - h, fx1, y, r)
     cv.poly(body, lambda px, py: L.shade(c, 0, -.3 + .6 * (py - (y - h)) / h, 1))
-    m = max(u * 1.0, (fx1 - fx0) * .1)
+    m = max(u * 1.0, (fx1 - fx0) * .13)
     sx0, sy0, sx1, sy1 = fx0 + m, y - h + m * 1.6, fx1 - m, y - m * 1.6
     cv.poly(rrect(sx0 - u * .3, sy0 - u * .3, sx1 + u * .3, sy1 + u * .3, r * .6), (20, 20, 25))
     night = ctx.time == "night"
