@@ -1,9 +1,11 @@
 """Layout rules: scene graph -> placed instances (x, ground y, pixel height) via a pinhole camera."""
 import math, random
-from .knowledge import CONCEPTS
+from .registry import CONCEPTS
+from .scenes import HORIZON
 
-BINDING = ("under", "next_to", "on", "behind", "in_front_of", "above")
 RANK = {"front": 0, "mid": 1, "back": 2}
+BENEATH_OK = {"tree", "pine", "umbrella", "dining table", "bench", "table", "bridge", "palm tree"}
+SETTING_PRIORITY = ["street", "water", "beach", "snow", "field", "room", "table", "sky"]
 
 
 class Inst:
@@ -11,126 +13,205 @@ class Inst:
         self.__dict__.update(kw)
 
     def __repr__(self):
-        return "%s#%d(x=%.0f y=%.0f h=%.0f d=%.1f)" % (self.concept, self.k, self.x, self.y, self.h, getattr(self, "d", 0))
+        return "%s#%d(x=%.0f y=%.0f h=%.0f d=%.1f%s)" % (self.concept, self.k, getattr(self, "x", -1), getattr(self, "y", -1),
+                                                      getattr(self, "h", 0), getattr(self, "d", 0),
+                                                      (" %s %s" % (self.rel, self.bound.concept)) if self.bound else "")
+
+
+def choose_place(scene, trace):
+    if scene["place"]:
+        return scene["place"]
+    ents = scene["entities"]
+    if not ents:
+        return "field"
+    settings = [CONCEPTS[e["concept"]]["setting"] for e in ents]
+    subj = settings[0]
+    place = subj
+    # rule: tabletop things shown with outdoor/room things move to that bigger world
+    if subj == "table":
+        bigger = [s for s in settings if s not in ("table",)]
+        if bigger:
+            place = "room" if "room" in bigger else bigger[0]
+    elif subj == "room" and any(s in ("field", "street", "water", "snow", "beach") for s in settings):
+        place = next(s for s in settings if s in ("field", "street", "water", "snow", "beach"))
+    elif subj == "sky":
+        others = [s for s in settings if s != "sky"]
+        place = others[0] if others else "sky"
+        if place in ("table", "room"):
+            place = "field"
+    trace.append("layout: no place named -> %s (from concept settings %s)" % (place, ",".join(settings)))
+    return place
 
 
 def layout(scene, W, H, rng, trace):
     focal = float(H)
+    scene["place"] = choose_place(scene, trace)
+    place = scene["place"]
     insts = []
     for ei, e in enumerate(scene["entities"]):
         info = CONCEPTS[e["concept"]]
         for k in range(e["count"]):
             # rule: repeated instances vary a little in size so a group doesn't look cloned
-            jitter = rng.uniform(.9, 1.08) if e["count"] > 1 else 1.0
-            insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], pose=e["pose"],
-                              facing=e["facing"], world_h=info["height"] * e["size"] * jitter,
-                              rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0))
+            jitter = rng.uniform(.92, 1.06) if e["count"] > 1 else 1.0
+            insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], shade=e.get("shade", 1.0),
+                              pose=e["pose"], facing=e["facing"], world_h=info["height"] * e["size"] * jitter,
+                              rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place))
+    y0 = H * HORIZON.get(place, .5)
     if not insts:
         trace.append("layout: no drawable entities -> empty setting")
-        return [], H * .55
-    # rule: birds fly unless something says they sit
-    for r in scene["relations"]:
-        pass
-    sky_ok = {i for i, e in enumerate(scene["entities"]) if e["concept"] == "bird"}
-    for s, rel, o in scene["relations"]:
-        if s in sky_ok and rel in ("on", "next_to", "under", "in_front_of", "behind", "left_of", "right_of"):
-            if scene["entities"][s]["pose"] != "flying":
-                sky_ok.discard(s)
-    for it in insts:
-        if it.concept == "bird" and it.ent in sky_ok and it.pose != "perched":
-            it.pose = "flying"
-    for it in insts:
-        if it.pose in ("sitting", "running", "sleeping"):
-            trace.append("layout: pose '%s' not implemented for %s -> standing" % (it.pose, it.concept))
-    # bindings: every instance of the relation's subject binds to the first instance of its object
+        return [], y0
     first = {}
     for it in insts:
         first.setdefault(it.ent, it)
-    order = []
+    # relation normalisation rules
+    rels = []
     for s, rel, o in scene["relations"]:
-        if o not in first or s not in first:
+        if s not in first or o not in first or s == o:
             continue
+        oc = scene["entities"][o]["concept"]
+        if rel == "under" and oc not in BENEATH_OK:
+            rel = "below"
+        if rel == "below":
+            # "A below B" is "B above A"
+            rels.append((o, "above", s))
+            trace.append("layout: '%d below %d' -> '%d above %d'" % (s, o, o, s))
+            continue
+        if rel == "riding":
+            rel = "on"
+        if rel == "holding":
+            rel = "next_to"
+        rels.append((s, rel, o))
+    # rule: flying things fly unless a ground relation pins them; 'above' a grounded thing = flying over it if they can fly
+    pinned = {s for s, rel, o in rels if rel in ("on", "next_to", "under", "in_front_of", "behind")}
+    for it in insts:
+        if it.info["flying"] and it.ent not in pinned and it.pose not in ("perched", "sitting", "standing"):
+            it.pose = "flying"
+    for it in insts:
+        if it.pose in ("running", "sleeping", "lying", "jumping", "walking"):
+            trace.append("layout: pose '%s' for %s -> passed to the concept" % (it.pose, it.concept))
+    order = []
+    for s, rel, o in rels:
+        tgt = first[o]
         if rel in ("left_of", "right_of"):
             order.append((s, rel, o))
-            # rule: an explicit side relation keeps the pair side by side in one unit
-            for it in insts:
-                if it.ent == s and it.bound is None:
-                    it.bound, it.rel = first[o], rel
-            trace.append("layout: bind entity %d -%s-> entity %d" % (s, rel, o))
-            continue
+        if rel == "above":
+            src = [it for it in insts if it.ent == s]
+            if src[0].info["flying"] or src[0].pose == "flying":
+                for it in src:
+                    it.pose, it.bound, it.rel = "flying", tgt, "above"
+                trace.append("layout: entity %d flies above entity %d" % (s, o))
+                continue
+            rel = "on"   # rule: something that can't fly and is above something sits on top of it
+            trace.append("layout: entity %d above entity %d -> stacked on top" % (s, o))
         for it in insts:
             if it.ent == s and it.bound is None:
-                it.bound, it.rel = first[o], rel
+                it.bound, it.rel = tgt, rel
         trace.append("layout: bind entity %d -%s-> entity %d" % (s, rel, o))
-    # rule: "two trees next to each other" style self-binding is ignored
+    # break cycles (a on b, b on a)
     for it in insts:
-        if it.bound is it:
+        seen, b = set(), it
+        while b is not None and id(b) not in seen:
+            seen.add(id(b))
+            b = b.bound
+        if b is not None:
             it.bound = it.rel = None
 
     subj = insts[0]
     flying = [it for it in insts if it.pose == "flying"]
     ground = [it for it in insts if it.pose != "flying"]
-    # camera: height at ~80% of the subject's height (eye level), clamped to a person's eye height
     ref = subj if subj.pose != "flying" else (ground[0] if ground else subj)
-    cam = max(.25, min(1.6, .8 * ref.world_h))
-    y0 = H * (.5 if scene["place"] != "beach" else .48)
-    trace.append("layout: camera height %.2fm, horizon at y=%.0f" % (cam, y0))
+    # rule: when the scene mixes very different sizes, compress toward the subject's size (illustration scale),
+    # so a fork next to a giraffe is still visible; things bound by on/under keep more of the real ratio
+    concepts = {it.concept for it in insts}
+    if len(concepts) > 1:
+        href = ref.world_h
+        for it in insts:
+            if it.concept == ref.concept:
+                continue
+            ratio = it.world_h / href
+            keep = .6 if it.rel in ("on", "under") or (it.bound is None and any(o.bound is it and o.rel in ("on", "under") for o in insts)) else .42
+            new = href * ratio ** keep
+            if abs(math.log(ratio)) > .4:
+                it.world_h = new
+        trace.append("layout: size compression across %d concepts (illustration scale)" % len(concepts))
+    cam = max(.08, min(1.6, .8 * ref.world_h))
+    trace.append("layout: camera height %.2fm, horizon at y=%.0f (%s)" % (cam, y0, place))
     n_subj = sum(1 for it in insts if it.ent == subj.ent)
-    target_px = H * .5 / (1 + .35 * (n_subj - 1))
+    target_px = H * .52 / (1 + .3 * (n_subj - 1))
 
-    def d_near(it):   # ground contact must stay inside the frame
+    def d_near(it):
         return focal * cam / (H * .965 - y0)
-
-    def d_top(it, relaxed=False):   # top must stay inside the frame (or crop for canopies we stand under)
-        top_margin = -.4 * H if relaxed else 8
-        return focal * max(0, it.world_h - cam) / (y0 - top_margin)
 
     under_targets = {id(it.bound) for it in insts if it.rel == "under"}
 
+    def d_top(it, relaxed=False):
+        top_margin = -.4 * H if relaxed else H * .03
+        return focal * max(0, it.world_h - cam) / (y0 - top_margin)
+
+    def stack_h(it):
+        # rule: whatever sits on top of a thing counts toward its height when fitting the frame
+        riders = [o for o in insts if o.bound is it and o.rel == "on"]
+        return it.world_h + (max(stack_h(o) for o in riders) if riders else 0)
+
     def need(it):
+        wh = it.world_h
+        it.world_h = stack_h(it)
         d = max(d_near(it), d_top(it, id(it) in under_targets))
+        it.world_h = wh
         if it.ent == subj.ent:
             d = max(d, focal * it.world_h / target_px)
         return d
 
-    d_s = need(subj) if subj.pose != "flying" else need(ref)
-    rank_s = RANK[ref.info["row"]] if ref.info["row"] in RANK else 0
+    d_s = need(ref)
+    rank_s = RANK.get(ref.info["row"], 0)
     for it in ground:
         row = it.info["row"] if it.info["row"] in RANK else "front"
-        it.d = max(need(it), d_s * 1.8 ** (RANK[row] - rank_s))
-    # rule: under / same-scale next_to share one distance (a group stands on the same patch of ground)
+        it.d = max(need(it), d_s * 1.6 ** (RANK[row] - rank_s))
     for it in ground:
         b = it.bound
         if b is None or b.pose == "flying":
             continue
-        if it.rel == "under" or (it.rel == "next_to" and b.world_h / it.world_h < 4):
+        if it.rel == "under" or (it.rel in ("next_to", "left_of", "right_of") and b.world_h / it.world_h < 3):
             d = max(it.d, b.d) if it.rel != "under" else max(need(it), need(b), min(it.d, b.d))
             for m in [b] + [o for o in ground if o.bound is b and o.rel == it.rel]:
                 m.d = d
         elif it.rel == "on":
             it.d = b.d
         elif it.rel == "behind":
-            it.d = max(it.d, b.d * 1.6)
+            it.d = max(it.d, b.d * 1.5)
         elif it.rel == "in_front_of":
-            it.d = max(d_near(it), min(it.d, b.d / 1.6))
+            it.d = max(d_near(it), min(it.d, b.d / 1.5))
     for it in ground:
         project(it, focal, cam, y0)
+    # rule: every named thing gets at least ~11% of the frame height (prompt following beats strict scale)
+    min_px = H * .11
+    for it in ground:
+        if it.h < min_px and it.rel != "on":
+            it.d *= it.h / min_px
+            it.d = max(it.d, d_near(it) * .55)
+            project(it, focal, cam, y0)
+    for it in ground:   # keep ground contact inside the frame
+        if it.y > H * .985:
+            it.y = H * .985
 
-    # row placement: units = an unbound instance plus everything bound to it by under/next_to
     units = []
     for it in ground:
-        if (it.bound is None or it.rel in ("behind", "in_front_of") or it.bound.pose == "flying") and it.rel != "on":
+        if it.rel == "on":
+            continue
+        if it.bound is None or it.rel in ("behind", "in_front_of") or it.bound.pose == "flying" or it.bound.rel == "on":
             units.append([it])
     for it in ground:
         if it.bound is not None and it.rel in ("under", "next_to", "left_of", "right_of") and it.bound.pose != "flying":
             for u in units:
                 if u[0] is it.bound:
                     u.append(it)
-    # rows by distance
+                    break
+            else:
+                units.append([it])
     units.sort(key=lambda u: u[0].d)
     rows = []
     for u in units:
-        if rows and abs(rows[-1][0][0].d - u[0].d) / u[0].d < .25:
+        if rows and abs(rows[-1][0][0].d - u[0].d) / u[0].d < .3:
             rows[-1].append(u)
         else:
             rows.append([u])
@@ -141,11 +222,10 @@ def layout(scene, W, H, rng, trace):
         nxt = [m for m in u[1:] if m.rel in ("next_to", "left_of", "right_of")]
         w = head.w + sum(m.w * 1.05 for m in nxt)
         if under:
-            w = max(w, sum(m.w for m in under) * 1.05 + (head.w * .1 if head.concept in ("tree", "pine") else 0))
+            w = max(w, sum(m.w for m in under) * 1.05)
         return w
 
     for row in rows:
-        # order by entity index, then enforce left_of / right_of inside the row
         row.sort(key=lambda u: (u[0].ent, u[0].k))
         for s, rel, o in order:
             idx_s = [i for i, u in enumerate(row) if any(m.ent == s for m in u)]
@@ -157,7 +237,7 @@ def layout(scene, W, H, rng, trace):
                     trace.append("layout: reorder row so entity %d is %s entity %d" % (s, rel.replace("_", " "), o))
         total = sum(unit_w(u) for u in row)
         avail = W * .94
-        if total > avail:   # rule: crowded row -> step the camera back for that row
+        if total > avail:
             k = total / avail
             for u in row:
                 for m in u:
@@ -166,25 +246,36 @@ def layout(scene, W, H, rng, trace):
             trace.append("layout: row too wide (%.0fpx) -> pushed back x%.2f" % (total, k))
             total = sum(unit_w(u) for u in row)
         gap = (W - total) / (len(row) + 1)
+        # rule: a single unit sits a little off-centre (rule of thirds) when it is small
         x = gap
+        if len(row) == 1 and total < W * .45 and len(rows) > 1:
+            x = gap * (.7 if rng.random() < .5 else 1.3)
         for u in row:
             uw = unit_w(u)
             place_unit(u, x, uw, trace)
             x += uw + gap
-    # perched / on: sit on the host's top surface
+    # things on top of other things, in dependency order
+    for _ in range(3):
+        for it in ground:
+            if it.rel == "on" and it.bound is not None and hasattr(it.bound, "x"):
+                b = it.bound
+                sibs = [o for o in ground if o.bound is b and o.rel == "on"]
+                j = sibs.index(it)
+                spread = min(b.w * .7, sum(o.w for o in sibs))
+                it.x = b.x - spread / 2 + (j + .5) * spread / len(sibs) if len(sibs) > 1 else b.x
+                if b.concept in ("tree", "pine"):
+                    it.x = b.x + b.w * .22 * (1 if j % 2 == 0 else -1)
+                it.y = b.y - b.h * b.info["on_top"]
+                if it.h > b.h * 1.2:   # rule: a rider can't dwarf what it sits on
+                    s = b.h * 1.2 / it.h
+                    it.h *= s
+                    it.w *= s
     for it in ground:
         if it.rel == "on" and it.bound is not None:
+            trace.append("layout: %s sits on %s at y=%.0f" % (it.concept, it.bound.concept, it.y))
+        elif it.rel in ("behind", "in_front_of") and it.bound is not None and hasattr(it.bound, "x"):
             b = it.bound
-            it.x = b.x + (b.w * .25 if b.concept in ("tree", "pine") else 0) * (1 if it.k % 2 == 0 else -1) + it.k * it.w * .9
-            it.y = b.y - b.h * b.info["on_top"]
-            if b.concept in ("tree",):
-                it.y += b.h * .15
-            trace.append("layout: %s sits on %s at y=%.0f" % (it.concept, b.concept, it.y))
-        elif it.rel in ("behind", "in_front_of") and it.bound is not None:
-            b = it.bound
-            off = (b.w * .35 + it.w * .3) * (1 if it.k % 2 == 0 else -1)
-            it.x = b.x + off
-    # cross-row left/right constraints
+            it.x = b.x + (b.w * .3 + it.w * .25) * (1 if it.k % 2 == 0 else -1)
     for s, rel, o in order:
         A = [it for it in insts if it.ent == s and hasattr(it, "x")]
         B = [it for it in insts if it.ent == o and hasattr(it, "x")]
@@ -193,31 +284,43 @@ def layout(scene, W, H, rng, trace):
         b = B[0]
         for a in A:
             if rel == "left_of" and a.x > b.x - (a.w + b.w) * .3:
-                a.x = b.x - (a.w + b.w) * .45
+                a.x = b.x - (a.w + b.w) * .5
             if rel == "right_of" and a.x < b.x + (a.w + b.w) * .3:
-                a.x = b.x + (a.w + b.w) * .45
-    # flying things: in the sky band, spread, above their 'above' target if any
+                a.x = b.x + (a.w + b.w) * .5
+    # flying things: in the sky band; subject flyers get big
     for i, it in enumerate(flying):
         it.d = 0
-        it.h = (H * .24 if it is subj else H * .075) * (it.world_h / CONCEPTS["bird"]["height"])
+        big = it is subj or it.ent == subj.ent
+        nfly = sum(1 for o in flying if o.ent == it.ent)
+        base = H * (.3 if place == "sky" else .26) / (1 + .35 * (nfly - 1)) if big else H * .12
+        it.h = base * min(1.6, (it.world_h / it.info["height"]) ** .5)
         it.w = it.h * it.info["aspect"]
         if it.bound is not None and hasattr(it.bound, "x"):
-            it.x = it.bound.x + (i - len(flying) / 2) * it.w * 1.2
-            it.y = max(it.h * 1.2, it.bound.y - it.bound.h - it.h * .6)
+            sib = [o for o in flying if o.bound is it.bound]
+            j = sib.index(it)
+            it.x = it.bound.x + (j - (len(sib) - 1) / 2) * it.w * 1.15
+            it.y = max(it.h * 1.15, it.bound.y - it.bound.h - it.h * .25)
         else:
-            it.x = W * (i + 1) / (len(flying) + 1) + it.rng.uniform(-.05, .05) * W
-            it.y = y0 * (.3 + .45 * it.rng.random()) + it.h
-            if it is subj and len(ground) == 0:
-                it.y = H * .55
-    # keep everything inside the frame horizontally
+            sib = [o for o in flying if o.bound is None]
+            j = sib.index(it)
+            it.x = W * (j + 1) / (len(sib) + 1) + it.rng.uniform(-.04, .04) * W
+            top = it.h * 1.1
+            bot = (y0 - H * .02) if ground else H * .8
+            it.y = top + (bot - top) * (.35 + .3 * it.rng.random()) if not (big and not ground) else H * .5 + it.h * .5
+    for s, rel, o in order:   # left/right for flyers
+        A = [it for it in flying if it.ent == s]
+        B = [it for it in insts if it.ent == o and hasattr(it, "x")]
+        for a in A:
+            if B and rel == "left_of" and a.x > B[0].x:
+                a.x = B[0].x - (a.w + B[0].w) * .5
+            if B and rel == "right_of" and a.x < B[0].x:
+                a.x = B[0].x + (a.w + B[0].w) * .5
     for it in insts:
         if hasattr(it, "x"):
-            half = min(it.w / 2, W * .45)
+            half = min(it.w / 2, W * .47)
             it.x = max(half, min(W - half, it.x))
-    # rule: aerial perspective, distant things fade toward the sky colour
     for it in ground:
-        it.haze = max(0, min(.55, (it.d / (d_s * 6)) ** 1.2 * .5))
-    # rule: animals face the centre of the frame unless told otherwise
+        it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in ("table", "room") else 0
     for it in insts:
         if it.facing is None:
             if abs(it.x - W / 2) < W * .08:
@@ -240,7 +343,6 @@ def place_unit(u, x, uw, trace):
     under = [m for m in u[1:] if m.rel == "under"]
     nxt = [m for m in u[1:] if m.rel in ("next_to", "left_of", "right_of")]
     if nxt:
-        # explicit sides first, then next_to alternates right, left, right...
         free = [m for m in nxt if m.rel == "next_to"]
         left = [m for m in nxt if m.rel == "left_of"] + [m for i, m in enumerate(free) if i % 2 == 1]
         right = [m for m in nxt if m.rel == "right_of"] + [m for i, m in enumerate(free) if i % 2 == 0]
@@ -260,6 +362,6 @@ def place_unit(u, x, uw, trace):
         cur = head.x - tot / 2
         for m in under:
             m.x = cur + m.w / 2
-            m.y = head.y + 2   # a hair in front of the trunk
+            m.y = head.y + 1
             cur += m.w * 1.05
         trace.append("layout: %d under %s, spread over %.0fpx" % (len(under), head.concept, tot))

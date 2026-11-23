@@ -1,23 +1,29 @@
 """Raster canvas, PNG writer and the Image type that plot() returns. Stdlib only."""
 import math, struct, zlib
 
-SS = 2  # supersampling per axis for anti-aliased edges
-
-
 class Canvas:
-    def __init__(self, w, h, bg=(0, 0, 0)):
-        self.w, self.h = w, h
+    """ss = supersampling per axis (1 = crisp pixel art, 2 = anti-aliased).
+    ids  = per-pixel object id (0 = background); used for pixel-art outlines."""
+
+    def __init__(self, w, h, bg=(0, 0, 0), ss=2):
+        self.w, self.h, self.ss = w, h, ss
         self.px = [[list(bg) for _ in range(w)] for _ in range(h)]
+        self.ids = [[0] * w for _ in range(h)]
+        self.cur_id = None
+        self.unit = 1.0   # pixels per "reference pixel" (minimum stroke width helper)
 
     def fill(self, inside, bbox, color, alpha=1.0):
         x0, y0, x1, y1 = (int(math.floor(bbox[0])), int(math.floor(bbox[1])),
                           int(math.ceil(bbox[2])), int(math.ceil(bbox[3])))
         call = callable(color)
+        SS = self.ss
         step = 1.0 / SS
         offs = [((sx + .5) * step, (sy + .5) * step) for sy in range(SS) for sx in range(SS)]
         n = len(offs)
+        cid = self.cur_id
         for y in range(max(0, y0), min(self.h, y1 + 1)):
             row = self.px[y]
+            idrow = self.ids[y]
             for x in range(max(0, x0), min(self.w, x1 + 1)):
                 cov = 0
                 for ox, oy in offs:
@@ -25,6 +31,8 @@ class Canvas:
                         cov += 1
                 if cov:
                     a = alpha * cov / n
+                    if cid is not None and a >= .5:
+                        idrow[x] = cid
                     c = color(x + .5, y + .5) if call else color
                     p = row[x]
                     p[0] += (c[0] - p[0]) * a
@@ -34,6 +42,8 @@ class Canvas:
     def ellipse(self, cx, cy, rx, ry, color, rot=0.0, alpha=1.0):
         if rx <= 0 or ry <= 0:
             return
+        if self.ss == 1:
+            rx, ry = max(rx, .55), max(ry, .55)
         co, si = math.cos(rot), math.sin(rot)
         irx, iry = 1.0 / rx, 1.0 / ry
 
@@ -60,6 +70,8 @@ class Canvas:
         self.fill(inside, (min(xs), min(ys), max(xs), max(ys)), color, alpha)
 
     def capsule(self, ax, ay, bx, by, r, color, alpha=1.0):
+        if self.ss == 1 and r < .55:
+            r = .55   # rule: in pixel art every stroke is at least one pixel wide
         dx, dy = bx - ax, by - ay
         l2 = dx * dx + dy * dy or 1e-9
         r2 = r * r
@@ -93,9 +105,9 @@ def png_bytes(px, w, h):
 class Image:
     """What plot() returns: pixels plus the parsed scene and the trace of rules that fired."""
 
-    def __init__(self, canvas, scene, trace):
-        self.width, self.height = canvas.w, canvas.h
-        self.pixels = [[tuple(max(0, min(255, int(v))) for v in p) for p in row] for row in canvas.px]
+    def __init__(self, pixels, scene, trace):
+        self.width, self.height = len(pixels[0]), len(pixels)
+        self.pixels = [[tuple(max(0, min(255, int(v))) for v in p) for p in row] for row in pixels]
         self.scene = scene
         self.trace = trace
 

@@ -1,8 +1,7 @@
 """Knowledge base: every concept is drawing code plus real-world facts (height, aspect, where it lives).
 No bitmaps anywhere: each concept is a parametric recipe of lit shapes."""
-import math
-from .shading import lit_ellipse, lit_capsule, mix, clamp, scale, fbm
-from .understanding import COLORS
+from ..kit import *
+from ..understanding import COLORS
 
 # rule: animals map colour words onto natural coat colours ("red dog" = russet, "blue dog" = blue-grey)
 COAT = {"red": (175, 80, 40), "orange": (222, 132, 55), "yellow": (222, 182, 100), "golden": (215, 165, 85),
@@ -12,13 +11,14 @@ COAT = {"red": (175, 80, 40), "orange": (222, 132, 55), "yellow": (222, 182, 100
 
 
 def rgb(word, default):
-    return COLORS[word] if word else default
+    return COLORS.get(word, default) if word else default
 
 
 def coat(word, default):
-    if word in COAT:
+    # rule: natural words map to natural coats; unnatural colours stay literal so the prompt is followed
+    if word in COAT and word in ("black", "white", "brown", "gray", "grey", "golden", "gold", "tan", "cream", "orange"):
         return COAT[word]
-    return COLORS[word] if word else default
+    return COLORS.get(word, default) if word else default
 
 
 # ---------------------------------------------------------------- quadrupeds
@@ -356,15 +356,23 @@ def draw_flower(cv, ctx, inst):
 
 
 # ---------------------------------------------------------------- registry
-# height in metres, width/height ratio, default row, anchor where things sit "on" it (fraction of height)
-CONCEPTS = {
-    "dog":    dict(height=.62, aspect=1.3, row="front", on_top=.72, draw=draw_dog, animal=True),
-    "cat":    dict(height=.36, aspect=1.35, row="front", on_top=.7, draw=draw_cat, animal=True),
-    "bird":   dict(height=.16, aspect=1.6, row="sky", on_top=.6, draw=draw_bird, animal=True),
-    "tree":   dict(height=4.5, aspect=.72, row="back", on_top=.95, draw=draw_tree),
-    "pine":   dict(height=7.0, aspect=.6, row="back", on_top=.95, draw=draw_pine),
-    "house":  dict(height=6.5, aspect=1.05, row="back", on_top=.98, draw=draw_house),
-    "car":    dict(height=1.45, aspect=2.35, row="mid", on_top=1.0, draw=draw_car),
-    "ball":   dict(height=.3, aspect=1.0, row="front", on_top=1.0, draw=draw_ball),
-    "flower": dict(height=.45, aspect=.55, row="front", on_top=1.0, draw=draw_flower),
-}
+concept("dog", height=.62, aspect=1.3, row="front", setting="field", animal=True, on_top=.72,
+        synonyms=["puppy", "pup", "doggy", "hound", "doggo", "terrier", "poodle", "corgi", "beagle", "husky"],
+        implied_colors={"labrador": "golden", "retriever": "golden", "golden retriever": "golden", "dalmatian": "white"},
+        plurals={"puppy": "puppies"})(draw_dog)
+concept("cat", height=.36, aspect=1.35, row="front", setting="room", animal=True, on_top=.7,
+        synonyms=["kitten", "kitty", "kittycat"], implied_colors={"tabby": "orange"}, plurals={"kitty": "kitties"})(draw_cat)
+concept("bird", height=.16, aspect=1.6, row="sky", setting="field", animal=True, on_top=.6, flying=True,
+        synonyms=["sparrow", "robin", "seagull", "gull", "pigeon", "dove"],
+        implied_colors={"parrot": "green", "bluebird": "blue", "canary": "yellow", "crow": "black", "raven": "black", "cardinal": "red"})(draw_bird)
+concept("tree", height=4.5, aspect=.72, row="back", setting="field", on_top=.95, synonyms=["oak", "oak tree", "maple", "maple tree"])(draw_tree)
+concept("pine", height=6.0, aspect=.6, row="back", setting="snow", on_top=.95,
+        synonyms=["pine tree", "fir", "fir tree", "christmas tree", "spruce", "evergreen"])(draw_pine)
+concept("house", height=6.5, aspect=1.05, row="back", setting="field", on_top=.98, synonyms=["home", "cottage", "cabin", "hut", "barn", "building"])(draw_house)
+concept("car", height=1.45, aspect=2.35, row="mid", setting="street", on_top=1.0, synonyms=["automobile", "sedan", "auto"],
+        implied_colors={"taxi": "yellow", "cab": "yellow", "police car": "white"}, plurals={"taxi": "taxis"})(draw_car)
+concept("ball", height=.3, aspect=1.0, row="front", setting="field", on_top=1.0,
+        synonyms=["sports ball", "soccer ball", "football", "basketball", "beach ball", "beachball", "volleyball", "tennis ball", "baseball"])(draw_ball)
+concept("flower", height=.45, aspect=.55, row="front", setting="field", on_top=1.0,
+        synonyms=["tulip", "bloom", "blossom"], implied_colors={"rose": "red", "daisy": "white", "sunflower": "yellow", "lily": "white"},
+        plurals={"daisy": "daisies", "lily": "lilies"})(draw_flower)
