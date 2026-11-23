@@ -84,7 +84,7 @@ def layout(scene, W, H, rng, trace):
             insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], shade=e.get("shade", 1.0),
                               pose=e["pose"], facing=e["facing"], world_h=info["height"] * e["size"] * jitter, word=e.get("word", ""),
                               wall=e.get("wall", False), material=e.get("material"), implicit=e.get("implicit", False),
-                              side=e.get("side"),
+                              side=e.get("side"), depth=e.get("depth"),
                               rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place))
     y0 = H * HORIZON.get(place, .5)
     if scene.get("camera") == "high":   # rule: seen from above = high horizon, more ground
@@ -288,6 +288,10 @@ def layout(scene, W, H, rng, trace):
         elif it.rel == "in_front_of":
             it.d = max(d_near(it), min(it.d, b.d / 1.5))
     for it in ground:
+        if getattr(it, "depth", None) == "far" and it.bound is None:   # rule: background things stand much further back
+            it.d *= 2.6
+        elif getattr(it, "depth", None) == "near" and it.bound is None:
+            it.d = max(d_near(it), it.d * .6)
         project(it, focal, cam, y0)
     if place == "water":
         land = [it for it in ground if it.info["setting"] != "water" and it.rel != "on"]

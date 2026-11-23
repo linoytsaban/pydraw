@@ -223,7 +223,7 @@ def parse(text, trace):
                              (" from above ", "camera", "high"), (" top view ", "camera", "high"), (" aerial view ", "camera", "high"),
                              (" bird s eye view ", "camera", "high"), (" birds eye view ", "camera", "high"), (" overhead ", "camera", "high"),
                              (" from below ", "camera", "low"), (" low angle ", "camera", "low"), (" worm s eye view ", "camera", "low"),
-                             (" in the distance ", "distance", "far"), (" far away ", "distance", "far"), (" in the background ", "distance", "far")):
+                             (" far away in the distance ", "distance", "far")):
         if phrase in jt:
             scene[key] = val
             trace.append("understand: '%s' -> %s=%s" % (phrase.strip(), key, val))
@@ -298,6 +298,18 @@ def parse(text, trace):
             scene["entities"][-1]["side"] = side
             trace.append("understand: '%s the %s' -> entity %d on the %s" % (t, toks[i + 2], len(scene["entities"]) - 1, side))
             i += 3
+            continue
+        # rule: "in the background" / "in the distance" / "far away" push back the entity named just before;
+        # "in the foreground" brings it forward
+        if t in ("in", "far") and scene["entities"] and (toks[i:i + 3] in (["in", "the", "background"], ["in", "the", "distance"]) or toks[i:i + 2] == ["far", "away"] or toks[i:i + 3] == ["in", "the", "foreground"]):
+            fg = toks[i:i + 3] == ["in", "the", "foreground"]
+            ln_ = 2 if toks[i] == "far" else 3
+            if scene["entities"]:
+                scene["entities"][-1]["depth"] = "near" if fg else "far"
+                trace.append("understand: entity %d -> %s" % (len(scene["entities"]) - 1, "foreground" if fg else "background"))
+            elif not fg:
+                scene["distance"] = "far"
+            i += ln_
             continue
         # rule: "on the wall" hangs the subject on the back wall
         if t == "on" and toks[i + 1:i + 3] in (["the", "wall"], ["a", "wall"]) and scene["entities"]:
