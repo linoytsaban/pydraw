@@ -47,3 +47,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   scenery features, wearing, portrait framing, camera/distance/sides/arrangement, negation, holder-with, action verbs->holding.
 - wave 3 agents running: scenes.py aesthetics (owns scenes.py), weak COCO concepts, core.py redraw, misc3 breadth.
 - report prompts in report/showcase.txt + styles.txt; bench/summary.py builds the table.
+
+## 22:10-23:30 local CET (20:xx UTC)  [note: earlier headings guessed UTC wrong; box clock now says ~20:30 UTC]
+- wave 3 done: scenes (+.17 aes), core redraw (breeds/variants), misc3 (49). fix-COCO agent still running.
+- wave 4 running: animals3, objects4 (new files only).
+- framework since: tests/ (parse + render all concepts), quoted text ignored, abstract compositions, wall/window,
+  planets/smiley/yin-yang/microphone/trash can/tornado, landscape settings, sea creatures at sea, style adjectives,
+  lone flyers airborne, position fixes (pinned below-things, size floors), lexicon growth.
+- report/: build.py (renders galleries per version), make_page.py + template.html (needs narrative.json).
+- TODO: v6 after fix agent; wave-4 people/compose agents; 4-seed final GenEval; report artifact.
