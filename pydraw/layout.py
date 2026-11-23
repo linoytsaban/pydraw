@@ -77,7 +77,8 @@ def choose_place(scene, trace):
     return place
 
 
-ROOMS = ("room", "kitchen", "bathroom", "bedroom", "office")
+from .scenes import INDOOR as _INDOOR
+ROOMS = tuple(sorted(set(_INDOOR) - {"table", "studio"}))
 
 
 def layout(scene, W, H, rng, trace):
@@ -778,7 +779,7 @@ def layout(scene, W, H, rng, trace):
             it.w *= s2
         trace.append("layout: close-up framing (subject h=%.0f)" % it.h)
     for it in ground:
-        it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in ("table", "room", "kitchen", "bathroom", "bedroom", "office", "space", "underwater") else 0
+        it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in tuple(_INDOOR) + ("space", "underwater") else 0
     for it in insts:   # rule: absolute sides ("a dog on the left")
         if getattr(it, "side", None) and hasattr(it, "x") and it.bound is None:
             it.x = {"left": W * .25, "right": W * .75, "center": W * .5}[it.side]

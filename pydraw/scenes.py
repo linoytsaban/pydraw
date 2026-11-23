@@ -11,10 +11,16 @@ INDOOR = {"studio", "table", "room", "kitchen", "bathroom", "bedroom", "office"}
 
 def sky_colors(scene):
     t, p, w = scene["time"], scene["place"], scene.get("weather")
+    if p == "volcanic":   # rule: volcanic skies are ash-laden: smoky orange by day, blood red at sunset, ember-lit at night
+        return {"day": ((120, 108, 108), (222, 164, 112)), "sunset": ((60, 30, 52), (232, 96, 52)), "night": ((14, 8, 18), (92, 34, 26))}[t]
     if t == "night":
         return (12, 16, 46), (46, 58, 108)
     if t == "sunset":
         return (58, 56, 130), (255, 178, 104)
+    if p == "swamp":   # rule: swamp air is humid: a hazy grey-green sky
+        return (118, 140, 140), (198, 208, 188)
+    if p == "arctic":   # rule: polar sky is crisp and pale, bluer than overcast "snow"
+        return (84, 146, 214), (216, 234, 246)
     if p == "snow" or w in ("rain", "fog"):
         return (140, 152, 172), (205, 212, 222)
     if p == "desert":
@@ -883,12 +889,1308 @@ def court(cv, ctx, scene, rng, trace):
 SCENES["court"] = court
 
 
+# ---------------------------------------------------------------- wave-6 settings (interiors, biomes, venues)
+# rule: every background prop below stays scenery: hazed toward the wall/air colour, small, merged into rows or bands,
+# and dropped entirely when the prompt itself names that kind of thing, so a counting prompt counts only its own objects
+from .shading import _hash
+
+
+def _has(scene, *names):
+    """True when the prompt names one of these things itself (then the background must not add more of them)."""
+    for e in scene.get("entities", []):
+        if e.get("concept") in names or e.get("word") in names:
+            return True
+    return False
+
+
+def _rect(cv, x0, y0, x1, y1, col, alpha=1.0):
+    cv.poly([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], col, alpha)
+
+
+def _ridge(cv, crest, y_top, y_bot, color):
+    """Fill below the curve y = crest(x) down to y_bot; one AA edge pixel in smooth mode, crisp in pixel mode.
+    Much cheaper than a many-vertex poly for big background masses."""
+    aa = cv.ss > 1
+    call = callable(color)
+    cs = [crest(x + .5) for x in range(cv.w)]
+    for y in range(max(0, int(y_top)), min(cv.h, int(math.ceil(y_bot)))):
+        row = cv.px[y]
+        for x in range(cv.w):
+            cy = cs[x]
+            if aa:
+                a = y + 1 - cy
+                if a <= 0:
+                    continue
+                if a > 1:
+                    a = 1
+            else:
+                if y + .5 < cy:
+                    continue
+                a = 1
+            c = color(x + .5, y + .5) if call else color
+            p = row[x]
+            p[0] += (c[0] - p[0]) * a
+            p[1] += (c[1] - p[1]) * a
+            p[2] += (c[2] - p[2]) * a
+
+
+def _bumps(W, ph, f1, f2, k=.5):
+    """Scalloped crown profile in [0, 1]: |sin| bumps give rounded canopy tops (no single crown stands out)."""
+    return lambda x: (abs(math.sin(x / W * f1 + ph)) ** k * .6 + abs(math.sin(x / W * f2 + ph * 1.7)) ** k * .4)
+
+
+def _floor(cv, ctx, kind, c1, k=1.0, c2=None, pools=(), reflect=0.0, seed=21):
+    """Interior floor in one-point perspective. kind: planks | checker | tiles | carpet | stone | concrete."""
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    u = H / 128.0
+    c2 = c2 or scale(c1, .8)
+    src = [list(map(tuple, r)) for r in cv.px[:int(y0) + 1]] if reflect else None
+
+    def fl(x, y):
+        t = (y - y0) / (H - y0)
+        d = 1 / (t + .12)
+        v, c = 1.0, c1
+        if kind == "planks":
+            uu = (x - W / 2) / (t + .08)
+            pw = W * .12
+            idx = math.floor(uu / pw)
+            v = (.94 + .04 * ((idx * 7) % 3) / 2) * (.86 if (uu - idx * pw) < pw * .07 / (t + .3) else 1)
+        elif kind == "checker":
+            # rule: perspective checks are big and fade to their average toward the horizon, where they would alias
+            # into moire at pixel-art resolution
+            a = math.floor((x - W / 2) / (t + .05) / (W * .16))
+            b = math.floor(d * .75)
+            c = mix(mix(c1, c2, .5), c1 if (a + b) % 2 else mix(c1, c2, .7), min(1, (t - .04) / .3))
+        elif kind in ("tiles", "stone"):
+            sz = .1 if kind == "tiles" else .17
+            uu = (x - W / 2) / (t + .05) / (W * sz)
+            dd = d * (1.4 if kind == "tiles" else .9)
+            fu, fd = uu - math.floor(uu), dd - math.floor(dd)
+            if kind == "stone":   # rule: stone flags vary tone flag by flag; tiles stay uniform
+                v = .9 + .12 * _hash(int(math.floor(uu + .5 * (math.floor(dd) % 2))), int(math.floor(dd)), seed)
+                fu = (uu + .5 * (math.floor(dd) % 2)) % 1
+            if t > .06 and (fu < .05 / (t + .3) or fd < .1 * (1.2 - t)):
+                v *= .82
+        elif kind == "carpet":
+            v = .95 + .08 * (fbm(x * .08 * 128 / W, y * .2 * 128 / H, seed) - .5)
+        elif kind == "concrete":
+            v = .92 + .14 * (fbm(x * .03 * 128 / W / (t + .3), y * .08 * 128 / H / (t + .3), seed) - .5)
+            uu = (x - W / 2) / (t + .05) / (W * .3)
+            if t > .1 and ((uu - math.floor(uu)) < .025 / (t + .2) or (d * .6) % 1 < .04):
+                v *= .88
+        v *= .84 + .2 * t
+        for (px_, py_, rx, ry, s) in pools:
+            q = 1 - ((x - px_) / rx) ** 2 - ((y - py_) / ry) ** 2
+            if q > 0:
+                v += s * q
+        col = scale(c, k * v)
+        if src is not None and t < .4:
+            # rule: a glossy floor mirrors a blurred, faded copy of the wall right above the base line
+            ry_ = int(2 * y0 - y)
+            if 0 <= ry_ < len(src):
+                col = mix(col, src[ry_][min(cv.w - 1, int(x))], reflect * (1 - t / .4))
+        return col
+    cv.rows(y0, H, fl)
+    cv.rows(y0, y0 + max(1, u), lambda x, y: scale(fl(x, y), .7))
+
+
+def _pendant(cv, x, yb, u, shade, night, cord_top=0):
+    """Hanging lamp: cord, glow rings, cone shade, bright rim (warm light source for lamp-lit interiors)."""
+    cv.capsule(x, cord_top, x, yb - 3 * u, .35 * u, (40, 32, 28))
+    for r, a in ((16, .05), (10, .08), (6, .13)):
+        cv.ellipse(x, yb + u, r * u, r * u * .75, (255, 214, 140), alpha=a * (1.7 if night else 1))
+    cv.poly([(x - 2 * u, yb - 3.5 * u), (x + 2 * u, yb - 3.5 * u), (x + 4.5 * u, yb), (x - 4.5 * u, yb)], shade)
+    _rect(cv, x - 4 * u, yb - .2 * u, x + 4 * u, yb + .8 * u, (255, 236, 186))
+
+
+def _aurora(cv, ctx, rng, strength=1.0):
+    """rule: aurora = curtains of vertical light from a wavy top edge, bright at the top and fading downward,
+    green with a violet fringe; shimmer comes from per-column brightness."""
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    for kk, (col, a0) in enumerate((((90, 240, 160), .55 * strength), ((150, 120, 240), .3 * strength))):
+        base = y0 * (.18 + .14 * kk)
+        ph = rng.uniform(0, 6)
+        for x in range(0, W):
+            yy = base + math.sin(x / W * 5 + ph) * H * .05 + math.sin(x / W * 13 + ph) * H * .015
+            shimmer = .55 + .45 * abs(math.sin(x * .7 + ph) * math.sin(x * .23))
+            ln = H * (.14 + .06 * math.sin(x / W * 9 + ph))
+            for j in range(4):
+                _rect(cv, x, yy + ln * j / 4, x + 1, yy + ln * (j + 1) / 4, col, alpha=a0 * shimmer * (1 - j / 4) ** 1.3)
+
+
+def _skyline(cv, ctx, scene, rng, base, hmin, hmax, hz, night, pal=None, wmin=.06, wmax=.12, lit=.5):
+    """One row of flat towers standing on y=base; windows lit at night."""
+    W, H, L = cv.w, cv.h, ctx.L
+    u = H / 128.0
+    x = -2
+    while x < W:
+        bw = W * rng.uniform(wmin, wmax)
+        bh = H * rng.uniform(hmin, hmax)
+        c = L.ground(mix(rng.choice(pal) if pal else (120, 135, 165), ctx.haze_color, hz))
+        c = scale(c, rng.uniform(.94, 1.05))
+        _rect(cv, x, base - bh, x + bw, base + 1, c)
+        if night:
+            for _ in range(int(bw * bh / (12 * u * u) * lit)):
+                wx_, wy_ = rng.uniform(x + 1, x + bw - 2), rng.uniform(base - bh + 2, base - 2)
+                _rect(cv, wx_, wy_, wx_ + u, wy_ + u, (240, 200, 120), alpha=.75)
+        x += bw + W * rng.uniform(0, .02)
+
+
+# ---------------------------------------------------------------- interiors
+def restaurant(cv, ctx, scene, rng, trace):
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    u = H / 128.0
+    night = scene["time"] == "night"
+    k = .62 if night else 1.0
+    ctx.haze_color = (190, 150, 120)
+    # rule: restaurant = deep warm wall colour, dark wood wainscot, white-clothed tables along the back wall, warm pendant lamps
+    wall = rng.choice([(150, 62, 58), (70, 100, 82), (176, 128, 80)])
+    lamps = [W * .32, W * .68]
+    ly = y0 * .36
+
+    def glow(x, y):
+        g = 0
+        for lx in lamps:
+            q = 1 - ((x - lx) / (W * .22)) ** 2 - ((y - ly) / (H * .3)) ** 2
+            g += q if q > 0 else 0
+        return g
+    cv.rows(0, y0, lambda x, y: scale(wall, k * (.84 + (.2 if night else .1) * glow(x, y) + .05 * y / y0
+                                                + .03 * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 17) - .5))))
+    wy0 = y0 * .62
+    panel = (96, 62, 42)
+    pw = W * .125
+    cv.rows(wy0, y0, lambda x, y: scale(panel, k * ((.78 if (x % pw) < max(1, u) else .95) + .12 * glow(x, y))))
+    _rect(cv, 0, wy0, W, wy0 + max(1, u), scale(panel, k * 1.3))
+    if not _has(scene, "dining table", "table"):
+        # rule: background tables are pale cloth shapes pulled toward the wall colour (soft, never crisp objects),
+        # each with a tiny candle glow on top
+        cloth = mix((246, 242, 232), wall, .3)
+        x = W * rng.uniform(.02, .08)
+        while x < W - W * .06:
+            tw, th = W * .14, H * .055
+            top = y0 - th
+            _rect(cv, x - tw * .05, top - .8 * u, x + tw * 1.05, top + .6 * u, scale(cloth, k * 1.06))
+            cv.poly([(x - tw * .05, top + .6 * u), (x + tw * 1.05, top + .6 * u), (x + tw * 1.1, y0), (x - tw * .1, y0)],
+                    lambda xx, yy, x=x: scale(cloth, k * (.86 if int((xx - x) / (2 * u)) % 2 else .94)))
+            cv.ellipse(x + tw / 2, top - 1.6 * u, 1.6 * u, 1.6 * u, (255, 210, 120), alpha=.35 if not night else .6)
+            cv.ellipse(x + tw / 2, top - 1.4 * u, .6 * u, .8 * u, (255, 236, 170))
+            x += W * rng.uniform(.22, .27)
+    fc = rng.random() < .5
+    _floor(cv, ctx, "checker" if fc else "planks", (64, 48, 40) if fc else (120, 76, 50), k, c2=(170, 150, 122),
+           pools=[(lx, y0 + (H - y0) * .25, W * .2, (H - y0) * .3, .14 if night else .06) for lx in lamps])
+    if night:
+        warm_night(cv, H)
+    for wx in (W * .05, W * .81):
+        window(cv, ctx, scene, k, wx, y0 * .14, W * .14, y0 * .38)
+    for lx in lamps:
+        _pendant(cv, lx, ly, u, scale((170, 120, 50), max(.8, k)), night)
+    trace.append("scene: restaurant -> warm wall, wainscot, clothed tables along the back, pendant lamps")
+
+
+def cafe(cv, ctx, scene, rng, trace):
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    u = H / 128.0
+    night = scene["time"] == "night"
+    k = .62 if night else 1.0
+    ctx.haze_color = (210, 190, 165)
+    sun_r = ctx.sun[0] > W / 2
+    # rule: cafe = exposed-brick wall behind a counter (espresso machine, shelf of jars) and a big shop window on the
+    # sun side; light and airy where the restaurant is dark and warm
+    brick = rng.choice([(176, 92, 66), (160, 100, 80)])
+    bx0, bx1 = (0, W * .58) if sun_r else (W * .42, W)
+    plain = rng.choice([(236, 224, 200), (196, 212, 192)])
+
+    def wallc(x, y):
+        if bx0 <= x <= bx1:
+            r = int(y / (2.5 * u))
+            off = 3 * u if r % 2 else 0
+            mortar = (y % (2.5 * u)) < max(1, .6 * u) or ((x + off) % (6 * u)) < max(1, .6 * u)
+            tone = .9 + .14 * _hash(int((x + off) / (6 * u)), r, 5)
+            return scale((200, 190, 175) if mortar else brick, k * (.85 if mortar else tone))
+        return scale(plain, k * (.95 + .03 * y / y0))
+    cv.rows(0, y0, wallc)
+    cx0, cx1 = bx0 + W * .04, bx1 - W * .04
+    if not _has(scene, "jar", "bottle", "cup", "mug"):
+        for sy in (y0 * .2, y0 * .38):   # rule: two shelves of small jars/tins = cafe stock, too small to count
+            _rect(cv, cx0, sy, cx1, sy + max(1, u), scale((120, 80, 50), k))
+            xx = cx0 + u
+            while xx < cx1 - 2 * u:
+                c = rng.choice([(110, 70, 40), (230, 220, 200), (90, 110, 90), (170, 60, 50)])
+                hh = rng.uniform(2.5, 4) * u
+                _rect(cv, xx, sy - hh, xx + 2 * u, sy, scale(mix(c, plain, .2), k))
+                xx += rng.uniform(2.6, 3.6) * u
+    ct = y0 - H * .11
+    if not _has(scene, "coffee machine", "espresso machine"):
+        mx = (cx0 + cx1) / 2 + W * rng.uniform(-.1, .1)
+        _rect(cv, mx - 5 * u, ct - 7 * u, mx + 5 * u, ct, scale((185, 190, 196), k))   # chrome espresso machine
+        _rect(cv, mx - 5 * u, ct - 7 * u, mx + 5 * u, ct - 5.5 * u, scale((60, 60, 66), k))
+        _rect(cv, mx - 3 * u, ct - 3 * u, mx + 3 * u, ct - 2 * u, scale((60, 60, 66), k))
+    _rect(cv, cx0 - u, ct - u, cx1 + u, ct + u, scale((222, 216, 206), k))   # stone counter top
+    cv.poly([(cx0, ct + u), (cx1, ct + u), (cx1, y0), (cx0, y0)],
+            lambda x, y: scale((130, 88, 58), k * (.8 if (x - cx0) % (4 * u) < max(1, .6 * u) else .95)))
+    wx = W * .63 if sun_r else W * .05
+    floor_c = rng.choice([((236, 232, 222), (70, 70, 74)), ((178, 128, 88), None)])
+    _floor(cv, ctx, "checker" if floor_c[1] else "planks", floor_c[0], k, c2=floor_c[1],
+           pools=[(wx + W * .16, y0 + (H - y0) * .4, W * .25, (H - y0) * .4, .0 if night else .07)])
+    if night:
+        warm_night(cv, H)
+    window(cv, ctx, scene, k, wx, y0 * .1, W * .32, y0 * .6)
+    for lx in (cx0 + (cx1 - cx0) * .25, cx0 + (cx1 - cx0) * .75):
+        _pendant(cv, lx, y0 * .12, u, scale((40, 70, 60), max(.8, k)), night)
+    trace.append("scene: cafe -> brick wall, counter + espresso machine, shelf of jars, shop window, pendant lamps")
+
+
+def library(cv, ctx, scene, rng, trace):
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    u = H / 128.0
+    night = scene["time"] == "night"
+    k = .6 if night else 1.0
+    ctx.haze_color = (170, 140, 110)
+    wood = rng.choice([(110, 70, 44), (130, 86, 54)])
+    cv.rows(0, y0, lambda x, y: scale(wood, k * (.55 + .1 * y / y0)))   # deep shelf backs
+    # rule: library = the whole back wall is bookcases; each shelf row is packed with upright muted spines of varied
+    # height and width, with an occasional gap or lying stack; one tall window between units shows the time of day
+    units = 4
+    uw = W / units
+    win_unit = 1 if ctx.sun[0] < W / 2 else 2
+    sh = y0 * .155
+    spines = [(120, 42, 40), (42, 62, 104), (52, 92, 62), (156, 116, 52), (92, 62, 42), (204, 186, 146), (104, 52, 84), (60, 60, 64)]
+    nrows = int((y0 - H * .04) / sh)
+    for ui in range(units):
+        ux = ui * uw
+        if ui == win_unit:
+            continue
+        for r in range(nrows):
+            yb = y0 * .04 + sh * (r + 1)
+            xx = ux + 2 * u
+            while xx < ux + uw - 2 * u:
+                if rng.random() < .05:
+                    xx += 3 * u
+                    continue
+                bw = rng.choice([1, 1, 1.5, 2]) * u
+                bh = sh * rng.uniform(.55, .88)
+                c = scale(mix(rng.choice(spines), wood, .18), k * rng.uniform(.88, 1.06))
+                if rng.random() < .04 and xx + 5 * u < ux + uw - 2 * u:   # a lying stack
+                    for s in range(3):
+                        _rect(cv, xx, yb - (s + 1) * 1.2 * u, xx + 5 * u, yb - s * 1.2 * u, scale(mix(rng.choice(spines), wood, .18), k))
+                    xx += 5.5 * u
+                    continue
+                _rect(cv, xx, yb - bh, xx + bw, yb, c)
+                _rect(cv, xx, yb - bh, xx + bw, yb - bh + max(1, .6 * u), scale(c, 1.2))
+                xx += bw + (u if rng.random() < .08 else 0)
+            _rect(cv, ux, yb, ux + uw, yb + 1.3 * u, scale(wood, k * 1.12))   # shelf board
+        for sx in (ux, ux + uw - 2 * u):   # stiles
+            _rect(cv, sx, 0, sx + 2 * u, y0, scale(wood, k * .95))
+    _rect(cv, 0, y0 - H * .035, W, y0, scale(wood, k * .9))   # plinth
+    _rect(cv, 0, 0, W, y0 * .04 + u, scale(wood, k * .85))   # cornice
+    carpet = rng.random() < .6
+    _floor(cv, ctx, "carpet" if carpet else "planks", rng.choice([(120, 40, 40), (44, 80, 60)]) if carpet else (140, 92, 60), k)
+    if night:
+        warm_night(cv, H)
+    wx = win_unit * uw + uw * .2
+    _rect(cv, win_unit * uw, 0, (win_unit + 1) * uw, y0 - H * .035, scale(wood, k * .9))
+    window(cv, ctx, scene, k, wx, y0 * .12, uw * .6, y0 * .66)
+    trace.append("scene: library -> bookcase walls packed with spines, tall window, carpet")
+
+
+def classroom(cv, ctx, scene, rng, trace):
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    u = H / 128.0
+    night = scene["time"] == "night"
+    k = .6 if night else 1.0
+    ctx.haze_color = (210, 210, 195)
+    wall = rng.choice([(236, 230, 206), (206, 222, 200), (214, 222, 232)])
+    sun_r = ctx.sun[0] > W / 2
+    cv.rows(0, y0, lambda x, y: scale(wall, k * (.95 + .04 * y / y0 + .02 * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 31) - .5))))
+    cv.rows(y0 * .7, y0, lambda x, y: scale(mix(wall, (120, 150, 150), .35), k))
+    # rule: classroom = a big green chalkboard (wood frame, chalk tray, faint erased smudges, never any writing),
+    # tall windows on the sun side, and a row of small desks along the back wall
+    bx0, bx1 = (W * .1, W * .66) if sun_r else (W * .34, W * .9)
+    by0, by1 = y0 * .14, y0 * .6
+    _rect(cv, bx0 - 2 * u, by0 - 2 * u, bx1 + 2 * u, by1 + 2 * u, scale((150, 106, 66), k))
+    cv.poly([(bx0, by0), (bx1, by0), (bx1, by1), (bx0, by1)],
+            lambda x, y: scale(mix((44, 88, 66), (104, 136, 116), .35 * fbm(x * .06 * 128 / W, y * .1 * 128 / H, 33) ** 2), k))
+    _rect(cv, bx0 - 2 * u, by1 + 2 * u, bx1 + 2 * u, by1 + 3.5 * u, scale((176, 130, 86), k))
+    cv.ellipse(bx0 + (bx1 - bx0) * .2, by1 + 1.5 * u, 1.4 * u, .5 * u, scale((250, 250, 245), k))
+    if not _has(scene, "desk", "dining table", "table", "school desk"):
+        x = W * rng.uniform(0, .05)
+        dc = mix((196, 160, 110), wall, .35)
+        while x < W:
+            dt = y0 - H * .055
+            _rect(cv, x, dt, x + W * .13, dt + 1.2 * u, scale(dc, k))
+            for lx in (x + u, x + W * .13 - 2 * u):
+                _rect(cv, lx, dt + 1.2 * u, lx + u, y0, scale(mix((90, 96, 104), wall, .35), k))
+            _rect(cv, x + 2 * u, dt + 1.2 * u, x + W * .13 - 3 * u, dt + 3.5 * u, scale(dc, k * .82))
+            x += W * .2
+    _floor(cv, ctx, "tiles", rng.choice([(196, 192, 180), (176, 186, 190)]), k)
+    if night:
+        warm_night(cv, H)
+    wx = W * .75 if sun_r else W * .04
+    window(cv, ctx, scene, k, wx, y0 * .12, W * .2, y0 * .5)
+    trace.append("scene: classroom -> green chalkboard (blank), windows, row of desks at the back, tiled floor")
+
+
+def supermarket(cv, ctx, scene, rng, trace):
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    u = H / 128.0
+    night = scene["time"] == "night"
+    k = .92 if night else 1.0   # rule: a supermarket is lit by its own tubes, so night barely dims it
+    ctx.haze_color = (220, 220, 215)
+    band = rng.choice([(200, 60, 50), (50, 130, 80), (40, 96, 170), (236, 150, 40)])
+    cv.rows(0, y0, lambda x, y: scale((236, 236, 232), k))
+    _rect(cv, 0, y0 * .1, W, y0 * .22, scale(band, k))   # brand-colour wall band (no lettering)
+    _rect(cv, 0, y0 * .22, W, y0 * .22 + max(1, u), scale(band, k * .7))
+    for lx in (W * .2, W * .5, W * .8):   # fluorescent strip lights
+        cv.ellipse(lx, y0 * .04, W * .14, H * .04, (255, 255, 240), alpha=.18)
+        _rect(cv, lx - W * .1, y0 * .03, lx + W * .1, y0 * .03 + 1.2 * u, (252, 252, 246))
+    # rule: supermarket = the back wall is white metal shelving packed with saturated product facings in runs of the
+    # same colour (that run pattern is what reads as "shop shelf" rather than books)
+    pal = [(220, 50, 40), (250, 200, 40), (40, 110, 200), (60, 170, 80), (240, 130, 30), (200, 60, 140), (240, 240, 235), (140, 80, 40)]
+    top = y0 * .27
+    nsh = 4
+    sp = (y0 - H * .04 - top) / nsh
+    for s in range(nsh):
+        yb = top + sp * (s + 1)
+        xx = 0
+        while xx < W:
+            c = rng.choice(pal)
+            pw = rng.choice([2, 3, 3, 4]) * u
+            ph = sp * rng.uniform(.5, .82)
+            label = rng.random() < .5
+            for _ in range(rng.randint(3, 7)):
+                _rect(cv, xx, yb - ph, xx + pw - max(.5, .4 * u), yb, scale(c, k))
+                _rect(cv, xx, yb - ph, xx + pw - max(.5, .4 * u), yb - ph + max(1, .6 * u), scale(mix(c, (255, 255, 255), .35), k))
+                if label:
+                    _rect(cv, xx, yb - ph * .55, xx + pw - max(.5, .4 * u), yb - ph * .35, scale(mix(c, (255, 255, 255), .7), k))
+                xx += pw
+                if xx >= W:
+                    break
+        _rect(cv, 0, yb, W, yb + 1.6 * u, scale((214, 216, 220), k))   # shelf edge
+        _rect(cv, 0, yb + 1.6 * u, W, yb + 2.1 * u, scale((150, 150, 156), k))
+    for sx in (W * .33, W * .66):
+        _rect(cv, sx - u, top - sp * .3, sx + u, y0, scale((190, 192, 198), k))
+    _rect(cv, 0, y0 - H * .04, W, y0, scale((96, 98, 104), k))   # kick plate
+    _floor(cv, ctx, "tiles", (226, 226, 222), k, reflect=.28)
+    trace.append("scene: supermarket -> product-packed shelving, brand band, strip lights, glossy tiles")
+
+
+TOOLS = ("hammer", "wrench", "saw", "screwdriver", "pliers", "drill", "scissors", "axe", "shovel", "tool")
+
+
+def garage(cv, ctx, scene, rng, trace):
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    u = H / 128.0
+    night = scene["time"] == "night"
+    k = .7 if night else 1.0
+    ctx.haze_color = (180, 180, 175)
+    blk = rng.choice([(186, 184, 174), (160, 172, 184)])
+    sun_r = ctx.sun[0] > W / 2
+
+    # rule: garage = cinder-block wall, a ribbed roll-up door with a row of small windows, a pegboard of tool
+    # silhouettes over a workbench, one fluorescent tube, stained concrete floor
+    def wallc(x, y):
+        r = int(y / (3 * u))
+        off = 4 * u if r % 2 else 0
+        mortar = (y % (3 * u)) < max(1, .6 * u) or ((x + off) % (8 * u)) < max(1, .6 * u)
+        return scale(blk, k * (.86 if mortar else .96 + .05 * _hash(int((x + off) / (8 * u)), r, 7)))
+    cv.rows(0, y0, wallc)
+    dx0, dx1 = (W * .5, W * .96) if sun_r else (W * .04, W * .5)
+    dy0 = y0 * .18
+    door = (222, 222, 214)
+    _rect(cv, dx0 - 2 * u, dy0 - 2 * u, dx1 + 2 * u, y0, scale((110, 110, 112), k))
+    cv.poly([(dx0, dy0), (dx1, dy0), (dx1, y0), (dx0, y0)],
+            lambda x, y: scale(door, k * (.8 if ((y - dy0) % (3 * u)) < max(1, .7 * u) else .97)))
+    wy = dy0 + (y0 - dy0) * .25
+    n = 4
+    pw = (dx1 - dx0) / n
+    for i in range(n):
+        x0 = dx0 + pw * i + pw * .15
+        cv.poly([(x0, wy), (x0 + pw * .7, wy), (x0 + pw * .7, wy + 3 * u), (x0, wy + 3 * u)],
+                lambda x, y: sky_at(scene, ctx.y0 * .6, ctx.y0) if scene["time"] != "night" else (30, 36, 70))
+    px0, px1 = (W * .06, W * .44) if sun_r else (W * .56, W * .94)
+    py0, py1 = y0 * .22, y0 * .62
+    _rect(cv, px0, py0, px1, py1, scale((176, 140, 96), k))
+    yy = py0 + 1.5 * u
+    while yy < py1 - u:
+        xx = px0 + 1.5 * u
+        while xx < px1 - u:
+            _rect(cv, xx, yy, xx + max(.6, .5 * u), yy + max(.6, .5 * u), scale((120, 92, 60), k))
+            xx += 3 * u
+        yy += 3 * u
+    if not _has(scene, *TOOLS):
+        tc = scale((70, 72, 78), k)
+        w = px1 - px0
+        hx = px0 + w * .18
+        cv.capsule(hx, py0 + 4 * u, hx, py1 - 4 * u, .8 * u, tc)                     # hammer
+        _rect(cv, hx - 3 * u, py0 + 3 * u, hx + 3 * u, py0 + 5.5 * u, tc)
+        wx_ = px0 + w * .42
+        cv.capsule(wx_, py0 + 6 * u, wx_, py1 - 4 * u, .8 * u, tc)                   # wrench
+        cv.ellipse(wx_, py0 + 5 * u, 2.2 * u, 2.2 * u, tc)
+        cv.ellipse(wx_, py0 + 4 * u, 1 * u, 1.3 * u, scale((176, 140, 96), k))
+        sx_ = px0 + w * .62                                                           # saw
+        cv.poly([(sx_, py0 + 4 * u), (sx_ + w * .3, py0 + 4 * u), (sx_ + w * .3, py0 + 8 * u)], tc)
+        _rect(cv, sx_ - 2 * u, py0 + 3 * u, sx_ + u, py0 + 7 * u, scale((150, 60, 40), k))
+    bt = y0 * .7
+    _rect(cv, px0 - 2 * u, bt, px1 + 2 * u, bt + 2 * u, scale((150, 106, 66), k))   # workbench
+    cv.poly([(px0, bt + 2 * u), (px1, bt + 2 * u), (px1, y0), (px0, y0)],
+            lambda x, y: scale((96, 70, 50), k * (.8 if (x - px0) % ((px1 - px0) / 3) < max(1, u) else .95)))
+    cv.ellipse(W / 2, y0 * .05, W * .2, H * .04, (240, 250, 255), alpha=.18 if not night else .3)
+    _rect(cv, W * .35, y0 * .04, W * .65, y0 * .04 + 1.3 * u, (246, 252, 255))
+    _floor(cv, ctx, "concrete", (160, 158, 152), k, seed=23)
+    if not _has(scene, "puddle"):
+        cv.ellipse(W * .5 + W * rng.uniform(-.15, .15), y0 + (H - y0) * .3, W * .12, (H - y0) * .05, (70, 70, 74), alpha=.35)   # oil stain
+    trace.append("scene: garage -> block wall, roll-up door, pegboard with tools, workbench, concrete floor")
+
+
+def cave(cv, ctx, scene, rng, trace):
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    t_ = scene["time"]
+    ctx.haze_color = (120, 108, 98)
+    ox = W * .5 + W * rng.uniform(-.12, .12)
+    hw, hh = W * .21, H * .25
+    light = {"day": (255, 240, 210), "sunset": (255, 170, 110), "night": (120, 140, 200)}[t_]
+    amt = {"day": .6, "sunset": .5, "night": .25}[t_]
+    rock = rng.choice([(126, 106, 90), (112, 104, 104)])
+    ph = rng.uniform(0, 6)
+
+    def mouth_r(x, y):
+        a = math.atan2(y - y0, x - ox)
+        return 1 + .12 * math.sin(a * 5 + ph) + .08 * math.sin(a * 11 + ph * 2)
+
+    def in_mouth(x, y):
+        return y < y0 + .5 and ((x - ox) / hw) ** 2 + ((y - y0) / hh) ** 2 < mouth_r(x, y) ** 2
+
+    # rule: cave = rock everywhere, lit only from the cave mouth at the back (which shows the time of day); rock
+    # brightens toward the mouth, has wavy strata, and darkens to the frame edges; never fully black so dark things read
+    def rockc(x, y):
+        if y < y0 + 1 and in_mouth(x, y):
+            c = sky_at(scene, y0 * (.35 + .6 * (y - (y0 - hh)) / hh), y0)
+            if t_ != "night" and y > y0 - hh * .28 + H * .02 * math.sin(x / W * 9):
+                c = mix((110, 150, 110), c, .45)   # distant hills seen through the mouth
+            return c
+        d = math.hypot((x - ox) / W, (y - y0 + hh * .3) / H)
+        lit = math.exp(-d * 3.0)
+        n = fbm(x * .07 * 128 / W, y * .07 * 128 / H, 43)
+        # rule: rock = terraced noise (quantised into ledges, each ledge's top edge catching light) + wavy strata
+        q = n * 7 + .6 * math.sin(y * .3 * 128 / H + x * .05 * 128 / W)
+        fq = q - math.floor(q)
+        ledge = .12 if fq < .12 else (-.08 if fq > .85 else 0)
+        v = .42 + .75 * lit + .5 * (math.floor(q) / 7 - .4) * .5 + ledge
+        edge = max(abs(x - W / 2) / (W / 2), 1 - y / y0) if y < y0 else abs(x - W / 2) / (W / 2)
+        v *= 1 - .35 * edge ** 2
+        if y > y0:
+            tt = (y - y0) / (H - y0)
+            pool = math.exp(-((x - ox) / (W * (.14 + .5 * tt))) ** 2) * (1 - .6 * tt)
+            v = (.5 + .45 * pool + .3 * (fbm(x * .05 * 128 / W / (tt + .3), y * .14 * 128 / H / (tt + .3), 44) - .5)) * (1 - .3 * edge ** 2)
+            return L.ground(mix(scale(rock, v * 1.05), light, amt * .45 * pool))
+        return L.ground(mix(scale(rock, v), light, amt * .35 * lit))
+    cv.rows(0, H, rockc)
+    # rim of the mouth: a 1px darker lip so the opening reads as a hole in the rock
+    for x in range(int(ox - hw * 1.3), int(ox + hw * 1.3)):
+        for y in range(int(y0 - hh * 1.3), int(y0 + 1)):
+            if 0 <= x < W and 0 <= y < H and not in_mouth(x + .5, y + .5) and (in_mouth(x + 1.5, y + .5) or in_mouth(x - .5, y + .5) or in_mouth(x + .5, y + 1.5)):
+                p = cv.px[y][x]
+                p[0] *= .6; p[1] *= .6; p[2] *= .6
+    # rule: boulders slumped against the back wall at the sides: flat faceted shapes, lit facet toward the mouth
+    for side in (-1, 1):
+        for _ in range(3):
+            bx = ox + side * (hw + W * rng.uniform(.06, .3))
+            br, bh_ = W * rng.uniform(.05, .09), H * rng.uniform(.05, .09)
+            pts = [(bx + br * math.cos(a) * rng.uniform(.8, 1.1), y0 + 2 * u - bh_ * max(0, math.sin(a)) * rng.uniform(.8, 1.1))
+                   for a in [math.pi * i / 6 for i in range(7)]]
+            c = L.ground(scale(rock, .62 + .12 * rng.random()))
+            cv.poly(pts, c)
+            lit_pts = [(bx, y0 + 2 * u)] + [pp for pp in pts if (pp[0] - bx) * side < 0]
+            cv.poly(lit_pts, mix(c, light, amt * .5))
+    # rule: the near cave wall frames the picture as a dark ragged arch with a lit inner rim, so the frame itself
+    # says "inside a cave"
+    ph2 = rng.uniform(0, 6)
+    side_w = lambda y: W * (.07 + .04 * math.sin(y / H * 9 + ph2) + .025 * math.sin(y / H * 23 + ph2 * 2)) * (1.4 - .6 * y / H)
+    ceil = lambda x: H * (.07 + .035 * math.sin(x / W * 8 + ph2) + .02 * math.sin(x / W * 21 + ph2))
+    dark = L.ground(scale(rock, .32))
+    rim = L.ground(mix(scale(rock, .75), light, amt * .3))
+    for y in range(H):
+        row = cv.px[y]
+        sw = side_w(y + .5)
+        for x in range(W):
+            e = min(x + .5 - 0, W - x - .5)
+            ce = ceil(x + .5)
+            if e < sw or y + .5 < ce:
+                c = dark
+            elif e < sw + max(1, u) or y + .5 < ce + max(1, u):
+                c = rim
+            else:
+                continue
+            p = row[x]
+            p[0], p[1], p[2] = c
+    # rule: stalactites hang in a ragged row from the ceiling (many, thin, unequal) and stalagmites rise only at the
+    # sides of the floor line, so neither reads as a countable object
+    x = -u
+    while x < W:
+        ln = ceil(x) + H * rng.uniform(.04, .15) * (1.3 if abs(x - W / 2) > W * .3 else .7)
+        bw = rng.uniform(1.5, 3.5) * u
+        c = L.ground(scale(rock, .55 + .2 * rng.random()))
+        sd_ = 1 if x < ox else -1   # lit flank faces the mouth
+        cv.poly([(x - bw, -1), (x + bw, -1), (x + bw * .15, ln), (x - bw * .15, ln)], c)
+        cv.poly([(x + sd_ * bw, -1), (x + sd_ * bw * .3, -1), (x + sd_ * bw * .08, ln * .9)], scale(c, 1.4))
+        x += rng.uniform(3, 9) * u
+    for side in (-1, 1):
+        for _ in range(3):
+            sx = W / 2 + side * W * rng.uniform(.3, .48)
+            ln = H * rng.uniform(.03, .07)
+            bw = rng.uniform(2, 3.5) * u
+            c = L.ground(scale(rock, .72 + .2 * rng.random()))
+            cv.poly([(sx - bw, y0 + 2 * u), (sx - bw * .2, y0 + 2 * u - ln), (sx + bw * .2, y0 + 2 * u - ln), (sx + bw, y0 + 2 * u)], c)
+    ctx.L.ambient -= .06   # rule: caves are dim, so objects get less fill light
+    trace.append("scene: cave -> rock lit from the cave mouth, strata, stalactites, side stalagmites")
+
+
+def throne_room(cv, ctx, scene, rng, trace):
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    u = H / 128.0
+    night = scene["time"] == "night"
+    k = .58 if night else 1.0
+    ctx.haze_color = (160, 150, 140)
+    stone = rng.choice([(150, 142, 130), (134, 132, 138)])
+    torches = [(W * .17, y0 * .5), (W * .83, y0 * .5)]
+
+    def tglow(x, y):
+        g = 0
+        for tx, ty in torches:
+            q = 1 - ((x - tx) / (W * .2)) ** 2 - ((y - ty) / (H * .25)) ** 2
+            g += q if q > 0 else 0
+        return g
+
+    # rule: throne room = big stone blocks, two plain banners (border only, never a symbol), pointed windows,
+    # torches with warm glow, a stepped dais under an arched alcove, and a red carpet running to it
+    def wallc(x, y):
+        r = int(y / (4 * u))
+        off = 5 * u if r % 2 else 0
+        mortar = (y % (4 * u)) < max(1, .6 * u) or ((x + off) % (10 * u)) < max(1, .6 * u)
+        v = .82 if mortar else .9 + .12 * _hash(int((x + off) / (10 * u)), r, 9)
+        return scale(stone, k * (v + (.25 if night else .1) * tglow(x, y)))
+    cv.rows(0, y0, wallc)
+    ax0, ax1 = W * .42, W * .58
+    ay0 = y0 * .32
+    cv.poly([(ax0, y0 - H * .05), (ax0, ay0 + W * .05), (W / 2, ay0), (ax1, ay0 + W * .05), (ax1, y0 - H * .05)],
+            scale(mix(stone, (40, 30, 30), .6), k))   # dark alcove
+    cv.poly([(ax0 - u, ay0 + W * .05), (W / 2, ay0 - u), (ax1 + u, ay0 + W * .05), (ax1, ay0 + W * .05), (W / 2, ay0 + u), (ax0, ay0 + W * .05)],
+            scale((200, 160, 70), k))   # gilded arch rim
+    for i, (sw, sh) in enumerate(((.3, .05), (.24, .035), (.18, .02))):   # dais steps
+        _rect(cv, W / 2 - W * sw / 2, y0 - H * sh, W / 2 + W * sw / 2, y0 - H * (sh - .015), scale(stone, k * (1.05 - .04 * i)))
+        _rect(cv, W / 2 - W * sw / 2, y0 - H * sh, W / 2 + W * sw / 2, y0 - H * sh + max(1, .6 * u), scale(stone, k * 1.2))
+    bc = rng.choice([(170, 30, 40), (40, 60, 140), (40, 110, 60)])
+    for bx in (W * .3, W * .7):
+        bw, by0_, by1_ = W * .085, y0 * .06, y0 * .62
+        _rect(cv, bx - bw * .7, by0_ - u, bx + bw * .7, by0_ + .5 * u, scale((90, 60, 40), k))   # pole
+        pts = [(bx - bw / 2, by0_), (bx + bw / 2, by0_), (bx + bw / 2, by1_), (bx, by1_ - bw * .5), (bx - bw / 2, by1_)]
+        cv.poly(pts, scale((210, 170, 70), k))
+        inner = [(bx - bw / 2 + 1.2 * u, by0_ + u), (bx + bw / 2 - 1.2 * u, by0_ + u), (bx + bw / 2 - 1.2 * u, by1_ - 2 * u),
+                 (bx, by1_ - bw * .5 - 1.5 * u), (bx - bw / 2 + 1.2 * u, by1_ - 2 * u)]
+        cv.poly(inner, lambda x, y, bx=bx: scale(bc, k * (.88 + .12 * math.cos((x - bx) / (W * .03)))))
+    cr = rng.choice([(150, 30, 36), (130, 24, 40)])
+    _floor(cv, ctx, "stone", scale(stone, .95), k, seed=27,
+           pools=[(tx, y0 + (H - y0) * .15, W * .18, (H - y0) * .25, .2 if night else .05) for tx, _ in torches])
+
+    def half(y):
+        t = (y - y0) / (H - y0)
+        return W * (.055 + .16 * t)
+    cv.poly([(W / 2 - half(y0) - u, y0), (W / 2 + half(y0) + u, y0), (W / 2 + half(H) + 2 * u, H), (W / 2 - half(H) - 2 * u, H)], scale((200, 160, 70), k))
+    cv.poly([(W / 2 - half(y0), y0), (W / 2 + half(y0), y0), (W / 2 + half(H), H), (W / 2 - half(H), H)],
+            lambda x, y: scale(cr, k * (.85 + .2 * (y - y0) / (H - y0))))
+    if night:
+        warm_night(cv, H)
+    for wx in (W * .03, W * .89):   # pointed windows near the corners
+        ww, wy0_, wy1_ = W * .08, y0 * .14, y0 * .5
+        cv.poly([(wx - u, wy1_ + u), (wx - u, wy0_ + ww * .4), (wx + ww / 2, wy0_ - 1.5 * u), (wx + ww + u, wy0_ + ww * .4), (wx + ww + u, wy1_ + u)], scale(stone, k * .7))
+        cv.poly([(wx, wy1_), (wx, wy0_ + ww * .4), (wx + ww / 2, wy0_), (wx + ww, wy0_ + ww * .4), (wx + ww, wy1_)],
+                lambda x, y: sky_at(scene, (y - wy0_) / (wy1_ - wy0_) * ctx.y0 * .9, ctx.y0))
+        _rect(cv, wx + ww / 2 - .5 * u, wy0_, wx + ww / 2 + .5 * u, wy1_, scale(stone, k * .7))
+    for tx, ty in torches:
+        _rect(cv, tx - .8 * u, ty, tx + .8 * u, ty + 5 * u, (70, 50, 40))
+        for r, a in ((12, .07), (7, .12), (4, .2)):
+            cv.ellipse(tx, ty - 2 * u, r * u, r * u, (255, 170, 80), alpha=a * (1.6 if night else 1))
+        cv.poly([(tx - 1.6 * u, ty), (tx + 1.6 * u, ty), (tx, ty - 4.5 * u)], (255, 150, 50))
+        cv.poly([(tx - .7 * u, ty), (tx + .7 * u, ty), (tx, ty - 2.5 * u)], (255, 236, 150))
+    trace.append("scene: throne room -> stone blocks, banners, torches, dais under an arch, red carpet")
+
+
+# ---------------------------------------------------------------- outdoor biomes
+def jungle(cv, ctx, scene, rng, trace):
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    hz = ctx.haze_color
+    # rule: jungle = layered broadleaf canopy (rounded crowns, saturated greens, misty between layers), hanging vines,
+    # a dark leaf fringe across the top and big broad leaves framing the lower corners; unlike "forest" no pine shapes
+    layers = ((y0 - H * .3, H * .1, (60, 140, 96), .55), (y0 - H * .16, H * .08, (40, 120, 70), .32), (y0 - H * .04, H * .05, (30, 96, 50), .12))
+    for li, (base, amp, col, h) in enumerate(layers):
+        b = _bumps(W, rng.uniform(0, 6), rng.uniform(14, 18) + li * 4, rng.uniform(29, 35) + li * 6)
+        c = L.ground(mix(col, hz, h))
+        _ridge(cv, lambda x, b=b, base=base, amp=amp: base - amp * b(x), base - amp * 1.1, y0 + 2,
+               lambda x, y, c=c, li=li: scale(c, .9 + .2 * fbm(x * .09 * 128 / W, y * .09 * 128 / H, 51 + li)))
+        if li == 0:
+            for _ in range(7):   # pale trunks rising into the far canopy
+                tx = rng.uniform(0, W)
+                cv.capsule(tx, y0, tx + rng.uniform(-1, 1) * u, base - amp * .5, rng.uniform(.6, 1.1) * u, L.ground(mix((120, 110, 90), hz, .5)))
+        if li < 2:
+            for y in range(int(base), int(y0)):
+                a = .18 * (1 - abs(y - base) / max(1, y0 - base))
+                row = cv.px[y]
+                for x in range(W):
+                    p = row[x]
+                    p[0] += (hz[0] - p[0]) * a; p[1] += (hz[1] - p[1]) * a; p[2] += (hz[2] - p[2]) * a
+    ground = lambda x, y: L.ground(mix((44, 90, 40), (24, 58, 26), (y - y0) / (H - y0) * .8 + (fbm(x * .07 * 128 / W, y * .15 * 128 / H, 55) - .5) * .5))
+    cv.rows(y0, H, ground)
+    if scene["time"] != "night":   # light shafts slanting down from the canopy gaps
+        sd = 1 if ctx.sun[0] > W / 2 else -1
+        for _ in range(3):
+            x0 = rng.uniform(.15, .85) * W
+            cv.poly([(x0, 0), (x0 + W * .05, 0), (x0 + W * .05 - sd * W * .2, y0 + H * .1), (x0 - sd * W * .2, y0 + H * .1)], (255, 250, 210), alpha=.07)
+    # top leaf fringe: rounded hanging clumps
+    fr = _bumps(W, rng.uniform(0, 6), 21, 47, .7)
+    top_c = L.ground((26, 74, 40))
+    edge = lambda x: H * (.05 + .1 * fr(x))
+    for y in range(0, int(H * .17)):
+        row = cv.px[y]
+        for x in range(W):
+            if y + .5 < edge(x + .5):
+                c = scale(top_c, .85 + .3 * fbm(x * .12 * 128 / W, y * .12 * 128 / H, 57))
+                p = row[x]
+                p[0], p[1], p[2] = c
+    for _ in range(6):   # hanging vines, kept to the outer thirds
+        vx = rng.choice([rng.uniform(0, .3), rng.uniform(.7, 1)]) * W
+        ln = rng.uniform(.25, .5) * y0
+        pts = [(vx + math.sin(i * .8) * 1.2 * u, edge(vx) - u + ln * i / 8) for i in range(9)]
+        vc = L.ground((40, 100, 50))
+        for i in range(8):
+            cv.capsule(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], .45 * u, vc)
+            if i % 2:
+                cv.ellipse(pts[i][0] + 1.2 * u, pts[i][1], 1.2 * u, .7 * u, L.ground((60, 140, 64)))
+    # rule: big framing leaves fan out of each bottom corner from one root (a banana-plant clump), flat two-tone with
+    # a pale midrib; fanned, not stacked, so they never read as a pine
+    for side in (-1, 1):
+        ox_, oy_ = W / 2 + side * W * .52, H + H * .02
+        for j, ang in enumerate((.35, .75, 1.15)):
+            dx_, dy_ = -side * math.cos(ang), -math.sin(ang)
+            rx, ry = W * rng.uniform(.13, .17), W * .05
+            bx, by = ox_ + dx_ * rx * 1.05, oy_ + dy_ * rx * 1.05
+            rot = math.atan2(dy_, dx_)
+            col = L.ground(rng.choice([(46, 132, 62), (60, 148, 70), (36, 112, 56)]))
+            cv.ellipse(bx, by, rx, ry, col, rot=rot)
+            nx_, ny_ = -dy_, dx_
+            cv.ellipse(bx + nx_ * ry * .35 * side, by + ny_ * ry * .35 * side, rx * .92, ry * .5, scale(col, 1.2), rot=rot)
+            cv.capsule(ox_, oy_, bx + dx_ * rx * .85, by + dy_ * rx * .85, .4 * u, scale(col, 1.4))
+    trace.append("scene: jungle -> misty layered broadleaf canopy, vines, leaf fringe, framing leaves")
+
+
+def swamp(cv, ctx, scene, rng, trace):
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    hz = ctx.haze_color
+    treeline(cv, ctx, rng, (70, 86, 66), y0 + 1, H * .04, .5)
+    # rule: swamp = misty cypress silhouettes (bare, flared bases, hanging moss) far back, murky green water with
+    # duckweed and lily pads, then a muddy reed bank in front where things stand
+    if not _has(scene, "tree", "pine", "palm tree", "dead tree"):
+        for _ in range(rng.randint(7, 10)):
+            tx = rng.uniform(0, W)
+            th = H * rng.uniform(.1, .22)
+            c = L.ground(mix((56, 64, 52), hz, rng.uniform(.4, .6)))
+            cv.poly([(tx - 2.5 * u, y0 + 1), (tx - .8 * u, y0 - th * .3), (tx - .5 * u, y0 - th), (tx + .5 * u, y0 - th), (tx + .8 * u, y0 - th * .3), (tx + 2.5 * u, y0 + 1)], c)
+            for s in (-1, 1):
+                by = y0 - th * rng.uniform(.55, .85)
+                cv.capsule(tx, by, tx + s * th * .25, by - th * .15, .5 * u, c)
+                for m in range(3):   # moss strands
+                    mx = tx + s * th * (.08 + .07 * m)
+                    cv.capsule(mx, by - th * .05 * m, mx, by - th * .05 * m + th * .12, .4 * u, c)
+    shore = y0 + (H - y0) * .42
+    wf, wn = water_colors(scene)
+    murk = (62, 76, 52)
+    sh = lambda x: shore + u * (2 * math.sin(x / W * 7 + 1) + 1.2 * math.sin(x / W * 19))
+    cv.rows(y0 + 1, shore + 4 * u, lambda x, y: L.ground(mix(mix(wf, murk, .55), mix(wn, murk, .6), (y - y0) / (shore - y0))
+                                                           if fbm(x * .1 * 128 / W, y * .3 * 128 / H, 61) < .62 else (70, 100, 46)))
+    for _ in range(int(14 * W / 128)):   # glints
+        wy = rng.uniform(y0 + 2, shore)
+        wx = rng.uniform(0, W)
+        cv.capsule(wx, wy, wx + rng.uniform(1.5, 4) * u, wy, .3 * u, glint(scene), alpha=.35)
+    for _ in range(6):   # lily pads
+        lx, ly = rng.uniform(0, W), rng.uniform(y0 + (shore - y0) * .3, shore - 2 * u)
+        t = (ly - y0) / (H - y0)
+        cv.ellipse(lx, ly, (1.5 + 5 * t) * u, (.6 + 1.8 * t) * u, L.ground((70, 130, 60)))
+    mud = lambda x, y: L.ground(mix((96, 84, 58), (64, 56, 38), (y - shore) / (H - shore) * .8 + (fbm(x * .08 * 128 / W, y * .14 * 128 / H, 63) - .5) * .5))
+    _ridge(cv, sh, shore - 3 * u, H, mud)
+    for _ in range(5):   # puddles on the bank
+        px_, py_ = rng.uniform(0, W), rng.uniform(shore + 5 * u, H - 3 * u)
+        t = (py_ - y0) / (H - y0)
+        cv.ellipse(px_, py_, W * .05 * (t + .3), H * .01 * (t + .3), L.ground(mix(wf, murk, .5)), alpha=.85)
+    # reeds and cattails: clusters at the sides of the shoreline and tall ones in the bottom corners
+    clusters = [(rng.uniform(.02, .25) * W, None, 1.0), (rng.uniform(.75, .98) * W, None, 1.0), (W * .02, H, 2.3), (W * .98, H, 2.3)]
+    for cx, cy, s in clusters:
+        for _ in range(12):
+            x = cx + rng.uniform(-6, 6) * u * s
+            yb = (cy if cy else sh(x)) + rng.uniform(-1, 2) * u
+            ht = rng.uniform(6, 13) * u * s
+            lean = rng.uniform(-1.5, 1.5) * u * s
+            c = L.ground(rng.choice([(90, 120, 50), (110, 130, 60), (70, 100, 44)]))
+            cv.capsule(x, yb, x + lean, yb - ht, .35 * u * min(s, 1.6), c)
+            if rng.random() < .3:
+                cv.capsule(x + lean * .9, yb - ht * .78, x + lean * .97, yb - ht * .93, .9 * u * min(s, 1.6), L.ground((110, 70, 40)))
+    for y in range(int(y0 - H * .05), int(y0 + H * .05)):   # mist band over the water
+        a = .3 * (1 - abs(y - y0) / (H * .05))
+        row = cv.px[y]
+        for x in range(W):
+            p = row[x]
+            p[0] += (hz[0] - p[0]) * a; p[1] += (hz[1] - p[1]) * a; p[2] += (hz[2] - p[2]) * a
+    if scene["time"] == "night":   # fireflies
+        for _ in range(14):
+            fx, fy = rng.uniform(0, W), rng.uniform(y0 - H * .1, shore + H * .05)
+            cv.ellipse(fx, fy, 2 * u, 2 * u, (220, 240, 120), alpha=.15)
+            cv.ellipse(fx, fy, .6 * u, .6 * u, (240, 255, 160))
+    trace.append("scene: swamp -> misty cypresses, murky water, lily pads, mud bank, reeds")
+
+
+def arctic(cv, ctx, scene, rng, trace):
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    hz = ctx.haze_color
+    if scene["time"] == "night" and "aurora" not in scene.get("features", []):
+        _aurora(cv, ctx, rng, .7)   # rule: a polar night sky carries a faint aurora
+    sd = 1 if ctx.sun[0] < W / 2 else -1   # +1: right faces in shade
+    # rule: arctic = flat-topped tabular icebergs and a glacier wall with sheer blue-shaded faces, a dark open-water
+    # lead with floes, then flat blue-white sea ice with pressure ridges and cracks (no trees, no falling snow:
+    # that is "snow")
+    lit = L.ground(mix((246, 250, 255), hz, .2))
+    shade = L.ground(mix((140, 186, 222), hz, .25))
+    gx = W * (.8 if ctx.sun[0] < W / 2 else .2)
+    cv.poly([(gx - W * .32, y0 + 1), (gx - W * .25, y0 - H * .16), (gx - W * .05, y0 - H * .2), (gx + W * .3, y0 - H * .17), (gx + W * .38, y0 + 1)], lit)
+    for i in range(6):   # sheer face crevasses
+        cx = gx - W * .25 + i * W * .1
+        cv.poly([(cx, y0 - H * .15), (cx + W * .03, y0 - H * .16), (cx + W * .02, y0 + 1), (cx - W * .01, y0 + 1)], shade, alpha=.7)
+    for _ in range(2):
+        bx = W * rng.uniform(.05, .45) if gx > W / 2 else W * rng.uniform(.55, .95)
+        bw, bh = W * rng.uniform(.12, .2), H * rng.uniform(.04, .08)
+        cv.poly([(bx - bw / 2, y0 + 1), (bx - bw * .45, y0 - bh), (bx + bw * .45, y0 - bh), (bx + bw / 2, y0 + 1)], lit)
+        cv.poly([(bx + sd * bw * .15, y0 - bh), (bx + sd * bw * .45, y0 - bh), (bx + sd * bw / 2, y0 + 1), (bx + sd * bw * .15, y0 + 1)], shade)
+    lead = y0 + H * .035
+    wf, wn = water_colors(scene)
+    cv.rows(y0 + 1, lead, lambda x, y: L.ground(mix(mix(wn, (30, 70, 120), .4), wf, .25)))
+    for _ in range(8):
+        fx = rng.uniform(0, W)
+        cv.ellipse(fx, rng.uniform(y0 + 2, lead - 1), rng.uniform(1.5, 5) * u, .7 * u, lit)
+
+    def ice(x, y):
+        t = (y - lead) / (H - lead)
+        n = fbm(x * .04 * 128 / W / (t + .3), y * .12 * 128 / H / (t + .3), 71)
+        c = mix((232, 242, 250), (186, 210, 234), .25 + .45 * t + (n - .5) * .5)
+        # rule: pressure ridges = broken noise contour lines, wide and flat (bright crest, blue shadow just below)
+        s_ = t + .3
+        m = fbm(x * .02 * 128 / W / s_, (y - lead) * .09 * 128 / H / s_, 73) - .5
+        m2 = fbm(x * .02 * 128 / W / s_, (y - lead - 1.2 * H / 128 * (1 + 2 * t)) * .09 * 128 / H / s_, 73) - .5
+        if abs(m) < .014:
+            c = mix(c, (252, 254, 255), .7)
+        elif abs(m2) < .014:
+            c = mix(c, (140, 176, 214), .45)
+        return L.ground(c)
+    cv.rows(lead, H, ice)
+    _rect(cv, 0, lead, W, lead + max(1, u), L.ground((250, 253, 255)))
+    for _ in range(3):   # cracks
+        x, y = rng.uniform(0, W), rng.uniform(lead + 3 * u, H * .9)
+        for _s in range(8):
+            t = (y - y0) / (H - y0)
+            nx, ny = x + rng.uniform(2, 6) * u * (t + .4), y + rng.uniform(-1, 1.5) * u
+            cv.capsule(x, y, nx, ny, .35 * u, L.ground((120, 160, 205)))
+            x, y = nx, ny
+    trace.append("scene: arctic -> glacier wall, tabular icebergs, open-water lead, sea ice with ridges and cracks")
+
+
+def volcanic(cv, ctx, scene, rng, trace):
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    hz = ctx.haze_color
+    night = scene["time"] == "night"
+    # rule: volcanic land = a big hazy cone with a glowing crater, lava rivers down its flank and a smoke plume;
+    # black basalt ground split by glowing lava cracks; lava is emissive so night never dims it
+    cx = W * (.62 if ctx.sun[0] < W / 2 else .38)
+    top, tw, bw = y0 - H * .3, W * .06, W * .5
+    crest = lambda x: max(top, top + ((abs(x - cx) - tw) / (bw - tw)) ** .8 * (y0 - top) if abs(x - cx) > tw else top)
+    cone = L.ground(mix((70, 56, 56), hz, .3))
+    sdx = 1 if ctx.sun[0] < W / 2 else -1
+    _ridge(cv, crest, top - 1, y0 + 2, lambda x, y: scale(cone, .8 if (x - cx) * sdx > (y - top) * .1 else 1.0))
+    lava = (255, 120, 30)
+    for r, a in ((.12, .15), (.07, .25)):
+        cv.ellipse(cx, top, W * r, H * r * .6, (255, 120, 40), alpha=a * (1.5 if night else 1))
+    cv.ellipse(cx, top + .5 * u, tw * .9, 1.2 * u, (255, 190, 80))
+    for s in (-1, 1):
+        x, y = cx + s * tw * .4, top + u
+        while y < y0 - u:
+            nx = x + s * rng.uniform(.3, 1.6) * u
+            ny = y + rng.uniform(2, 4) * u
+            if ny > crest(nx) + 1:
+                cv.capsule(x, y, nx, ny, .55 * u, lava)
+            x, y = nx, ny
+    px_, py_ = cx, top - 2 * u
+    drift = rng.choice([-1, 1])
+    for i in range(8):   # smoke plume: puffs growing and drifting
+        r = (3 + i * 1.6) * u
+        px_ += drift * r * .5
+        py_ -= r * .8
+        c = mix((80, 74, 74), (255, 140, 70), .35 * max(0, 1 - i / 3)) if not night else mix((50, 40, 44), (220, 90, 40), .4 * max(0, 1 - i / 3))
+        cv.ellipse(px_, py_, r, r * .8, c, alpha=.8)
+        cv.ellipse(px_ - r * .25, py_ - r * .25, r * .6, r * .5, scale(c, 1.15), alpha=.6)
+    hills(cv, ctx, rng, (52, 46, 48), layers=((-.015, .02, .2),))
+
+    def ground(x, y):
+        t = (y - y0) / (H - y0)
+        s = t + .3
+        n = fbm(x * .05 * 128 / W / s, y * .14 * 128 / H / s, 81)
+        m = abs(fbm(x * .035 * 128 / W / s, y * .1 * 128 / H / s, 83) - .5)
+        rock = L.ground(mix((60, 52, 52), (34, 30, 32), t * .6 + (n - .5) * .6))
+        if m < .011:
+            return (255, 200, 90) if m < .004 else lava
+        if m < .035:
+            return mix(rock, (230, 80, 30), .45 * (1 - (m - .011) / .024))
+        return rock
+    cv.rows(y0, H, ground)
+    for y in range(int(y0 - H * .05), int(y0 + 2)):   # orange heat haze on the horizon
+        a = .3 * (1 - (y0 - y) / (H * .05))
+        row = cv.px[y]
+        for x in range(W):
+            p = row[x]
+            p[0] += (230 - p[0]) * a; p[1] += (110 - p[1]) * a; p[2] += (60 - p[2]) * a
+    for _ in range(int((30 if night else 12) * W / 128)):   # embers
+        ex, ey = rng.uniform(0, W), rng.uniform(0, H)
+        cv.ellipse(ex, ey, .5 * u, .5 * u, (255, 170, 60), alpha=rng.uniform(.5, .9))
+    trace.append("scene: volcanic -> glowing cone with lava and smoke, basalt with lava cracks, embers")
+
+
+def farm(cv, ctx, scene, rng, trace):
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    hz = ctx.haze_color
+    g = (95, 150, 80)
+    hills(cv, ctx, rng, mix(g, (70, 110, 150), .3), layers=((-.07, .04, .42),))
+    treeline(cv, ctx, rng, (45, 95, 60), y0 - H * .03, H * .025, .35)
+    # rule: farm = a small hazy red barn + silo far away on the horizon (one, never centre-stage), crop rows, then a
+    # wooden fence line across the middle ground and pasture in front
+    if not _has(scene, "red barn", "barn", "silo"):
+        bx = W * (.24 if ctx.sun[0] > W / 2 else .76)
+        bw, bh, by = W * .11, H * .05, y0 - H * .02
+        red = L.ground(mix((176, 52, 42), hz, .25))
+        roof = L.ground(mix((96, 70, 66), hz, .25))
+        white = L.ground(mix((240, 236, 226), hz, .25))
+        sx = bx - bw * .7
+        _rect(cv, sx - W * .018, by - H * .1, sx + W * .018, by, L.ground(mix((186, 188, 186), hz, .3)))
+        cv.ellipse(sx, by - H * .1, W * .018, W * .014, L.ground(mix((150, 156, 160), hz, .3)))
+        _rect(cv, bx - bw / 2, by - bh, bx + bw / 2, by, red)
+        cv.poly([(bx - bw * .56, by - bh), (bx - bw * .4, by - bh - H * .03), (bx, by - bh - H * .045), (bx + bw * .4, by - bh - H * .03), (bx + bw * .56, by - bh)], roof)
+        dw = bw * .32
+        _rect(cv, bx - dw / 2, by - bh * .7, bx + dw / 2, by, white)
+        _rect(cv, bx - dw / 2 + .7 * u, by - bh * .7 + .7 * u, bx + dw / 2 - .7 * u, by, red)
+        cv.capsule(bx - dw / 2 + .7 * u, by - bh * .7 + .7 * u, bx + dw / 2 - .7 * u, by, .35 * u, white)
+        cv.capsule(bx + dw / 2 - .7 * u, by - bh * .7 + .7 * u, bx - dw / 2 + .7 * u, by, .35 * u, white)
+    hills(cv, ctx, rng, g, layers=((-.008, .01, .1),))
+    fy = y0 + (H - y0) * .2
+    gold = rng.random() < .5
+
+    def crops(x, y):
+        t = (y - y0) / (H - y0)
+        uu = (x - W * .5) / (t + .04)
+        stripe = math.floor(uu / (W * .07)) % 2
+        c = ((214, 180, 90) if gold else (120, 170, 70)) if x < W * .55 + (y - y0) * .8 else ((110, 160, 64) if gold else (200, 176, 96))
+        return L.ground(scale(c, .86 if stripe else 1.0))
+    cv.rows(y0 + 1, fy, crops)
+
+    def pasture(x, y):
+        t = (y - fy) / (H - fy)
+        n = fbm(x * .03 * 128 / W / (t + .35), y * .09 * 128 / H / (t + .35), 9)
+        return L.ground(mix((125, 180, 84), (60, 112, 46), t * .85 + (n - .5) * .35))
+    cv.rows(fy, H, pasture)
+    if not _has(scene, "fence"):
+        wood = L.ground((156, 120, 86))
+        ph_ = H * .05
+        x = -W * .02
+        while x < W + W * .05:
+            _rect(cv, x, fy - ph_, x + 1.3 * u, fy + u, wood)
+            _rect(cv, x, fy - ph_, x + .5 * u, fy + u, scale(wood, 1.2))
+            x += W * .085
+        for r in (.3, .68):
+            _rect(cv, 0, fy - ph_ * (1 - r), W, fy - ph_ * (1 - r) + 1.1 * u, wood)
+            _rect(cv, 0, fy - ph_ * (1 - r) + 1.1 * u, W, fy - ph_ * (1 - r) + 1.6 * u, scale(wood, .7))
+    trace.append("scene: farm -> far red barn + silo, crop rows, fence line, pasture")
+
+
+def park(cv, ctx, scene, rng, trace):
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    hz = ctx.haze_color
+    night = scene["time"] == "night"
+    # rule: park = faint city towers peeking over a rounded deciduous treeline, a mown lawn with converging stripes,
+    # a curving gravel path, a flower border; the only furniture is two tiny far benches (dropped if the prompt has any)
+    _skyline(cv, ctx, scene, rng, y0 - H * .04, .08, .2, .68, night, wmin=.05, wmax=.1, lit=.4)
+    b = _bumps(W, rng.uniform(0, 6), 17, 37, .6)
+    tc = L.ground(mix((50, 110, 60), hz, .3))
+    _ridge(cv, lambda x: y0 - H * .03 - H * .08 * b(x), y0 - H * .12, y0 + 2,
+           lambda x, y: scale(tc, .88 + .22 * fbm(x * .1 * 128 / W, y * .1 * 128 / H, 91)))
+    b2 = _bumps(W, rng.uniform(0, 6), 31, 53, .7)
+    _ridge(cv, lambda x: y0 + 1 - H * .03 * b2(x), y0 - H * .04, y0 + 2, L.ground(mix((40, 96, 50), hz, .12)))
+    sd = 1 if ctx.sun[0] < W / 2 else -1
+
+    def lawn(x, y):
+        t = (y - y0) / (H - y0)
+        uu = (x - W / 2) / (t + .1)
+        stripe = math.floor(uu / (W * .12)) % 2
+        n = fbm(x * .04 * 128 / W, y * .1 * 128 / H, 93)
+        return L.ground(scale(mix((112, 182, 86), (70, 140, 58), t * .7 + (n - .5) * .3), .93 if stripe else 1.0))
+    cv.rows(y0 + 1, H, lawn)
+    for _ in range(int(40 * W / 128)):   # flower border under the trees
+        fx = rng.uniform(0, W)
+        fy = y0 + rng.uniform(1.5, 3.5) * u
+        cv.ellipse(fx, fy, .6 * u, .5 * u, L.ground(rng.choice([(240, 90, 110), (250, 210, 70), (250, 250, 245), (190, 110, 220)])))
+    pts_l, pts_r = [], []
+    for kk in range(0, 31):
+        t = kk / 30
+        yy = y0 + 2 + (H - y0) * t
+        cx = W * (.45 + sd * .5 * t ** 1.6)
+        half = W * (.008 + .08 * t)
+        pts_l.append((cx - half, yy))
+        pts_r.append((cx + half, yy))
+    cv.poly([(x - u, y) for x, y in pts_l] + [(x + u, y) for x, y in pts_r[::-1]], L.ground((150, 140, 110)))
+    cv.poly(pts_l + pts_r[::-1], lambda x, y: L.ground(mix((222, 210, 180), (196, 182, 150), fbm(x * .1 * 128 / W, y * .15 * 128 / H, 95))))
+    if not _has(scene, "bench", "park bench"):
+        for t in (.06, .16):
+            yy = y0 + 2 + (H - y0) * t
+            cx = W * (.45 + sd * .5 * t ** 1.6) - sd * W * (.03 + .1 * t)
+            bw_, bh_ = W * (.035 + .05 * t), H * (.012 + .02 * t)
+            c = L.ground(mix((90, 70, 50), hz, .35))
+            _rect(cv, cx - bw_ / 2, yy - bh_, cx + bw_ / 2, yy - bh_ * .6, c)
+            _rect(cv, cx - bw_ / 2, yy - bh_ * .45, cx + bw_ / 2, yy - bh_ * .25, c)
+            _rect(cv, cx - bw_ / 2, yy - bh_ * .25, cx - bw_ / 2 + max(1, .6 * u), yy, c)
+            _rect(cv, cx + bw_ / 2 - max(1, .6 * u), yy - bh_ * .25, cx + bw_ / 2, yy, c)
+    trace.append("scene: park -> city peeking over trees, mown lawn, gravel path, flower border, far benches")
+
+
+# ---------------------------------------------------------------- urban / venues
+def rooftop(cv, ctx, scene, rng, trace):
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    night = scene["time"] in ("night",)
+    # rule: rooftop = we stand at roof level, so the skyline rises from below the parapet: far pale towers, nearer
+    # roofs with water towers and vents, then a parapet wall with coping and a gravel roof underfoot
+    _skyline(cv, ctx, scene, rng, y0, .18, .48, .55, night or scene["time"] == "sunset", wmin=.05, wmax=.1)
+    pal = [(150, 110, 96), (186, 160, 126), (120, 130, 150), (170, 150, 140)]
+    _skyline(cv, ctx, scene, rng, y0, .06, .14, .25, night, pal=pal, wmin=.12, wmax=.2, lit=.6)
+    for _ in range(2):   # water towers on neighbouring roofs
+        tx = rng.uniform(.1, .9) * W
+        base = y0 - H * rng.uniform(.06, .1)
+        c = L.ground(mix((96, 70, 56), ctx.haze_color, .3))
+        for lx in (-2.2, 2.2):
+            cv.capsule(tx + lx * u, base, tx + lx * .7 * u, base - 4 * u, .35 * u, c)
+        _rect(cv, tx - 3 * u, base - 10 * u, tx + 3 * u, base - 4 * u, c)
+        cv.poly([(tx - 3.5 * u, base - 10 * u), (tx, base - 13 * u), (tx + 3.5 * u, base - 10 * u)], scale(c, .85))
+    pt = y0 - H * .05
+    par = L.ground(rng.choice([(176, 120, 96), (180, 176, 168)]))
+    cv.rows(pt, y0 + 1, lambda x, y: scale(par, .82 if (x % (6 * u)) < max(1, .5 * u) else .95))
+    _rect(cv, -1, pt - 1.5 * u, W + 1, pt + .5 * u, L.ground((214, 210, 202)))
+    _rect(cv, -1, pt + .5 * u, W + 1, pt + 1.2 * u, scale(par, .6))
+
+    def roof(x, y):
+        t = (y - y0) / (H - y0)
+        n = fbm(x * .2 * 128 / W / (t + .3), y * .4 * 128 / H / (t + .3), 101)
+        return L.ground(mix((128, 126, 128), (96, 94, 100), t * .6 + (n - .5) * .5))
+    cv.rows(y0 + 1, H, roof)
+    trace.append("scene: rooftop -> skyline from roof level, water towers, parapet, gravel roof")
+
+
+def alley(cv, ctx, scene, rng, trace):
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    draw_sky(cv, ctx, scene, rng, trace)
+    night = scene["time"] == "night"
+    vx = W * (.5 + rng.uniform(-.04, .04))
+    ow, oh, gb = W * .07, H * .22, H * .03
+    brick = rng.choice([(150, 76, 58), (130, 70, 60), (170, 100, 70)])
+    lamp = (vx + W * .24, y0 - .45 * W * .24)
+    # rule: alley = two brick walls converging on a vanishing point; brick courses are rays from it and joints
+    # bunch up with distance; sky only as a wedge overhead and a lit street at the far end
+    far = L.ground(mix((200, 180, 150), ctx.haze_color, .5))
+
+    def wall(x, y):
+        s = abs(x - vx)
+        sdw = -1 if x < vx else 1
+        r = (y - y0) / s
+        row = math.floor(r * 22)
+        j = 600 * u / s + .5 * (row % 2)
+        fr, fj = r * 22 - row, j - math.floor(j)
+        tone = .88 + .16 * _hash(int(math.floor(j)), row, 3 if sdw < 0 else 4)
+        c = scale(brick, tone)
+        rowpx = s / 22
+        if rowpx > 1.4 and (fr < .2 or fj < .12 * (s / W * 2.5)):
+            c = mix((150, 140, 128), brick, .3)
+        depth = 1 - min(1, s / (W * .5))
+        v = (1 - .35 * depth) * (1 - .25 * max(0, r) / (gb / ow))
+        if (sdw > 0) == (ctx.sun[0] < W / 2) and scene["time"] != "night":
+            v *= 1.08   # rule: the wall facing the sun is a touch brighter
+        if night:
+            q = 1 - ((x - lamp[0]) / (W * .22)) ** 2 - ((y - lamp[1]) / (H * .3)) ** 2
+            if q > 0:
+                return mix(L.ground(scale(c, v)), scale(c, 1.1), q * .8)
+        return L.ground(scale(c, v))
+
+    def ground(x, y):
+        t = (y - y0) / (H - y0)
+        uu = (x - vx) / (y - y0 + .01) * 4
+        dd = 40 * u / (y - y0 + .01)
+        fu, fd = uu - math.floor(uu + .5 * (math.floor(dd) % 2)), dd - math.floor(dd)
+        tone = .9 + .12 * _hash(int(math.floor(uu)), int(math.floor(dd)), 6)
+        c = scale((120, 116, 112), tone)
+        if t > .12 and ((fu % 1) < .12 or fd < .15):
+            c = scale(c, .78)
+        c = L.ground(scale(c, .8 + .25 * t))
+        if night:
+            q = 1 - ((x - lamp[0] + W * .1) / (W * .25)) ** 2 - ((y - y0 - (H - y0) * .3) / (H * .14)) ** 2
+            if q > 0:
+                c = mix(c, (210, 170, 110), q * .45)
+        return c
+
+    def px(x, y):
+        s = x - vx
+        if abs(s) < ow:
+            if y < y0 - oh:
+                return None if abs(s) < ow * (y0 - y) / oh else wall(x, y)
+            if y < y0 + gb * abs(s) / ow and y <= y0 + gb:
+                return far if y < y0 else mix(far, (100, 100, 100), .4)
+            return ground(x, y)
+        if y < y0 - oh * abs(s) / ow:
+            return None if abs(s) < ow * (y0 - y) / oh else wall(x, y)
+        if y < y0 + gb * abs(s) / ow:
+            return wall(x, y)
+        return ground(x, y)
+    for y in range(H):
+        row = cv.px[y]
+        for x in range(W):
+            c = px(x + .5, y + .5)
+            if c is not None:
+                p = row[x]
+                p[0], p[1], p[2] = c
+    # the lit far street: a pale facade with windows inside the far opening
+    fw = L.ground(mix((180, 150, 120), ctx.haze_color, .4))
+    _rect(cv, vx - ow, y0 - oh * .8, vx + ow, y0, fw)
+    for i in range(3):
+        for j in range(3):
+            wx_ = vx - ow + ow * (.25 + .62 * i)
+            wy_ = y0 - oh * .7 + oh * .22 * j
+            _rect(cv, wx_, wy_, wx_ + ow * .3, wy_ + oh * .1, (255, 214, 130) if night else L.ground(mix((90, 110, 140), fw, .4)))
+    # fire escape on one wall (platform and rail are rays from the vanishing point)
+    fs = -1 if rng.random() < .5 else 1
+    ic = L.ground((44, 40, 42))
+    for (s1, s2, rr) in ((W * .18, W * .36, -.55), (W * .12, W * .2, -.95)):
+        for dr in (0, -.12):
+            cv.capsule(vx + fs * s1, y0 + (rr + dr) * s1, vx + fs * s2, y0 + (rr + dr) * s2, .4 * u, ic)
+        for s in (s1, (s1 + s2) / 2, s2):
+            cv.capsule(vx + fs * s, y0 + rr * s, vx + fs * s, y0 + (rr - .12) * s, .3 * u, ic)
+    cv.capsule(vx + fs * W * .2, y0 - .95 * W * .2, vx + fs * W * .3, y0 - .55 * W * .3, .3 * u, ic)
+    # drainpipe on the other wall and a wall lamp
+    dx_ = vx - fs * W * .3
+    cv.capsule(dx_, y0 - oh * W * .3 / ow, dx_, y0 + gb * W * .3 / ow, .7 * u, L.ground((80, 84, 90)))
+    lx, ly = vx + W * .24, y0 - .45 * W * .24
+    cv.capsule(lx, ly, lx - 2.5 * u, ly, .4 * u, ic)
+    cv.ellipse(lx - 2.5 * u, ly + 1.2 * u, 1.5 * u, 1.2 * u, (255, 220, 140) if night else (180, 180, 170))
+    if night:
+        for r, a in ((10, .08), (5, .15)):
+            cv.ellipse(lx - 2.5 * u, ly + 1.2 * u, r * u, r * u, (255, 200, 120), alpha=a)
+    if not _has(scene, "puddle"):
+        cv.ellipse(vx - W * .08, y0 + (H - y0) * .55, W * .13, (H - y0) * .05, mix(sky_colors(scene)[1], (90, 100, 120), .5), alpha=.55)
+    trace.append("scene: alley -> converging brick walls, sky wedge, far lit street, fire escape, drainpipe, cobbles")
+
+
+def stadium(cv, ctx, scene, rng, trace):
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    night = scene["time"] == "night"
+    yr = y0 - H * .3
+    team = rng.choice([((40, 80, 170), (230, 230, 235)), ((190, 40, 40), (240, 200, 50)), ((40, 130, 70), (240, 240, 240))])
+    crowd = [(230, 190, 160), (190, 140, 110), (120, 80, 60), (240, 240, 240), (40, 40, 50), (200, 50, 50), (60, 90, 180), (240, 200, 60)]
+    # rule: stadium = stands as tiers of team-coloured seat blocks speckled with a crowd (bands, never people), roof
+    # overhang, plain ad boards, then a striped green pitch with white lines; floodlights blaze at night
+    def stands(x, y):
+        tier = int((y - yr) / ((y0 - yr) / 3))
+        ty = (y - yr) % ((y0 - yr) / 3)
+        if ty < max(1, .9 * u):
+            return L.ground((150, 150, 150))
+        sec = int(x / (W * .125))
+        c = team[(sec + tier) % 2]
+        h = _hash(int(x / max(1, u)), int(y / max(1, u)), 11)
+        if h < .5 + .1 * tier:
+            c = crowd[int(h * 97) % len(crowd)]
+        v = .72 + .25 * (y - yr) / (y0 - yr)
+        c = scale(c, v)
+        return mix(L.ground(c), c, .5) if night else L.ground(c)
+    cv.rows(yr, y0 - H * .025, stands)
+    cv.rows(yr - H * .035, yr, lambda x, y: L.ground(scale((70, 74, 82), .8 if (x % (W * .1)) < max(1, u) else 1)))
+    ads = [(40, 90, 200), (230, 230, 235), (220, 60, 50), (60, 160, 80)]
+    cv.rows(y0 - H * .025, y0 + 1, lambda x, y: ads[int(x / (W * .2)) % 4])
+    stripes = rng.choice([(72, 150, 60), (60, 140, 64)])
+
+    def pitch(x, y):
+        t = (y - y0) / (H - y0)
+        d = 1 / (t + .15)
+        c = scale(stripes, .9 if math.floor(d * 1.1) % 2 else 1.04)
+        return mix(L.ground(c), c, .65) if night else L.ground(c)
+    cv.rows(y0 + 1, H, pitch)
+    lc = (240, 245, 240)
+    _rect(cv, 0, y0 + 1.5 * u, W, y0 + 2.2 * u, lc)
+    cv.poly([(W / 2 - .3 * u, y0 + 2 * u), (W / 2 + .3 * u, y0 + 2 * u), (W / 2 + .7 * u, H), (W / 2 - .7 * u, H)], lc)
+    ccy, crx, cry = y0 + (H - y0) * .42, W * .22, (H - y0) * .16
+    cv.fill(lambda x, y: .82 < ((x - W / 2) / crx) ** 2 + ((y - ccy) / cry) ** 2 < 1.0, (W / 2 - crx, ccy - cry, W / 2 + crx, ccy + cry), lc)
+    for fx in (W * .06, W * .94):   # floodlight masts
+        cv.capsule(fx, yr - H * .03, fx, H * .06, .5 * u, L.ground((90, 90, 96)))
+        _rect(cv, fx - 4 * u, H * .02, fx + 4 * u, H * .07, (250, 250, 235) if night else L.ground((200, 200, 205)))
+        if night:
+            for r, a in ((.14, .08), (.08, .14)):
+                cv.ellipse(fx, H * .045, W * r, W * r, (255, 255, 230), alpha=a)
+    trace.append("scene: stadium -> crowd-speckled tiers in team colours, roof, ad boards, striped pitch, floodlights")
+
+
+def station(cv, ctx, scene, rng, trace):
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    night = scene["time"] == "night"
+    vx = W / 2
+    _skyline(cv, ctx, scene, rng, y0 + 1, .04, .1, .6, night, wmin=.04, wmax=.08)
+    # rule: station = looking along the track: a gravel bed with sleepers and two rails converging in the middle,
+    # platforms on both sides with a yellow safety line, canopies on receding columns overhead
+    def X(off, y):   # screen x of a line at lateral offset `off` (fraction of W at the bottom edge) at row y
+        return vx + off * W * (y - y0) / (H - y0)
+
+    def gnd(x, y):
+        t = (y - y0) / (H - y0)
+        if t <= 0:
+            return None
+        o = (x - vx) / (W * t)
+        if abs(o) < .2:
+            n = fbm(x * .2 * 128 / W / (t + .2), y * .4 * 128 / H / (t + .2), 111)
+            return L.ground(mix((120, 108, 96), (84, 76, 70), n))
+        if abs(o) < .225:
+            return L.ground((70, 70, 74))   # platform edge face
+        if abs(o) < .25:
+            return L.ground((240, 196, 40))   # safety line
+        d = 1 / t
+        joint = (d * 1.2) % 1 < .06 and t > .1
+        return L.ground(scale((186, 184, 178), (.86 if joint else 1) * (.9 + .12 * t)))
+    for y in range(int(y0) + 1, H):
+        row = cv.px[y]
+        for x in range(W):
+            c = gnd(x + .5, y + .5)
+            if c is not None:
+                p = row[x]
+                p[0], p[1], p[2] = c
+    z = 1.0
+    while z < 30:   # sleepers
+        y = y0 + (H - y0) / z
+        th = max(.8, 2.4 * u / z)
+        _rect(cv, X(-.16, y), y - th, X(.16, y), y, L.ground((96, 72, 54)))
+        z += .45 * z ** .5
+    for off in (-.1, .1):
+        cv.poly([(vx + off * W * .02, y0 + .02 * (H - y0)), (X(off, H) - u, H), (X(off, H) + u, H)], L.ground((200, 200, 206)))
+    ca = L.ground(mix((70, 78, 90), ctx.haze_color, .2))
+    for s in (-1, 1):   # canopies + receding columns
+        for z in (1.0, 1.6, 2.6, 4.2, 6.8, 11.0):
+            cx = vx + s * W * .4 / z
+            yf = y0 + (H - y0) / z
+            yt = y0 - H * .6 / z
+            cv.poly([(cx - 1.3 * u / z ** .5, yt), (cx + 1.3 * u / z ** .5, yt), (cx + 1.3 * u / z ** .5, yf), (cx - 1.3 * u / z ** .5, yf)], scale(ca, .9))
+        a, b = 1.3, .03
+        pts = [(vx + s * W * .16 * a, y0 - H * .6 * a), (vx + s * W * .75 * a, y0 - H * .6 * a), (vx + s * W * .75 * b, y0 - H * .6 * b), (vx + s * W * .16 * b, y0 - H * .6 * b)]
+        cv.poly(pts, ca)
+        fas = [(vx + s * W * .16 * a, y0 - H * .6 * a), (vx + s * W * .16 * b, y0 - H * .6 * b), (vx + s * W * .16 * b, y0 - H * .52 * b), (vx + s * W * .16 * a, y0 - H * .52 * a)]
+        for z in (1.15, 1.5, 2.0, 2.7, 3.7, 5.2, 7.5, 11.0):   # rule: transverse roof beams bunch up with distance
+            yb = y0 - H * .6 / z
+            _rect(cv, min(vx + s * W * .16 / z, vx + s * W * .75 / z), yb - max(.6, 1.2 * u / z ** .5),
+                  max(vx + s * W * .16 / z, vx + s * W * .75 / z), yb, scale(ca, .72))
+        cv.poly(fas, mix(ca, (220, 220, 214), .45))
+        if night:
+            for z in (1.3, 2.1, 3.4, 5.5):
+                lx, ly = vx + s * W * .2 / z, y0 - H * .5 / z
+                cv.ellipse(lx, ly, 3 * u / z ** .5, 3 * u / z ** .5, (255, 240, 200), alpha=.25)
+                cv.ellipse(lx, ly, 1 * u / z ** .5, .6 * u / z ** .5, (255, 250, 230))
+    trace.append("scene: station -> converging track with sleepers, platforms with safety lines, canopies on columns")
+
+
+def airport(cv, ctx, scene, rng, trace):
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    night = scene["time"] == "night"
+    hz = ctx.haze_color
+    # rule: airport = a long low terminal with a glass band and one control tower far away, grass either side of a
+    # wide runway converging to the horizon with dashed centreline, threshold bars and edge lights
+    side = 1 if ctx.sun[0] < W / 2 else -1
+    tx0 = W * (.05 if side > 0 else .45)
+    body = L.ground(mix((206, 206, 210), hz, .45))
+    glass = (250, 220, 150) if night else L.ground(mix((100, 130, 160), hz, .4))
+    _rect(cv, tx0, y0 - H * .045, tx0 + W * .5, y0 + 1, body)
+    _rect(cv, tx0 + u, y0 - H * .035, tx0 + W * .5 - u, y0 - H * .02, glass)
+    twx = tx0 + (W * .58 if side > 0 else -W * .08)
+    _rect(cv, twx - W * .012, y0 - H * .17, twx + W * .012, y0 + 1, body)
+    cv.poly([(twx - W * .03, y0 - H * .2), (twx + W * .03, y0 - H * .2), (twx + W * .022, y0 - H * .165), (twx - W * .022, y0 - H * .165)], glass)
+    _rect(cv, twx - W * .032, y0 - H * .21, twx + W * .032, y0 - H * .2, body)
+
+    def gnd(x, y):
+        t = (y - y0) / (H - y0)
+        o = (x - W / 2) / (W * (t + .02))
+        if abs(o) < .7:
+            n = fbm(x * .1 * 128 / W / (t + .2), y * .3 * 128 / H / (t + .2), 121)
+            c = mix((92, 94, 100), (70, 72, 78), n)
+            d = 1 / (t + .02)
+            if abs(o) > .66:
+                c = (230, 230, 226)   # edge line
+            elif abs(o) < .025 and (d * .5) % 1 < .5:
+                c = (240, 240, 236)   # centreline dashes
+            elif t > .82 and abs(o) > .12 and (abs(o) * 20) % 1 < .5:
+                c = (236, 236, 232)   # threshold bars
+            return L.ground(c)
+        n = fbm(x * .04 * 128 / W / (t + .3), y * .1 * 128 / H / (t + .3), 123)
+        return L.ground(mix((130, 170, 90), (80, 130, 60), t * .7 + (n - .5) * .3))
+    cv.rows(y0 + 1, H, gnd)
+    z = 1.0
+    while z < 40:   # edge lights
+        y = y0 + (H - y0) / z
+        t = (y - y0) / (H - y0)
+        for s in (-1, 1):
+            lx = W / 2 + s * .74 * W * (t + .02)
+            r = max(.6, 1.2 * u * t)
+            if night:
+                cv.ellipse(lx, y, r * 3, r * 3, (255, 230, 160), alpha=.25)
+            cv.ellipse(lx, y, r, r, (255, 240, 200) if night else (230, 230, 210))
+        z += .5 * z ** .6
+    trace.append("scene: airport -> terminal + control tower, runway with markings and edge lights, grass")
+
+
+SCENES.update({"restaurant": restaurant, "cafe": cafe, "library": library, "classroom": classroom, "supermarket": supermarket,
+               "garage": garage, "cave": cave, "throne room": throne_room, "jungle": jungle, "swamp": swamp, "arctic": arctic,
+               "volcanic": volcanic, "farm": farm, "park": park, "rooftop": rooftop, "alley": alley, "stadium": stadium,
+               "station": station, "airport": airport})
+HORIZON.update({"restaurant": .55, "cafe": .55, "library": .56, "classroom": .55, "supermarket": .56, "garage": .55, "cave": .56,
+                "throne room": .56, "jungle": .56, "swamp": .5, "arctic": .5, "volcanic": .55, "farm": .5, "park": .5,
+                "rooftop": .6, "alley": .55, "stadium": .5, "station": .5, "airport": .55})
+INDOOR |= {"restaurant", "cafe", "library", "classroom", "supermarket", "garage", "cave", "throne room"}
+
+
 def features(cv, ctx, scene, rng, trace):
     """Scenery features named in the prompt, drawn after the setting and before objects."""
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     u = H / 128.0
     fs = scene.get("features", [])
-    if "waterfall" in fs and scene["place"] not in ("room", "table", "kitchen", "bathroom", "bedroom", "office", "studio", "space"):
+    if "waterfall" in fs and scene["place"] not in INDOOR | {"space"}:
         # rule: a waterfall = a dark cliff with a white-blue cascade falling into a foaming pool
         wx = W * (.7 if ctx.sun[0] < W / 2 else .3)
         top, bot = y0 - H * .3, y0 + (H - y0) * .25
@@ -912,18 +2214,7 @@ def features(cv, ctx, scene, rng, trace):
                 return ri <= d <= ro and y < y0
             cv.fill(inside, (cx - ro, y0 - ro, cx + ro, y0), c, .55)
     if "aurora" in fs:
-        # rule: aurora = curtains of vertical light hanging from a wavy top edge, bright at the top and fading
-        # downward, green with a violet fringe; shimmer comes from per-column brightness
-        for k, (col, a0) in enumerate((((90, 240, 160), .55), ((150, 120, 240), .3))):
-            base = y0 * (.18 + .14 * k)
-            ph = rng.uniform(0, 6)
-            for x in range(0, W):
-                yy = base + math.sin(x / W * 5 + ph) * H * .05 + math.sin(x / W * 13 + ph) * H * .015
-                shimmer = .55 + .45 * abs(math.sin(x * .7 + ph) * math.sin(x * .23))
-                ln = H * (.14 + .06 * math.sin(x / W * 9 + ph))
-                for j in range(4):
-                    cv.poly([(x, yy + ln * j / 4), (x + 1, yy + ln * j / 4), (x + 1, yy + ln * (j + 1) / 4), (x, yy + ln * (j + 1) / 4)],
-                            col, alpha=a0 * shimmer * (1 - j / 4) ** 1.3)
+        _aurora(cv, ctx, rng)
     if "meteor" in fs:
         x, y = W * .7, y0 * .15
         cv.capsule(x, y, x - W * .3, y + y0 * .2, .8 * u, (255, 250, 220), alpha=.7)
@@ -941,12 +2232,12 @@ def features(cv, ctx, scene, rng, trace):
             nx, ny = x + rng.uniform(-4, 4) * u, y + rng.uniform(4, 8) * u
             cv.capsule(x, y, nx, ny, .6 * u, (255, 255, 230))
             x, y = nx, ny
-    if "clouds" in fs and scene["place"] not in ("room", "table", "kitchen", "bathroom", "bedroom", "office", "studio", "space", "underwater"):
+    if "clouds" in fs and scene["place"] not in INDOOR | {"space", "underwater"}:
         pal = cloud_palette(scene)
         for i in range(3):
             cx, cy = (i + rng.uniform(.25, .75)) / 3 * W, rng.uniform(.18, .6) * y0
             cumulus(cv, ctx, cx, cy, rng.uniform(.24, .34) * W, rng, pal)
-    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert"):
+    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle"):
         # rule: a river winds from the horizon to the bottom edge, widening with nearness
         top, hor = sky_colors(scene)
         pts_l, pts_r = [], []
@@ -967,7 +2258,7 @@ def features(cv, ctx, scene, rng, trace):
             yy = y0 + (H - y0) * t
             cx = W * (.5 + .22 * math.sin(t * 3.2 + 1))
             cv.capsule(cx - W * .05 * t, yy, cx + W * .03 * t, yy, .35 * u, glint(scene), alpha=.5)
-    if "path" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert"):
+    if "path" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle"):
         pts_l, pts_r = [], []
         for k in range(0, 31):
             t = k / 30

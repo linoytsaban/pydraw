@@ -245,7 +245,11 @@ def parse(text, trace):
                              ("under the sea", "place", "underwater"), ("under water", "place", "underwater"),
                              ("under the ocean", "place", "underwater"), ("bottom of the ocean", "place", "underwater"),
                              ("ocean floor", "place", "underwater"), ("living room", "place", "room"),
-                             ("in space", "place", "space"), ("tennis court", "place", "court"), ("basketball court", "place", "court"), ("at night", "time", "night")):
+                             ("throne room", "place", "throne room"), ("space station", "place", "space"),
+                             ("gas station", "place", "street"), ("fire station", "place", "street"), ("police station", "place", "street"),
+                             ("train station", "place", "station"), ("railway station", "place", "station"), ("bus station", "place", "street"),
+                             ("coffee shop", "place", "cafe"), ("coffeeshop", "place", "cafe"), ("ice cream shop", "place", "cafe"),
+                             ("volcanic landscape", "place", "volcanic"), ("in space", "place", "space"), ("tennis court", "place", "court"), ("basketball court", "place", "court"), ("at night", "time", "night")):
         if phrase in joined:
             if phrase == "black and white":
                 after = joined.split("black and white", 1)[1].split()
@@ -586,6 +590,10 @@ def parse(text, trace):
             continue
         if t in SETTINGS:
             k, v = SETTINGS[t]
+            # rule: a generic place word ("landscape", "scenery", "room") never overrides a specific one
+            if k == "place" and scene.get("place") and t in ("landscape", "scenery", "room", "outdoors", "outside", "inside", "indoors", "hills"):
+                i += 1
+                continue
             scene[k] = v
             trace.append("understand: '%s' -> setting %s=%s" % (t, k, v))
             i += 1
