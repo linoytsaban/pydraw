@@ -675,7 +675,7 @@ def draw_peach(cv, ctx, inst):
 
 
 # ================================================================ vegetables
-@concept("tomato", height=.065, aspect=1.15, row="front", setting="table", on_top=1.0,
+@concept("tomato", height=.065, aspect=1.25, row="front", setting="table", on_top=1.0,
          synonyms=["cherry tomato"], default_color=(225, 40, 30))
 def draw_tomato(cv, ctx, inst):
     L, h, x, y = ctx.L, inst.h, inst.x, inst.y
@@ -688,11 +688,17 @@ def draw_tomato(cv, ctx, inst):
     lit_ellipse(cv, L, x, cy + h * .02, w * .75, h * .47, c)
     top = cy - h * .4
     cal = (60, 135, 45)
-    for k in range(5):
-        a = -math.pi / 2 + (k - 2) * .62 + math.pi * (k % 2) * 0
-        ang = math.pi * (.15 + .7 * k / 4)
-        ex, ey = x - math.cos(ang) * w * .5, top + math.sin(ang) * h * .16 + h * .02
-        cv.poly([(x - w * .08, top), (ex, ey), (x + w * .08, top + h * .04)], L.shade(cal, 0, -.6, .8))
+    for dx in (-.3, .3):   # lobe creases
+        cv.capsule(x + dx * w, top + h * .1, x + dx * w * 1.15, cy + h * .25, max(.4, w * .03), darker(c, .8), alpha=.35)
+    # rule: the calyx is a big flat green STAR of six sepals radiating all round the stem dimple (seen from slightly
+    # above) -- a single leaf on a stalk would say apple
+    tc = top + h * .05
+    cal = (70, 165, 50)
+    for k in range(6):
+        ang = k * math.pi / 3 + .3
+        ex, ey = x + math.cos(ang) * w * .68, tc + math.sin(ang) * h * .2
+        px_, py_ = -math.sin(ang) * w * .14, math.cos(ang) * h * .06
+        cv.poly([(x + px_, tc + py_), (ex, ey), (x - px_, tc - py_)], L.shade(cal, 0, -.6, .8))
     lit_capsule(cv, L, x, top, x + w * .06, top - h * .14, max(.7, w * .06), cal)
     hl(cv, L, x + (w * .38 if L.d[0] > 0 else -w * .38), cy - h * .2, w * .14, h * .1, .65)
 
@@ -819,7 +825,7 @@ def draw_noodles(cv, ctx, inst):
             cv.ellipse(px, py, max(.6, w * .05), max(.6, h * .03), lighter(c, .65))
 
 
-@concept("sushi", height=.045, aspect=1.6, row="front", setting="table", on_top=1.0,
+@concept("sushi", height=.055, aspect=1.6, row="front", setting="table", on_top=1.0,
          synonyms=["nigiri", "maki", "sushi roll", "salmon nigiri"], default_color=(250, 130, 70))
 def draw_sushi(cv, ctx, inst):
     L, h, x, y = ctx.L, inst.h, inst.x, inst.y
@@ -845,6 +851,10 @@ def draw_sushi(cv, ctx, inst):
         return L.shade(b, u * .6, v * .7 - .3, .8)
     pts = [(x - w * .98, y - h * .4)] + [(x - w * .98 + w * 1.96 * i / 12, y - h * (.62 + .36 * math.sin(math.pi * i / 12))) for i in range(13)] + [(x + w * .98, y - h * .4), (x + w * .9, y - h * .3), (x - w * .9, y - h * .3)]
     cv.poly(pts, fish)
+    # rule: a black nori band wrapped round the middle of the nigiri is the sushi signature at small sizes
+    bw_ = max(w * .16, 1.2 * getattr(cv, "unit", 1))
+    band = [(x - bw_, y - h * .97), (x + bw_, y - h * .97), (x + bw_ * 1.05, y - h * .02), (x - bw_ * 1.05, y - h * .02)]
+    cv.poly(band, lambda px, py: L.shade((32, 42, 34), (px - x) / (bw_ * 3), -.3, .9))
 
 
 @concept("taco", height=.08, aspect=1.5, row="front", setting="table", on_top=1.0,
@@ -877,7 +887,7 @@ def draw_taco(cv, ctx, inst):
 
 
 # ================================================================ sweets
-@concept("chocolate", height=.03, aspect=2.4, row="front", setting="table", on_top=1.0,
+@concept("chocolate", height=.045, aspect=2.0, row="front", setting="table", on_top=1.0,
          synonyms=["chocolate bar", "bar of chocolate", "candy bar"], default_color=(200, 35, 45))
 def draw_chocolate(cv, ctx, inst):
     L, h, x, y = ctx.L, inst.h, inst.x, inst.y
@@ -887,18 +897,20 @@ def draw_chocolate(cv, ctx, inst):
     w = inst.w / 2
     f = f_of(inst)
     choc = (105, 60, 35) if inst.color not in ("white", "cream") else (245, 235, 210)
+    if inst.color in ("red", "orange", "crimson", "scarlet", "maroon"):
+        choc = (34, 21, 15)   # rule: dark chocolate next to a red/orange wrapper, so the colour pass can't pull it into the wrapper hue
     # bar lies flat, seen from above: a slab (top face + thin front face), left part unwrapped showing the grid
-    top, mid, bot = y - h, y - h * .3, y
+    top, mid, bot = y - h, y - h * .24, y   # rule: steeper top view = bigger visible grid face, still a bar
     X = lambda u: x + f * u * w
     cv.poly([(X(-1), mid), (X(1), mid), (X(1), bot), (X(-1), bot)], L.shade(scale(choc, .75), 0, .3, .9))
     cv.poly([(X(-1), top), (X(1), top), (X(1), mid), (X(-1), mid)], L.shade(choc, 0, -.6, .8))
     # rule: squares grid (raised blocks with dark grooves) = chocolate bar
     for i in range(5):
-        for j in range(2):
+        for j in range(3):
             u0, u1 = -1 + i * .26 + .03, -1 + (i + 1) * .26 - .03
-            v0 = top + (mid - top) * (j / 2) + h * .04
-            v1 = top + (mid - top) * ((j + 1) / 2) - h * .04
-            cv.poly([(X(u0), v0), (X(u1), v0), (X(u1), v1), (X(u0), v1)], L.shade(lighter(choc, .12), 0, -.5, .85))
+            v0 = top + (mid - top) * (j / 3) + h * .03
+            v1 = top + (mid - top) * ((j + 1) / 3) - h * .03
+            cv.poly([(X(u0), v0), (X(u1), v0), (X(u1), v1), (X(u0), v1)], L.shade(lighter(choc, .12) if choc[0] > 40 else scale(choc, 1.3), 0, -.5, .85))
     # silver foil edge, then the wrapper sleeve covering the right side
     cv.poly([(X(w0 - .06), top - h * .04), (X(w0 + .02), top - h * .04), (X(w0), bot + h * .02), (X(w0 - .08), bot + h * .02)], L.shade((215, 218, 225), 0, -.5, .8))
     cv.poly([(X(w0), top - h * .08), (X(1.02), top - h * .08), (X(1.02), mid), (X(w0), mid)], L.shade(wrap, 0, -.6, .8))
@@ -1019,7 +1031,7 @@ def draw_tea(cv, ctx, inst):
     steam(cv, bx, top - ry, h * 1.1, n=2)
 
 
-@concept("bouquet", height=.4, aspect=.75, row="front", setting="table", on_top=1.0,
+@concept("bouquet", height=.45, aspect=.9, row="front", setting="table", on_top=1.0,
          synonyms=["bouquet of flowers", "bunch of flowers", "flower bouquet", "posy", "bouquet of roses"],
          default_color=(230, 40, 70))
 def draw_bouquet(cv, ctx, inst):
@@ -1032,31 +1044,33 @@ def draw_bouquet(cv, ctx, inst):
     else:
         cols = [(230, 40, 70), (250, 140, 180), (250, 210, 50), (250, 250, 245)]
     paper = (230, 205, 160) if inst.color not in ("tan", "beige", "brown") else (240, 240, 235)
-    # stems poking out of the bottom of the cone
-    for k in (-1, 0, 1):
-        cv.capsule(x + k * w * .06, y - h * .1, x + k * w * .1, y, max(.6, w * .04), (70, 130, 50))
-    # leaves behind the heads
-    for a in (-2.7, -.45, -2.2, -.95):
-        leaf(cv, L, x, y - h * .5, h * .42, a, (60, 140, 55), .45)
-    # flower heads in a dome (rule: round heads with a darker centre spiral = roses at small size)
-    heads = [(-.62, .62), (.62, .62), (-.32, .84), (.32, .84), (0, .7)]
+    # rule: a bouquet = a wide fan of MANY small flowers (petal rings with contrasting centres, not round scoops)
+    # bristling with pointed leaves above a narrow paper wrap, plus a bundle of stems below -- a few big round heads
+    # on a cone read as an ice-cream cone
+    for k in (-1, -.4, .4, 1):
+        cv.capsule(x + k * w * .05, y - h * .12, x + k * w * .14, y, max(.6, w * .035), (70, 130, 50))
+    for a in (-2.85, -.3, -2.45, -.7, -1.57):
+        leaf(cv, L, x, y - h * .5, h * .5, a, (60, 140, 55), .38)
+    heads = [(-.72, .56), (.72, .56), (-.5, .74), (.5, .74), (-.22, .88), (.22, .88), (0, .66), (-.3, .6), (.3, .6)]
     for i, (u, v) in enumerate(heads):
         hc = cols[i % len(cols)]
-        hx, hy = x + u * w * .85, y - h * v
-        r = w * .33
-        cv.ellipse(hx, hy, r * 1.08, r * 1.08, scale(hc, .55))
-        lit_ellipse(cv, L, hx, hy, r, r, hc)
-        cv.ellipse(hx, hy, r * .45, r * .45, scale(hc, .7))
-        cv.ellipse(hx - r * .1, hy - r * .1, r * .18, r * .18, lighter(hc, .25))
+        hx, hy = x + u * w, y - h * v
+        r = w * .2
+        daisy = i % 3 == 2 and not inst.color
+        for pk in range(6):   # petals
+            pa = pk * math.pi / 3 + i
+            cv.ellipse(hx + math.cos(pa) * r * .55, hy + math.sin(pa) * r * .55, r * .5, r * .5, scale(hc, .62))
+            lit_ellipse(cv, L, hx + math.cos(pa) * r * .5, hy + math.sin(pa) * r * .5, r * .44, r * .44, hc)
+        cv.ellipse(hx, hy, r * .38, r * .38, (245, 200, 50) if daisy or hc[0] > 240 and hc[1] > 240 else scale(hc, .6))
     # wrapping paper cone: wide top with folded flaps, point at the bottom, ribbon bow
-    top = y - h * .55
-    cone = [(x - w * .95, top - h * .08), (x - w * .55, top + h * .02), (x, top - h * .03), (x + w * .55, top + h * .02),
-            (x + w * .95, top - h * .08), (x + w * .1, y - h * .08), (x - w * .1, y - h * .08)]
-    cv.poly(cone, cyl_shade(L, paper, x, w * .95))
-    cv.poly([(x, top - h * .03), (x + w * .55, top + h * .02), (x + w * .95, top - h * .08), (x + w * .1, y - h * .08)],
-            cyl_shade(L, scale(paper, .88), x, w * .95))
+    top = y - h * .5
+    cone = [(x - w * .6, top - h * .06), (x - w * .35, top + h * .02), (x, top - h * .02), (x + w * .35, top + h * .02),
+            (x + w * .6, top - h * .06), (x + w * .1, y - h * .12), (x - w * .1, y - h * .12)]
+    cv.poly(cone, cyl_shade(L, paper, x, w * .6))
+    cv.poly([(x, top - h * .02), (x + w * .35, top + h * .02), (x + w * .6, top - h * .06), (x + w * .1, y - h * .12)],
+            cyl_shade(L, scale(paper, .88), x, w * .6))
     ribbon = (200, 30, 60) if inst.color not in ("red", "crimson", "scarlet", "maroon", "pink") else (250, 250, 245)
-    by = y - h * .28
+    by = y - h * .2
     for s in (-1, 1):
-        cv.poly([(x, by), (x + s * w * .3, by - h * .07), (x + s * w * .3, by + h * .07)], ribbon)
+        cv.poly([(x, by), (x + s * w * .25, by - h * .06), (x + s * w * .25, by + h * .06)], ribbon)
     lit_ellipse(cv, L, x, by, w * .07, w * .07, ribbon)

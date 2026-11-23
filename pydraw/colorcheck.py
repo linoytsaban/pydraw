@@ -61,10 +61,19 @@ def enforce(cv, oid, word, trace, concept=""):
     # so a borderline orange is corrected before it turns brown
     def later(p):
         return (p[0] * .9, p[1] * .86, p[2] * .9)
+
+    def strict_name(p):
+        n = name_of(p)
+        if n == "red":   # rule: a dark or desaturated red reads as brown to a viewer; check it strictly
+            r, g, b = p[0] / 255, p[1] / 255, p[2] / 255
+            v = max(r, g, b)
+            if v < .62:
+                return "brown"
+        return n
     for attempt in range(2):
         names = {}
         for x, y in pts:
-            n = name_of(later(px[y][x]))
+            n = strict_name(later(px[y][x]))
             names.setdefault(n, []).append((x, y))
         cov = len(names.get(target, [])) / len(pts)
         # rule: colours a viewer would confuse with the target (pink for red, brown for orange) are pulled to it first

@@ -277,38 +277,44 @@ def draw_violin(cv, ctx, inst):
     L, x, y, w, h = ctx.L, inst.x, inst.y, inst.w, inst.h
     c = color_of(inst)
     u = U(cv)
-    vx = x - w * .1
-    # bow behind, diagonal (rule: the bow is what separates a violin from a small guitar)
-    bx0, by0, bx1, by1 = x + w * .48, y - h * .02, x + w * .12, y - h * .98
-    cv.capsule(bx0, by0, bx1, by1, lw(cv, w * .022), (70, 40, 22))
-    cv.capsule(bx0 - w * .05, by0 - h * .02, bx1 - w * .04, by1 + h * .04, max(.4, u * .45), (240, 235, 215))
-    cv.poly(quad(bx0 - w * .07, by0 - h * .06, bx0 + w * .01, by0 - h * .015), INK)
-    # neck, scroll
-    nw = lw(cv, w * .055)
-    cv.poly(quad(vx - nw, y - h * .9, vx + nw, y - h * .45), (30, 26, 26))
-    lit_ellipse(cv, L, vx, y - h * .94, w * .07, h * .045, scale(c, .85))
-    cv.ellipse(vx + w * .015, y - h * .94, w * .03, h * .02, scale(c, .5))
-    for k in range(2):
-        py = y - h * (.88 - k * .04)
-        cv.capsule(vx - nw * 2.6, py, vx + nw * 2.6, py, lw(cv, h * .008), (40, 30, 26))
-    # rule: violin body: rounder bouts with a deep C-waist, a dark rim, f-holes instead of a round hole
-    edge = scale(c, .55)
-    for cy, rx, ry in ((y - h * .2, w * .3, h * .15), (y - h * .43, w * .25, h * .12)):
-        lit_ellipse(cv, L, vx, cy, rx, ry, edge)
-    for cy, rx, ry in ((y - h * .2, w * .275, h * .135), (y - h * .43, w * .225, h * .105)):
-        lit_ellipse(cv, L, vx, cy, rx, ry, c)
-    cv.poly(quad(vx - w * .15, y - h * .4, vx + w * .15, y - h * .24), L.shade(c, 0, 0, 1))
-    for s in (-1, 1):
-        cv.ellipse(vx + s * w * .2, y - h * .315, w * .06, h * .045, edge)
-    # fingerboard (black) down to the bridge area, tailpiece
-    cv.poly(quad(vx - nw, y - h * .5, vx + nw * .9, y - h * .3), (28, 24, 24))
-    cv.poly([(vx - nw * 1.2, y - h * .2), (vx + nw * 1.2, y - h * .2), (vx + nw * .7, y - h * .08), (vx - nw * .7, y - h * .08)], (28, 24, 24))
-    for s in (-1, 1):
-        fx = vx + s * w * .11
-        cv.capsule(fx, y - h * .3, fx - s * w * .01, y - h * .19, max(.4, u * .45), (35, 20, 14))
-    cv.capsule(vx - w * .1, y - h * .245, vx + w * .1, y - h * .245, max(.4, u * .5), (225, 200, 160))
-    for dx in (-.5, .5):
-        cv.capsule(vx + nw * dx, y - h * .1, vx + nw * dx, y - h * .9, max(.3, u * .3), (235, 230, 220), alpha=.6)
+    f = -1 if inst.facing == "left" else 1
+    # rule: a violin is drawn lying tilted on the table with its bow crossing it in an X -- standing upright on the
+    # floor at furniture scale it reads as a cello
+    ang = math.radians(32)
+    dx_, dy_ = f * math.cos(ang), -math.sin(ang)
+    nx_, ny_ = -dy_ * f, dx_ * f
+    Lv = min(w / (math.cos(ang) + .36 * math.sin(ang)), h / (math.sin(ang) + .36 * math.cos(ang))) * .98
+    ox, oy = x, y - h * .5
+    P = lambda s_, t_: (ox + (dx_ * s_ + nx_ * t_) * Lv, oy + (dy_ * s_ + ny_ * t_) * Lv)
+    rot = math.atan2(dy_, dx_)
+    # bow behind, on the opposite diagonal
+    b0, b1 = (x - f * w * .42, y - h * .92), (x + f * w * .44, y - h * .06)
+    cv.capsule(*b0, *b1, lw(cv, Lv * .012), (92, 52, 28))
+    cv.capsule(b0[0], b0[1] + h * .035, b1[0] - f * w * .03, b1[1], max(.4, u * .45), (240, 235, 215))
+    cv.ellipse(b1[0] - f * w * .04, b1[1] - h * .03, Lv * .03, Lv * .016, INK, rot=math.atan2(b1[1] - b0[1], b1[0] - b0[0]))
+    edge = scale(c, .5)
+    # rule: body = two rounded bouts joined by a narrow C-waist (figure-of-eight), dark rim
+    for k, col in ((1.08, edge), (1.0, c)):
+        for s_, ra, rb in ((-.29, .14, .155), (-.06, .11, .125), (-.17, .09, .095)):
+            X, Y = P(s_, 0)
+            lit_ellipse(cv, L, X, Y, ra * Lv * k, rb * Lv * k, col, rot=rot)
+    # neck + pegbox + scroll
+    cv.capsule(*P(.07, 0), *P(.4, 0), lw(cv, Lv * .028), scale(c, .8))
+    X, Y = P(.44, 0)
+    lit_ellipse(cv, L, X, Y, Lv * .045, Lv * .04, scale(c, .85))
+    cv.ellipse(X, Y, Lv * .02, Lv * .02, scale(c, .45))
+    for s_ in (.37, .41):
+        cv.capsule(*P(s_, -.05), *P(s_, .05), lw(cv, Lv * .012, .5), INK)
+    # fingerboard, tailpiece, chinrest, bridge, f-holes, strings
+    cv.capsule(*P(-.2, 0), *P(.34, 0), lw(cv, Lv * .03), (28, 24, 24))
+    cv.capsule(*P(-.42, 0), *P(-.3, 0), lw(cv, Lv * .035), (28, 24, 24))
+    X, Y = P(-.39, .09)
+    cv.ellipse(X, Y, Lv * .05, Lv * .035, (36, 30, 28), rot=rot)
+    cv.capsule(*P(-.225, -.07), *P(-.225, .07), lw(cv, Lv * .01, .5), (230, 205, 160))
+    for t_ in (-.075, .075):
+        cv.capsule(*P(-.24, t_), *P(-.12, t_), lw(cv, Lv * .009, .45), (35, 20, 14))
+    for t_ in (-.012, .012):
+        cv.capsule(*P(-.32, t_), *P(.38, t_), max(.3, u * .3), (235, 230, 220), alpha=.6)
 
 
 def draw_drum(cv, ctx, inst):
@@ -629,25 +635,50 @@ def draw_chest(cv, ctx, inst):
     L, x, y, w, h = ctx.L, inst.x, inst.y, inst.w, inst.h
     c = color_of(inst)
     u = U(cv)
+    # rule: a yellower gold (hue ~50) and a near-black lining stay out of the colour pass's red/orange/brown
+    # 'confusable' pull, so a red chest keeps its gold treasure and open lid
+    TGOLD = (240, 212, 52)
     x0, x1 = x - w * .45, x + w * .45
+    if inst.color:
+        # rule: a chest with a named colour is drawn CLOSED (domed lid + front in that colour, yellow-gold straps,
+        # lock, a few coins spilled at its foot) so the colour dominates and survives the colour pass
+        bt = y - h * .55
+        cv.poly(quad(x0, bt, x1, y), L.shade(c, 0, 0, 1))
+        dome = [(x0, bt)] + arc_pts(x, bt, w * .45, h * .42, math.pi, 2 * math.pi, 14) + [(x1, bt)]
+        cv.poly(dome, lambda px, py: L.shade(c, (px - x) / w * .6, -.4 - .5 * (bt - py) / (h * .42), .8))
+        cv.poly(quad(x0, bt - h * .01, x1, bt + h * .03), scale(c, .55))
+        for t in (.45, .75):
+            yy = bt + (y - bt) * t
+            cv.poly(quad(x0, yy, x1, yy + max(u * .4, h * .008)), scale(c, .6))
+        sw = w * .045
+        for sx in (x0 + w * .12, x1 - w * .12):
+            top_ = bt - h * .42 * math.sqrt(max(0, 1 - ((sx - x) / (w * .45)) ** 2))
+            cv.poly(quad(sx - sw, top_, sx + sw, y), L.shade(TGOLD, 0, 0, 1))
+        cv.poly(quad(x - w * .07, bt - h * .06, x + w * .07, bt + h * .14), L.shade(TGOLD, 0, 0, 1))
+        cv.ellipse(x, bt + h * .03, lw(cv, w * .018), lw(cv, w * .018), INK)
+        for dx, dy in ((-.3, 0), (-.24, 0), (-.27, -.04), (.33, 0)):
+            cv.ellipse(x + dx * w, y - h * .02 + dy * h, w * .035, h * .022, L.shade(lighter(TGOLD, .2), 0, -1, .8))
+        return
     bt = y - h * .5
     # open lid behind: inside lining framed by wood + gold band
     lt = y - h
     lid = [(x0, bt - h * .04)] + arc_pts(x, lt + w * .14, w * .45, w * .14, math.pi, 2 * math.pi, 12) + [(x1, bt - h * .04)]
     cv.poly(lid, L.shade(scale(c, .8), 0, 0, 1))
     lin = [(x0 + w * .05, bt)] + arc_pts(x, lt + w * .17, w * .4, w * .11, math.pi, 2 * math.pi, 12) + [(x1 - w * .05, bt)]
-    cv.poly(lin, (120, 30, 36))
+    # rule: dark lining when the chest itself is red-ish, so lid + lining don't merge into one bed-headboard slab
+    cv.poly(lin, (120, 30, 36) if not (c[0] > 1.6 * c[1] and c[0] > 1.6 * c[2]) else (40, 26, 22))
+
     # rule: a heap of gold coins bulging out of the open chest = treasure, not just a box
     if night(ctx):
         glow(cv, x, bt, w * .5, (255, 220, 120), 1.2)
     cv.poly([(x0 + w * .03, bt + h * .05)] + arc_pts(x, bt + h * .02, w * .42, h * .2, math.pi, 2 * math.pi, 12) + [(x1 - w * .03, bt + h * .05)],
-            lambda px, py: L.shade(GOLD, (px - x) / w, -.5, .8))
+            lambda px, py: L.shade(TGOLD, (px - x) / w, -.5, .8))
     rng = inst.rng
     for i in range(int(14)):
         a = rng.uniform(math.pi * 1.1, math.pi * 1.9)
         rr = rng.uniform(.2, .9)
         cx, cy = x + math.cos(a) * w * .38 * rr, bt + h * .02 + math.sin(a) * h * .17 * rr
-        cv.ellipse(cx, cy, w * .035, h * .022, L.shade(lighter(GOLD, .25), 0, -1, .8))
+        cv.ellipse(cx, cy, w * .035, h * .022, L.shade(lighter(TGOLD, .25), 0, -1, .8))
     cv.ellipse(x - w * .12, bt - h * .08, w * .03, w * .03, (220, 40, 60))
     cv.ellipse(x + w * .15, bt - h * .05, w * .028, w * .028, (60, 120, 230))
     # front of the chest: planks + gold straps + lock
@@ -657,10 +688,10 @@ def draw_chest(cv, ctx, inst):
         cv.poly(quad(x0, yy, x1, yy + max(u * .4, h * .008)), scale(c, .6))
     sw = w * .055
     for sx in (x0 + w * .1, x1 - w * .1):
-        cv.poly(quad(sx - sw, bt, sx + sw, y), L.shade(GOLD, 0, 0, 1))
-    cv.poly(quad(x0, bt, x1, bt + h * .05), L.shade(GOLD, 0, -.3, 1))
-    cv.poly(quad(x0, y - h * .04, x1, y), L.shade(scale(GOLD, .85), 0, 0, 1))
-    cv.poly(quad(x - w * .07, bt + h * .03, x + w * .07, bt + h * .2), L.shade(GOLD, 0, 0, 1))
+        cv.poly(quad(sx - sw, bt, sx + sw, y), L.shade(TGOLD, 0, 0, 1))
+    cv.poly(quad(x0, bt, x1, bt + h * .05), L.shade(TGOLD, 0, -.3, 1))
+    cv.poly(quad(x0, y - h * .04, x1, y), L.shade(scale(TGOLD, .85), 0, 0, 1))
+    cv.poly(quad(x - w * .07, bt + h * .03, x + w * .07, bt + h * .2), L.shade(TGOLD, 0, 0, 1))
     cv.ellipse(x, bt + h * .1, lw(cv, w * .018), lw(cv, w * .018), INK)
     cv.poly([(x - lw(cv, w * .01), bt + h * .1), (x + lw(cv, w * .01), bt + h * .1), (x, bt + h * .16)], INK)
 
@@ -1233,13 +1264,13 @@ def draw_chopsticks(cv, ctx, inst):
     rx_, ry_ = P(-.28, .4)
     lit_ellipse(cv, L, rx_, ry_ + h * .12, w * .06, h * .2, (240, 240, 235))
     # rule: two long sticks, nearly parallel, tapering from a lacquered end to fine tips = chopsticks
-    for (u0, v0), (u1, v1) in (((-.48, .72), (.48, .9)), ((-.48, .38), (.47, .66))):
+    for (u0, v0), (u1, v1) in (((-.48, .78), (.48, .96)), ((-.48, .3), (.47, .7))):   # rule: tips converge (pinch)
         ax, ay = P(u0, v0)
         bx, by = P(u1, v1)
         n = 6
         for i in range(n):
             t0, t1 = i / n, (i + 1) / n
-            r = h * (.12 - .08 * t0)
+            r = h * (.13 - .08 * t0)
             p0 = (ax + (bx - ax) * t0, ay + (by - ay) * t0)
             p1 = (ax + (bx - ax) * t1, ay + (by - ay) * t1)
             lit_capsule(cv, L, p0[0], p0[1], p1[0], p1[1], lw(cv, r, .5), c if t0 > .15 else scale(c, .55))
@@ -1286,7 +1317,7 @@ concept("fireplace", height=1.3, aspect=1.3, row="front", setting="room", on_top
         synonyms=["fire place", "hearth", "chimney piece", "open fire", "log fire", "fireside"])(draw_fireplace)
 concept("guitar", height=1.0, aspect=.38, row="front", setting="room", on_top=1.0, default_color=(210, 140, 62),
         synonyms=["acoustic guitar", "classical guitar", "electric guitar", "bass guitar", "ukulele"])(draw_guitar)
-concept("violin", height=.6, aspect=.55, row="front", setting="room", on_top=1.0, default_color=(165, 72, 30),
+concept("violin", height=.3, aspect=1.5, row="front", setting="table", on_top=1.0, default_color=(165, 72, 30),
         synonyms=["fiddle", "viola"])(draw_violin)
 concept("drum", height=.4, aspect=1.15, row="front", setting="room", on_top=.72, default_color=(200, 40, 45),
         synonyms=["snare drum", "bass drum", "marching drum", "tom drum", "tambour"])(draw_drum)
@@ -1359,7 +1390,7 @@ concept("frying pan", height=.08, aspect=2.3, row="front", setting="table", on_t
         synonyms=["pan", "skillet", "frypan", "fry pan", "saute pan", "cast iron pan", "cast iron skillet"])(draw_frying_pan)
 concept("plate", height=.07, aspect=2.6, row="front", setting="table", on_top=.5, default_color=(244, 244, 240),
         synonyms=["dinner plate", "dish plate", "side plate", "empty plate", "ceramic plate"])(draw_plate)
-concept("chopsticks", height=.05, aspect=3.0, row="front", setting="table", on_top=1.0, default_color=(185, 45, 40),
+concept("chopsticks", height=.07, aspect=2.6, row="front", setting="table", on_top=1.0, default_color=(185, 45, 40),
         synonyms=["chopstick", "pair of chopsticks"])(draw_chopsticks)
 concept("lightbulb", height=.12, aspect=.62, row="front", setting="table", on_top=1.0, default_color=(255, 244, 190),
         synonyms=["light bulb", "bulb", "lamp bulb", "edison bulb", "incandescent bulb", "electric bulb"])(draw_lightbulb)

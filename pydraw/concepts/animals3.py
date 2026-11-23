@@ -736,13 +736,17 @@ def draw_seal(cv, ctx, inst):
         u, v = F.uv(px, py)
         return scale(b, .7) if noise(u * 24, v * 24, seed) > .72 else b
     pat = chain(fur(F, .1, 85), body_belly(F, base, belly, .1, .24), spots)
-    F.poly([(-.55, .2), (-.75, .36), (-.72, .2), (-.76, .06)], flip, (0, 0, 1))
-    F.blob([("c", -.55, .2, .1, .2, .17), ("e", .2, .26, .18, .2), ("e", .4, .42, .15, .14),
-            ("e", .54, .4, .09, .075)], base, pat)
-    F.dot(.625, .41, .02, BLACK)
-    F.dot(.45, .48, .03, EYE)
+    # rule: exaggerated banana: tail flippers fanned high behind, head lifted well above the back with a round
+    # earless skull, big dark eyes and whiskers -- a flat lying body with a low head reads as a resting dog
+    F.poly([(-.52, .22), (-.8, .5), (-.7, .3), (-.82, .16)], flip, (0, 0, 1))
+    F.blob([("c", -.55, .24, .1, .2, .16), ("e", .18, .26, .2, .2), ("e", .36, .44, .15, .17),
+            ("e", .46, .6, .14, .13), ("e", .59, .56, .085, .07)], base, pat)
+    F.dot(.665, .575, .022, BLACK)
+    F.dot(.5, .65, .036, EYE)
     if F.s * .03 > 1.6 * F.px:
-        F.dot(.455, .49, .01, (255, 255, 255))
+        F.dot(.507, .66, .012, (255, 255, 255))
+    for dv in (-.03, .0, .03):
+        F.taper([(.6, .55), (.7, .55 + dv * 1.6)], .006, .004, (235, 232, 225), lit=False)
     F.ell(.2, .07, .12, .04, flip, rot=-.5)       # front flipper
 
 
@@ -1336,8 +1340,9 @@ concept("hippo", height=1.5, aspect=1.66, row="mid", setting="field", animal=Tru
         natural_colors={"gray": (128, 112, 124), "purple": (130, 90, 160), "pink": (220, 150, 160)})(draw_hippo)
 concept("rhino", height=1.7, aspect=1.48, row="mid", setting="field", animal=True, on_top=.82,
         default_color=(142, 138, 134), synonyms=["rhinoceros", "white rhino", "black rhino", "baby rhino"],
-        plurals={"rhinoceros": "rhinoceroses"},
-        natural_colors={"gray": (142, 138, 134)})(draw_rhino)
+        plurals={"rhinoceros": "rhinoceroses"}, implied_colors={"black rhino": "black", "white rhino": "white"},
+        # rule: "black/white rhino" are species names, but drawn as dark / pale grey so the named colour still reads
+        natural_colors={"gray": (142, 138, 134), "black": (62, 60, 60), "white": (214, 211, 205)})(draw_rhino)
 concept("donkey", height=1.3, aspect=1.03, row="mid", setting="field", animal=True, on_top=.6,
         default_color=(138, 130, 124), synonyms=["mule", "burro", "ass", "jackass", "baby donkey"],
         natural_colors={"gray": (138, 130, 124), "brown": (125, 92, 66), "white": (232, 228, 222)})(draw_donkey)

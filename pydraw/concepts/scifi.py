@@ -627,7 +627,7 @@ def draw_police_cruiser(cv, ctx, inst):
 
 
 # ---------------------------------------------------------------- spaceship
-@concept("spaceship", height=8.0, aspect=2.3, row="sky", setting="field", flying=True,
+@concept("spaceship", height=8.0, aspect=2.3, row="sky", setting="space", flying=True,
          synonyms=["space ship", "spacecraft", "starship", "star ship", "starfighter", "space shuttle"],
          default_color=(205, 210, 222))
 def draw_spaceship(cv, ctx, inst):
@@ -639,9 +639,12 @@ def draw_spaceship(cv, ctx, inst):
     # rule: sci-fi ship = long dart pointing forward, swept delta wings, canopy near the nose, glowing engines at the back
     cy = y - h * .5
     # engine trail
-    for k, (col, a) in enumerate((((80, 180, 255), .35), ((150, 230, 255), .6), ((255, 255, 255), .9))):
-        s = 1 - k * .3
-        cv.poly([(X(-w * .38), cy - h * .12 * s), (X(-w * .38), cy + h * .12 * s), (X(-w * (.38 + .14 * s)), cy)], col, alpha=a)
+    # rule: a long, bright twin thruster plume (not a faint jet glow) says "spaceship" rather than "airplane"
+    for d in (-.07, .07):
+        for k, (col, a) in enumerate((((70, 150, 255), .45), ((140, 220, 255), .7), ((255, 255, 255), .95))):
+            s = 1 - k * .3
+            cv.poly([(X(-w * .37), cy + h * d - h * .085 * s), (X(-w * .37), cy + h * d + h * .085 * s),
+                     (X(-w * (.37 + .17 * s)), cy + h * d)], col, alpha=a)
     # far wing
     cv.poly([(X(w * .05), cy - h * .05), (X(-w * .25), cy - h * .45), (X(-w * .34), cy - h * .45), (X(-w * .3), cy - h * .05)],
             L.shade(scale(c, .72), 0, -.4, .8))
@@ -653,6 +656,11 @@ def draw_spaceship(cv, ctx, inst):
     cv.capsule(X(-w * .3), cy + h * .02, X(w * .38), cy + h * .02, max(.6, h * .025), accent)
     # canopy
     cv.poly([(X(w * .3), cy - h * .07), (X(w * .14), cy - h * .2), (X(w * .02), cy - h * .14)], _glass(ctx, cy - h * .2, cy - h * .07))
+    # rule: vertical tail fin + a row of glowing portholes along the hull
+    cv.poly([(X(-w * .2), cy - h * .14), (X(-w * .36), cy - h * .42), (X(-w * .38), cy - h * .14)], L.shade(scale(c, .85), 0, -.3, .9))
+    cv.poly([(X(-w * .33), cy - h * .36), (X(-w * .36), cy - h * .42), (X(-w * .37), cy - h * .3)], accent)
+    for k in range(4):
+        cv.ellipse(X(-w * (.2 - k * .1)), cy - h * .05, max(.6, h * .03), max(.6, h * .03), GLOW)
     # near wing
     cv.poly([(X(w * .1), cy + h * .08), (X(-w * .22), cy + h * .46), (X(-w * .34), cy + h * .46), (X(-w * .3), cy + h * .1)],
             L.shade(c, 0, .4, .9))

@@ -452,6 +452,13 @@ def layout(scene, W, H, rng, trace):
         # rule: a single unit sits a little off-centre (rule of thirds) when it is small
         if len(row) == 1 and total < W * .45 and len(rows) > 1:
             x = gap * (.7 if rng.random() < .5 else 1.3)
+        if ri == 2 and len(row) == 1 and len(rows[0]) == 1 and row[0][0].ent != rows[0][0][0].ent and not getattr(row[0][0], "stagger", False):
+            # rule: one thing in front and one behind (fish behind a dog on the bank) stand apart, not stacked at one x
+            fu, bu = rows[0][0], row[0]
+            for m in fu:
+                m.x -= W * .18
+            place_unit(bu, W * .68 - unit_w(bu) / 2, unit_w(bu), trace)
+            continue
         if getattr(row[0][0], "stagger", False) and ri >= 2:
             # rule: a back row stands in the gaps between front-row items so nothing hides behind them,
             # at a fixed depth ratio behind the (already fitted) front row
@@ -610,6 +617,8 @@ def layout(scene, W, H, rng, trace):
         elif getattr(it, "wall_hung", False):
             riders_ = [o for o in insts if o.bound is it and o.rel == "on"]
             it.h = min(it.h, y0 * .45) if not riders_ else min(H * .55, y0 * .95)   # rule: a sill someone sits on is big
+            if it is subj and len(scene["entities"]) == 1 + sum(1 for e in scene["entities"] if e.get("implicit")):
+                it.h = max(it.h, min(H * .45, y0 * .9))   # rule: a wall-hung thing that is the whole prompt is drawn large
             if riders_:
                 it.wall_y = y0 * .05 + it.h
             it.w = it.h * it.info["aspect"]

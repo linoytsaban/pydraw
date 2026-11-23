@@ -422,8 +422,10 @@ def draw_cow(cv, ctx, inst):
     def pat(px, py, b):
         u, v = F.uv(px, py)
         n = fbm(u * 4.2 + seed, v * 4.2, seed)
-        if inst.color in (None, "white"):
+        if inst.color is None:
             hit = n > .56
+        elif inst.color == "white":
+            hit = n > .7                     # rule: an explicitly white cow keeps only a few small patches
         else:
             hit = n > .64                    # rule: fewer patches on coloured cows
         return spot if hit and v > .2 else b

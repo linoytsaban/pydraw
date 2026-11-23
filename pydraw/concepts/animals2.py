@@ -179,8 +179,8 @@ def draw_canine(cv, ctx, inst, wolf=False):
     k = 1.15 if wolf else 1.0
     # tail (rule: fox tail is huge, bushy and white-tipped; wolf tail hangs low and bushy)
     if wolf:
-        F.taper([(-.5, .58), (-.6, .45), (-.64, .32), (-.62, .22)], .05, .08, base, pat0)
-        F.ell(-.62, .2, .045, .06, saddle)
+        F.taper([(-.46, .6), (-.56, .5), (-.6, .38), (-.6, .26)], .06, .1, base, pat0)
+        F.ell(-.6, .24, .07, .075, scale(base, .55))   # rule: wolf tail hangs low, bushy, with a dark tip
     else:
         F.taper([(-.42, .55), (-.56, .47), (-.7, .4), (-.82, .37)], .07, .12, base, pat0)
         F.ell(-.88, .37, .075, .075, WHITE)
@@ -194,14 +194,28 @@ def draw_canine(cv, ctx, inst, wolf=False):
     # rule: a deep chest and a thick body on short legs keep the fox from reading as a stick figure
     F.blob([("e", -.3, .5, .16 * k, .15 * k), ("c", -.3, .5, .22, .52, .14 * k), ("e", .24, .52, .15 * k, .17 * k),
             ("c", .27, .6, .43, .73, .1 * k), ("e", .47, .74, .115, .105)], base, pat)
-    # snout: long and pointed (rule: a narrow pointed snout separates fox/wolf from dog)
-    F.taper([(.5, .72), (.6, .68), (.69, .65)], .065, .028, base)
-    F.cap(.52, .66, .66, .63, .03, belly)          # white lower jaw / cheek
-    F.dot(.7, .655, .02, BLACK)
-    F.dot(.55, .76, .018, EYE)
+    if wolf:
+        # rule: wolf = thick shaggy neck ruff and a big wedge head with a long, deep snout in the coat colour
+        # (pale cheeks, black nose) -- a thin neck + small head read as donkey/horse
+        F.blob([("e", .3, .62, .17, .19), ("e", .47, .74, .14, .125)], base, pat)
+        F.taper([(.5, .73), (.62, .69), (.72, .66)], .075, .04, base)
+        F.cap(.52, .67, .68, .645, .03, mix(base, (238, 232, 220), .55))
+        F.dot(.73, .665, .026, BLACK)
+        F.dot(.55, .77, .02, (235, 200, 80))
+        F.dot(.553, .77, .01, BLACK)
+    else:
+        # snout: long and pointed (rule: a narrow pointed snout separates fox/wolf from dog)
+        F.taper([(.5, .72), (.6, .68), (.69, .65)], .065, .028, base)
+        F.cap(.52, .66, .66, .63, .03, belly)          # white lower jaw / cheek
+        F.dot(.7, .655, .02, BLACK)
+        F.dot(.55, .76, .018, EYE)
     # tall pointed ears with dark backs
     for du, sh in ((-.07, .8), (0, 1.0)):
-        F.poly([(.4 + du, .79), (.48 + du, .8), (.43 + du, .96 if not wolf else .93)], scale(base, sh), (0, .5, .8))
+        if wolf:
+            F.poly([(.39 + du, .8), (.49 + du, .81), (.43 + du, .98)], scale(base, sh), (0, .5, .8))
+            F.poly([(.415 + du, .83), (.465 + du, .83), (.435 + du, .93)], scale(base, sh * .55), (0, .5, .8))
+            continue
+        F.poly([(.4 + du, .79), (.48 + du, .8), (.43 + du, .96)], scale(base, sh), (0, .5, .8))
         if not wolf:
             F.poly([(.42 + du, .82), (.46 + du, .82), (.435 + du, .93)], scale(BLACK, sh * 1.2), (0, .5, .8))
     # near legs
@@ -1048,22 +1062,26 @@ def draw_squirrel(cv, ctx, inst):
     F = Frame(cv, ctx, inst)
     base = coat(inst)
     belly = mix(base, (245, 235, 215), .65)
-    # rule: the huge bushy tail curling up behind the back, taller than the head, is the squirrel signature
-    F.taper([(-.08, .1), (-.28, .14), (-.4, .36), (-.38, .6), (-.26, .82), (-.12, .92), (-.04, .86)],
-            .07, .15, scale(base, .92), fur(F, .3, 4))
-    F.blob([("e", .02, .3, .17, .25), ("e", .12, .62, .12, .11)], base, fur(F, .12, 8))
-    F.ell(.07, .32, .09, .17, belly)
+    # rule: the huge bushy tail -- a broad fluffy plume (soft blob, wider than the body) rising in an S behind the
+    # back and curling its tip forward over the head -- is the squirrel signature; a thin tube tail reads as a worm
+    tail = scale(base, .9)
+    F.blob([("e", -.22, .22, .14, .15), ("e", -.36, .45, .19, .2), ("e", -.33, .7, .19, .16),
+            ("e", -.17, .84, .15, .11), ("e", -.03, .82, .08, .07)], tail, fur(F, .3, 4))
+    F.ell(-.42, .52, .06, .14, lighter(tail, .25), alpha=.45)
+    # sitting body (upright pear) + big head with a short snout
+    F.blob([("e", .04, .3, .17, .25), ("e", .17, .6, .135, .12), ("e", .27, .57, .07, .06)], base, fur(F, .12, 8))
+    F.ell(.1, .33, .085, .17, belly)
     F.ell(-.06, .15, .14, .12, base, pattern=fur(F, .12, 8))      # haunch
     F.ell(.04, .03, .13, .03, scale(base, .85))                    # foot
     # acorn in front paws
-    F.ell(.2, .44, .045, .05, (150, 100, 50))
-    F.ell(.2, .48, .05, .025, (100, 70, 40))
-    F.cap(.12, .48, .18, .45, .025, base)
-    F.ell(.07, .7, .03, .05, base)                                   # ear
-    F.poly([(.04, .72), (.11, .72), (.06, .82)], base, (0, .5, .8))
-    F.dot(.16, .65, .022, EYE)
-    F.dot(.165, .655, .007, (255, 255, 255))
-    F.dot(.235, .6, .012, (40, 30, 30))
+    F.ell(.24, .44, .045, .05, (150, 100, 50))
+    F.ell(.24, .48, .05, .025, (100, 70, 40))
+    F.cap(.14, .48, .22, .45, .028, base)
+    F.poly([(.07, .68), (.15, .69), (.09, .83)], base, (0, .5, .8))   # pointed tufted ear
+    F.poly([(.09, .7), (.13, .7), (.1, .78)], scale(base, .6), (0, .5, .8))
+    F.dot(.2, .63, .028, EYE)
+    F.dot(.207, .64, .009, (255, 255, 255))
+    F.dot(.33, .58, .015, (40, 30, 30))
 
 
 # ---------------------------------------------------------------- panda (sitting, front)

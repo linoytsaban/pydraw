@@ -627,22 +627,40 @@ def bulb_profile(top, bot, hw, neck=.06):
     return out
 
 
-@concept("onion", height=.09, aspect=.9, row="front", setting="table",
-         synonyms=["red onion", "white onion", "shallot", "yellow onion"], default_color=(205, 145, 75))
+@concept("onion", height=.09, aspect=1.5, row="front", setting="table",
+         synonyms=["red onion", "white onion", "shallot", "yellow onion"], default_color=(205, 145, 75),
+         implied_colors={"white onion": "white", "yellow onion": "yellow"},
+         natural_colors={"yellow": (222, 172, 62), "white": (238, 232, 218)})
 def draw_onion(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
     if inst.word == "red onion" and not given(inst):
         c = (140, 50, 95)
-    # rule: onion = belly-round bulb tapering into a dry pointed neck, with meridian stripes and a root tuft
-    prof = bulb_profile(y - h * .92, y - h * .06, w * .5)
-    lathe(cv, L, x, prof, c)
-    for s in (-.6, -.25, .25, .6):
-        pts = [(x + s * ww * .95, yy) for yy, ww in prof[3:-2]]
-        chain(cv, pts, lw(cv, w * .012, .4), darker(c, .72), alpha=.7)
-    cv.capsule(x, y - h * .9, x + w * .06, y - h, lw(cv, w * .03), darker(c, .65))
+    # rule: onion = belly-round bulb tapering into a dry pointed neck, with meridian stripes and a root tuft;
+    # beside it a halved onion shows its concentric white rings (the ring face is what says "onion" rather
+    # than chestnut or garlic once the skin is brown)
+    f = facing(inst)
+    bx, bw = x - f * w * .2, w * .58
+    prof = bulb_profile(y - h * .92, y - h * .06, bw * .5)
+    lathe(cv, L, bx, prof, c)
+    for s_ in (-.6, -.25, .25, .6):
+        pts = [(bx + s_ * ww * .95, yy) for yy, ww in prof[3:-2]]
+        chain(cv, pts, lw(cv, w * .01, .4), darker(c, .72), alpha=.7)
+    cv.capsule(bx, y - h * .9, bx + w * .04, y - h, lw(cv, w * .025), darker(c, .65))
     for k in range(-2, 3):
-        cv.capsule(x + k * w * .04, y - h * .07, x + k * w * .07, y, lw(cv, w * .012, .4), (215, 195, 150))
+        cv.capsule(bx + k * w * .025, y - h * .07, bx + k * w * .04, y, lw(cv, w * .01, .4), (215, 195, 150))
+    # halved onion lying in front, cut face toward the viewer
+    hx, hw_ = x + f * w * .28, w * .42
+    flesh = (248, 242, 232) if inst.word != "red onion" and inst.color not in ("red", "purple") else (236, 200, 225)
+    ring = (214, 212, 198) if flesh[1] > 220 else (170, 80, 130)   # rule: low-saturation ring lines stay out of the colour pull
+    top_, bot_ = y - h * .62, y - h * .02
+    prof2 = bulb_profile(top_, bot_, hw_ * .5)
+    out = [(hx - ww, yy) for yy, ww in prof2] + [(hx + ww, yy) for yy, ww in reversed(prof2)]
+    cv.poly(out, L.shade(c, 0, 0, 1))
+    for kk, sc in enumerate((.9, .72, .54, .36, .18)):
+        pr = bulb_profile(bot_ - (bot_ - top_) * sc * .98, bot_ - h * .01, hw_ * .5 * sc)
+        pts = [(hx - ww, yy) for yy, ww in pr] + [(hx + ww, yy) for yy, ww in reversed(pr)]
+        cv.poly(pts, ring if kk % 2 else L.shade(flesh, 0, 0, 1))
 
 
 @concept("garlic", height=.065, aspect=.95, row="front", setting="table",
@@ -679,16 +697,26 @@ def draw_bell_pepper(cv, ctx, inst):
         cv.ellipse(X(-.34), y - h * .8, h * .1, h * .14, L.shade(stem, 0, -.3, .9), rot=.6 * f)
         cv.capsule(X(-.38), y - h * .82, X(-.46), y - h * .98, lw(cv, h * .035), stem)
         return
-    cy = y - h * .45
-    # rule: bell pepper = three-lobed blocky body (three overlapping domes) with a thick curved green stem on top
-    for dx, ry_, k in ((-.24, .42, .85), (.24, .42, .85), (0, .46, 1.0)):
-        lit_ellipse(cv, L, x + dx * w, cy, w * (.3 if dx else .3), h * ry_, scale(c, k) if k < 1 else c)
-    cv.ellipse(x, cy - h * .38, w * .3, h * .07, darker(c, .7))   # shoulder dip around the stem
-    for dx in (-.12, .12):
-        cv.capsule(x + dx * w, cy - h * .2, x + dx * w * 1.1, cy + h * .3, lw(cv, w * .015, .4), darker(c, .7), alpha=.6)
-    cv.ellipse(x - w * .08, cy - h * .15, w * .06, h * .12, lighter(c, .5), alpha=.5)
-    cv.ellipse(x, cy - h * .41, w * .17, h * .06, L.shade(stem, 0, -.6, .7))
-    chain(cv, spline([(x, cy - h * .42), (x + w * .02, y - h * .95), (x + w * .14, y - h * 1.0)], 3), lw(cv, w * .055), stem, L)
+    # rule: bell pepper = boxy, taller-than-round body built from three upright lobes (capsules) with deep dark
+    # grooves between them, a bumpy lobed bottom, wide flat shoulders and a thick green stem on a star calyx;
+    # vertical gloss streaks (not a round spot) keep it from reading as a tomato or apple
+    top, bot = y - h * .78, y - h * .2
+    rr = w * .2
+    for dx, k in ((-.27, .8), (.27, .8), (0, 1.0)):
+        r_ = rr * (1.12 if dx == 0 else 1.0)
+        lit_capsule(cv, L, x + dx * w, top + (h * .04 if dx else 0), x + dx * w, bot - (h * .02 if dx else 0), r_,
+                    scale(c, k) if k < 1 else c)
+    for dx in (-.15, .15):   # grooves between lobes
+        cv.capsule(x + dx * w, top - h * .02, x + dx * w * .95, bot + h * .1, lw(cv, w * .028, .6), darker(c, .55), alpha=.85)
+    cv.capsule(x - w * .06, top + h * .02, x - w * .07, y - h * .45, lw(cv, w * .035, .5), lighter(c, .6), alpha=.7)
+    cv.capsule(x + w * .3, top + h * .08, x + w * .3, y - h * .5, lw(cv, w * .02, .4), lighter(c, .45), alpha=.5)
+    # shoulder dip + star calyx + thick stem
+    cv.ellipse(x, top - h * .1, w * .26, h * .07, darker(c, .65))
+    for a in range(5):
+        ang = -math.pi / 2 + a * 2 * math.pi / 5
+        cv.capsule(x, top - h * .1, x + math.cos(ang) * w * .2, top - h * .1 + math.sin(ang) * h * .06 + h * .02,
+                   lw(cv, w * .04), L.shade(stem, 0, -.6, .7))
+    chain(cv, spline([(x, top - h * .1), (x + w * .02, y - h * .97), (x + w * .15, y - h * 1.0)], 3), lw(cv, w * .07), stem, L)
 
 
 @concept("eggplant", height=.085, aspect=2.4, row="front", setting="table",
@@ -1092,28 +1120,36 @@ def draw_paintbrush(cv, ctx, inst):
     f = facing(inst)
     c = color_of(inst)
     paint = c if given(inst) else (210, 50, 45)
-    # rule: paintbrush = slim handle on a diagonal, silver ferrule, then a tuft of bristles whose tip is dipped in paint
-    ax, ay = x - f * w * .45, y - h * .05
-    bx, by = x + f * w * .45, y - h * .95
+    # rule: paintbrush = slim handle on a diagonal coming DOWN to a wide fanned tuft of bristles (blunt, rounded --
+    # a pointed tip reads as a pencil) dipped in paint, painting a fat swoosh of that paint on the surface
+    ax, ay = x - f * w * .45, y - h * .98
+    bx, by = x + f * w * .2, y - h * .2
+    # paint swoosh on the ground under the tip
+    sw = [(x + f * w * (.48 - .9 * i / 10), y - h * (.06 + .025 * math.sin(i * .9))) for i in range(11)]
+    for p0_, p1_ in zip(sw, sw[1:]):
+        cv.capsule(p0_[0], p0_[1], p1_[0], p1_[1], lw(cv, h * .065), paint)
     P = lambda t: (ax + (bx - ax) * t, ay + (by - ay) * t)
     hr = lw(cv, h * .045)
     a, b = P(0), P(.6)
     lit_capsule(cv, L, a[0], a[1], b[0], b[1], hr, c)
     a, b = P(.58), P(.72)
-    lit_capsule(cv, L, a[0], a[1], b[0], b[1], hr * 1.25, SILVER)
-    # bristles: tapered tuft
+    lit_capsule(cv, L, a[0], a[1], b[0], b[1], hr * 1.3, SILVER)
     ux, uy = (bx - ax), (by - ay)
     ln = math.hypot(ux, uy)
     ux, uy = ux / ln, uy / ln
     nx, ny = -uy, ux
     p0 = P(.72)
     tip = P(1.0)
-    br = hr * 1.5
-    tuft = [(p0[0] + nx * br, p0[1] + ny * br), (P(.86)[0] + nx * br * 1.1, P(.86)[1] + ny * br * 1.1), tip,
-            (P(.86)[0] - nx * br * 1.1, P(.86)[1] - ny * br * 1.1), (p0[0] - nx * br, p0[1] - ny * br)]
+    br = hr * 1.7
+    m1, m2 = P(.84), P(.97)
+    tuft = [(p0[0] + nx * br, p0[1] + ny * br), (m1[0] + nx * br * 1.35, m1[1] + ny * br * 1.35),
+            (m2[0] + nx * br * 1.1, m2[1] + ny * br * 1.1), (tip[0] + ux * br * .3, tip[1] + uy * br * .3),
+            (m2[0] - nx * br * 1.1, m2[1] - ny * br * 1.1), (m1[0] - nx * br * 1.35, m1[1] - ny * br * 1.35),
+            (p0[0] - nx * br, p0[1] - ny * br)]
     cv.poly(tuft, L.shade((200, 160, 110), 0, -.3, .9))
-    q = P(.86)
-    cv.poly([(q[0] + nx * br * 1.1, q[1] + ny * br * 1.1), tip, (q[0] - nx * br * 1.1, q[1] - ny * br * 1.1)], L.shade(paint, 0, -.3, .9))
+    cv.poly([(m1[0] + nx * br * 1.35, m1[1] + ny * br * 1.35), (m2[0] + nx * br * 1.1, m2[1] + ny * br * 1.1),
+             (tip[0] + ux * br * .3, tip[1] + uy * br * .3), (m2[0] - nx * br * 1.1, m2[1] - ny * br * 1.1),
+             (m1[0] - nx * br * 1.35, m1[1] - ny * br * 1.35)], L.shade(paint, 0, -.3, .9))
 
 
 @concept("pencil", height=.15, aspect=1.0, row="front", setting="table",
@@ -1369,18 +1405,31 @@ def draw_jar(cv, ctx, inst):
 def draw_tray(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
-    # rule: tray = flat rectangle seen from slightly above (trapezoid), raised rim on all sides and a slot handle at
-    # each end; light rim top + clearly darker sunken floor + dark front lip sell the depth
-    rim = h * .25
-    near, far = y - rim, y - h
-    P = lambda u, v: (x + u * w * .5 * (1 - .12 * v), near - (near - far) * v)
-    cv.poly([P(-1, 0), P(1, 0), (x + w * .5, y), (x - w * .5, y)], L.shade(darker(c, .8), 0, .2, .9))
-    cv.poly([P(-1, 0), P(1, 0), P(1, 1), P(-1, 1)], L.shade(lighter(c, .15), 0, -1, .4))
-    cv.poly([P(-.86, .16), P(.86, .16), P(.86, .82), P(-.86, .82)], L.shade(darker(c, .72), 0, -1, .3))
-    cv.poly([P(-.86, .16), P(.86, .16), P(.86, .3), P(-.86, .3)], L.shade(darker(c, .6), 0, -1, .3), alpha=.5)
-    for s_ in (-1, 1):
+    # rule: tray = seen steeply from above: a rounded-rectangle board whose wide raised rim frames a darker sunken
+    # floor, a thin front lip, and a cut-out slot handle in each short end; nothing tall, so it never reads as a
+    # box, bench or bed
+    lip = h * .12
+    near, far = y - lip, y - h
+    P = lambda u, v: (x + u * w * .5 * (1 - .1 * v), near - (near - far) * v)
+    def rr(u0, v0, u1, v1, k):
+        ku, kv = k, k * 2.2
+        pts = []
+        for cu, cv_, a0 in ((u1 - ku, v0 + kv, -math.pi / 2), (u1 - ku, v1 - kv, 0), (u0 + ku, v1 - kv, math.pi / 2),
+                            (u0 + ku, v0 + kv, math.pi)):
+            for i in range(5):
+                a_ = a0 + i * math.pi / 8
+                pts.append(P(cu + math.cos(a_) * ku, cv_ + math.sin(a_) * kv))
+        return pts
+    body = rr(-1, 0, 1, 1, .1)
+    cv.poly([(px, py + lip) for px, py in body], L.shade(darker(c, .6), 0, .2, .9))
+    cv.poly(body, L.shade(lighter(c, .08), 0, -1, .5))
+    cv.poly(rr(-.86, .16, .86, .84, .07), L.shade(darker(c, .85), 0, -1, .4))
+    cv.poly(rr(-.86, .7, .86, .84, .05), darker(c, .6), alpha=.55)   # far inner wall in shadow
+    for v in (.32, .5, .66):   # grain
+        cv.capsule(*P(-.78, v), *P(.78, v), lw(cv, h * .012, .4), darker(c, .68), alpha=.5)
+    for s_ in (-1, 1):   # slot handles in the short ends of the rim
         hx, hy = P(s_ * .93, .5)
-        cv.ellipse(hx, hy, w * .025, h * .16, darker(c, .4))
+        cv.capsule(hx, hy - h * .1, hx, hy + h * .1, lw(cv, w * .018), darker(c, .35))
 
 
 @concept("blender", height=.4, aspect=.5, row="front", setting="table",
@@ -1956,22 +2005,42 @@ def draw_compass(cv, ctx, inst):
     cv.ellipse(cx - R * .35, cy - R * .4, R * .2, R * .1, (255, 255, 255), alpha=.35, rot=-.6)
 
 
-@concept("wallet", height=.1, aspect=1.35, row="front", setting="table",
+@concept("wallet", height=.09, aspect=1.4, row="front", setting="table",
          synonyms=["billfold", "leather wallet", "coin purse", "money clip"], default_color=(115, 72, 42))
 def draw_wallet(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
-    # rule: wallet = folded leather rectangle with stitched edges and green banknotes + a card peeking out the top
-    top = y - h * .78
-    cv.poly(quad(x - w * .35, y - h, x + w * .15, top + h * .1), (120, 175, 110))
-    cv.poly(quad(x - w * .28, y - h * .96, x + w * .22, top + h * .1), (140, 190, 125))
-    cv.capsule(x - w * .25, y - h * .9, x + w * .18, y - h * .9, lw(cv, h * .02, .4), (90, 140, 85))
-    cv.poly(rrect(x + w * .12, y - h * .94, x + w * .4, top + h * .2, h * .03), (70, 120, 200))
-    cv.poly(rrect(x - w * .48, top, x + w * .48, y, h * .1), puff(L, c, x, (top + y) / 2, w * .6, h * .7))
-    cv.poly(rrect(x - w * .48, top, x + w * .48, top + h * .3, h * .08), L.shade(darker(c, .85), 0, -.4, .9))
-    st = rrect(x - w * .43, top + h * .06, x + w * .43, y - h * .07, h * .07)
-    for a, b in zip(st[::2], st[1::2]):
-        cv.capsule(a[0], a[1], b[0], b[1], lw(cv, h * .012, .4), lighter(c, .45), alpha=.8)
+    # rule: wallet = a folded leather rectangle lying FLAT on the surface, seen from above (thin front edge +
+    # big top face in perspective) with green banknotes and a card fanning out of its far edge, stitched border and
+    # a snap button; drawn upright it read as a couch / briefcase
+    lip = h * .14
+    near, far = y - lip, y - h * .72
+    P = lambda u, v: (x + u * w * .46 * (1 - .12 * v), near - (near - far) * v)
+    # notes + card behind the far edge
+    for k, (u0, u1, col, dx) in enumerate(((-.85, .1, (120, 175, 110), -.04), (-.45, .5, (150, 200, 135), .03))):
+        a0, a1 = P(u0, .9), P(u1, .9)
+        q = [a0, a1, (a1[0] + w * dx, a1[1] - h * .26), (a0[0] + w * dx, a0[1] - h * .26)]
+        cv.poly(q, col)
+        # rule: banknote = pale green slip with a darker inner frame and a centre oval portrait
+        cx_, cy_ = (a0[0] + a1[0]) / 2 + w * dx / 2, a0[1] - h * .13
+        cv.ellipse(cx_, cy_, w * .06, h * .07, darker(col, .7))
+        cv.capsule(a0[0] + w * .03 + w * dx * .5, a0[1] - h * .2, a1[0] - w * .03 + w * dx * .5, a1[1] - h * .2,
+                   lw(cv, h * .012, .4), darker(col, .75))
+    c0, c1 = P(.3, .9), P(.75, .9)
+    cv.poly([c0, c1, (c1[0], c1[1] - h * .2), (c0[0] + w * .02, c0[1] - h * .24)], (70, 120, 200))
+    cv.poly([P(-1, 0), P(1, 0), (x + w * .46, y), (x - w * .46, y)], L.shade(darker(c, .7), 0, .2, .9))
+    face = [P(-1, 0), P(1, 0), P(1, 1), P(-1, 1)]
+    cv.poly(face, L.shade(c, 0, -1, .55))
+    st = [P(-.9, .12), P(.9, .12), P(.9, .88), P(-.9, .88), P(-.9, .12)]
+    for p0_, p1_ in zip(st, st[1:]):
+        for t in range(0, 8, 2):
+            q0 = (p0_[0] + (p1_[0] - p0_[0]) * t / 8, p0_[1] + (p1_[1] - p0_[1]) * t / 8)
+            q1 = (p0_[0] + (p1_[0] - p0_[0]) * (t + 1) / 8, p0_[1] + (p1_[1] - p0_[1]) * (t + 1) / 8)
+            cv.capsule(q0[0], q0[1], q1[0], q1[1], lw(cv, h * .012, .4), lighter(c, .45), alpha=.85)
+    tab = [P(.55, .3), P(1.04, .3), P(1.04, .7), P(.55, .7)]
+    cv.poly(tab, L.shade(darker(c, .85), 0, -1, .5))
+    bx_, by_ = P(.8, .5)
+    cv.ellipse(bx_, by_, lw(cv, w * .03), lw(cv, h * .05), (205, 205, 210))
 
 
 @concept("coin", height=.05, aspect=1.0, row="front", setting="table",

@@ -155,25 +155,45 @@ def draw_starfish(cv, ctx, inst):
     L, x, y, w, h = ctx.L, inst.x, inst.y, inst.w, inst.h
     c = color_of(inst)
     u = U(cv)
-    # rule: seen from the front, tilted up: a fat five-point star with rounded tips and a bumpy dotted top
+    rng = inst.rng
+    # rule: a starfish LIES FLAT, seen from above at an angle (squashed star), with fat tapering arms that curl a
+    # little, rounded tips and a skin covered in pale bumps -- an upright, straight, pointy star reads as a star icon
     cy = y - h * .5
-    R, r = h * .5, h * .22
+    Rx, Ry = w * .5, h * .5
+    spin = rng.uniform(-.3, .3)
     pts = []
     for i in range(10):
-        a = -math.pi / 2 + i * math.pi / 5
-        rr = R if i % 2 == 0 else r
-        pts.append((x + math.cos(a) * rr * w / h * .95, cy + math.sin(a) * rr))
-    cv.poly(pts, lambda px, py: L.shade(c, (px - x) / (w * .6), (py - cy) / (h * .6), .8))
-    for i in range(5):
-        a = -math.pi / 2 + i * 2 * math.pi / 5
-        tx, ty = x + math.cos(a) * R * .93 * w / h * .95, cy + math.sin(a) * R * .93
-        lit_ellipse(cv, L, tx, ty, h * .07, h * .07, c)
-        # rule: a pale ridge with dots runs down each arm
-        for k in (.3, .55, .78):
-            px_, py_ = x + (tx - x) * k, cy + (ty - cy) * k
-            rr = max(u * .6, h * .03 * (1.1 - k * .5))
-            cv.ellipse(px_, py_, rr, rr, lighter(c, .45))
-    cv.ellipse(x, cy, max(u * .8, h * .05), max(u * .8, h * .05), lighter(c, .45))
+        a = -math.pi / 2 + i * math.pi / 5 + spin
+        if i % 2 == 0:
+            a += .12 * math.sin(i * 1.7)        # curled arms
+            k = .96
+        else:
+            k = .42
+        pts.append((x + math.cos(a) * Rx * k, cy + math.sin(a) * Ry * k))
+    cv.ellipse(x + w * .02, cy + h * .1, Rx * .55, Ry * .5, (0, 0, 0), alpha=.12)
+    tips = [pts[i] for i in range(0, 10, 2)]
+    arms = []
+    for i, (tx, ty) in enumerate(tips):   # each arm = a fat tapering, slightly bent tube with a rounded tip
+        bend = .1 * math.sin(i * 2.3 + spin * 5)
+        segs = []
+        for j in range(5):
+            t = j / 4
+            ox, oy = -(ty - cy) / Ry * Rx * bend * math.sin(t * math.pi), (tx - x) / Rx * Ry * bend * math.sin(t * math.pi)
+            segs.append((x + (tx - x) * t + ox, cy + (ty - cy) * t + oy, (w * .15) * (1 - t) + w * .05 * t))
+        arms.append(segs)
+    for segs in arms:
+        for p0, p1 in zip(segs, segs[1:]):
+            cv.capsule(p0[0], p0[1], p1[0], p1[1], p0[2] * 1.08, scale(c, .6))
+    for segs in arms:
+        for p0, p1 in zip(segs, segs[1:]):
+            lit_capsule(cv, L, p0[0], p0[1], p1[0], p1[1], p0[2], c)
+    lit_ellipse(cv, L, x, cy, w * .17, h * .17, c)
+    for segs in arms:   # pale bumps down each arm
+        for j in (1, 2, 3):
+            px_, py_, r_ = segs[j]
+            rr = max(u * .6, r_ * .3)
+            cv.ellipse(px_, py_, rr, rr * .85, lighter(c, .5))
+    cv.ellipse(x, cy, max(u * .8, w * .05), max(u * .7, h * .05), lighter(c, .5))
 
 
 def _seahorse(cv, ctx, inst):
@@ -470,10 +490,11 @@ def draw_dragonfly(cv, ctx, inst):
             rot = math.atan2(B[1] - A[1], B[0] - A[0])
             cv.ellipse((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, ln * .5 * inst.h, ln * .12 * inst.h, WING, rot, alpha=.6)
             cv.capsule(A[0], A[1], B[0], B[1], lw(cv, inst.h * .007, .45), vein)
-    F.taper([(.0, .55), (-.2, .54), (-.42, .53), (-.62, .52)], .028, .018, c,
-            pattern=lambda px, py, b: scale(b, .55) if ((F.uv(px, py)[0] / .07) % 1) < .25 else b)
-    F.ell(.08, .55, .09, .05, c)
-    F.ell(.2, .56, .06, .06, scale(c, .9))
+    # rule: body drawn thick (tail ~1/12 of the length, fat thorax) so its colour survives at flyer sizes
+    F.taper([(.0, .55), (-.2, .54), (-.42, .53), (-.62, .52)], .045, .03, c,
+            pattern=lambda px, py, b: scale(b, .6) if ((F.uv(px, py)[0] / .08) % 1) < .22 else b)
+    F.ell(.08, .55, .11, .07, c)
+    F.ell(.21, .56, .075, .075, scale(c, .9))
     F.dot(.23, .58, .035, (40, 60, 50))
     F.dot(.21, .61, .012, (255, 255, 255))
 
@@ -565,10 +586,11 @@ def draw_slide(cv, ctx, inst):
     ex = x + f * w * .48
     chute = [(px, pt - h * .03), (px + f * w * .45, y - h * .14), (ex, y - h * .07), (ex, y - h * .01),
              (px + f * w * .45, y - h * .06), (px, pt + h * .1)]
-    cv.poly(chute, L.shade(c, f * .4, -.6, .7))
+    # rule: chute shaded gently (no lightening) so a requested colour stays that hue instead of washing to yellow
+    cv.poly(chute, L.shade(c, f * .2, -.3, .9))
     lip = [(px, pt - h * .03), (px + f * w * .45, y - h * .14), (ex, y - h * .07), (ex, y - h * .1),
            (px + f * w * .45, y - h * .19), (px, pt - h * .1)]
-    cv.poly(lip, L.shade(lighter(c, .2), 0, -1, .5))
+    cv.poly(lip, L.shade(scale(c, .85), 0, -.3, .9))
     lit_capsule(cv, L, px + f * w * .3, y - h * .25, px + f * w * .3, y, t, frame)
 
 
@@ -1178,6 +1200,10 @@ def draw_pinecone(cv, ctx, inst):
             sw_ = half / n
             cv.poly([(sx - sw_, ry - h * .03), (sx + sw_, ry - h * .03), (sx, ry + h * .08)],
                     L.shade(c if (k + r) % 2 else lighter(c, .12), (sx - x) / w * 1.4, -.2, .9))
+            if sum(c) > 560:   # rule: a pale cone gets thin dark scale edges so the scale pattern survives
+                ed = lw(cv, h * .008, .45)
+                cv.capsule(sx - sw_, ry - h * .03, sx, ry + h * .08, ed, (70, 55, 45))
+                cv.capsule(sx + sw_, ry - h * .03, sx, ry + h * .08, ed, (70, 55, 45))
     lit_capsule(cv, L, x, y - h * .95, x, y - h, lw(cv, w * .05), scale(c, .7))
 
 
@@ -1336,7 +1362,8 @@ def draw_treehouse(cv, ctx, inst):
         k = int((py - ht) / max(U(cv) * 1.5, h * .035)) % 2
         return L.shade(hz(c if k else scale(c, .88)), 0, 0, 1)
     cv.poly(quad(hx0, ht, hx1, py_), planks)
-    cv.poly([(hx0 - w * .06, ht), (hx1 + w * .06, ht), (x, ht - h * .16)], L.shade(hz((170, 60, 50)), 0, -.5, .8))
+    roof = scale(c, .72) if inst.color else (170, 60, 50)   # rule: a named colour goes on walls AND roof
+    cv.poly([(hx0 - w * .06, ht), (hx1 + w * .06, ht), (x, ht - h * .16)], L.shade(hz(roof), 0, -.5, .8))
     cv.poly(quad(x - w * .06, ht + h * .06, x + w * .06, ht + h * .15), (255, 220, 140) if night(ctx) else hz((60, 45, 35)))
     cv.capsule(x, ht + h * .06, x, ht + h * .15, lw(cv, w * .01, .45), hz(c))
     # ladder down the trunk side
@@ -1392,7 +1419,7 @@ concept("jellyfish", height=.6, aspect=.75, row="front", setting="underwater", a
         plurals={"jellyfish": "jellyfish", "jelly fish": "jelly fish"})(draw_jellyfish)
 concept("crab", height=.18, aspect=1.6, row="front", setting="beach", animal=True, on_top=.6,
         default_color=(222, 72, 50), synonyms=["hermit crab", "crabby"], natural_colors={"red": (222, 66, 48)})(draw_crab)
-concept("starfish", height=.2, aspect=1.0, row="front", setting="beach", animal=True, on_top=.5,
+concept("starfish", height=.12, aspect=1.6, row="front", setting="beach", animal=True, on_top=.5,
         default_color=(240, 128, 52), synonyms=["sea star", "star fish"],
         plurals={"starfish": "starfish", "sea star": "sea stars", "star fish": "star fish"})(draw_starfish)
 concept("seahorse", height=.3, aspect=.6, row="front", setting="underwater", animal=True, shadow=False,
