@@ -250,3 +250,19 @@ def draw_window(cv, ctx, inst):
     cv.poly([(x - f / 3, y0), (x + f / 3, y0), (x + f / 3, y), (x - f / 3, y)], L.flat(c, .8))
     cv.poly([(x0, y0 + h * .5 - f / 3), (x1, y0 + h * .5 - f / 3), (x1, y0 + h * .5 + f / 3), (x0, y0 + h * .5 + f / 3)], L.flat(c, .8))
     cv.poly([(x0 - f, y), (x1 + f, y), (x1 + f, y + f), (x0 - f, y + f)], L.flat(c, .65))
+
+
+@concept("square", height=.4, aspect=1.0, row="front", setting="studio", on_top=1.0,
+         synonyms=["2d square", "flat square", "tile"], default_color=(70, 160, 90))
+def draw_square(cv, ctx, inst):
+    L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
+    c = color_of(inst)
+    # rule: flat 2D shapes get a slight bevel so they read as shapes, not holes
+    cv.poly([(x - w / 2, y), (x + w / 2, y), (x + w / 2, y - h), (x - w / 2, y - h)], L.flat(c, .7))
+    cv.poly([(x - w / 2, y - h), (x + w / 2, y - h), (x + w / 2 - w * .06, y - h + h * .06), (x - w / 2 + w * .06, y - h + h * .06)], L.flat(lighter(c, .3), .8))
+
+
+@concept("rectangle", height=.3, aspect=1.8, row="front", setting="studio", on_top=1.0,
+         synonyms=["2d rectangle", "flat rectangle", "oblong"], default_color=(210, 60, 60))
+def draw_rectangle(cv, ctx, inst):
+    draw_square(cv, ctx, inst)

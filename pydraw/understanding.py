@@ -277,6 +277,18 @@ def parse(text, trace):
                 trace.append("understand: verb '%s' -> %s" % (" ".join(vm[0]), vm[1]))
                 i += len(vm[0])
                 continue
+        # rule: "well" before an adjective is an adverb ("a well-dressed raccoon"), not a water well
+        if t == "well" and i + 1 < n and toks[i + 1] in ("dressed", "lit", "known", "made", "kept", "fed", "groomed", "worn", "used", "built", "behaved"):
+            i += 2
+            continue
+        # rule: "and one blue one" / "two green ones" = more of the last-named thing, in a new colour
+        if t in ("one", "ones") and scene["entities"] and mods.get("color") and (i + 1 >= n or not match_noun(toks, i + 1)[0]):
+            last = scene["entities"][-1]
+            scene["entities"].append(dict(last, color=mods["color"], count=mods.get("count") or 1, color_explicit=True))
+            trace.append("understand: '%s %s' -> another %s" % (mods["color"], t, last["concept"]))
+            mods = {}
+            i += 1
+            continue
         # rule: negation ("no cars", "without a hat", "not a dog", "zero people") leaves that noun out
         if t in ("no", "without", "not", "zero", "never", "nor", "neither") and i + 1 < n:
             j = i + 1
@@ -488,6 +500,8 @@ def parse(text, trace):
             i += 1
             continue
         if t in NUMBERS:
+            if t == "one" and mods.get("color") and scene["entities"]:
+                pass   # handled by the "one blue one" rule above
             if t in ("a", "an") and mods.get("count"):
                 i += 1
                 continue

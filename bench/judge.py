@@ -184,6 +184,14 @@ def main():
         run_dir = os.path.join(HERE, "runs", name)
         only = os.environ.get("JUDGE_ONLY")
         res = json.load(open(os.path.join(run_dir, "scores.json"))) if only and os.path.exists(os.path.join(run_dir, "scores.json")) else {}
+        if only == "partidev":
+            D = json.load(open(os.path.join(HERE, "parti_dev150.json")))
+            items = [(Image.open(os.path.join(run_dir, "partidev", "%03d.png" % d["id"])).convert("RGB"), 'Does this figure show "%s"?' % d["prompt"]) for d in D]
+            pp = J.yesno(items)
+            res["partidev"] = dict(vqascore=sum(pp) / len(pp), per_prompt=pp)
+            json.dump(res, open(os.path.join(run_dir, "scores.json"), "w"), indent=0)
+            print("partidev", name, res["partidev"]["vqascore"])
+            continue
         if only == "parti":
             res["parti"] = judge_parti(J, run_dir)
             json.dump(res, open(os.path.join(run_dir, "scores.json"), "w"), indent=0)

@@ -67,6 +67,10 @@ def main():
         os.makedirs(os.path.join(out, "diverse"), exist_ok=True)
         for d in json.load(open(os.path.join(HERE, "diverse.json"))):
             jobs.append((os.path.join(out, "diverse", "%03d.png" % d["id"]), d["prompt"], d["id"] + a.seed_offset * 1000, a.style, a.size))
+    if "partidev" in sets:
+        os.makedirs(os.path.join(out, "partidev"), exist_ok=True)
+        for d in json.load(open(os.path.join(HERE, "parti_dev150.json"))):
+            jobs.append((os.path.join(out, "partidev", "%03d.png" % d["id"]), d["prompt"], d["id"], a.style, a.size))
     if "parti" in sets:
         os.makedirs(os.path.join(out, "parti"), exist_ok=True)
         for d in json.load(open(os.path.join(HERE, "parti100.json"))):
