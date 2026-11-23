@@ -11,15 +11,15 @@ esc = html.escape
 
 
 def fmt(v, p=3):
-    return ("%.*f" % (p, v)) if isinstance(v, (int, float)) else "–"
+    return ("%.*f" % (p, v)) if isinstance(v, (int, float)) else "-"
 
 
 table_rows = "".join(
     "<tr><td>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td></tr>" % (
-        esc(r["name"]), r["rules"] or "–", r["concepts"] or "–", fmt(r["geneval"]), fmt(r["diverse_heldout"]), fmt(r["parti"]),
+        esc(r["name"]), r["rules"] or "-", r["concepts"] or "-", fmt(r["geneval"]), fmt(r["diverse_heldout"]), fmt(r["parti"]),
         fmt(r["aes_parti"] or r["aes_diverse"], 2), fmt(r["secs"], 2)) for r in order)
 if ref:
-    table_rows += "<tr class=ref><td>SD 1.5 (reference)</td><td class=n>0 (weights)</td><td class=n>–</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>GPU</td></tr>" % (
+    table_rows += "<tr class=ref><td>SD 1.5 (reference)</td><td class=n>0 (weights)</td><td class=n>-</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>GPU</td></tr>" % (
         fmt(ref["geneval"]), fmt(ref["diverse_heldout"]), fmt(ref["parti"]), fmt(ref["aes_parti"], 2))
 
 gal_cols = D["versions"]
