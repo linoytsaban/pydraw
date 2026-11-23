@@ -31,3 +31,12 @@ with another session's job, ~22GB used) -> GenEval-style per-requirement questio
 Note 18:47 UTC: my klein-9B download filled the disk to 0; killed + deleted my partial blobs. Other session's job
 (pid 2716481 qwen21-bbox-lora generate.py) was gone afterwards - may have finished or died; tell user.
 Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unseen set w/ VQAScore.
+
+## 20:00-21:00 UTC
+- wave 2 agents: animals2 (29), structures (22), objects2 (40), food2 (32) done; scifi+roles (people.py) running.
+- framework: settings space/moon/underwater/savanna/kitchen/bathroom/bedroom/office; style words (watercolor, sketch,
+  bw, sepia, pastel, neon, oil, realistic->smooth); implicit table in rooms; fallback lexicon (~300 nouns);
+  holding/facing verbs; verb relations; pronouns; wall-hung; container-of; quantity phrases; stacks.
+- aesthetics A/B (judge 1-10 on 90 prompts): pixel 6.10 vs smooth 5.54; dither12 +.07; grade +.13; tabletop
+  window/picture/gingham +.08; soft sun +.02 -> ~6.36. Outline on helps (+.1).
+- tools: app.py (local gradio playground), batch.py (prompts.txt -> folder + index.html).
