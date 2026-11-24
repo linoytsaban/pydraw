@@ -61,8 +61,15 @@ class Obj:
 
 
 class Scene3D:
-    def __init__(self, objs, ground=True, backdrop_z=None, cove=0.0):
+    def __init__(self, objs, ground=True, backdrop_z=None, cove=0.0, street=None):
         self.objs, self.ground, self.backdrop_z, self.cove = objs, ground, backdrop_z, cove
+        self.street = street   # (z of the facade row, metre scale, seed) or None
+
+    def facade_h(self, x):
+        zf, m, sd = self.street
+        cell = np.floor(x / (9 * m)).astype(np.int64)
+        z0 = np.zeros(len(x), np.int64)
+        return (7 + 16 * S._hash(cell, z0 + 3, z0 + sd)) * m, cell
 
     def dist(self, P, want_id=False, margin=.05):
         d = P[:, 1].copy() if self.ground else np.full(len(P), 1e9)
@@ -70,6 +77,17 @@ class Scene3D:
             # rule: indoor/studio scenes have a real back wall; a smooth cove joins it to the floor (seamless paper)
             d = S.smin(d, self.backdrop_z - P[:, 2], self.cove)
         ids = np.full(len(P), -1)
+        if self.street is not None:
+            # rule: a street has a row of buildings behind the far pavement (stepped heights, flat facades)
+            hh, _ = self.facade_h(P[:, 0])
+            df = np.maximum(np.maximum(self.street[0] - P[:, 2], P[:, 2] - self.street[0] - 14 * self.street[1]), P[:, 1] - hh) * .7
+            # rule: heights jump between buildings, so never step further than the next building boundary
+            cw = 9 * self.street[1]
+            fx = (P[:, 0] / cw) % 1.0
+            df = np.where(P[:, 2] > self.street[0] - .5 * cw, np.minimum(df, np.maximum(np.minimum(fx, 1 - fx) * cw, .02 * cw)), df)
+            better = df < d
+            d = np.where(better, df, d)
+            ids[better] = -3
         for k, o in enumerate(self.objs):
             db = S.length(P - o.center) - o.radius
             near = db < margin * o.scale
@@ -293,7 +311,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     scene = parse(text, trace)
     # rule (3d): real golden-hour light and autumn ground tint every surface (an orange zebra), so the 3D renderer
     # varies time of day and season only when asked (knob vt=1 re-enables)
-    vary(scene, trace, random.Random(seed * 7919 + 13), variation, off=() if KX.get("vt", "0") == "1" else {"t", "s"})
+    vary(scene, trace, random.Random(seed * 7919 + 13), variation, off=() if KX.get("vt", "1") == "1" else {"t", "s"})
     R = res
     ents = scene["entities"]
     missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS})
@@ -363,7 +381,11 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     if indoor:
         zs = [o.base[2] + o.scale * .6 for o in objs] or [cam * 3]
         wall_z = max(zs) * (1.35 if place in ("studio", "table") else 1.6) + .2 * cam
-    sc = Scene3D(objs, backdrop_z=wall_z, cove=(.35 * wall_z if place == "studio" else .0))
+    street = None
+    if place == "street" and KX.get("facades", "1") == "1":
+        zc_ = float(np.median([o.base[2] for o in objs])) if objs else 4 * cam
+        street = (zc_ + 9.0 * upm, upm, seed)
+    sc = Scene3D(objs, backdrop_z=wall_z, cove=(.35 * wall_z if place == "studio" else .0), street=street)
 
     # ---- camera rays: principal point on the layout's horizon (built per pass below) ----
     O = np.array([0, cam, 0.0])
@@ -436,6 +458,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             rough = np.ones(len(hi)) * .8
             g = ids < 0
             water_mask = None
+            fac_em = None
             if g.any():
                 q = Ph[g]
                 wallm = (N[g][:, 2] < -.5) if wall_z is not None else np.zeros(len(q), bool)
@@ -478,6 +501,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                     water_mask = wm
                     spec[g] = np.where(shore, .05, .9)
                     rough[g] = np.where(shore, .9, .08)
+                elif place == "street" and KX.get("road", "1") == "1" and False:
+                    pass
                 elif place == "street" and KX.get("road", "1") == "1":
                     # rule: a street = asphalt road running across the view under the subjects, a dashed centre line
                     # behind them, kerbs and pale pavements on both sides
@@ -494,8 +519,34 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                     a_[dash] = lin((235, 225, 170))
                     kerb = (~road) & (np.abs(np.abs(dz - .6 * m_) - 3.6 * m_) < .12 * m_)
                     a_[kerb] = lin((200, 198, 192))
+                    sp_, ro_ = np.full(len(q), .15), np.full(len(q), .7)
+                    fm = ids[g] == -3
+                    if fm.any():
+                        # rule: facades = one colour per building, a grid of glossy windows that mirror the sky,
+                        # a darker ground-floor band
+                        qf = q[fm]
+                        _, cell = sc.facade_h(qf[:, 0])
+                        z0 = np.zeros(len(qf), np.int64)
+                        pal = np.array([lin(c_) for c_ in ((176, 98, 78), (222, 204, 170), (150, 165, 185), (205, 170, 130), (180, 180, 170), (120, 140, 120))])
+                        fc = pal[(S._hash(cell, z0 + 4, z0 + seed) * 6).astype(int) % 6]
+                        wx = (qf[:, 0] / m_ / 1.5) % 1.0
+                        wy = (qf[:, 1] / m_ / 3.0) % 1.0
+                        win = (wx > .22) & (wx < .78) & (wy > .3) & (wy < .8) & (qf[:, 1] > 3.2 * m_)
+                        edge = (qf[:, 0] / m_ / 9) % 1.0
+                        fc = fc * np.where((edge < .02) | (edge > .98), .7, 1.0)[:, None]
+                        fc[qf[:, 1] < 3.2 * m_] *= .6
+                        fc[win] = lin((40, 55, 75))
+                        if tod == "night":
+                            # rule: at night a random half of the windows glow warm
+                            litw = win & (S._hash(np.floor(qf[:, 0] / m_ / 1.5).astype(np.int64), np.floor(qf[:, 1] / m_ / 3).astype(np.int64), z0 + seed) > .5)
+                            fc[litw] = lin((255, 205, 130))
+                            fac_em = np.zeros(len(hi))
+                            fac_em[np.nonzero(g)[0][np.nonzero(fm)[0][litw]]] = .9
+                        a_[fm] = fc
+                        sp_[fm] = np.where(win, .9, .1)
+                        ro_[fm] = np.where(win, .1, .8)
                     alb[g] = a_
-                    spec[g], rough[g] = .15, .7
+                    spec[g], rough[g] = sp_, ro_
                 else:
                     c1, c2 = GROUNDS.get(place, GROUNDS["field"])
                     if scene.get("season") == "autumn" and place in ("field", "park"):
@@ -516,7 +567,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                         gg = alb[g]
                         gg[dot] = pal[pick[dot]]
                         alb[g] = gg
-            em = np.zeros(len(hi))
+            em = np.zeros(len(hi)) if fac_em is None else fac_em
             cpart = np.zeros(len(hi), bool)
             for k, o in enumerate(objs):
                 sel = ids == k
@@ -564,7 +615,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 refl = bg(Rv.astype(np.float32), xsf[hi][wi], ysf[hi][wi])
                 fr = .25 + .7 * (1 - np.clip(-(Dv * wn).sum(-1), 0, 1)) ** 4
                 c[wi] = c[wi] * (1 - fr[:, None]) + refl * fr[:, None] * sha[wi][:, None] ** .3
-            shiny = (spec > .7) & (rough < .2) & (ids >= 0)
+            shiny = (spec > .7) & (rough < .2) & ((ids >= 0) | (ids == -3))
             if shiny.any() and KX.get("envrefl", "1") == "1":
                 # rule: glossy metal/glass/paint mirror the environment (sky or backdrop), more at grazing angles
                 si = np.nonzero(shiny)[0]
@@ -584,7 +635,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 rim = (1 - vdn) ** 3 * float(KX.get("rim")) * obj
                 c = c + (sunc * .6 + hor * .4)[None, :] * (rim * ao)[:, None]
             # rule: aerial perspective, far things fade into the horizon colour
-            fog = 1 - np.exp(-t[hi] / (zfar * (.5 if studio else .25)) * fogk)
+            fog = 1 - np.exp(-t[hi] / (zfar * (.5 if studio else .25)) * fogk * (.45 if place == "street" else 1))
             c = c * (1 - fog[:, None]) + hor[None, :] * fog[:, None]
             col[hi] = c
             idmap[hi] = ids
