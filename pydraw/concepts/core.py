@@ -70,6 +70,9 @@ DOG_DEFAULT = dict(base=(160, 102, 56), belly=(240, 226, 200), ear_k=.62, ears="
 DOG_BREEDS = [
     (("pupp", "pup"), dict(base=(205, 150, 92), lg=.25, bt=.16, bl=.19, hr=.19, sn=.07, snr=.07, sc=.74, ears="flop",
                            tail="wag", puppy=True)),
+    # rule: doodles = poodle clip + floppy ears in apricot/cream
+    (("doodle",), dict(base=(226, 196, 150), ears="flop", ear_k=.85, tail="plume", marks="plain", lg=.35, bt=.15,
+                       bl=.25, hr=.145, sn=.12, snr=.06)),
     (("corgi",), dict(base=(214, 122, 52), belly=WHITE, ears="up", ear_h=.16, tail="stub", marks="corgi",
                       lg=.17, bt=.15, bl=.29, hr=.15, sn=.12, snr=.058, sc=.92, ear_k=1.0, collar=False)),
     (("dalmatian",), dict(base=(240, 237, 230), ears="flop", ear_k=None, tail="wag", marks="spots", lg=.39,
@@ -87,6 +90,9 @@ DOG_BREEDS = [
                                                snr=.064, ear_k=.85)),
     (("beagle",), dict(base=(200, 130, 62), belly=WHITE, ears="long", tail="wag", marks="beagle", lg=.31,
                        bt=.15, bl=.25, hr=.14, sn=.12, snr=.065, ear_k=.85)),
+    # rule: shiba inu = fox-red coat, white cheeks/chest (corgi-style marks), pricked ears and a tail curled over the back
+    (("shiba", "akita"), dict(base=(208, 120, 58), belly=WHITE, ears="up", ear_h=.14, tail="curl", marks="corgi",
+                              lg=.31, bt=.15, bl=.25, hr=.145, sn=.11, snr=.058, ear_k=1.0, collar=False)),
     (("terrier",), dict(base=(205, 172, 118), ears="fold", tail="stub_up", marks="saddle", lg=.3, bt=.14,
                         bl=.23, hr=.13, sn=.12, snr=.06, sc=.85)),
 ]
@@ -1194,7 +1200,7 @@ def draw_ball(cv, ctx, inst):
 # ---------------------------------------------------------------- flower
 FLOWER_PALETTE = ["red", "yellow", "pink", "purple", "white", "orange"]
 FLOWER_KIND = [(("rose",), "rose"), (("tulip",), "tulip"), (("daisy", "daisies"), "daisy"), (("sunflower",), "sunflower"),
-               (("lily", "lilies"), "lily")]
+               (("lily", "lilies"), "lily"), (("daffodil", "narcissus", "jonquil"), "daffodil")]
 STEM = (62, 132, 52)
 LEAF = (72, 148, 56)
 
@@ -1203,7 +1209,7 @@ def draw_flower(cv, ctx, inst):
     L, h, x, y, rng = ctx.L, inst.h, inst.x, inst.y, inst.rng
     kind = pick(word_of(inst), FLOWER_KIND, "flower")
     unit = getattr(cv, "unit", 1.0)
-    default = {"rose": "red", "daisy": "white", "sunflower": "yellow", "lily": "white"}.get(kind)
+    default = {"rose": "red", "daisy": "white", "sunflower": "yellow", "lily": "white", "daffodil": "yellow"}.get(kind)
     col = rgb(inst.color or default or rng.choice(FLOWER_PALETTE), (230, 60, 80))
     hx, hy = x + h * .04, y - h * .8
     # rule: thin stems so the bloom owns most of the pixels (keeps the prompt colour dominant)
@@ -1297,6 +1303,19 @@ def draw_flower(cv, ctx, inst):
             lit_ellipse(cv, L, hx + math.cos(a) * R * .58, hy + math.sin(a) * R * .58, R * .45, max(.6 * unit, R * .13), col, rot=a)
         lit_ellipse(cv, L, hx, hy, R * .32, R * .32, (245, 190, 40) if inst.color != "yellow" else (150, 90, 30))
         return
+    if kind == "daffodil":
+        # rule: daffodil = six pointed pale petals around a long orange-yellow trumpet pointing sideways
+        R = h * .21
+        for i in range(6):
+            a = i * math.pi / 3 + .3
+            tip = (hx + math.cos(a) * R, hy + math.sin(a) * R)
+            cv.poly([(hx + math.cos(a + .5) * R * .3, hy + math.sin(a + .5) * R * .3), tip,
+                     (hx + math.cos(a - .5) * R * .3, hy + math.sin(a - .5) * R * .3)], L.flat(lighter(col, .25), .9))
+        f = -1 if inst.facing == "left" else 1
+        cv.poly([(hx - f * R * .1, hy - R * .22), (hx + f * R * .55, hy - R * .34), (hx + f * R * .55, hy + R * .34),
+                 (hx - f * R * .1, hy + R * .22)], L.shade((245, 160, 30), 0, -.3, .8))
+        cv.ellipse(hx + f * R * .55, hy, R * .14, R * .36, L.shade((235, 125, 20), f, 0, .6))
+        return
     # generic flower: five round petals + centre
     R = h * .19
     for k in range(5):
@@ -1308,7 +1327,8 @@ def draw_flower(cv, ctx, inst):
 # ---------------------------------------------------------------- registry
 concept("dog", height=.62, aspect=1.3, row="front", setting="field", animal=True, on_top=.72,
         synonyms=["puppy", "pup", "doggy", "hound", "doggo", "terrier", "poodle", "corgi", "beagle", "husky",
-                  "dachshund", "wiener dog", "sausage dog", "bulldog"],
+                  "dachshund", "wiener dog", "sausage dog", "bulldog", "shiba inu", "shiba", "akita",
+                  "labradoodle", "goldendoodle"],
         implied_colors={"labrador": "golden", "retriever": "golden", "golden retriever": "golden", "dalmatian": "white",
                         "labrador retriever": "golden"},
         plurals={"puppy": "puppies"})(draw_dog)
@@ -1330,5 +1350,5 @@ concept("car", height=1.45, aspect=2.35, row="mid", setting="street", on_top=1.0
 concept("ball", height=.3, aspect=1.0, row="front", setting="field", on_top=1.0,
         synonyms=["sports ball", "soccer ball", "football", "basketball", "beach ball", "beachball", "volleyball", "tennis ball", "baseball"])(draw_ball)
 concept("flower", height=.45, aspect=.55, row="front", setting="field", on_top=1.0,
-        synonyms=["tulip", "bloom", "blossom"], implied_colors={"rose": "red", "daisy": "white", "sunflower": "yellow", "lily": "white"},
+        synonyms=["tulip", "bloom", "blossom", "daffodil", "narcissus", "jonquil"], implied_colors={"rose": "red", "daisy": "white", "sunflower": "yellow", "lily": "white", "daffodil": "yellow"},
         plurals={"daisy": "daisies", "lily": "lilies"})(draw_flower)

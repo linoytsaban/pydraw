@@ -62,7 +62,7 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)   # dev-only A/B knobs
     if renderer == "pixel":
         # rule: draw at half the output size (512 -> 256): more detail scored better on every benchmark than 128
-        R = res or int(EXP.get("res", max(96, size // 2)))
+        R = res or int(EXP.get("res", size // 2 if size >= 256 else size))
         insts, y0 = layout(scene, R, R, rng, trace)
         if scene.get("abstract_comp"):
             # rule: abstract shapes float and overlap across the whole frame at varied sizes

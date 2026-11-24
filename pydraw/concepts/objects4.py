@@ -2145,7 +2145,7 @@ def draw_chess_piece(cv, ctx, inst):
 
 
 @concept("chessboard", height=.12, aspect=2.4, row="front", setting="table", on_top=.5,
-         synonyms=["chess board", "chess set", "checkerboard", "checker board", "checkers board", "chess game", "game of chess"],
+         synonyms=["chess board", "chess set", "checkerboard", "checker board", "checkers board", "chess game", "game of chess", "checkers", "game of checkers", "draughts"],
          default_color=(90, 58, 36))
 def draw_chessboard(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w

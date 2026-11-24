@@ -106,6 +106,12 @@ LEXICON = {
     "dollhouse": ("house", "pink"), "doll house": ("house", "pink"), "chemtrail": ("airplane", "white"), "contrail": ("airplane", "white"),
     "sandpiper": ("bird", "brown"), "boba": ("juice", "brown"),
     "bubble tea": ("juice", "brown"), "iced tea": ("juice", "brown"), "wind farm": ("wind turbine", None),
+    # wave 8 (parti train round 2)
+    "squirrell": ("squirrel", None), "squirel": ("squirrel", None), "tennis": ("tennis racket", None),
+    "carnival": ("ferris wheel", None), "funfair": ("ferris wheel", None), "fairground": ("ferris wheel", None),
+    "amusement park": ("ferris wheel", None), "theme park": ("ferris wheel", None), "love": ("heart", "red"),
+    "spam": ("soda can", "blue"), "drop top": ("car", "red"), "mailbag": ("handbag", "brown"), "mail bag": ("handbag", "brown"),
+    "speech": ("podium", None), "team": ("person", None), "road trip": ("car", None), "food": ("meal", None),
 }
 
 

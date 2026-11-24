@@ -769,7 +769,7 @@ def draw_pumpkin(cv, ctx, inst):
 
 # ================================================================ dishes
 @concept("noodles", height=.12, aspect=1.6, row="front", setting="table", on_top=1.0,
-         synonyms=["noodle", "ramen", "bowl of noodles", "bowl of ramen", "spaghetti", "pasta", "udon", "pho"],
+         synonyms=["noodle", "ramen", "bowl of noodles", "bowl of ramen", "spaghetti", "pasta", "udon", "pho", "bowl of pho", "chicken pho", "beef pho", "noodle soup"],
          default_color=(205, 45, 40))
 def draw_noodles(cv, ctx, inst):
     L, h, x, y = ctx.L, inst.h, inst.x, inst.y

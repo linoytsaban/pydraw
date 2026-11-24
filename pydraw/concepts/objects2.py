@@ -731,9 +731,35 @@ def draw_hat(cv, ctx, inst):
         kind, dflt = "fedora", (95, 90, 88)
     elif "bowler" in word or "derby" in word:
         kind, dflt = "bowler", (35, 33, 36)
+    elif "cap" in word or "baseball" in word:
+        kind, dflt = "cap", (40, 80, 170)
+    elif "beret" in word:
+        kind, dflt = "beret", (34, 32, 38)
     else:
         kind, dflt = "top", (34, 32, 38)
     c = color_of(inst, dflt)
+    if kind == "cap":
+        # rule: baseball cap = round low dome + a wide flat bill sticking out toward the facing side, button on top
+        f = facing(inst)
+        rx, base = w * .3, y - h * .2
+        cx = x - f * w * .1
+        cv.ellipse(x + f * w * .25, base + h * .06, w * .26, h * .1, L.shade(scale(c, .7), 0, 1, .5))   # bill underside
+        cv.ellipse(x + f * w * .25, base + h * .03, w * .25, h * .08, L.shade(c, 0, -1, .6))           # bill top
+        dome = arc_pts(cx, base, rx, h * .55, math.pi, 2 * math.pi, 16) + arc_pts(cx, base, rx, h * .08, 0, math.pi, 8)
+        cv.poly(dome, lambda px, py: L.shade(c, (px - cx) / rx * .7, -.6, .7))
+        for k in (-.33, .33):   # rule: panel seams sell the cap crown
+            cv.capsule(cx + rx * k, base - h * .03, cx + rx * k * .4, base - h * .48, max(.3, U(cv) * .35), scale(c, .72))
+        cv.ellipse(cx, base - h * .55, w * .035, h * .04, scale(c, .7))
+        return
+    if kind == "beret":
+        # rule: beret = wide soft flat disc slouched to one side with a tiny stalk on top
+        f = facing(inst)
+        cy = y - h * .35
+        cv.ellipse(x - f * w * .06, cy, w * .46, h * .28, L.shade(c, 0, -.8, .6), rot=-f * .18)
+        cv.ellipse(x - f * w * .06, cy + h * .08, w * .4, h * .16, L.shade(scale(c, .75), 0, .5, .6), rot=-f * .18)
+        cv.poly(quad(x - w * .3, cy + h * .14, x + w * .3, cy + h * .26), scale(c, .6))
+        cv.capsule(x - f * w * .06, cy - h * .26, x - f * w * .04, cy - h * .4, max(.4, w * .03), scale(c, .7))
+        return
     band = (190, 40, 45) if sum(c) < 200 else scale(c, .35)
     if kind == "sun":
         band = (200, 70, 90) if inst.color is None else contrast(c)
@@ -1341,7 +1367,8 @@ concept("balloon", height=1.2, aspect=.55, row="sky", setting="sky", flying=True
         synonyms=["party balloon", "helium balloon", "toy balloon"])(draw_balloon)
 concept("hat", height=.25, aspect=1.3, row="front", setting="table", on_top=1.0, default_color=(34, 32, 38),
         synonyms=["top hat", "cowboy hat", "stetson", "sun hat", "sunhat", "straw hat", "beach hat", "witch hat",
-                  "wizard hat", "fedora", "trilby", "panama hat", "bowler hat", "derby hat"])(draw_hat)
+                  "wizard hat", "fedora", "trilby", "panama hat", "bowler hat", "derby hat", "baseball cap", "baseball hat",
+                  "ball cap", "cap", "beret"])(draw_hat)
 concept("shoe", height=.12, aspect=2.4, row="front", setting="room", on_top=1.0, default_color=(50, 100, 195),
         synonyms=["sneaker", "running shoe", "tennis shoe", "gym shoe", "dress shoe", "loafer", "oxford shoe"])(draw_shoe)
 concept("boot", height=.3, aspect=.95, row="front", setting="room", on_top=1.0, default_color=(120, 74, 40),

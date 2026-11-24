@@ -110,7 +110,7 @@ def draw_bicycle(cv, ctx, inst):
 
 # ---------------------------------------------------------------- motorcycle
 @concept("motorcycle", height=1.15, aspect=1.85, row="front", setting="street",
-         synonyms=["motorbike", "motor bike", "scooter", "moped", "dirt bike", "chopper", "motor cycle"],
+         synonyms=["motorbike", "motor bike", "scooter", "moped", "dirt bike", "chopper", "motor cycle", "sport bike", "sportbike", "sports bike", "superbike"],
          default_color=(200, 40, 40))
 def draw_motorcycle(cv, ctx, inst):
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
@@ -148,6 +148,17 @@ def draw_motorcycle(cv, ctx, inst):
     seat = [(X(-w * .06), y - h * .74), (X(-w * .1), y - h * .82), (X(-w * .34), y - h * .82), (X(-w * .38), y - h * .74)]
     cv.poly(seat, L.shade((35, 32, 32), 0, -.5, .8))
     cv.capsule(X(-w * .02), y - h * .72, X(w * .22), y - h * .74, max(.6, h * .02), (255, 255, 255), alpha=.35)
+    if any(k in (inst.word or "") for k in ("sport", "superbike")):
+        # rule: sport bike = a full wedge fairing in body colour hiding the engine, a tinted windscreen and a raised tail
+        fair = [(X(-w * .14), y - h * .25), (X(w * .16), y - h * .22), (X(w * .42), y - h * .62), (X(w * .36), y - h * .86),
+                (X(w * .22), y - h * .8), (X(-w * .05), y - h * .58)]
+        cv.poly(fair, vgrad(L, paint, y - h * .86, y - h * .22))
+        cv.poly([(X(w * .36), y - h * .86), (X(w * .24), y - h * 1.0), (X(w * .18), y - h * .82)], (70, 80, 100))
+        cv.capsule(X(-w * .06), y - h * .48, X(w * .14), y - h * .46, max(.6, h * .02), (245, 245, 240))   # livery stripe
+        cv.poly([(X(-w * .25), y - h * .74), (X(-w * .48), y - h * .9), (X(-w * .46), y - h * .78)], vgrad(L, paint, y - h * .9, y - h * .74))
+        hl = (X(w * .39), y - h * .7)
+        cv.ellipse(hl[0], hl[1], h * .05, h * .035, LAMP)
+        return
     # handlebar + headlight
     cv.capsule(X(w * .3), y - h * .85, X(w * .2), y - h * .98, h * .035, (40, 40, 44))
     hl = (X(w * .36), y - h * .78)

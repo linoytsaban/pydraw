@@ -1231,7 +1231,7 @@ concept("tiger", height=1.0, aspect=1.85, row="mid", setting="field", animal=Tru
 concept("penguin", height=.75, aspect=.62, row="front", setting="snow", animal=True, on_top=.95,
         default_color=(36, 34, 40), synonyms=["emperor penguin", "king penguin"])(draw_penguin)
 concept("owl", height=.42, aspect=.75, row="front", setting="field", animal=True, on_top=.95,
-        default_color=(140, 100, 64), synonyms=["owlet", "barn owl", "snowy owl", "hoot owl"],
+        default_color=(140, 100, 64), synonyms=["owlet", "barn owl", "snowy owl", "hoot owl"], implied_colors={"snowy owl": "white"},
         natural_colors={"white": (238, 236, 230), "brown": (140, 100, 64), "gray": (135, 130, 128)})(draw_owl)
 concept("butterfly", height=.12, aspect=1.35, row="sky", setting="field", animal=True, flying=True, shadow=False,
         default_color=(242, 140, 30), synonyms=["moth", "monarch", "monarch butterfly"],

@@ -1349,11 +1349,21 @@ def draw_cane(cv, ctx, inst):
 
 @concept("sign", height=1.9, aspect=.75, row="front", setting="street",
          synonyms=["signpost", "signboard", "wooden sign", "road sign", "warning sign", "street sign", "traffic sign",
-                   "placard", "notice board", "sign post"], default_color=(235, 225, 200))
+                   "placard", "notice board", "sign post", "yield sign", "give way sign"], default_color=(235, 225, 200))
 def draw_sign(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     word = inst.word or ""
     t = lw(cv, w * .04)
+    if word.startswith(("yield", "give way")):
+        # rule: yield sign = point-DOWN triangle, thick red border around a white centre, on a grey pole
+        c = color_of(inst, (205, 30, 35))
+        cv.capsule(x, y, x, y - h * .55, t, STEEL)
+        top, R = y - h * .98, w * .5
+        tri = lambda k: [(x - R * k, top + (1 - k) * R * .58), (x + R * k, top + (1 - k) * R * .58), (x, top + R * 1.62 - (1 - k) * R * 1.0)]
+        cv.poly(tri(1.0), INK)
+        cv.poly(tri(.93), L.shade(c, 0, 0, 1))
+        cv.poly(tri(.5), (246, 244, 240))
+        return
     if word.startswith(("road sign", "warning sign", "traffic sign")) or inst.color in ("yellow", "orange"):
         # rule: a yellow (or orange) sign is a warning sign: drawn as the diamond
         # rule: a road warning sign = yellow diamond with a black border on a grey pole

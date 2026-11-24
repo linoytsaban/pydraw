@@ -187,7 +187,7 @@ def draw_open_book(cv, ctx, inst):
 
 @concept("t shirt", height=.72, aspect=1.05, row="front", setting="studio",
          synonyms=["t-shirt", "tshirt", "tee shirt", "tee", "shirt", "sweatshirt", "hoodie", "hooded sweatshirt", "sweater",
-                   "jumper", "jersey", "polo shirt", "long sleeve shirt", "pullover", "crewneck", "t shirts"],
+                   "jumper", "jersey", "polo shirt", "long sleeve shirt", "pullover", "crewneck", "t shirts", "turtleneck", "turtleneck sweater"],
          plurals={"tee": "tees"}, default_color=(235, 235, 232))
 def draw_tshirt(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w

@@ -70,6 +70,13 @@ ROLES = {
     "student": dict(sleeves=None, backpack=True),
     "athlete": dict(top=(215, 50, 50), bottom=(30, 40, 90), sleeves=False, shorts=True, hat="headband",
                     shoes=WHITE, main="top", stripes="jersey"),
+    # rule: superheroes = their two-colour suit + cape; the suit carries the prompt colour
+    "superman": dict(top=(35, 75, 190), bottom=(35, 75, 190), sleeves=True, cape=(210, 30, 40), belt="red",
+                     boots=True, shoes=(210, 30, 40), main="top", gender="m", hair_col=BLACK),
+    "spiderman": dict(top=(210, 30, 40), bottom=(35, 70, 180), sleeves=True, boots=True, shoes=(210, 30, 40),
+                      main="top", gender="m"),
+    "batman": dict(top=(60, 60, 70), bottom=(60, 60, 70), sleeves=True, cape=(28, 28, 34), belt=True,
+                   boots=True, shoes=BLACK, main="top", gender="m"),
     "dancer": dict(top=(245, 160, 195), bottom=(250, 205, 215), sleeves=False, dress="tutu", hair="bun",
                    arms="up", shoes=(245, 160, 195), main="top", gender="f"),
 }
@@ -90,6 +97,8 @@ WORD_ROLE = {
     "student": "student", "schoolboy": "student", "schoolgirl": "student",
     "athlete": "athlete", "runner": "athlete", "jogger": "athlete", "sprinter": "athlete",
     "dancer": "dancer", "ballerina": "dancer", "ballet dancer": "dancer",
+    "politician": "business", "senator": "business", "mayor": "business",
+    "superman": "superman", "spiderman": "spiderman", "spider man": "spiderman", "batman": "batman",
 }
 # word -> (age, gender)
 WORD_AGE = {
@@ -106,6 +115,12 @@ WORD_AGE = {
     "policeman": ("adult", "m"), "policewoman": ("adult", "f"), "fireman": ("adult", "m"),
     "firewoman": ("adult", "f"), "businessman": ("adult", "m"), "businesswoman": ("adult", "f"),
     "ballerina": ("adult", "f"),
+    # rule: family words carry age + gender ("a father and a son" = a man and a boy)
+    "father": ("adult", "m"), "dad": ("adult", "m"), "daddy": ("adult", "m"), "husband": ("adult", "m"),
+    "mother": ("adult", "f"), "mom": ("adult", "f"), "mum": ("adult", "f"), "wife": ("adult", "f"),
+    "son": ("child", "m"), "daughter": ("child", "f"), "grandson": ("child", "m"), "granddaughter": ("child", "f"),
+    "politician": ("adult", None), "senator": ("adult", None), "mayor": ("adult", None),
+    "superman": ("adult", "m"), "spiderman": ("adult", "m"), "spider man": ("adult", "m"), "batman": ("adult", "m"),
 }
 _IRREG = {"men": "man", "women": "woman", "children": "child", "people": "person", "ladies": "lady",
           "policemen": "policeman", "policewomen": "policewoman", "firemen": "fireman", "firewomen": "firewoman",

@@ -916,7 +916,7 @@ def draw_toothbrush(cv, ctx, inst):
 
 # ---------------------------------------------------------------- registry
 concept("chair", height=.9, aspect=.62, row="front", setting="room", on_top=.53, default_color=(150, 95, 55),
-        synonyms=["armchair", "stool", "dining chair", "office chair"])(draw_chair)
+        synonyms=["stool", "dining chair", "office chair"])(draw_chair)
 concept("couch", height=.85, aspect=2.4, row="front", setting="room", on_top=.5, default_color=(90, 120, 155),
         synonyms=["sofa", "settee", "loveseat", "love seat", "divan"])(draw_couch)
 concept("bed", height=.75, aspect=2.0, row="front", setting="room", on_top=.5,

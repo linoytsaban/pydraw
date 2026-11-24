@@ -63,8 +63,10 @@ def vary(scene, trace, rng, strength=1.0):
             e["color"] = rng.choice(opts)
             e["color_explicit"] = False
             trace.append("vary: %s coloured %s" % (e["concept"], e["color"]))
+    # rule: if the prompt names a colour, lighting stays neutral daylight (golden hour and colour moods tint named colours)
+    named_colour = any(e.get("color") and e.get("color_explicit", True) for e in scene["entities"])
     # rule: time of day, only if the prompt names none (mostly day, sometimes golden hour)
-    if not explicit_time and scene.get("style") not in ("neon", "silhouette") and rng.random() < .25 * strength:
+    if not named_colour and not explicit_time and scene.get("style") not in ("neon", "silhouette") and rng.random() < .25 * strength:
         v["time"] = "sunset"
     # rule: season, only outdoors and only if unnamed
     if not explicit_season and rng.random() < .15 * strength:
@@ -77,7 +79,7 @@ def vary(scene, trace, rng, strength=1.0):
     v["size_k"] = 1 + rng.uniform(-.12, .14) * strength
     v["horizon_dy"] = rng.uniform(-.04, .04) * strength
     r = rng.random()
-    v["mood"] = "warm" if r < .2 * strength else "cool" if r < .33 * strength else "vivid" if r < .46 * strength else "neutral"
+    v["mood"] = "neutral" if named_colour else "warm" if r < .2 * strength else "cool" if r < .33 * strength else "vivid" if r < .46 * strength else "neutral"
     scene["vary"] = v
     if v.get("time"):
         scene["time"] = v["time"]

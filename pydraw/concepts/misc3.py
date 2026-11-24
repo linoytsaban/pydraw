@@ -337,6 +337,21 @@ def draw_coral(cv, ctx, inst):
     L, x, y, w, h = ctx.L, inst.x, inst.y, inst.w, inst.h
     c = color_of(inst)
     rng = __import__("random").Random(inst.k * 31 + 7)
+    if "brain" in (getattr(inst, "word", "") or ""):
+        # rule: brain coral = a low round dome covered in meandering maze-like grooves
+        bc = color_of(inst) if inst.color else (205, 170, 110)
+        cx, cy, rx, ry = x, y - h * .38, w * .46, h * .4
+        lit_ellipse(cv, L, cx, cy, rx, ry, bc)
+        cv.poly(quad(x - rx, cy, x + rx, y), L.shade(scale(bc, .8), 0, .3, .8))
+        cv.ellipse(cx, y - h * .02, rx, h * .06, scale(bc, .7))
+        groove = scale(bc, .55)
+        for k in range(7):
+            yy = cy - ry * .75 + k * ry * .26
+            half = rx * math.sqrt(max(0, 1 - ((yy - cy) / ry) ** 2)) * .9 if yy < cy else rx * .9
+            pts = [(cx - half + 2 * half * i / 14, yy + math.sin(i * 1.4 + k * 2.1) * ry * .09) for i in range(15)]
+            for a, b in zip(pts, pts[1:]):
+                cv.capsule(a[0], a[1], b[0], b[1], max(.4, U(cv) * .45), groove)
+        return
     # rule: branching coral = a recursive fork of thick round-tipped branches spreading up and out, with polyp dots
     segs = []
 
@@ -1431,7 +1446,7 @@ concept("seashell", height=.12, aspect=1.15, row="front", setting="beach", on_to
         default_color=(246, 214, 190), synonyms=["shell", "sea shell", "scallop shell", "conch", "conch shell", "clam shell"],
         natural_colors={"pink": (245, 175, 175), "white": (246, 240, 228)})(draw_seashell)
 concept("coral", height=.6, aspect=1.1, row="front", setting="underwater", on_top=.8,
-        default_color=(242, 110, 120), synonyms=["coral reef", "reef coral", "branch coral"],
+        default_color=(242, 110, 120), synonyms=["coral reef", "reef coral", "branch coral", "brain coral"],
         plurals={"coral": "corals"})(draw_coral)
 concept("bee", height=.2, aspect=1.25, row="sky", setting="field", animal=True, flying=True, shadow=False,
         default_color=(246, 196, 40), synonyms=["bumblebee", "bumble bee", "honeybee", "honey bee", "wasp"],
@@ -1528,7 +1543,7 @@ concept("traffic cone", height=.7, aspect=.62, row="front", setting="street", on
         default_color=(246, 120, 30), synonyms=["road cone", "safety cone", "pylon cone"],
         natural_colors={"orange": (246, 120, 30)})(draw_traffic_cone)
 concept("wind turbine", height=30.0, aspect=.62, row="back", setting="field",
-        default_color=(240, 242, 244), synonyms=["windturbine", "wind generator", "wind farm turbine"])(draw_wind_turbine)
+        default_color=(240, 242, 244), synonyms=["windturbine", "wind generator", "wind farm turbine", "modern windmill", "modern windmills"])(draw_wind_turbine)
 concept("treehouse", height=7.0, aspect=.95, row="back", setting="field", on_top=.8,
         default_color=(176, 120, 66), synonyms=["tree house", "tree fort"])(draw_treehouse)
 concept("pirate ship", height=14.0, aspect=1.15, row="mid", setting="water", on_top=.32, shadow=False,

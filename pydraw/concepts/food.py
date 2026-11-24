@@ -249,6 +249,21 @@ def draw_banana(cv, ctx, inst):
     c = color_of(inst)
     f = -1 if inst.facing == "left" else 1
     w = inst.w / 2
+    if "peel" in (inst.word or ""):
+        # rule: peeled banana = standing upright, cream flesh on top, the yellow peel split into flaps hanging down
+        r = h * .17
+        cv.poly([(x - r * .9, y - h * .5), (x - r, y - h * .82), (x - r * .4, y - h * 1.0), (x + r * .4, y - h * 1.0),
+                 (x + r, y - h * .82), (x + r * .9, y - h * .5)], lambda px, py: L.shade((246, 236, 196), (px - x) / r * .7, -.4, .7))
+        cv.poly([(x - r * .9, y - h * .5), (x - r * .55, y - h * .08), (x + r * .55, y - h * .08), (x + r * .9, y - h * .5)],
+                lambda px, py: L.shade(c, (px - x) / r * .7, -.2, .7))
+        lit_capsule(cv, L, x, y - h * .1, x, y, max(.8, r * .3), (125, 100, 45))
+        for k in (-1, 1):   # side flaps curl outward and down
+            cv.poly([(x + k * r * .3, y - h * .55), (x + k * r * 1.0, y - h * .6), (x + k * r * 2.1, y - h * .38),
+                     (x + k * r * 2.3, y - h * .22), (x + k * r * 1.6, y - h * .3), (x + k * r * .8, y - h * .42)],
+                    L.shade(c, k * .5, -.5, .7))
+        cv.poly([(x - r * .4, y - h * .52), (x + r * .4, y - h * .52), (x + r * .3, y - h * .25), (x - r * .3, y - h * .25)],
+                L.shade(lighter(c, .15), 0, -.3, .8))   # front flap
+        return
     # rule: banana = thick crescent "smile" (ends up, belly down) with a fat middle tapering to both ends
     n = 16
     spine = []
@@ -636,7 +651,7 @@ concept("spoon", height=.1, aspect=1.5, row="front", setting="table", on_top=.5,
 concept("bowl", height=.08, aspect=1.9, row="front", setting="table", on_top=.68,
         synonyms=["soup bowl", "cereal bowl", "salad bowl"], default_color=(236, 234, 228))(draw_bowl)
 concept("banana", height=.075, aspect=2.1, row="front", setting="table", on_top=.8,
-        synonyms=[], default_color=(245, 210, 50))(draw_banana)
+        synonyms=["peeled banana", "half peeled banana", "half-peeled banana"], default_color=(245, 210, 50))(draw_banana)
 concept("apple", height=.085, aspect=1.0, row="front", setting="table", on_top=1.0,
         synonyms=[], default_color=(200, 35, 40))(draw_apple)
 concept("orange", height=.08, aspect=1.02, row="front", setting="table", on_top=1.0,
