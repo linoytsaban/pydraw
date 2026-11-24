@@ -1,0 +1,457 @@
+"""pydraw3d: text -> image by ray-marching a 3D scene of signed-distance shapes. Pure code: no weights, no image files.
+
+    from pydraw3d import plot3d
+    plot3d("two red apples next to a mug").save("out.png")
+
+Understanding and layout are pydraw's (same parser, same rules for counts/positions/relations); the 2D layout is
+back-projected through the same pinhole camera into world space, then every concept is a 3D SDF model, lit by a sun
+and sky with soft shadows, ambient occlusion, specular highlights and aerial perspective."""
+import math, random, time
+import numpy as np
+from PIL import Image
+
+from pydraw.registry import CONCEPTS
+from pydraw import CONCEPTS as _C  # noqa: F401  (loads the concept registry)
+from pydraw.understanding import parse, COLORS
+from pydraw.layout import layout
+from pydraw.variation import vary
+from . import sdf as S
+from .models import MODELS, fallback, load_all as _load_models
+_load_models()
+
+__all__ = ["plot3d"]
+
+SKIES = {   # zenith, horizon, sun colour, sun intensity, ambient
+    "day": ((70, 130, 215), (190, 215, 235), (255, 244, 225), 3.0, .9),
+    "sunset": ((70, 80, 150), (250, 170, 110), (255, 170, 100), 2.4, .7),
+    "night": ((8, 12, 30), (30, 40, 70), (150, 170, 220), .5, .25),
+}
+GROUNDS = {"field": ((95, 150, 60), (70, 120, 45)), "park": ((95, 150, 60), (70, 120, 45)), "farm": ((120, 150, 60), (90, 120, 45)),
+           "mountains": ((100, 140, 70), (80, 110, 60)), "beach": ((225, 205, 160), (205, 185, 140)),
+           "desert": ((225, 180, 120), (200, 150, 100)), "snow": ((240, 245, 252), (215, 225, 240)),
+           "street": ((95, 95, 100), (80, 80, 86)), "savanna": ((200, 170, 90), (170, 140, 70))}
+
+
+def lin(c):
+    return (np.asarray(c, float) / 255.0) ** 2.2
+
+
+class Obj:
+    def __init__(self, parts, base, scale, yaw, name, aspect=1.0):
+        self.parts, self.base, self.scale, self.yaw, self.name = parts, np.asarray(base, float), scale, yaw, name
+        self.center = self.base + np.array([0, .5 * scale, 0])
+        # rule: the bounding sphere encloses the model's box (width = aspect, height 1, depth <= aspect) with slack
+        self.radius = scale * (.15 + .5 * math.sqrt(1 + 2 * max(1.0, aspect) ** 2))
+
+    def local(self, P):
+        return S.rot_y((P - self.base) / self.scale, -self.yaw)
+
+    def dist(self, P):
+        q = self.local(P)
+        d = None
+        for pt in self.parts:
+            e = pt.fn(q)
+            d = e if d is None else S.smin(d, e, pt.k)
+        return d * self.scale
+
+    def part_index(self, P):
+        q = self.local(P)
+        ds = np.stack([pt.fn(q) for pt in self.parts], -1)
+        return ds.argmin(-1), q
+
+
+class Scene3D:
+    def __init__(self, objs, ground=True, backdrop_z=None):
+        self.objs, self.ground, self.backdrop_z = objs, ground, backdrop_z
+
+    def dist(self, P, want_id=False, margin=.05):
+        d = P[:, 1].copy() if self.ground else np.full(len(P), 1e9)
+        ids = np.full(len(P), -1)
+        for k, o in enumerate(self.objs):
+            db = S.length(P - o.center) - o.radius
+            near = db < margin * o.scale
+            # rule: outside the bound the true distance is at least db; add the bound radius minus the object's real
+            # extent so penumbras (which read d) are not darkened by the bounding sphere
+            dk = db.copy()
+            if near.any():
+                dk[near] = o.dist(P[near])
+            better = dk < d
+            d = np.where(better, dk, d)
+            ids[better] = k
+        return (d, ids) if want_id else d
+
+
+def march(scene, O, D, tmax, steps=160):
+    n = len(D)
+    t = np.full(n, 1e-3)
+    hit = np.zeros(n, bool)
+    alive = np.ones(n, bool)
+    for _ in range(steps):
+        idx = np.nonzero(alive)[0]
+        if not len(idx):
+            break
+        P = O + D[idx] * t[idx, None]
+        d = scene.dist(P)
+        h = d < 4e-4 * t[idx] + 1e-5
+        hit[idx[h]] = True
+        t[idx] += np.where(h, 0, d * .85)
+        alive[idx[h | (t[idx] > tmax)]] = False
+    # rule: polish the hit points onto the surface (uneven stopping distances show up as contour bands in AO/shadows)
+    hi = np.nonzero(hit)[0]
+    for _ in range(4):
+        if not len(hi):
+            break
+        t[hi] += scene.dist(O + D[hi] * t[hi, None])
+    return t, hit
+
+
+def normals(scene, P, eps):
+    k = np.array([[1, -1, -1], [-1, -1, 1], [-1, 1, -1], [1, 1, 1]], float)
+    n = sum(kk[None, :] * scene.dist(P + kk * eps)[:, None] for kk in k)
+    return n / np.maximum(S.length(n)[:, None], 1e-9)
+
+
+def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
+    # rule: shadow rays step in units of the object scale (not scene depth) so surfaces don't shadow themselves
+    res = np.ones(len(P))
+    t = np.full(len(P), .08 * scl)
+    for _ in range(steps):
+        d = scene.dist(P + L * t[:, None], margin=1.5)
+        res = np.minimum(res, np.clip(k * d / t, 0, 1))
+        t += np.clip(d, .01 * scl, .3 * scl)
+        if (t > tmax).all():
+            break
+    return np.clip(res, 0, 1) ** 1.5
+
+
+def ambient_occ(scene, P, N, scale):
+    occ, w = 0.0, 1.0
+    for i in range(1, 6):
+        h = scale * .03 * i
+        occ = occ + w * np.maximum(h - scene.dist(P + N * h, margin=1.5), 0)
+        w *= .7
+    return np.clip(1 - 3.0 * occ / scale / .03 / 5, 0, 1)
+
+
+def texture(kind, q, base, seed=0):
+    """rule: every surface gets a little material variation (fur, bark, leaves...) so nothing looks like flat plastic"""
+    if kind is None:
+        return base * (0.96 + .08 * S.noise3(q * 12, seed)[:, None])
+    if kind == "fur":
+        return base * (0.85 + .25 * S.fbm(q * np.array([30, 12, 30]), 3, seed)[:, None])
+    if kind == "leaves":
+        n = S.fbm(q * 18, 3, seed)
+        return base * (0.6 + .8 * n[:, None]) * np.array([1, 1.05, .9])
+    if kind == "bark":
+        return base * (0.75 + .4 * S.noise3(q * np.array([40, 4, 40]), seed)[:, None])
+    if kind == "speckle":
+        sp = (S.noise3(q * 60, seed) > .8)[:, None]
+        return np.where(sp, base * 1.5 + .05, base * (0.9 + .15 * S.noise3(q * np.array([8, 30, 8]), seed + 1)[:, None]))
+    if kind == "tiles":
+        row = np.floor(q[:, 1] * 22)
+        return base * (0.8 + .25 * ((row % 2) * .5 + S.noise3(q * 30, seed) * .5))[:, None]
+    if kind == "pores":
+        return base * (0.9 + .15 * S.noise3(q * 80, seed)[:, None])
+    if kind == "wood":
+        g = S.noise3(q * np.array([2, 30, 30]), seed)
+        return base * (0.8 + .3 * (.5 + .5 * np.sin(q[:, 0] * 18 + g * 6)))[:, None]
+    if kind in ("stone", "plaster"):
+        return base * (0.85 + .25 * S.fbm(q * 9, 3, seed)[:, None])
+    return base
+
+
+def _ridge(az, f, seed, octaves=4):
+    return S.fbm(np.stack([az * f, np.full(len(az), seed * 3.7), np.zeros(len(az))], -1), octaves, seed)
+
+
+def landscape(sky, D, up, place, tod, scene, hor, sunc, L, seed):
+    """rule: the world doesn't end at an empty horizon: far ridges (blue with distance), nearer hills and a tree line,
+    each a silhouette band above the horizon, lit from the sun side and fading into the haze."""
+    az = np.arctan2(D[:, 0], D[:, 2])
+    out = sky.copy()
+    night = tod == "night"
+    lightk = .35 if night else 1.0
+    sun_side = .85 + .3 * np.clip(np.sign(L[0]) * np.sin(az) * 4, -1, 1) * .5
+    layers = []
+    if place in ("mountains", "snow"):
+        layers.append((.10 + .14 * _ridge(az, 2.5, seed), lin((112, 126, 150)), .55, True))
+        layers.append((.04 + .05 * _ridge(az, 5, seed + 1), lin((80, 110, 90)) if place == "mountains" else lin((200, 210, 225)), .3, False))
+    elif place in ("field", "park", "farm", "forest", "savanna"):
+        layers.append((.05 + .06 * _ridge(az, 2, seed), lin((120, 140, 165)), .6, False))
+        layers.append((.025 + .03 * _ridge(az, 4, seed + 1), lin((95, 135, 80)) if place != "savanna" else lin((170, 150, 90)), .35, False))
+        if place != "savanna":
+            # tree line: bumpy dark band right on the horizon
+            bump = np.abs(np.sin(az * 90 + 3 * _ridge(az, 30, seed + 2))) ** .6
+            layers.append((.006 + .016 * bump * _ridge(az, 8, seed + 3), lin((45, 80, 50)), .2, False))
+    elif place in ("desert", "beach"):
+        layers.append((.03 + .04 * _ridge(az, 2, seed), lin((205, 165, 120)) if place == "desert" else lin((120, 150, 170)), .5, False))
+    elif place == "street":
+        # city skyline: blocky buildings of random heights
+        cell = np.floor(az * 40)
+        h = .03 + .09 * S._hash(cell.astype(np.int64), np.zeros_like(cell, dtype=np.int64), np.zeros_like(cell, dtype=np.int64) + seed)
+        layers.append((h, lin((120, 130, 150)), .45, False))
+    for h, c, haze, snowcap in layers:   # far to near: nearer bands paint over farther ones
+        inside = (up < h) & (up > -.02)
+        if not inside.any():
+            continue
+        v = np.clip((h - up) / np.maximum(h, 1e-3), 0, 1)   # 0 at the crest, 1 at the base
+        cc = c[None, :] * (1.05 - .25 * v[:, None]) * sun_side[:, None] * lightk
+        if snowcap:
+            cap = (v < .25) & (h > .14)
+            cc[cap] = lin((235, 240, 248)) * sun_side[cap, None] * lightk
+        cc = cc * (1 - haze) + hor[None, :] * haze
+        out[inside] = cc[inside]
+    return out
+
+
+def aces(x):
+    a, b, c, d, e = 2.51, .03, 2.43, .59, .14
+    return np.clip((x * (a * x + b)) / (x * (c * x + d) + e), 0, 1)
+
+
+def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trace=False):
+    import os
+    KX = dict(kv.split("=") for kv in os.environ.get("PYDRAW3D_EXP", "").split(",") if "=" in kv)   # dev A/B knobs
+    res = res or int(KX.get("res", 512))
+    ss = ss or int(KX.get("ss", 1))
+    # defaults chosen by judge A/B on bench/r3_ab.py (see NOTES.md): light haze, +25% saturation, +12% contrast,
+    # rim light, adaptive AA + 0.7px lens softness
+    for k_, v_ in (("fog", ".35"), ("sat", "1.25"), ("con", "1.12"), ("rim", ".5"), ("soft", ".7")):
+        KX.setdefault(k_, v_)
+    fogk = float(KX.get("fog", 1.0))
+    t0 = time.time()
+    trace = []
+    rng = random.Random(seed)
+    scene = parse(text, trace)
+    vary(scene, trace, random.Random(seed * 7919 + 13), variation)
+    R = res
+    insts, y0 = layout(scene, R, R, rng, trace)
+    place, tod = scene["place"], scene["time"] if scene["time"] in SKIES else "day"
+    f = float(R)
+    cam = 1.0
+    y0 = min(max(y0, 2.0), R - 2.0)
+
+    # ---- back-project the 2D layout into world space (same pinhole as the layout) ----
+    placed, objs = {}, []
+    order = sorted(insts, key=lambda it: (it.bound is not None, getattr(it, "d", 0)))
+    scales = []
+    for it in order:
+        if getattr(it, "pose", None) != "flying" and it.bound is None and it.y > y0 + .5:
+            Z = f * cam / (it.y - y0)
+            scales.append((it.h * Z / f) / max(.01, it.world_h))
+    upm = float(np.median(scales)) if scales else cam / 1.6     # world units per metre
+    for it in order:
+        if it.bound is not None and id(it.bound) in placed:
+            Z = placed[id(it.bound)]
+        elif getattr(it, "pose", None) != "flying" and it.y > y0 + .5:
+            Z = f * cam / (it.y - y0)
+        else:
+            Z = f * it.world_h * upm / max(1.0, it.h)
+        placed[id(it)] = Z
+        X = (it.x - R / 2) * Z / f
+        Yb = cam - (it.y - y0) * Z / f
+        Hw = it.h * Z / f
+        e = scene["entities"][it.ent] if isinstance(getattr(it, "ent", None), int) and it.ent < len(scene["entities"]) else {}
+        cname = e.get("color")
+        col = COLORS.get(cname) if cname in COLORS else CONCEPTS[it.concept].get("default_color")
+        fn, aspect = MODELS.get(it.concept, (None, CONCEPTS[it.concept]["aspect"]))
+        parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
+        # rule: side-view things turn ~30 degrees toward the camera so they read as 3D; "facing left" flips them
+        yaw = (math.pi if getattr(it, "facing", None) == "left" else 0.0) + (-.55 if getattr(it, "facing", None) == "left" else .55) * (1 if aspect > 1.05 else 0)
+        yaw += rng.uniform(-.15, .15)
+        objs.append(Obj(parts, (X, max(0.0, Yb) if it.bound is None else Yb, Z), Hw, yaw, it.concept, aspect))
+        trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
+    sc = Scene3D(objs)
+
+    # ---- camera rays: principal point on the layout's horizon (built per pass below) ----
+    O = np.array([0, cam, 0.0])
+    zfar = max([o.base[2] for o in objs] + [cam * 8]) * 6
+
+    zen, hor, sunc, sun_i, amb = SKIES[tod]
+    zen, hor, sunc = lin(zen), lin(hor), lin(sunc)
+    if KX.get("warm", "0") == "1" and tod == "day":
+        # rule: warm key / cool fill: a slightly golden sun against a bluer sky ambient reads as late-morning light
+        sunc = lin((255, 232, 200)); zen = zen * np.array([.9, .95, 1.1])
+    sx = -.55 if rng.random() < .5 else .55
+    L = np.array([sx, .55 if tod == "day" else .18, -.45])
+    L /= np.linalg.norm(L)
+    studio = place in ("studio", "table") or place in ("room", "kitchen", "bedroom", "bathroom", "office")
+    if studio:
+        back = lin(rng.choice([(92, 158, 168), (226, 146, 124), (222, 186, 96), (150, 182, 150), (168, 160, 212), (128, 172, 218)]))
+        if place == "table":
+            back = lin(rng.choice([(226, 214, 196), (200, 214, 222), (230, 205, 190)]))
+        hor = back
+        zen = back * .7
+        L = np.array([sx, .7, -.5]); L /= np.linalg.norm(L)
+        sunc = lin((255, 246, 235))
+        sun_i, amb = 2.4, 1.1
+
+    def shade(D, xsf, ysf):
+        t, hit = march(sc, O, D, zfar)
+        P = O + D * t[:, None]
+
+        # ---- background ----
+        up = np.clip(D[:, 1], -1, 1)
+        sky = hor + (zen - hor) * np.clip(up * 2.2, 0, 1)[:, None] ** .8
+        if not studio:
+            sd = np.clip(D @ L, 0, 1)
+            sky = sky + sunc * (sd ** 400 * 6 + sd ** 8 * .25)[:, None]
+            # rule: a few soft cumulus clouds high in the sky (fbm on the ray direction)
+            cl = S.fbm(np.stack([D[:, 0] / np.maximum(up, .05) * 1.2, D[:, 2] / np.maximum(up, .05) * 1.2, np.zeros(len(D))], -1) * 1.5, 4, seed)
+            cov = np.clip((cl - .52) * 4, 0, 1) * np.clip(up * 6, 0, 1)
+            if tod != "night":
+                cloud = hor * .4 + sunc * .9
+                sky = sky * (1 - cov[:, None] * .85) + cloud * cov[:, None] * .85
+            else:
+                stars = (S.noise3(D * 300, seed) > .985) * np.clip(up * 4, 0, 1)
+                sky = sky + stars[:, None] * .6
+            if KX.get("env", "1") == "1":
+                sky = landscape(sky, D, up, place, tod, scene, hor, sunc, L, seed)
+        else:
+            # rule: studio/indoor backdrops are a soft vignette pool of one colour
+            r2 = ((xsf - R * .5) / R) ** 2 + ((ysf - y0 * .9) / R) ** 2
+            sky = back * (1.05 - .9 * r2)[:, None]
+        col = sky.copy()
+        idmap = np.full(len(D), -2)
+
+        # ---- surfaces ----
+        hi = np.nonzero(hit)[0]
+        if len(hi):
+            Ph = P[hi]
+            d, ids = sc.dist(Ph, want_id=True)
+            N = normals(sc, Ph, 1e-3 * np.maximum(t[hi], .1)[:, None] * .5)
+            alb = np.zeros((len(hi), 3))
+            spec = np.zeros(len(hi))
+            rough = np.ones(len(hi)) * .8
+            g = ids < 0
+            if g.any():
+                q = Ph[g]
+                if studio and place == "table":
+                    wood = lin((150, 102, 64))
+                    grain = S.noise3(q * np.array([3, 1, 60]) / max(upm, 1e-3) * 2, seed)
+                    alb[g] = wood * (0.8 + .35 * grain)[:, None]
+                    spec[g], rough[g] = .4, .3
+                elif studio:
+                    alb[g] = back * .95
+                    spec[g], rough[g] = .05, .9
+                else:
+                    c1, c2 = GROUNDS.get(place, GROUNDS["field"])
+                    if scene.get("season") == "autumn" and place in ("field", "park"):
+                        c1, c2 = (150, 140, 60), (120, 100, 45)
+                    m = S.fbm(q * 2.0 / max(upm, 1e-3), 4, seed)[:, None]
+                    fine = S.noise3(q * 60 / max(upm, 1e-3), seed + 3)[:, None]
+                    alb[g] = lin(c1) * (1 - m) + lin(c2) * m
+                    alb[g] *= (0.85 + .3 * fine)
+                    if place in ("field", "park", "farm", "mountains") and tod != "night" and KX.get("flowers", "1") == "1":
+                        # rule: a meadow has scattered small flowers (hashed cells; a few colours)
+                        cs = .06 * upm
+                        ci = np.floor(q[:, [0, 2]] / cs).astype(np.int64)
+                        hsh = S._hash(ci[:, 0], ci[:, 1], np.zeros(len(ci), np.int64) + 7, seed)
+                        fr = (q[:, [0, 2]] / cs - ci - .5)
+                        dot = (hsh > .93) & ((fr ** 2).sum(-1) < .08)
+                        pal = np.array([lin((250, 250, 245)), lin((245, 215, 70)), lin((235, 120, 150)), lin((180, 140, 230))])
+                        pick = (S._hash(ci[:, 0], ci[:, 1], np.zeros(len(ci), np.int64) + 9, seed) * 4).astype(int) % 4
+                        gg = alb[g]
+                        gg[dot] = pal[pick[dot]]
+                        alb[g] = gg
+            for k, o in enumerate(objs):
+                sel = ids == k
+                if not sel.any():
+                    continue
+                pi, q = o.part_index(Ph[sel])
+                a = np.zeros((sel.sum(), 3))
+                sp = np.zeros(sel.sum())
+                ro = np.zeros(sel.sum())
+                for j, pt in enumerate(o.parts):
+                    m = pi == j
+                    if m.any():
+                        a[m] = texture(pt.tex, q[m], lin(pt.color), seed + k)
+                        sp[m], ro[m] = pt.spec, pt.rough
+                alb[sel], spec[sel], rough[sel] = a, sp, ro
+            scl = np.maximum(np.array([o.scale for o in objs]).mean() if objs else cam, .05)
+            sha = soft_shadow(sc, Ph + N * 2e-3 * scl, L, zfar * .5, scl)
+            ao = ambient_occ(sc, Ph, N, scl)
+            dif = np.clip(N @ L, 0, 1)
+            skyl = np.clip(.5 + .5 * N[:, 1], 0, 1)
+            bounce = np.clip(.5 - .5 * N[:, 1], 0, 1)
+            H = L[None, :] - D[hi]
+            H /= S.length(H)[:, None]
+            shin = 2 / np.maximum(rough, .03) ** 2
+            spc = spec * np.clip(N @ L, 0, 1) ** 0 * np.clip((N * H).sum(-1), 0, 1) ** shin * (shin + 8) / 60 * sha
+            fres = spec * (1 - np.clip(-(N * D[hi]).sum(-1), 0, 1)) ** 5
+            light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
+                     + lin((120, 110, 90)) * .25 * (bounce * ao)[:, None])
+            c = alb * light + sunc[None, :] * spc[:, None] + hor[None, :] * fres[:, None] * .4 * ao[:, None]
+            if KX.get("rim", "0") != "0":
+                # rule: a soft rim light on object silhouettes separates them from the background (cinematic three-point look)
+                obj = ids >= 0
+                vdn = np.clip(-(N * D[hi]).sum(-1), 0, 1)
+                rim = (1 - vdn) ** 3 * float(KX.get("rim")) * obj
+                c = c + (sunc * .6 + hor * .4)[None, :] * (rim * ao)[:, None]
+            # rule: aerial perspective, far things fade into the horizon colour
+            fog = 1 - np.exp(-t[hi] / (zfar * (.5 if studio else .25)) * fogk)
+            c = c * (1 - fog[:, None]) + hor[None, :] * fog[:, None]
+            col[hi] = c
+            idmap[hi] = ids
+            dbg = os.environ.get("PYDRAW3D_DBG")
+            if dbg:
+                col[hi] = {"sha": sha, "ao": ao, "dif": dif}[dbg][:, None] * np.ones(3)
+
+        return col, idmap
+
+    def rays(xp, yp):
+        Dd = np.stack([(xp - R / 2) / f, (y0 - yp) / f, np.ones_like(xp)], -1)
+        return Dd / S.length(Dd)[:, None]
+
+    if KX.get("aa", "adaptive") == "adaptive" and ss == 1:
+        # rule: anti-alias adaptively: shade one ray per pixel, find edges (object id changes or strong contrast),
+        # then re-shade only those pixels with a 4-ray rotated grid (most of the 2x2 supersampling gain, ~1/3 the cost)
+        n = R
+        ys, xs = np.mgrid[0:n, 0:n].astype(float)
+        xsf, ysf = xs.reshape(-1) + .5, ys.reshape(-1) + .5
+        col, idm = shade(rays(xsf, ysf), xsf, ysf)
+        idg = idm.reshape(n, n)
+        lum = (col * np.array([.3, .59, .11])).sum(-1).reshape(n, n) ** (1 / 2.2)
+        thr = float(KX.get("aathr", .06))
+        edge = np.zeros((n, n), bool)
+        eh = (idg[:, :-1] != idg[:, 1:]) | (np.abs(lum[:, :-1] - lum[:, 1:]) > thr)
+        ev = (idg[:-1, :] != idg[1:, :]) | (np.abs(lum[:-1, :] - lum[1:, :]) > thr)
+        edge[:, :-1] |= eh; edge[:, 1:] |= eh
+        edge[:-1, :] |= ev; edge[1:, :] |= ev
+        ei = np.nonzero(edge.reshape(-1))[0]
+        if len(ei):
+            acc = np.zeros((len(ei), 3))
+            for ox, oy in ((-.375, -.125), (.125, -.375), (.375, .125), (-.125, .375)):
+                cx, cy = xsf[ei] + ox, ysf[ei] + oy
+                c_, _ = shade(rays(cx, cy), cx, cy)
+                acc += c_
+            col[ei] = acc / 4
+        trace.append("3d: adaptive AA re-shaded %d edge pixels (%.0f%%)" % (len(ei), 100 * len(ei) / (n * n)))
+        ss_eff = 1
+    else:
+        n = R * ss
+        ys, xs = np.mgrid[0:n, 0:n].astype(float)
+        xsf, ysf = (xs.reshape(-1) + .5) / ss, (ys.reshape(-1) + .5) / ss
+        col, _ = shade(rays(xsf, ysf), xsf, ysf)
+        ss_eff = ss
+
+    # ---- tone map, grade, output ----
+    out = aces(col * float(KX.get("expo", 1.1))) ** (1 / 2.2)
+    sat, con = float(KX.get("sat", 1.0)), float(KX.get("con", 1.0))
+    if sat != 1.0 or con != 1.0:
+        # rule: a final grade (saturation around luminance, contrast around mid-grey) like a photo edit
+        lum = (out * np.array([.299, .587, .114])).sum(-1, keepdims=True)
+        out = lum + (out - lum) * sat
+        out = .5 + (out - .5) * con
+    img = (np.clip(out, 0, 1).reshape(n, n, 3) * 255 + .5).astype(np.uint8)
+    im = Image.fromarray(img)
+    if ss_eff > 1:
+        im = im.resize((R, R), Image.LANCZOS)
+    im = im.resize((size, size), Image.BICUBIC)
+    if float(KX.get("soft", 0)) > 0:
+        from PIL import ImageFilter
+        im = im.filter(ImageFilter.GaussianBlur(float(KX.get("soft"))))   # rule: a touch of lens softness
+    trace.append("3d: rendered %dx%d (ss=%d) in %.1fs" % (R, R, ss, time.time() - t0))
+    im.info["trace"] = trace
+    im.info["scene"] = scene
+    return (im, trace) if return_trace else im

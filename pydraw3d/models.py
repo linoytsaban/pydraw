@@ -1,0 +1,228 @@
+"""3D concept models built from SDF primitives. Local frame: base at y=0, height 1, centred on x=z=0, the
+long side of animals/vehicles along x (side view). `col` is the prompt colour (or the concept default)."""
+import numpy as np
+from . import sdf as S
+
+MODELS = {}
+
+
+def model(*names, aspect=1.0):
+    def deco(fn):
+        for n in names:
+            MODELS[n] = (fn, aspect)
+        return fn
+    return deco
+
+
+class Part:
+    def __init__(self, fn, color, k=0.0, spec=.2, rough=.5, tex=None):
+        self.fn, self.color, self.k, self.spec, self.rough, self.tex = fn, np.asarray(color, float), k, spec, rough, tex
+
+
+def V(*a):
+    return np.array(a, float)
+
+
+def darker(c, k):
+    return tuple(min(255, max(0, v * k)) for v in c)
+
+
+# ---------------- shapes ----------------
+@model("sphere", "ball", aspect=1.0)
+def m_sphere(col, inst=None):
+    col = col or (200, 60, 60)
+    return [Part(lambda p: S.sphere(p, V(0, .5, 0), .5), col, spec=.5, rough=.25)]
+
+
+@model("cube", "box", aspect=1.0)
+def m_cube(col, inst=None):
+    col = col or (70, 120, 200)
+    return [Part(lambda p: S.rbox(p, V(0, .5, 0), (.5, .5, .5), .04), col, spec=.3, rough=.4)]
+
+
+@model("cone", aspect=.8)
+def m_cone(col, inst=None):
+    col = col or (230, 120, 50)
+    return [Part(lambda p: S.cone(p, V(0, 0, 0), .4, 1.0) * .8, col, spec=.3)]
+
+
+@model("cylinder", aspect=.7)
+def m_cyl(col, inst=None):
+    col = col or (60, 170, 110)
+    return [Part(lambda p: S.cylinder(p, V(0, .5, 0), .35, .5, .03), col, spec=.35, rough=.35)]
+
+
+# ---------------- food ----------------
+@model("apple", aspect=1.0)
+def m_apple(col, inst=None):
+    col = col or (200, 40, 40)
+
+    def body(p):
+        q = p - V(0, .45, 0)
+        r = S.length(q)
+        # rule: an apple is a sphere pinched at top and bottom (dimples where stem and calyx sit)
+        dimple = .12 * np.exp(-((q[:, 0] ** 2 + q[:, 2] ** 2) / .02)) * (q[:, 1] > 0)
+        dimple2 = .06 * np.exp(-((q[:, 0] ** 2 + q[:, 2] ** 2) / .02)) * (q[:, 1] < 0)
+        return (r - .45 + dimple + dimple2) * .8
+    return [Part(body, col, spec=.6, rough=.25, tex="speckle"),
+            Part(lambda p: S.capsule(p, (0, .8, 0), (.04, 1.0, 0), .025), (90, 60, 30)),
+            Part(lambda p: S.ellipsoid(p, V(.12, .97, 0), V(.13, .025, .06)), (70, 150, 50), spec=.2)]
+
+
+@model("orange", aspect=1.0)
+def m_orange(col, inst=None):
+    col = col or (240, 140, 30)
+    return [Part(lambda p: S.sphere(p, V(0, .48, 0), .48), col, spec=.35, rough=.5, tex="pores"),
+            Part(lambda p: S.sphere(p, V(0, .96, 0), .04), (80, 120, 40))]
+
+
+# ---------------- nature ----------------
+@model("tree", aspect=.75)
+def m_tree(col, inst=None):
+    leaf = col or (70, 140, 60)
+
+    def crown(p):
+        d = S.sphere(p, V(0, .66, 0), .27)
+        for c, r in (((-.2, .55, .05), .2), ((.2, .57, -.04), .21), ((0, .85, 0), .2), ((.1, .5, .18), .16), ((-.08, .52, -.18), .17)):
+            d = S.smin(d, S.sphere(p, V(*c), r), .08)
+        # rule: leafy crowns are lumpy, not smooth spheres
+        return d + .03 * (S.noise3(p * 14) - .5)
+    return [Part(lambda p: S.capsule(p, (0, 0, 0), (0, .5, 0), .055) - .02 * p[:, 1] * 0, (110, 75, 45), tex="bark"),
+            Part(crown, leaf, k=.02, spec=.05, rough=.9, tex="leaves")]
+
+
+@model("pine", aspect=.5)
+def m_pine(col, inst=None):
+    leaf = col or (40, 100, 60)
+
+    def needles(p):
+        d = S.cone(p, V(0, .18, 0), .32, .5)
+        d = np.minimum(d, S.cone(p, V(0, .42, 0), .25, .42))
+        d = np.minimum(d, S.cone(p, V(0, .64, 0), .17, .36))
+        return d * .8 + .015 * (S.noise3(p * 20) - .5)
+    return [Part(lambda p: S.cylinder(p, V(0, .1, 0), .05, .1), (100, 70, 45)),
+            Part(needles, leaf, spec=.05, rough=.9, tex="leaves")]
+
+
+@model("rock", aspect=1.4)
+def m_rock(col, inst=None):
+    col = col or (130, 128, 122)
+    return [Part(lambda p: S.ellipsoid(p, V(0, .35, 0), V(.7, .5, .5)) + .06 * (S.fbm(p * 5, 3) - .5), col, rough=.9, tex="stone")]
+
+
+# ---------------- buildings ----------------
+@model("house", aspect=1.25)
+def m_house(col, inst=None):
+    wall = col or (232, 214, 186)
+    roof = (170, 70, 55)
+
+    def roof_fn(p):
+        q = p - V(0, .58, 0)
+        # rule: a gable roof is a box clipped by two slanted planes
+        slab = np.maximum(np.abs(q[:, 2]) - .42, -q[:, 1])
+        slope = (np.abs(q[:, 0]) * .62 + q[:, 1] * .78) - .42 * .78
+        return np.maximum(np.maximum(slab, slope), np.abs(q[:, 0]) - .66)
+    return [Part(lambda p: S.rbox(p, V(0, .3, 0), (.5, .3, .36), .01), wall, rough=.8, tex="plaster"),
+            Part(roof_fn, roof, rough=.7, tex="tiles"),
+            Part(lambda p: S.rbox(p, V(.0, .16, -.365), (.07, .16, .012), .005), (110, 70, 45)),
+            Part(lambda p: S.rbox(p, V(-.3, .33, -.365), (.09, .08, .012), .005), (150, 190, 220), spec=.9, rough=.1),
+            Part(lambda p: S.rbox(p, V(.3, .33, -.365), (.09, .08, .012), .005), (150, 190, 220), spec=.9, rough=.1),
+            Part(lambda p: S.rbox(p, V(.3, .9, .1), (.05, .14, .05)), (140, 90, 70))]
+
+
+# ---------------- animals ----------------
+@model("dog", "puppy", aspect=1.3)
+def m_dog(col, inst=None):
+    fur = col or (196, 140, 80)
+    dark = darker(fur, .55)
+
+    def body(p):
+        d = S.ellipsoid(p, V(0, .52, 0), V(.42, .2, .18))
+        d = S.smin(d, S.ellipsoid(p, V(.44, .8, 0), V(.17, .16, .15)), .08)            # head
+        d = S.smin(d, S.ellipsoid(p, V(.6, .74, 0), V(.12, .07, .08)), .05)             # snout
+        for x in (-.3, .28):
+            for z in (-.1, .1):
+                d = S.smin(d, S.capsule(p, (x, .5, z), (x + .02, .05, z), .055), .06)  # legs
+        d = S.smin(d, S.capsule(p, (-.4, .58, 0), (-.58, .8, 0), .04), .04)              # tail
+        return d
+    return [Part(body, fur, k=0, spec=.1, rough=.8, tex="fur"),
+            Part(lambda p: np.minimum(S.ellipsoid(p, V(.4, .86, -.15), V(.06, .13, .03)),
+                                      S.ellipsoid(p, V(.4, .86, .15), V(.06, .13, .03))), dark, k=.02, rough=.8),   # ears
+            Part(lambda p: S.sphere(p, V(.715, .76, 0), .035), (25, 20, 20), spec=.8, rough=.15),                    # nose
+            Part(lambda p: np.minimum(S.sphere(p, V(.56, .86, -.085), .026), S.sphere(p, V(.56, .86, .085), .026)),
+                 (20, 15, 15), spec=1.0, rough=.05)]
+
+
+@model("cat", "kitten", aspect=1.1)
+def m_cat(col, inst=None):
+    fur = col or (150, 150, 150)
+
+    def body(p):
+        d = S.ellipsoid(p, V(-.05, .42, 0), V(.34, .2, .16))
+        d = S.smin(d, S.sphere(p, V(.36, .72, 0), .16), .1)                               # head
+        for x in (-.25, .22):
+            for z in (-.08, .08):
+                d = S.smin(d, S.capsule(p, (x, .4, z), (x, .04, z), .045), .05)
+        d = S.smin(d, S.capsule(p, (-.36, .5, 0), (-.55, .95, .05), .035), .03)           # tail up
+        # rule: cat ears are small sharp triangles on top of a round head
+        for z in (-.09, .09):
+            d = np.minimum(d, S.cone(p - V(0, 0, z), V(.36, .82, 0), .07, .16) * .8)
+        return d
+    return [Part(body, fur, spec=.1, rough=.8, tex="fur"),
+            Part(lambda p: np.minimum(S.sphere(p, V(.5, .76, -.065), .028), S.sphere(p, V(.5, .76, .065), .028)), (60, 160, 60), spec=1, rough=.05),
+            Part(lambda p: S.sphere(p, V(.52, .7, 0), .02), (230, 140, 150))]
+
+
+# ---------------- vehicles ----------------
+@model("car", aspect=2.3)
+def m_car(col, inst=None):
+    paint = col or (200, 40, 40)
+
+    def body(p):
+        d = S.rbox(p, V(0, .36, 0), (1.0, .2, .4), .1)
+        d = S.smin(d, S.rbox(p, V(-.1, .66, 0), (.52, .16, .36), .12), .1)
+        for x in (-.62, .62):
+            d = np.maximum(d, -S.cylinder(p[:, [0, 2, 1]], V(x, 0, .2), .26, .6))  # rule: wheel arches cut into the body
+        return d
+    def glass(p):
+        return S.rbox(p, V(-.1, .68, 0), (.5, .12, .37), .1)
+    wheels = lambda p: np.minimum(S.cylinder(p[:, [0, 2, 1]], V(-.62, 0, .22), .22, .42, .05),
+                                  S.cylinder(p[:, [0, 2, 1]], V(.62, 0, .22), .22, .42, .05))
+    return [Part(body, paint, spec=.9, rough=.15),
+            Part(glass, (60, 80, 100), spec=1.0, rough=.05),
+            Part(wheels, (30, 30, 32), rough=.7),
+            Part(lambda p: np.minimum(S.sphere(p, V(1.02, .42, -.28), .06), S.sphere(p, V(1.02, .42, .28), .06)), (255, 250, 220), spec=1, rough=.1)]
+
+
+@model("mug", "cup", aspect=1.0)
+def m_mug(col, inst=None):
+    col = col or (240, 240, 235)
+
+    def body(p):
+        outer = S.cylinder(p, V(0, .45, 0), .36, .45, .03)
+        inner = S.cylinder(p, V(0, .55, 0), .31, .45)
+        handle = S.torus(p[:, [0, 2, 1]], V(.4, 0, .45), .17, .05)
+        return np.minimum(np.maximum(outer, -inner), handle)
+    return [Part(body, col, spec=.8, rough=.2),
+            Part(lambda p: S.cylinder(p, V(0, .78, 0), .31, .02), (70, 40, 25), spec=.9, rough=.1)]
+
+
+@model("dining table", "table", "desk", aspect=1.6)
+def m_table(col, inst=None):
+    wood = col or (150, 100, 62)
+    legs = lambda p: np.minimum.reduce([S.rbox(p, V(x, .46, z), (.035, .46, .035), .01) for x in (-.7, .7) for z in (-.35, .35)])
+    return [Part(lambda p: S.rbox(p, V(0, .95, 0), (.8, .045, .45), .015), wood, spec=.45, rough=.3, tex="wood"),
+            Part(legs, darker(wood, .8), spec=.3, rough=.4, tex="wood")]
+
+
+def load_all():
+    """import every pydraw3d/models_*.py so their @model registrations run"""
+    import importlib, pkgutil, os
+    for m in pkgutil.iter_modules([os.path.dirname(__file__)]):
+        if m.name.startswith("models_"):
+            importlib.import_module("pydraw3d." + m.name)
+
+
+def fallback(col, aspect):
+    col = col or (150, 150, 160)
+    return [Part(lambda p: S.rbox(p, V(0, .5, 0), (.5 * aspect, .5, .3), .08), col, rough=.6)]
