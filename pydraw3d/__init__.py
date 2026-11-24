@@ -225,6 +225,15 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     scene = parse(text, trace)
     vary(scene, trace, random.Random(seed * 7919 + 13), variation)
     R = res
+    ents = scene["entities"]
+    tabley = [e for e in ents if e["concept"] in ("dining table", "table", "desk")]
+    if tabley and len(tabley) == 1 and tabley[0]["count"] == 1 and len(ents) > 1 and not tabley[0].get("color") and \
+            all(CONCEPTS[e["concept"]]["setting"] == "table" for e in ents if e not in tabley) and scene.get("place") in (None, "table"):
+        # rule (3d): "things on a table" is a tabletop close-up: the table top becomes the ground plane
+        scene["entities"] = [e for e in ents if e not in tabley]
+        scene["relations"] = []
+        scene["place"] = "table"
+        trace.append("3d: things on a table -> tabletop close-up")
     insts, y0 = layout(scene, R, R, rng, trace)
     place, tod = scene["place"], scene["time"] if scene["time"] in SKIES else "day"
     f = float(R)
@@ -313,6 +322,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             sky = back * (1.05 - .9 * r2)[:, None]
         col = sky.copy()
         idmap = np.full(len(D), -2)
+        tmap = np.full(len(D), np.inf)
 
         # ---- surfaces ----
         hi = np.nonzero(hit)[0]
@@ -393,15 +403,17 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             c = c * (1 - fog[:, None]) + hor[None, :] * fog[:, None]
             col[hi] = c
             idmap[hi] = ids
+            tmap[hi] = t[hi]
             dbg = os.environ.get("PYDRAW3D_DBG")
             if dbg:
                 col[hi] = {"sha": sha, "ao": ao, "dif": dif}[dbg][:, None] * np.ones(3)
 
-        return col, idmap
+        return col, idmap, tmap
 
     def rays(xp, yp):
         Dd = np.stack([(xp - R / 2) / f, (y0 - yp) / f, np.ones_like(xp)], -1)
-        return Dd / S.length(Dd)[:, None]
+        Dd = Dd / S.length(Dd)[:, None]
+        return Dd.astype(np.float32) if KX.get("f32", "1") == "1" else Dd
 
     if KX.get("aa", "adaptive") == "adaptive" and ss == 1:
         # rule: anti-alias adaptively: shade one ray per pixel, find edges (object id changes or strong contrast),
@@ -409,7 +421,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         n = R
         ys, xs = np.mgrid[0:n, 0:n].astype(float)
         xsf, ysf = xs.reshape(-1) + .5, ys.reshape(-1) + .5
-        col, idm = shade(rays(xsf, ysf), xsf, ysf)
+        col, idm, tm = shade(rays(xsf, ysf), xsf, ysf)
         idg = idm.reshape(n, n)
         lum = (col * np.array([.3, .59, .11])).sum(-1).reshape(n, n) ** (1 / 2.2)
         thr = float(KX.get("aathr", .06))
@@ -423,7 +435,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             acc = np.zeros((len(ei), 3))
             for ox, oy in ((-.375, -.125), (.125, -.375), (.375, .125), (-.125, .375)):
                 cx, cy = xsf[ei] + ox, ysf[ei] + oy
-                c_, _ = shade(rays(cx, cy), cx, cy)
+                c_, _, _ = shade(rays(cx, cy), cx, cy)
                 acc += c_
             col[ei] = acc / 4
         trace.append("3d: adaptive AA re-shaded %d edge pixels (%.0f%%)" % (len(ei), 100 * len(ei) / (n * n)))
@@ -432,7 +444,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         n = R * ss
         ys, xs = np.mgrid[0:n, 0:n].astype(float)
         xsf, ysf = (xs.reshape(-1) + .5) / ss, (ys.reshape(-1) + .5) / ss
-        col, _ = shade(rays(xsf, ysf), xsf, ysf)
+        col, idm, tm = shade(rays(xsf, ysf), xsf, ysf)
         ss_eff = ss
 
     # ---- tone map, grade, output ----
@@ -445,6 +457,22 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = .5 + (out - .5) * con
     img = (np.clip(out, 0, 1).reshape(n, n, 3) * 255 + .5).astype(np.uint8)
     im = Image.fromarray(img)
+    dof = float(KX.get("dof", 0))
+    if dof > 0 and objs:
+        # rule: depth of field: focus on the subjects; blur grows with |1 - focus/depth| (sky = infinitely far)
+        from PIL import ImageFilter
+        tt = tm.reshape(n, n)
+        objt = tt[(idm.reshape(n, n) >= 0)]
+        if objt.size:
+            tf = float(np.median(objt))
+            coc = np.clip(np.abs(1 - tf / np.where(np.isfinite(tt), tt, 1e9)) * dof, 0, 1)
+            arr = np.asarray(im).astype(float)
+            b1 = np.asarray(im.filter(ImageFilter.GaussianBlur(n / 256 * 1.5))).astype(float)
+            b2 = np.asarray(im.filter(ImageFilter.GaussianBlur(n / 256 * 4))).astype(float)
+            c = coc[..., None]
+            mixd = np.where(c < .5, arr * (1 - 2 * c) + b1 * 2 * c, b1 * (2 - 2 * c) + b2 * (2 * c - 1))
+            im = Image.fromarray(np.clip(mixd, 0, 255).astype(np.uint8))
+            trace.append("3d: depth of field, focus at %.2f" % tf)
     if ss_eff > 1:
         im = im.resize((R, R), Image.LANCZOS)
     im = im.resize((size, size), Image.BICUBIC)

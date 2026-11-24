@@ -20,7 +20,7 @@ class Part:
 
 
 def V(*a):
-    return np.array(a, float)
+    return np.array(a, np.float32)
 
 
 def darker(c, k):
