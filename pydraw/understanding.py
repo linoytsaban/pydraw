@@ -128,8 +128,8 @@ STYLES = {"watercolor": "watercolor", "watercolour": "watercolor", "sketch": "sk
           "painting": "oil", "drawing": "sketch", "doodle": "sketch", "crayon": "pastel", "chalk": "pastel"}
 
 POSES = {"flying": "flying", "sitting": "sitting", "running": "running", "sleeping": "sleeping", "perched": "perched",
-         "standing": "standing", "lying": "lying", "jumping": "jumping", "walking": "walking", "floating": "floating",
-         "parked": "standing", "sailing": "floating", "resting": "lying", "laying": "lying", "napping": "sleeping",
+         "standing": "standing", "lying": "lying", "jumping": "jumping", "walking": "walking", "floating": "flying", "hovering": "flying", "levitating": "flying", "soaring": "flying",
+         "parked": "standing", "sailing": "floating", "airborne": "flying", "resting": "lying", "laying": "lying", "napping": "sleeping",
          "lounging": "lying", "asleep": "sleeping", "curled": "sleeping", "seated": "sitting", "crouching": "sitting",
          "leaping": "jumping", "jumps": "jumping", "hopping": "jumping", "bouncing": "jumping"}
 FACING = {"left": "left", "right": "right"}
@@ -419,6 +419,17 @@ def parse(text, trace):
         QUANT = {"herd": 4, "group": 3, "flock": 5, "pack": 4, "bunch": 4, "lot": 6, "lots": 6, "pile": 4, "stack": 3,
                  "row": 4, "crowd": 5, "family": 3, "pair": 2, "couple": 2, "dozen": 8, "handful": 3, "school": 5,
                  "swarm": 6, "line": 4, "set": 3, "number": 4, "collection": 4, "fleet": 4, "team": 4, "litter": 4}
+        if t in ("family", "crowd", "team", "couple", "group") and i + 2 < n and toks[i + 1] == "of" and (toks[i + 2] in NUMBERS or toks[i + 2].isdigit()) \
+                and "person" in CONCEPTS:
+            # rule: "a family of four" = four people (the number belongs to the group, not to the next noun)
+            cnt = NUMBERS.get(toks[i + 2]) or min(12, int(toks[i + 2]) if toks[i + 2].isdigit() else 3)
+            scene["entities"].append({"concept": "person", "word": "person", "count": cnt, "color": None, "shade": 1.0,
+                                      "size": 1.0, "pose": None, "facing": None, "color_explicit": False})
+            trace.append("understand: '%s of %s' -> %d people" % (t, toks[i + 2], cnt))
+            mods = {}
+            i += 3
+            last_noun_end = i
+            continue
         if t in QUANT and i + 1 < n and toks[i + 1] == "of":
             nxt_hit, _ = match_noun(toks, i + 2)
             if not (t == "pair" and nxt_hit and nxt_hit[0] in ("skis", "sunglasses", "scissors", "shoe", "boot")):

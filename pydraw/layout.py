@@ -84,6 +84,10 @@ ROOMS = tuple(sorted(set(_INDOOR) - {"table", "studio"}))
 def layout(scene, W, H, rng, trace):
     focal = float(H)
     scene["place"] = choose_place(scene, trace)
+    if scene["place"] in ("mountains", "field", "forest", "farm", "park", "savanna") and any(
+            CONCEPTS[e["concept"]]["setting"] in ("water", "underwater") and CONCEPTS[e["concept"]]["animal"] for e in scene["entities"]):
+        trace.append("layout: sea animal on land -> water (with %s behind)" % scene["place"])
+        scene["place"] = "water"   # rule: a whale near a mountain is in the water, not on grass
     fv = scene.get("vary", {}).get("field_variant")
     if scene["place"] == "field" and fv:
         scene["place"] = fv   # rule (variation): an unnamed field may be a park, a farm or a mountain meadow
@@ -206,7 +210,8 @@ def layout(scene, W, H, rng, trace):
             # anything else is just nearby
             WEARABLE = {"tie", "hat", "crown", "sunglasses", "backpack", "scarf", "helmet", "shoe", "boot"}
             CONTAIN = {"box", "basket", "bowl", "cup", "car", "boat", "bed", "bucket", "jar", "truck", "bus", "train",
-                       "shopping cart", "wheelbarrow", "aquarium", "bathtub", "sleeping bag", "wheelchair", "chair", "couch"}
+                       "shopping cart", "wheelbarrow", "aquarium", "bathtub", "sleeping bag", "wheelchair", "chair", "couch",
+                       "hammock", "boxing ring", "tent", "bed", "rowboat", "canoe", "pickup truck"}
             if oc in WEARABLE:
                 for it in insts:
                     if it.ent == o:
