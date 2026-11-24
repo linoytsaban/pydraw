@@ -189,20 +189,33 @@ def landscape(sky, D, up, place, tod, scene, hor, sunc, L, seed):
     elif place in ("desert", "beach"):
         layers.append((.03 + .04 * _ridge(az, 2, seed), lin((205, 165, 120)) if place == "desert" else lin((120, 150, 170)), .5, False))
     elif place == "street":
-        # city skyline: blocky buildings of random heights
-        cell = np.floor(az * 40)
-        h = .03 + .09 * S._hash(cell.astype(np.int64), np.zeros_like(cell, dtype=np.int64), np.zeros_like(cell, dtype=np.int64) + seed)
-        layers.append((h, lin((120, 130, 150)), .45, False))
+        # rule: a city = a pale far skyline plus a nearer row of coloured buildings with lit window grids
+        z0 = np.zeros(len(az), np.int64)
+        cell = np.floor(az * 40).astype(np.int64)
+        h = .06 + .12 * S._hash(cell, z0, z0 + seed)
+        layers.append((h, lin((150, 160, 180)), .55, False))
+        cell2 = np.floor(az * 14).astype(np.int64)
+        h2 = .04 + .1 * S._hash(cell2, z0 + 1, z0 + seed)
+        pal = np.array([lin((170, 90, 70)), lin((215, 195, 160)), lin((120, 140, 170)), lin((200, 160, 120)), lin((160, 160, 150))])
+        bcol = pal[(S._hash(cell2, z0 + 2, z0 + seed) * 5).astype(int) % 5]
+        wx = (az * 14 * 9) % 1.0
+        wy = (up * 160) % 1.0
+        win = (wx > .3) & (wx < .7) & (wy > .35) & (wy < .75)
+        lit = S._hash(np.floor(az * 126).astype(np.int64), np.floor(up * 160).astype(np.int64), z0 + seed) > (.4 if tod == "night" else .85)
+        bcol = np.where(win[:, None], np.where(lit[:, None], lin((255, 220, 150)) * (3 if tod == "night" else 1.2), bcol * .45), bcol)
+        layers.append((h2, bcol, .18, False))
     for h, c, haze, snowcap in layers:   # far to near: nearer bands paint over farther ones
         inside = (up < h) & (up > -.02)
         if not inside.any():
             continue
         v = np.clip((h - up) / np.maximum(h, 1e-3), 0, 1)   # 0 at the crest, 1 at the base
-        cc = c[None, :] * (1.05 - .25 * v[:, None]) * sun_side[:, None] * lightk
+        cc = (c if c.ndim == 2 else c[None, :]) * (1.05 - .25 * v[:, None]) * sun_side[:, None] * lightk
         if snowcap:
             cap = (v < .25) & (h > .14)
             cc[cap] = lin((235, 240, 248)) * sun_side[cap, None] * lightk
         cc = cc * (1 - haze) + hor[None, :] * haze
+        if c.ndim == 2:
+            pass
         out[inside] = cc[inside]
     return out
 
@@ -305,10 +318,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         sunc = lin((255, 246, 235))
         sun_i, amb = 2.4, 1.1
 
-    def shade(D, xsf, ysf):
-        t, hit = march(sc, O, D, zfar)
-        P = O + D * t[:, None]
-
+    def bg(D, xsf, ysf, land=True):
         # ---- background ----
         up = np.clip(D[:, 1], -1, 1)
         sky = hor + (zen - hor) * np.clip(up * 2.2, 0, 1)[:, None] ** .8
@@ -324,12 +334,19 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             else:
                 stars = (S.noise3(D * 300, seed) > .985) * np.clip(up * 4, 0, 1)
                 sky = sky + stars[:, None] * .6
-            if KX.get("env", "1") == "1":
+            if land and KX.get("env", "1") == "1":
                 sky = landscape(sky, D, up, place, tod, scene, hor, sunc, L, seed)
         else:
             # rule: studio/indoor backdrops are a soft vignette pool of one colour
             r2 = ((xsf - R * .5) / R) ** 2 + ((ysf - y0 * .9) / R) ** 2
             sky = back * (1.05 - .9 * r2)[:, None]
+        return sky
+
+    def shade(D, xsf, ysf):
+        t, hit = march(sc, O, D, zfar)
+        P = O + D * t[:, None]
+
+        sky = bg(D, xsf, ysf)
         col = sky.copy()
         idmap = np.full(len(D), -2)
         tmap = np.full(len(D), np.inf)
@@ -344,6 +361,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             spec = np.zeros(len(hi))
             rough = np.ones(len(hi)) * .8
             g = ids < 0
+            water_mask = None
             if g.any():
                 q = Ph[g]
                 wallm = (N[g][:, 2] < -.5) if wall_z is not None else np.zeros(len(q), bool)
@@ -374,6 +392,36 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 elif studio:
                     alb[g] = back * .95
                     spec[g], rough[g] = .05, .9
+                elif place in ("water", "beach", "lake", "sea", "river") and KX.get("water", "1") == "1":
+                    # rule: water is a dark, glossy surface; the sky reflection is added after lighting (below);
+                    # a beach is sand near the camera and sea beyond a shoreline
+                    shore = (q[:, 2] < (1.4 * upm * (1 + .15 * S.noise3(q * np.array([2, 0, 2]) / max(upm, 1e-3), seed)))) if place == "beach" else np.zeros(len(q), bool)
+                    a_ = np.tile(lin((30, 70, 90)), (len(q), 1))
+                    a_[shore] = lin((205, 185, 145)) * (0.85 + .25 * S.noise3(q[shore] * 40 / max(upm, 1e-3), seed))[:, None]
+                    alb[g] = a_
+                    wm = np.zeros(len(hi), bool)
+                    wm[np.nonzero(g)[0][~shore]] = True
+                    water_mask = wm
+                    spec[g] = np.where(shore, .05, .9)
+                    rough[g] = np.where(shore, .9, .08)
+                elif place == "street" and KX.get("road", "1") == "1":
+                    # rule: a street = asphalt road running across the view under the subjects, a dashed centre line
+                    # behind them, kerbs and pale pavements on both sides
+                    zc = float(np.median([o.base[2] for o in objs])) if objs else 4 * cam
+                    m_ = upm
+                    dz = q[:, 2] - zc
+                    road = np.abs(dz - .6 * m_) < 3.6 * m_
+                    asphalt = lin((70, 72, 78)) * (0.8 + .35 * S.fbm(q * 9 / max(m_, 1e-3), 3, seed))[:, None]
+                    pave = lin((150, 146, 140)) * (0.88 + .15 * S.noise3(q * 3 / max(m_, 1e-3), seed))[:, None]
+                    slab = (np.abs((q[:, 0] / m_) % 1.2 - .6) < .02) | (np.abs((dz / m_) % 1.2 - .6) < .02)
+                    pave[slab] *= .8
+                    a_ = np.where(road[:, None], asphalt, pave)
+                    dash = road & (np.abs(dz - 1.9 * m_) < .07 * m_) & (((q[:, 0] / m_) % 3.0) < 1.6)
+                    a_[dash] = lin((235, 225, 170))
+                    kerb = (~road) & (np.abs(np.abs(dz - .6 * m_) - 3.6 * m_) < .12 * m_)
+                    a_[kerb] = lin((200, 198, 192))
+                    alb[g] = a_
+                    spec[g], rough[g] = .15, .7
                 else:
                     c1, c2 = GROUNDS.get(place, GROUNDS["field"])
                     if scene.get("season") == "autumn" and place in ("field", "park"):
@@ -394,6 +442,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                         gg = alb[g]
                         gg[dot] = pal[pick[dot]]
                         alb[g] = gg
+            em = np.zeros(len(hi))
             for k, o in enumerate(objs):
                 sel = ids == k
                 if not sel.any():
@@ -407,6 +456,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                     if m.any():
                         a[m] = texture(pt.tex, q[m], lin(pt.color), seed + k)
                         sp[m], ro[m] = pt.spec, pt.rough
+                        if getattr(pt, "emit", 0):
+                            em[np.nonzero(sel)[0][m]] = pt.emit
                 alb[sel], spec[sel], rough[sel] = a, sp, ro
             scl = np.maximum(np.array([o.scale for o in objs]).mean() if objs else cam, .05)
             sha = soft_shadow(sc, Ph + N * 2e-3 * scl, L, zfar * .5, scl)
@@ -422,9 +473,23 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
                      + lin((120, 110, 90)) * .25 * (bounce * ao)[:, None])
             c = alb * light + sunc[None, :] * spc[:, None] + hor[None, :] * fres[:, None] * .4 * ao[:, None]
-        if em.any():
-            # rule: emissive parts (screens, lamps, fire) glow with their own colour regardless of lighting
-            c = c * (1 - np.clip(em, 0, 1))[:, None] + alb * (em * 2.2)[:, None]
+            if water_mask is not None and water_mask.any():
+                # rule: water reflects the sky (and the landscape) along the mirrored ray, stronger at grazing angles,
+                # with small wave normals; objects' reflections are skipped (cheap) but the sky's is enough to read as water
+                wi = np.nonzero(water_mask)[0]
+                Pw = Ph[wi] / max(upm, 1e-3)
+                wn = np.stack([.06 * (S.noise3(Pw * np.array([6, 0, 14]), seed + 5) - .5), np.ones(len(wi)),
+                               .06 * (S.noise3(Pw * np.array([14, 0, 6]), seed + 6) - .5)], -1)
+                wn /= S.length(wn)[:, None]
+                Dv = D[hi][wi]
+                Rv = Dv - 2 * (Dv * wn).sum(-1)[:, None] * wn
+                Rv[:, 1] = np.abs(Rv[:, 1])
+                refl = bg(Rv.astype(np.float32), xsf[hi][wi], ysf[hi][wi])
+                fr = .25 + .7 * (1 - np.clip(-(Dv * wn).sum(-1), 0, 1)) ** 4
+                c[wi] = c[wi] * (1 - fr[:, None]) + refl * fr[:, None] * sha[wi][:, None] ** .3
+            if em.any():
+                # rule: emissive parts (screens, lamps, fire) glow with their own colour regardless of lighting
+                c = c * (1 - np.clip(em, 0, 1))[:, None] + alb * (em * 2.2)[:, None]
             if KX.get("rim", "0") != "0":
                 # rule: a soft rim light on object silhouettes separates them from the background (cinematic three-point look)
                 obj = ids >= 0
