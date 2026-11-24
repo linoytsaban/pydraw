@@ -2,10 +2,12 @@
     python bench/aes_ab.py render NAME [--style pixel] ; python bench/aes_ab.py judge NAME [NAME...]"""
 import sys, os, json, time
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(HERE, ".."))
+sys.path.insert(0, os.environ.get("PYDRAW_CODE", os.path.join(HERE, "..")))   # PYDRAW_CODE: render a snapshot tree
 
 
 def prompts():
+    if os.environ.get("AES_SET"):   # AES_SET: a JSON list of prompts (e.g. single concepts from the atlas)
+        return json.load(open(os.environ["AES_SET"]))
     g = [json.loads(l)["prompt"] for l in open(os.path.join(HERE, "..", "bench_geneval.jsonl"))][::9][:60]
     d = [x["prompt"] for x in json.load(open(os.path.join(HERE, "diverse.json"))) if x["split"] == "dev"]
     return g + d   # 60 + 30

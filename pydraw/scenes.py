@@ -1,5 +1,6 @@
 """Settings: each draws sky/ground/background for one kind of place. Horizon fractions per setting."""
 import math, os
+EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
 EXP_TABLE = os.environ.get("PYDRAW_EXP", "").find("table=0") < 0
 from .shading import mix, scale, fbm, lit_ellipse, lit_capsule
 
@@ -704,6 +705,7 @@ def table(cv, ctx, scene, rng, trace):
                 return scale(c, k * (.86 + .14 * t) * litk(x, y))
             cv.rows(y0, H, tc)
             cv.rows(y0, y0 + max(1, u), lambda x, y: scale((250, 248, 244), k))
+            _table_edge(cv, ctx, scene, mix((246, 242, 234), cloth, .3), k, trace)
             if night:
                 warm_night(cv, H)
             trace.append("scene: tabletop -> gingham tablecloth")
@@ -724,9 +726,30 @@ def table(cv, ctx, scene, rng, trace):
         return scale(wood, k * v * litk(x, y))
     cv.rows(y0, H, tb)
     cv.rows(y0, y0 + max(1, u), lambda x, y: scale(wood, k * .7))
+    _table_edge(cv, ctx, scene, wood, k, trace)
     if night:
         warm_night(cv, H)
     trace.append("scene: tabletop -> wall, wooden table surface")
+
+
+def _table_edge(cv, ctx, scene, top, k, trace):
+    """rule: a tabletop close-up shows the table's front edge: a lit lip, the darker front face, then the shadowy
+    room below, so the surface reads as a table and not a floor."""
+    yE = scene.get("table_edge")
+    if not yE:
+        return
+    W, H = cv.w, cv.h
+    u = H / 128.0
+    face = max(2, round(3 * u))
+    lip = max(1, round(u * .7))
+    cv.rows(yE, yE + lip, lambda x, y: scale(top, k * 1.12))
+    cv.rows(yE + lip, yE + lip + face, lambda x, y: scale(top, k * (.62 - .06 * (y - yE) / face) * (.96 + .08 * fbm(x * .03, y * .3, 5))))
+
+    def under(x, y):
+        t = (y - yE - lip - face) / max(1, H - yE - lip - face)
+        return scale(mix((70, 58, 52), (40, 34, 32), t), k)
+    cv.rows(yE + lip + face, H, under)
+    trace.append("scene: tabletop -> front edge of the table at y=%.0f" % yE)
 
 
 def starfield(cv, ctx, rng, y1, density=1.0):
@@ -834,10 +857,43 @@ def savanna(cv, ctx, scene, rng, trace):
     trace.append("scene: savanna -> mesa, scrub band, golden grass")
 
 
+STUDIO_BACKDROPS = [(92, 158, 168), (226, 146, 124), (222, 186, 96), (150, 182, 150), (168, 160, 212), (128, 172, 218),
+                    (232, 196, 186), (196, 210, 222)]
+
+
+def _subject_rgb(scene):
+    from .understanding import COLORS
+    from .registry import CONCEPTS
+    for e in scene["entities"]:
+        if e.get("color") in COLORS:
+            return COLORS[e["color"]]
+        dc = CONCEPTS.get(e["concept"], {}).get("default_color")
+        if dc:
+            return dc
+    return None
+
+
 def studio(cv, ctx, scene, rng, trace):
     """Seamless studio backdrop (cyclorama): one soft colour curving from wall to floor."""
+    import colorsys
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
-    base = rng.choice([(222, 224, 230), (236, 228, 214), (210, 222, 232), (228, 216, 222)])
+    if EXP.get("studio", "color") == "color" and scene.get("style") is None:
+        # rule: a product-shot backdrop is a soft coloured paper chosen to contrast with the subject's hue
+        # (warm subject -> cool backdrop and vice versa); greys/whites get a gentle colour of their own
+        sub = _subject_rgb(scene)
+        opts = STUDIO_BACKDROPS
+        if sub:
+            hs, ss, vs = colorsys.rgb_to_hsv(*[c / 255 for c in sub])
+
+            def contrast(b):
+                hb, sb, vb = colorsys.rgb_to_hsv(*[c / 255 for c in b])
+                dh = min(abs(hb - hs), 1 - abs(hb - hs)) if ss > .2 else .25
+                return dh + .4 * abs(vb - vs)
+            opts = sorted(opts, key=contrast, reverse=True)[:3]
+        base = rng.choice(opts)
+        trace.append("scene: studio backdrop colour %s chosen to contrast the subject" % (base,))
+    else:
+        base = rng.choice([(222, 224, 230), (236, 228, 214), (210, 222, 232), (228, 216, 222)])
     ctx.haze_color = base
     night = scene["time"] == "night"
     k = .45 if night else 1.0
@@ -848,9 +904,9 @@ def studio(cv, ctx, scene, rng, trace):
         t = (y - y0) / (H - y0) if y > y0 else -((y0 - y) / y0)
         # rule: the backdrop darkens slightly toward the top and brightens where the floor meets the light
         v = .9 + .08 * (1 + t) if t < 0 else .98 - .1 * t
-        # rule: a soft key-light pool on the backdrop behind the subject, falling off to the edges
+        # rule: a soft key-light pool on the backdrop behind the subject, falling off to the edges (a vignette)
         d = ((x - lx) / (W * .55)) ** 2 + ((y - y0 * .8) / (H * .6)) ** 2
-        v *= .94 + .07 * max(0, 1 - d)
+        v *= .84 + .2 * max(0, 1 - d) if EXP.get("studio", "color") == "color" else .94 + .07 * max(0, 1 - d)
         return scale(base, k * v)
     cv.rows(0, H, f)
     trace.append("scene: studio -> seamless backdrop")

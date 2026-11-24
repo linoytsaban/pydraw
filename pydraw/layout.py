@@ -567,6 +567,27 @@ def layout(scene, W, H, rng, trace):
             for it in grounded:
                 it.y = y0 + (it.y - y0) * k
             trace.append("layout: camera raised x%.2f so the group sits low in the frame" % k)
+    if scene["place"] == "table" and grounded and _E.get("tedge", "1") != "0" and not (back_row and front_row):
+        # rule: a tabletop close-up keeps the table's front edge in frame (otherwise the top reads as a floor):
+        # contact points sit above ~84% of the height, and nothing is wider than ~80% of the frame
+        max_y = max(it.y for it in grounded)
+        lim = H * .84
+        if max_y > lim and max_y > y0 + 1:
+            k = (lim - y0) / (max_y - y0)
+            for it in grounded:
+                it.y = y0 + (it.y - y0) * k
+            trace.append("layout: tabletop contact points lifted above the table edge (x%.2f)" % k)
+        span = max(it.x + it.w / 2 for it in grounded) - min(it.x - it.w / 2 for it in grounded)
+        if span > W * .8:
+            s = W * .8 / span
+            cx = W / 2
+            for it in grounded:
+                it.h *= s
+                it.w *= s
+                it.x = cx + (it.x - cx) * s
+            trace.append("layout: tabletop group scaled x%.2f to keep a margin at the sides" % s)
+        ctx_edge = H * .885
+        scene["table_edge"] = ctx_edge
     # things on top of other things, in dependency order
     for _ in range(3):
         for it in ground:
