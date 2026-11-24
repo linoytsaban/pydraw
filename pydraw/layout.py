@@ -130,7 +130,7 @@ def layout(scene, W, H, rng, trace):
                                                              if (e.get("color2") or e.get("pattern")) else None),
                               side=e.get("side"), depth=e.get("depth"), color_explicit=e.get("color_explicit", True),
                               hair=e.get("hair"), beard=e.get("beard"), expression=e.get("expression"),
-                              rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place))
+                              rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place, attrs=e.get("attrs") or {}))
     y0 = H * (HORIZON.get(place, .5) + scene.get("vary", {}).get("horizon_dy", 0))
     if scene.get("camera") == "high":   # rule: seen from above = high horizon, more ground
         y0 = H * .22

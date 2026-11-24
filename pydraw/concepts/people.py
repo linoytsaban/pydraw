@@ -12,6 +12,28 @@ PANTS = [(55, 80, 135), (45, 60, 100), (40, 40, 46), (185, 160, 120), (110, 110,
 SHOES = [(40, 34, 32), (235, 235, 235), (120, 70, 40), (50, 50, 60)]
 
 
+# rule: outfits that are not a full role (wave 9 attrs): karate gi, student, sailor, racer...
+OUTFIT_ROLES = {
+    "karate": dict(top=(242, 242, 238), bottom=(242, 242, 238), sleeves=True, belt=True, shoes=(225, 190, 160), main="top"),
+    "sailor": dict(top=(242, 242, 238), bottom=(242, 242, 238), sleeves=True, neck="scarf_red", main="top"),
+    "racer": dict(top=(210, 35, 40), bottom=(210, 35, 40), sleeves=True, boots=True, shoes=(34, 32, 38), main="top"),
+    "astronaut": dict(top=(240, 240, 240), bottom=(240, 240, 240), sleeves=True, boots=True, shoes=(200, 200, 205), main="top"),
+    "santa": dict(top=(200, 30, 35), bottom=(200, 30, 35), sleeves=True, belt=True, boots=True, shoes=(34, 32, 38),
+                  face="beard_long", main="top"),
+    "vampire": dict(top=(34, 32, 38), bottom=(34, 32, 38), sleeves=True, cape=(150, 20, 30), main="top"),
+}
+SKIN_TONES = {"dark": [(118, 76, 52), (88, 58, 42)], "brown": [(198, 140, 98), (160, 105, 72)],
+              "light": [(255, 219, 186), (241, 194, 160)]}
+
+
+def _named(col):
+    """Colour name from the parser -> rgb (None stays None)."""
+    if not col:
+        return None
+    from ..understanding import COLORS as _C
+    return _C.get(col)
+
+
 def _ground_shadow(cv, x, y, rx, ry):
     cv.ellipse(x, y, rx, ry, (0, 0, 0), alpha=.18)
 
@@ -384,7 +406,7 @@ def _draw_baby(cv, ctx, inst, skin, hair, top):
 
 # ---------------------------------------------------------------- person: anatomy helpers
 # rule: prompt hair colour words ("a red-haired girl") map to natural-looking dyes
-HAIR_WORDS = {"blonde": (225, 185, 105), "blond": (225, 185, 105), "brown": (105, 70, 40), "black": (34, 28, 28),
+HAIR_WORDS = {"orange": (225, 115, 40), "blonde": (225, 185, 105), "blond": (225, 185, 105), "brown": (105, 70, 40), "black": (34, 28, 28),
               "red": (180, 70, 35), "gray": (175, 175, 180), "grey": (175, 175, 180), "white": (238, 238, 240),
               "pink": (240, 130, 175), "blue": (70, 110, 210), "purple": (140, 80, 190), "green": (70, 160, 90)}
 EYES = [(70, 45, 30), (70, 45, 30), (50, 35, 28), (95, 65, 40), (60, 110, 160), (75, 120, 80)]
@@ -728,6 +750,58 @@ def draw_person(cv, ctx, inst):
         R = {"face": "beard_short"}               # rule: some men get a short beard: a strong "man" cue at 40 px
     if getattr(inst, "beard", None):              # rule: the prompt asked for a beard / moustache
         R = dict(R or {}, face="beard")
+    # ---- wave 9: parsed attributes (inst.attrs, see understanding.parse): costume role, garments, face features
+    A = getattr(inst, "attrs", None) or {}
+    outfit = A.get("outfit") or []
+    a_role = A.get("role")
+    if a_role in ROLES and role_name != a_role:
+        # rule: "a woman in a clown costume" / "a man dressed as a pirate": the costume is the role, the word keeps age + gender
+        role_name = a_role
+        R = dict(ROLES[a_role])
+    elif a_role in OUTFIT_ROLES:
+        R = dict(OUTFIT_ROLES[a_role])
+    for g in outfit:
+        k = g.get("kind")
+        gc = _named(g.get("color"))
+        if k in ("suit",) and not R.get("suit"):
+            # rule: suit / tuxedo / formal clothes = the business suit with a tie, in the named colour
+            R = dict(R, top=gc or (45, 50, 65), bottom=gc or (45, 50, 65), suit=True, neck="tie", sleeves=True,
+                     shoes=BLACK, main="top")
+            R.pop("dress", None)
+        elif k in ("dress", "gown"):
+            # rule: a dress = the floor-length gown silhouette (a short dress = a skirt over bare legs)
+            R = dict(R, dress="gown", top=gc or R.get("top") or (210, 60, 90), sleeves=False, main="dress")
+        elif k == "robe":
+            R = dict(R, dress="robe", top=gc or R.get("top") or (120, 60, 140), sleeves=True, main="top")
+        elif k == "tutu":
+            R = dict(R, dress="tutu", main="top")
+        elif k in ("jacket", "coat", "labcoat", "vest"):
+            # rule: a jacket / coat is an open coat over the shirt; it carries the garment colour (leather = near-black)
+            cc = gc or (WHITE if k == "labcoat" else (38, 34, 36) if g.get("material") == "leather" else (120, 80, 45))
+            if k == "vest":
+                R = dict(R, vest=cc)
+            else:
+                R = dict(R, coat=cc, sleeves=True, main="coat")
+                if R.get("top") is None or R.get("top") == cc:
+                    R["top"] = WHITE if sum(cc) < 380 else (40, 40, 46)
+        elif k == "armor":
+            role_name = "knight"
+            R = dict(ROLES["knight"])
+        elif k == "overalls":
+            R = dict(R, overalls=True, bottom=gc or (60, 95, 160))
+        elif k == "sportswear":
+            R = dict(R, top=gc or (215, 50, 50), bottom=gc and _tone(gc, .75) or (30, 40, 90), shorts=True,
+                     shoes=WHITE, sleeves=False, main="top")
+        elif k == "spacesuit":
+            R = dict(R, top=gc or WHITE, bottom=gc or WHITE, sleeves=True, boots=True, shoes=(200, 200, 205), main="top")
+        elif k in ("shirt", "sweater") and gc:
+            R = dict(R, top=gc, main="top", sleeves=(k == "sweater") or R.get("sleeves"))
+    first_col = next((g.get("kind") for g in outfit if g.get("color") and g.get("slot") != "bottom"), None)
+    if first_col and R:
+        # rule: the prompt colour (= the first coloured garment) goes on that garment, not on a later coat or vest
+        R["main"] = "coat" if first_col in ("jacket", "coat", "labcoat") and R.get("coat") else "dress" if R.get("dress") and first_col in ("dress", "gown", "robe") else "top"
+    if A.get("face") == "eyepatch":
+        R = dict(R, face="eyepatch")              # rule: "with an eye patch" = the pirate eyepatch
 
     # apply the role costume
     if R:
@@ -778,6 +852,27 @@ def draw_person(cv, ctx, inst):
             vest = None
             if stripes == "pirate":
                 stripes = None
+    # rule: garments below the waist come after the outfit colour, so "a red shirt and blue jeans" keeps blue jeans
+    for g in outfit:
+        k = g.get("kind")
+        gc = _named(g.get("color"))
+        if k in ("jeans", "pants", "shorts", "skirt"):
+            pants = gc or ((55, 85, 140) if k == "jeans" else pants)
+            if k == "skirt":
+                skirt, dress = True, None
+            elif k == "shorts":
+                R = dict(R, shorts=True)
+            else:
+                skirt = False
+    if A.get("skin") in SKIN_TONES:
+        skin = rng.choice(SKIN_TONES[A["skin"]])  # rule: "dark skin" / "pale skin" picks from that end of the skin range
+    if A.get("eyes") and _named(A["eyes"]):
+        eye_c = _named(A["eyes"])                 # rule: named eye colour (visible in close-ups)
+    hl = A.get("hair_len")
+    if hl in ("long", "short"):
+        style = hl if not (hl == "short" and style in ("bald",)) else style   # rule: "long hair" / "short hair" sets the cut
+    elif hl == "curly" and style in ("bald", "cap"):
+        style = "short"
     if R.get("hair_col") == "greyish":
         hair = GREY_HAIR if rng.random() < .6 else hair
     elif R.get("hair_col"):

@@ -90,7 +90,13 @@ LEXICON = {
     "flashlight": ("hair drier", "black"), "torch": ("lantern", None), "lamp post": ("traffic light", "black"), "streetlight": ("traffic light", "black"),
     "sign": ("stop sign", None), "signpost": ("stop sign", None), "mailbox": ("parking meter", "blue"), "postbox": ("parking meter", "red"),
     "chest": ("treasure chest", None), "coin": ("frisbee", "yellow"), "plate": ("frisbee", "white"), "dish": ("bowl", None),
-    "coat": ("tie", None), "shirt": ("tie", None), "dress": ("tie", None), "scarf": ("tie", "red"), "jacket": ("tie", None),
+    # rule: a garment on its own (no wearer) is drawn as a garment silhouette, not a tie
+    "coat": ("t shirt", "brown"), "shirt": ("tie", None), "dress": ("t shirt", "pink"), "scarf": ("tie", "red"), "jacket": ("t shirt", "brown"),
+    "gown": ("t shirt", "pink"), "robe": ("t shirt", "purple"), "kimono": ("t shirt", "red"), "uniform": ("t shirt", "navy"),
+    "costume": ("t shirt", None), "outfit": ("t shirt", None), "blazer": ("t shirt", "navy"), "cardigan": ("t shirt", None),
+    "puppet": ("teddy bear", None), "hand puppet": ("teddy bear", None), "marionette": ("teddy bear", None),
+    "car seat": ("chair", "black"), "seat": ("chair", None), "poker table": ("dining table", "green"),
+    "card table": ("dining table", "green"), "jello": ("cake", "red"), "gelatin": ("cake", "red"), "jello mold": ("cake", "red"),
     # people
     "family": ("person", None), "crowd": ("person", None), "couple": ("person", None), "friends": ("person", None),
     "musician": ("person", None), "artist": ("person", None), "singer": ("person", None), "teacher": ("person", None),
