@@ -39,12 +39,13 @@ VARY_COLOR = {
 OUTDOOR = {"field", "park", "farm", "mountains", "forest", "beach", "snow", "desert", "savanna", "water", "street", "sky", "jungle"}
 
 
-def vary(scene, trace, rng, strength=1.0):
-    """Decide the open choices up front (before layout) and record them in the scene."""
+def vary(scene, trace, rng, strength=1.0, off=None):
+    """Decide the open choices up front (before layout) and record them in the scene.
+    off: set of switches to disable (v variants, c colours, t time, s season, p place, f framing, m mood)."""
     if strength <= 0:
         return
     import os
-    off = set(os.environ.get("PYDRAW_VARYOFF", "").split(","))   # dev-only ablation: v,c,t,s,p,f,m
+    off = set(off or ()) | set(os.environ.get("PYDRAW_VARYOFF", "").split(","))   # dev-only ablation: v,c,t,s,p,f,m
     said = " ".join(trace)
     explicit_time = "time=" in said
     explicit_place = "place=" in said or scene.get("place") is not None

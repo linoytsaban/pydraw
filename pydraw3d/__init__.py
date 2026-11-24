@@ -291,7 +291,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     trace = []
     rng = random.Random(seed)
     scene = parse(text, trace)
-    vary(scene, trace, random.Random(seed * 7919 + 13), variation)
+    # rule (3d): real golden-hour light and autumn ground tint every surface (an orange zebra), so the 3D renderer
+    # varies time of day and season only when asked (knob vt=1 re-enables)
+    vary(scene, trace, random.Random(seed * 7919 + 13), variation, off=() if KX.get("vt", "0") == "1" else {"t", "s"})
     R = res
     ents = scene["entities"]
     missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS})
