@@ -43,6 +43,8 @@ def vary(scene, trace, rng, strength=1.0):
     """Decide the open choices up front (before layout) and record them in the scene."""
     if strength <= 0:
         return
+    import os
+    off = set(os.environ.get("PYDRAW_VARYOFF", "").split(","))   # dev-only ablation: v,c,t,s,p,f,m
     said = " ".join(trace)
     explicit_time = "time=" in said
     explicit_place = "place=" in said or scene.get("place") is not None
@@ -52,34 +54,34 @@ def vary(scene, trace, rng, strength=1.0):
     for e in scene["entities"]:
         opts = VARIANTS.get(e["concept"])
         color_ok = e["concept"] in ("car", "house", "boat", "ball", "flower")   # variants whose look doesn't fight a named colour
-        if opts and e["word"] in (e["concept"], e["concept"] + "s") and (not e.get("color") or color_ok) and not e.get("material") and rng.random() < .7 * strength:
+        if "v" not in off and opts and e["word"] in (e["concept"], e["concept"] + "s") and (not e.get("color") or color_ok) and not e.get("material") and rng.random() < .7 * strength:
             w = rng.choice(opts)
             if w != e["concept"]:
                 e["word"] = w
                 trace.append("vary: %s drawn as %s" % (e["concept"], w))
     for e in scene["entities"]:
         opts = VARY_COLOR.get(e["concept"])
-        if opts and not e.get("color") and not e.get("material") and rng.random() < .75 * strength:
+        if "c" not in off and opts and not e.get("color") and not e.get("material") and rng.random() < .75 * strength:
             e["color"] = rng.choice(opts)
             e["color_explicit"] = False
             trace.append("vary: %s coloured %s" % (e["concept"], e["color"]))
     # rule: if the prompt names a colour, lighting stays neutral daylight (golden hour and colour moods tint named colours)
     named_colour = any(e.get("color") and e.get("color_explicit", True) for e in scene["entities"])
     # rule: time of day, only if the prompt names none (mostly day, sometimes golden hour)
-    if not named_colour and not explicit_time and scene.get("style") not in ("neon", "silhouette") and rng.random() < .25 * strength:
+    if "t" not in off and not named_colour and not explicit_time and scene.get("style") not in ("neon", "silhouette") and rng.random() < .25 * strength:
         v["time"] = "sunset"
     # rule: season, only outdoors and only if unnamed
-    if not explicit_season and rng.random() < .15 * strength:
+    if "s" not in off and not explicit_season and rng.random() < .15 * strength:
         v["season"] = "autumn"
     # rule: setting variant for an unnamed outdoor place (decided after the layout picks "field")
-    if not explicit_place:
+    if "p" not in off and not explicit_place:
         r = rng.random()
         v["field_variant"] = "park" if r < .2 * strength else "farm" if r < .3 * strength else "mountains" if r < .42 * strength else None
     # rule: composition jitter: subject size, horizon height, colour mood
-    v["size_k"] = 1 + rng.uniform(-.12, .14) * strength
-    v["horizon_dy"] = rng.uniform(-.04, .04) * strength
+    v["size_k"] = 1 + rng.uniform(-.12, .14) * strength * ("f" not in off)
+    v["horizon_dy"] = rng.uniform(-.04, .04) * strength * ("f" not in off)
     r = rng.random()
-    v["mood"] = "neutral" if named_colour else "warm" if r < .2 * strength else "cool" if r < .33 * strength else "vivid" if r < .46 * strength else "neutral"
+    v["mood"] = "neutral" if (named_colour or "m" in off) else "warm" if r < .2 * strength else "cool" if r < .33 * strength else "vivid" if r < .46 * strength else "neutral"
     scene["vary"] = v
     if v.get("time"):
         scene["time"] = v["time"]
