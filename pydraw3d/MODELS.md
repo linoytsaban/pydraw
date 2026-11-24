@@ -12,7 +12,7 @@ from pydraw3d import sdf as S
 import numpy as np
 
 @model("giraffe", aspect=1.0)          # names = pydraw concept names (see pydraw.CONCEPTS); aspect = width/height
-def m_giraffe(col, inst=None):          # col: (r,g,b) prompt colour or concept default (may be None -> pick your own)
+def m_giraffe(col, inst=None):          # col: (r,g,b) prompt colour, else the concept's default colour (rarely None); check inst.color_explicit for a named colour
     coat = col or (225, 175, 90)
     def body(p):                        # p: (N,3) float array of points in the LOCAL frame
         d = S.ellipsoid(p, V(0, .55, 0), V(.3, .14, .13))

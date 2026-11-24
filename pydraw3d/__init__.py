@@ -220,6 +220,58 @@ def landscape(sky, D, up, place, tod, scene, hor, sunc, L, seed):
     return out
 
 
+def _rgb2hsv(c):
+    mx, mn = c.max(-1), c.min(-1)
+    d = mx - mn + 1e-9
+    r, g, b = c[:, 0], c[:, 1], c[:, 2]
+    h = np.where(mx == r, ((g - b) / d) % 6, np.where(mx == g, (b - r) / d + 2, (r - g) / d + 4)) / 6
+    return h, np.where(mx > 0, (mx - mn) / (mx + 1e-9), 0), mx
+
+
+def _hsv2rgb(h, s, v):
+    i = np.floor(h * 6).astype(int) % 6
+    f = h * 6 - np.floor(h * 6)
+    p, q, t = v * (1 - s), v * (1 - f * s), v * (1 - (1 - f) * s)
+    r = np.choose(i, [v, q, p, p, t, v]); g = np.choose(i, [t, v, v, q, p, p]); b = np.choose(i, [p, p, t, v, v, q])
+    return np.stack([r, g, b], -1)
+
+
+def color_fix(out, idm, cmp_, objs, trace):
+    """rule: a named colour must read as that colour in the final image (lighting, tone mapping and grading shift
+    brown->orange, black->grey, orange->yellow). For each object with a named colour, its colour pixels are pulled
+    to the target hue, and their median saturation/brightness are matched to the target's, keeping the shading.
+    If the coloured parts cover under 40% of the object, the whole object is recoloured (a purple potted plant)."""
+    out = out.copy()
+    for k, o in enumerate(objs):
+        if o.target is None:
+            continue
+        objm = idm == k
+        if objm.sum() < 20:
+            continue
+        m = objm & cmp_
+        if m.sum() < .55 * objm.sum():
+            m = objm
+        idx = np.nonzero(m)[0]
+        h, sat, v = _rgb2hsv(out[idx])
+        th, ts, tv = _rgb2hsv(np.array([o.target], float) / 255)
+        th, ts, tv = th[0], ts[0], tv[0]
+        neutral = ts < .15
+        # target brightness: dark colours stay dark (median V -> target V), light ones bright
+        mv = np.median(v) + 1e-6
+        vk = np.clip(tv / mv, .35, 1.6) if o.cname in ("black", "brown", "gray", "grey", "white") or abs(np.log(tv / mv)) > .2 else 1.0
+        v2 = np.clip(v * vk, 0, 1)
+        if neutral:
+            s2 = sat * .15
+            h2 = h
+        else:
+            ms = np.median(sat) + 1e-6
+            s2 = np.clip(sat * np.clip(ts / ms, .6, 2.0), 0, 1)
+            h2 = np.full_like(h, th)
+        out[idx] = _hsv2rgb(h2, s2, v2) * .85 + out[idx] * .15
+        trace.append("3d: colour check %s -> %s (%d px, V x%.2f)" % (o.name, o.cname, len(idx), vk))
+    return out
+
+
 def aces(x):
     a, b, c, d, e = 2.51, .03, 2.43, .59, .14
     return np.clip((x * (a * x + b)) / (x * (c * x + d) + e), 0, 1)
@@ -242,6 +294,17 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     vary(scene, trace, random.Random(seed * 7919 + 13), variation)
     R = res
     ents = scene["entities"]
+    missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS})
+    if missing and KX.get("fallback", "pixel") == "pixel":
+        # rule: if any object has no 3D model yet, the whole picture uses the pixel renderer (consistent style
+        # beats a mix of 3D models and placeholder boxes)
+        from pydraw import plot as _plot2d
+        img2 = _plot2d(text, seed=seed, size=size, variation=variation)
+        im = Image.new("RGB", (img2.width, img2.height))
+        im.putdata([px for row in img2.pixels for px in row])
+        tr = trace + ["3d: no 3D model for %s -> pixel renderer" % ", ".join(missing)] + img2.trace
+        im.info["trace"], im.info["scene"] = tr, img2.scene
+        return (im, tr) if return_trace else im
     tabley = [e for e in ents if e["concept"] in ("dining table", "table", "desk")]
     if tabley and len(tabley) == 1 and tabley[0]["count"] == 1 and len(ents) > 1 and not tabley[0].get("color") and \
             all(CONCEPTS[e["concept"]]["setting"] == "table" for e in ents if e not in tabley) and scene.get("place") in (None, "table"):
@@ -276,6 +339,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         X = (it.x - R / 2) * Z / f
         Yb = cam - (it.y - y0) * Z / f
         Hw = it.h * Z / f
+        if place == "table" and KX.get("tscale", "1") == "1":
+            Hw *= .82   # rule: tabletop close-ups leave a margin; 3D models overhang the 2D box once turned
         e = scene["entities"][it.ent] if isinstance(getattr(it, "ent", None), int) and it.ent < len(scene["entities"]) else {}
         cname = e.get("color")
         col = COLORS.get(cname) if cname in COLORS else CONCEPTS[it.concept].get("default_color")
@@ -287,6 +352,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         yaw = (math.pi if side and getattr(it, "facing", None) == "left" else 0.0) + (-.55 if getattr(it, "facing", None) == "left" else .55) * (1 if side else 0)
         yaw += rng.uniform(-.15, .15)
         objs.append(Obj(parts, (X, max(0.0, Yb) if it.bound is None else Yb, Z), Hw, yaw, it.concept, aspect))
+        objs[-1].col = col
+        objs[-1].target = COLORS[cname] if (cname in COLORS and e.get("color_explicit", True)) else None
+        objs[-1].cname = cname
         trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
     indoor = place in ("studio", "table", "room", "kitchen", "bedroom", "bathroom", "office") and KX.get("wall", "1") == "1"
     wall_z = None
@@ -304,6 +372,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     if KX.get("warm", "0") == "1" and tod == "day":
         # rule: warm key / cool fill: a slightly golden sun against a bluer sky ambient reads as late-morning light
         sunc = lin((255, 232, 200)); zen = zen * np.array([.9, .95, 1.1])
+    if place in ("snow", "mountains") and tod == "sunset":
+        # rule: snow stays white at golden hour (only a hint of warmth), otherwise it reads as desert sand
+        sunc = sunc * .35 + lin((255, 240, 225)) * .65
     sx = -.55 if rng.random() < .5 else .55
     L = np.array([sx, .55 if tod == "day" else .18, -.45])
     L /= np.linalg.norm(L)
@@ -349,6 +420,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         sky = bg(D, xsf, ysf)
         col = sky.copy()
         idmap = np.full(len(D), -2)
+        cmap = np.zeros(len(D), bool)
         tmap = np.full(len(D), np.inf)
 
         # ---- surfaces ----
@@ -443,6 +515,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                         gg[dot] = pal[pick[dot]]
                         alb[g] = gg
             em = np.zeros(len(hi))
+            cpart = np.zeros(len(hi), bool)
             for k, o in enumerate(objs):
                 sel = ids == k
                 if not sel.any():
@@ -458,6 +531,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                         sp[m], ro[m] = pt.spec, pt.rough
                         if getattr(pt, "emit", 0):
                             em[np.nonzero(sel)[0][m]] = pt.emit
+                        if o.target is not None and o.col is not None and np.allclose(pt.color, o.col):
+                            cpart[np.nonzero(sel)[0][m]] = True
                 alb[sel], spec[sel], rough[sel] = a, sp, ro
             scl = np.maximum(np.array([o.scale for o in objs]).mean() if objs else cam, .05)
             sha = soft_shadow(sc, Ph + N * 2e-3 * scl, L, zfar * .5, scl)
@@ -487,6 +562,16 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 refl = bg(Rv.astype(np.float32), xsf[hi][wi], ysf[hi][wi])
                 fr = .25 + .7 * (1 - np.clip(-(Dv * wn).sum(-1), 0, 1)) ** 4
                 c[wi] = c[wi] * (1 - fr[:, None]) + refl * fr[:, None] * sha[wi][:, None] ** .3
+            shiny = (spec > .7) & (rough < .2) & (ids >= 0)
+            if shiny.any() and KX.get("envrefl", "1") == "1":
+                # rule: glossy metal/glass/paint mirror the environment (sky or backdrop), more at grazing angles
+                si = np.nonzero(shiny)[0]
+                Dv = D[hi][si]
+                Ns = N[si]
+                Rv = Dv - 2 * (Dv * Ns).sum(-1)[:, None] * Ns
+                refl = bg(Rv.astype(np.float32), xsf[hi][si], ysf[hi][si], land=False)
+                fr = .15 + .55 * (1 - np.clip(-(Dv * Ns).sum(-1), 0, 1)) ** 3
+                c[si] = c[si] * (1 - fr[:, None] * .6) + refl * (fr * ao[si])[:, None]
             if em.any():
                 # rule: emissive parts (screens, lamps, fire) glow with their own colour regardless of lighting
                 c = c * (1 - np.clip(em, 0, 1))[:, None] + alb * (em * 2.2)[:, None]
@@ -501,12 +586,13 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             c = c * (1 - fog[:, None]) + hor[None, :] * fog[:, None]
             col[hi] = c
             idmap[hi] = ids
+            cmap[hi] = cpart
             tmap[hi] = t[hi]
             dbg = os.environ.get("PYDRAW3D_DBG")
             if dbg:
                 col[hi] = {"sha": sha, "ao": ao, "dif": dif}[dbg][:, None] * np.ones(3)
 
-        return col, idmap, tmap
+        return col, idmap, tmap, cmap
 
     def rays(xp, yp):
         Dd = np.stack([(xp - R / 2) / f, (y0 - yp) / f, np.ones_like(xp)], -1)
@@ -519,7 +605,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         n = R
         ys, xs = np.mgrid[0:n, 0:n].astype(float)
         xsf, ysf = xs.reshape(-1) + .5, ys.reshape(-1) + .5
-        col, idm, tm = shade(rays(xsf, ysf), xsf, ysf)
+        col, idm, tm, cmp_ = shade(rays(xsf, ysf), xsf, ysf)
         idg = idm.reshape(n, n)
         lum = (col * np.array([.3, .59, .11])).sum(-1).reshape(n, n) ** (1 / 2.2)
         thr = float(KX.get("aathr", .06))
@@ -533,7 +619,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             acc = np.zeros((len(ei), 3))
             for ox, oy in ((-.375, -.125), (.125, -.375), (.375, .125), (-.125, .375)):
                 cx, cy = xsf[ei] + ox, ysf[ei] + oy
-                c_, _, _ = shade(rays(cx, cy), cx, cy)
+                c_, _, _, _ = shade(rays(cx, cy), cx, cy)
                 acc += c_
             col[ei] = acc / 4
         trace.append("3d: adaptive AA re-shaded %d edge pixels (%.0f%%)" % (len(ei), 100 * len(ei) / (n * n)))
@@ -542,7 +628,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         n = R * ss
         ys, xs = np.mgrid[0:n, 0:n].astype(float)
         xsf, ysf = (xs.reshape(-1) + .5) / ss, (ys.reshape(-1) + .5) / ss
-        col, idm, tm = shade(rays(xsf, ysf), xsf, ysf)
+        col, idm, tm, cmp_ = shade(rays(xsf, ysf), xsf, ysf)
         ss_eff = ss
 
     # ---- tone map, grade, output ----
@@ -553,6 +639,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         lum = (out * np.array([.299, .587, .114])).sum(-1, keepdims=True)
         out = lum + (out - lum) * sat
         out = .5 + (out - .5) * con
+    if KX.get("colorfix", "1") == "1":
+        out = color_fix(np.clip(out, 0, 1), idm, cmp_, objs, trace)
     img = (np.clip(out, 0, 1).reshape(n, n, 3) * 255 + .5).astype(np.uint8)
     im = Image.fromarray(img)
     dof = float(KX.get("dof", 0))
