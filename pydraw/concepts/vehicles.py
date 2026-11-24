@@ -117,31 +117,44 @@ def draw_motorcycle(cv, ctx, inst):
     f = -1 if inst.facing == "left" else 1
     X = lambda d: x + f * d
     paint = color_of(inst)
-    r = h * .25
-    rx, fx = X(-w / 2 + r * 1.1), X(w / 2 - r * 1.1)
+    r = h * .29
+    rx, fx = X(-w / 2 + r * 1.02), X(w / 2 - r * 1.02)
     wy = y - r
     # rear swingarm + exhaust behind the body
     lit_capsule(cv, L, rx, wy, X(-w * .02), y - h * .42, h * .05, (70, 70, 76))
-    lit_capsule(cv, L, X(-w * .05), y - h * .3, X(-w * .4), y - h * .38, h * .055, (205, 208, 214))
+    lit_capsule(cv, L, X(-w * .02), y - h * .26, X(-w * .44), y - h * .36, h * .05, (205, 208, 214))
+    cv.ellipse(X(-w * .44), y - h * .36, h * .035, h * .05, (60, 60, 64))
     # front fork (chrome, raked)
-    lit_capsule(cv, L, fx, wy, X(w * .3), y - h * .85, h * .045, (195, 198, 205))
-    for cx in (rx, fx):   # rule: motorbike wheel = fat tyre, chrome rim ring, dark spokes area, hub
+    lit_capsule(cv, L, fx, wy, X(w * .27), y - h * .88, h * .045, (195, 198, 205))
+    for cx in (rx, fx):   # rule: motorbike wheel = fat tyre, thin chrome rim, dark wire spokes, hub, brake disc
         cv.ellipse(cx, wy, r, r, TIRE)
-        cv.ellipse(cx, wy, r * .68, r * .68, (200, 202, 208))
-        cv.ellipse(cx, wy, r * .55, r * .55, (60, 60, 66))
-        lit_ellipse(cv, L, cx, wy, r * .22, r * .22, (190, 192, 198))
-    # engine block between the wheels
-    cv.poly(rrect(X(-w * .14), y - h * .52, X(w * .12), y - h * .2, h * .06), lambda px, py: L.shade((95, 97, 104), 0, -.3 + .6 * (py - (y - h * .5)) / (h * .3), .7))
-    for k in range(3):   # rule: cooling fins = a few light stripes on the engine
-        yy = y - h * (.45 - k * .08)
-        cv.capsule(X(-w * .11), yy, X(w * .09), yy, max(.5, h * .012), (165, 168, 175), alpha=.8)
+        cv.ellipse(cx, wy, r * .76, r * .76, (200, 202, 208))
+        cv.ellipse(cx, wy, r * .68, r * .68, (50, 50, 56))
+        for k in range(8):
+            a = k * math.pi / 8
+            cv.capsule(cx - math.cos(a) * r * .66, wy - math.sin(a) * r * .66, cx + math.cos(a) * r * .66, wy + math.sin(a) * r * .66,
+                       max(.35, h * .006), (150, 152, 160))
+        cv.ellipse(cx, wy, r * .3, r * .3, (130, 132, 140))
+        lit_ellipse(cv, L, cx, wy, r * .16, r * .16, (200, 202, 208))
+    # rule: engine = V-twin cylinders with chrome cooling fins sitting in the frame between the wheels (a flat box
+    # there read as a third wheel / sidecar), on a dark crankcase
+    cv.poly(rrect(X(-w * .1), y - h * .4, X(w * .1), y - h * .22, h * .05), L.shade((60, 62, 68), 0, .3, .8))
+    for ang, ox in ((-.45, -.03), (.45, .04)):
+        bx, by = X(w * ox), y - h * .38
+        tx, ty = bx + f * math.sin(ang) * h * .26, by - math.cos(ang) * h * .26
+        for k in range(5):
+            t = .2 + k * .17
+            px, py = bx + (tx - bx) * t, by + (ty - by) * t
+            cv.capsule(px - f * math.cos(ang) * h * .08, py - math.sin(ang) * h * .08 * f * f,
+                       px + f * math.cos(ang) * h * .08, py + math.sin(ang) * h * .08 * f * f, max(.6, h * .018), (190, 193, 200))
+        lit_capsule(cv, L, bx, by, tx, ty, h * .045, (120, 123, 130))
     # fenders in body colour over the wheels
     for cx in (rx, fx):
         pts = [(cx + math.cos(a) * r * 1.18, wy + math.sin(a) * r * 1.18) for a in [math.pi * 1.1 + i * math.pi * .55 / 8 for i in range(9)]]
         pts += [(cx + math.cos(a) * r * 1.03, wy + math.sin(a) * r * 1.03) for a in [math.pi * 1.65 - i * math.pi * .55 / 8 for i in range(9)]]
         cv.poly(pts, L.shade(paint, 0, -.6, .7))
     # rule: the colour mass = big teardrop tank + tail; the seat is dark
-    tank = [(X(-w * .1), y - h * .55), (X(-w * .05), y - h * .78), (X(w * .2), y - h * .8), (X(w * .3), y - h * .66), (X(w * .2), y - h * .5)]
+    tank = [(X(-w * .1), y - h * .6), (X(-w * .06), y - h * .76), (X(w * .04), y - h * .83), (X(w * .2), y - h * .82), (X(w * .29), y - h * .68), (X(w * .2), y - h * .56)]
     cv.poly(tank, vgrad(L, paint, y - h * .8, y - h * .5))
     tail = [(X(-w * .1), y - h * .55), (X(-w * .2), y - h * .7), (X(-w * .46), y - h * .74), (X(-w * .44), y - h * .62), (X(-w * .25), y - h * .52)]
     cv.poly(tail, vgrad(L, paint, y - h * .74, y - h * .52))

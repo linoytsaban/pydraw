@@ -61,11 +61,14 @@ class Obj:
 
 
 class Scene3D:
-    def __init__(self, objs, ground=True, backdrop_z=None):
-        self.objs, self.ground, self.backdrop_z = objs, ground, backdrop_z
+    def __init__(self, objs, ground=True, backdrop_z=None, cove=0.0):
+        self.objs, self.ground, self.backdrop_z, self.cove = objs, ground, backdrop_z, cove
 
     def dist(self, P, want_id=False, margin=.05):
         d = P[:, 1].copy() if self.ground else np.full(len(P), 1e9)
+        if self.backdrop_z is not None:
+            # rule: indoor/studio scenes have a real back wall; a smooth cove joins it to the floor (seamless paper)
+            d = S.smin(d, self.backdrop_z - P[:, 2], self.cove)
         ids = np.full(len(P), -1)
         for k, o in enumerate(self.objs):
             db = S.length(P - o.center) - o.radius
@@ -266,11 +269,18 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         fn, aspect = MODELS.get(it.concept, (None, CONCEPTS[it.concept]["aspect"]))
         parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
         # rule: side-view things turn ~30 degrees toward the camera so they read as 3D; "facing left" flips them
-        yaw = (math.pi if getattr(it, "facing", None) == "left" else 0.0) + (-.55 if getattr(it, "facing", None) == "left" else .55) * (1 if aspect > 1.05 else 0)
+        side = aspect > 1.05 and (CONCEPTS[it.concept].get("animal") or CONCEPTS[it.concept]["setting"] in ("street", "water", "sky") or it.concept in ("car", "bicycle", "motorcycle", "bus", "train", "truck", "boat", "airplane"))
+        # rule: only side-view things (animals, vehicles) flip for "facing left"; front-facing models (screens, books) never show their back
+        yaw = (math.pi if side and getattr(it, "facing", None) == "left" else 0.0) + (-.55 if getattr(it, "facing", None) == "left" else .55) * (1 if side else 0)
         yaw += rng.uniform(-.15, .15)
         objs.append(Obj(parts, (X, max(0.0, Yb) if it.bound is None else Yb, Z), Hw, yaw, it.concept, aspect))
         trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
-    sc = Scene3D(objs)
+    indoor = place in ("studio", "table", "room", "kitchen", "bedroom", "bathroom", "office") and KX.get("wall", "1") == "1"
+    wall_z = None
+    if indoor:
+        zs = [o.base[2] + o.scale * .6 for o in objs] or [cam * 3]
+        wall_z = max(zs) * (1.35 if place in ("studio", "table") else 1.6) + .2 * cam
+    sc = Scene3D(objs, backdrop_z=wall_z, cove=(.35 * wall_z if place == "studio" else .0))
 
     # ---- camera rays: principal point on the layout's horizon (built per pass below) ----
     O = np.array([0, cam, 0.0])
@@ -336,11 +346,31 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             g = ids < 0
             if g.any():
                 q = Ph[g]
+                wallm = (N[g][:, 2] < -.5) if wall_z is not None else np.zeros(len(q), bool)
                 if studio and place == "table":
                     wood = lin((150, 102, 64))
                     grain = S.noise3(q * np.array([3, 1, 60]) / max(upm, 1e-3) * 2, seed)
-                    alb[g] = wood * (0.8 + .35 * grain)[:, None]
-                    spec[g], rough[g] = .4, .3
+                    a_ = wood * (0.8 + .35 * grain)[:, None]
+                    if wallm.any():
+                        # rule: behind a tabletop is a softly painted wall (one calm colour, faint plaster texture)
+                        a_[wallm] = back * .9 * (0.95 + .08 * S.fbm(q[wallm] * 4 / max(upm, 1e-3), 3, seed))[:, None]
+                    alb[g] = a_
+                    spec[g], rough[g] = np.where(wallm, .05, .4), np.where(wallm, .9, .3)
+                elif studio and place != "studio" and wall_z is not None:
+                    # rule: a room = wooden floorboards + painted wall with a skirting board and a bright window
+                    floor = lin((160, 118, 80)) * (0.8 + .3 * S.noise3(q * np.array([1, 1, 14]) / max(upm, 1e-3), seed))[:, None]
+                    wallc = back * .92 * (0.95 + .06 * S.fbm(q * 4 / max(upm, 1e-3), 3, seed))[:, None]
+                    a_ = np.where(wallm[:, None], wallc, floor)
+                    skirt = wallm & (q[:, 1] < .08 * upm)
+                    a_[skirt] = lin((240, 236, 228))
+                    win = wallm & (np.abs(q[:, 0] - (.9 * upm * np.sign(-L[0]))) < .55 * upm) & (q[:, 1] > .9 * upm) & (q[:, 1] < 2.0 * upm)
+                    frame = win & ((np.abs(np.abs(q[:, 0] - .9 * upm * np.sign(-L[0])) - .55 * upm) < .05 * upm) |
+                                   (np.abs(q[:, 1] - .9 * upm) < .05 * upm) | (np.abs(q[:, 1] - 2.0 * upm) < .05 * upm) |
+                                   (np.abs(q[:, 0] - .9 * upm * np.sign(-L[0])) < .025 * upm) | (np.abs(q[:, 1] - 1.45 * upm) < .025 * upm))
+                    a_[win] = lin((200, 225, 245)) * 3.0   # bright sky through the window (emissive-ish)
+                    a_[frame] = lin((245, 245, 240))
+                    alb[g] = a_
+                    spec[g], rough[g] = np.where(wallm, .05, .35), np.where(wallm, .9, .35)
                 elif studio:
                     alb[g] = back * .95
                     spec[g], rough[g] = .05, .9
@@ -392,6 +422,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
                      + lin((120, 110, 90)) * .25 * (bounce * ao)[:, None])
             c = alb * light + sunc[None, :] * spc[:, None] + hor[None, :] * fres[:, None] * .4 * ao[:, None]
+        if em.any():
+            # rule: emissive parts (screens, lamps, fire) glow with their own colour regardless of lighting
+            c = c * (1 - np.clip(em, 0, 1))[:, None] + alb * (em * 2.2)[:, None]
             if KX.get("rim", "0") != "0":
                 # rule: a soft rim light on object silhouettes separates them from the background (cinematic three-point look)
                 obj = ids >= 0

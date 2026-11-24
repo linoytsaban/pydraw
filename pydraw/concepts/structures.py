@@ -469,10 +469,35 @@ def draw_pyramid(cv, ctx, inst):
                 return scale(b, .82)
             return b
         return fn
+    # rule: richer stone = staggered block joints in every course, weathering noise, a warm-to-pale gradient up the
+    # faces, a long cast shadow on the sand on the unlit side, a smaller pyramid behind for scale, a sand drift at
+    # the base and a sunlit ridge line
+    def stone(k):
+        def fn(px, py):
+            t = (y - py) / h
+            b = L.flat(mix(c, lighter(c, .25), t * .6), k)
+            b = scale(b, .9 + .18 * fbm(px * .15, py * .15, 3))
+            if h > 25:
+                row = int((py - apex[1]) / course)
+                if (py - apex[1]) % course < max(1.0, course * .16):
+                    return scale(b, .78)
+                bwid = course * 2.2
+                if (px + (row % 2) * bwid * .5) % bwid < max(.8, course * .14):
+                    return scale(b, .86)
+            return b
+        return fn
+    far_c = hazed(ctx, inst, mix(c, ctx.haze_color, .35), 1)
+    fx = x - sx * w * .42
+    fh = h * .5
+    cv.poly([(fx - w * .28, y - h * .02), (fx + w * .28, y - h * .02), (fx + sx * w * .03, y - h * .02 - fh)], L.flat(far_c, .7))
+    cv.poly([(fx + sx * w * .07, y - h * .02), (fx + sx * w * .28, y - h * .02), (fx + sx * w * .03, y - h * .02 - fh)], L.flat(far_c, .95 if sx > 0 else .5))
+    cv.poly([left if sx > 0 else right, ridge, (ridge[0] - sx * w * .75, y + h * .03), ((left if sx > 0 else right)[0] - sx * w * .2, y + h * .02)], (60, 40, 30), alpha=.18)
     lf, rf = (.95, .5) if sx < 0 else (.55, .95)
-    cv.poly([left, ridge, apex], courses(lf))
-    cv.poly([ridge, right, apex], courses(rf))
-    cv.capsule(apex[0], apex[1], ridge[0], ridge[1], max(.4, h * .006), lighter(c, .3), alpha=.6)
+    cv.poly([left, ridge, apex], stone(lf))
+    cv.poly([ridge, right, apex], stone(rf))
+    cv.capsule(apex[0], apex[1], ridge[0], ridge[1], max(.4, h * .006), lighter(c, .4), alpha=.7)
+    sand = hazed(ctx, inst, (226, 196, 140))
+    cv.poly([(x - w * .56, y + h * .01), (x - w * .3, y - h * .05), (x, y - h * .02), (x + w * .35, y - h * .06), (x + w * .58, y + h * .01)], sand, alpha=.85)
     if ctx.place == "snow":
         cv.poly([apex, (apex[0] - w * .08, y - h * .85), (apex[0] + w * .08, y - h * .85)], (240, 244, 250))
 
@@ -503,31 +528,41 @@ def draw_fence(cv, ctx, inst):
 
 
 # ---------------------------------------------------------------- rock
-@concept("rock", height=.9, aspect=1.45, row="front", setting="field", on_top=.9,
+@concept("rock", height=.9, aspect=1.45, row="front", setting="field", on_top=.97,
          synonyms=["boulder", "stone", "big rock", "pebble"], default_color=(140, 136, 130))
 def draw_rock(cv, ctx, inst):
     L, h, w, x, y, rng = ctx.L, inst.h, inst.w, inst.x, inst.y, inst.rng
     c = color_of(inst)
-    # rule: a boulder = lumpy faceted outline, flat bottom, a lit top facet and a dark base shadow
-    n = 11
+    # rule: a boulder = a SMOOTH rounded lump (superellipse dome with gentle bumps, broad flattish top), shaded as a
+    # solid round mass with a soft highlight, speckled grain, a couple of cracks and small pebbles at its foot. A few
+    # sharp facets meeting in a peak read as a mountain or a tent
+    n = 40
+    ph = rng.uniform(0, 6.3)
     pts = []
     for i in range(n + 1):
         a = math.pi + math.pi * i / n
-        r = rng.uniform(.8, 1.0) * (1 - .12 * abs(math.sin(a)) ** 4)   # rule: flattish top, lumpy flanks
-        pts.append((x + math.cos(a) * w / 2 * r, y + math.sin(a) * h * r))
+        bump = 1 + .05 * math.sin(a * 5 + ph) + .03 * math.sin(a * 9 + ph * 2)
+        ca, sa = math.cos(a), math.sin(a)
+        r = (abs(ca) ** 2.2 + abs(sa) ** 2.2) ** (-1 / 2.2)       # rule: superellipse = boulder, not a cone
+        pts.append((x + ca * r * w / 2 * bump, y + sa * r * h * .98 * bump))
     pts = [(x - w / 2, y)] + pts[1:-1] + [(x + w / 2, y)]
-    cv.ellipse(x, y, w * .55, h * .1, (0, 0, 0), alpha=.18)
-    cv.poly(pts, lambda px, py: L.shade(scale(c, .9 + .2 * fbm(px * .2, py * .2, 4)), (px - x) / (w * .6), (py - (y - h * .5)) / h, .75))
-    # sunlit top facet
-    sx = lit_side(L)
-    top = [(x - w * .3, y - h * .62), (x - w * .05 + sx * w * .05, y - h * .9), (x + w * .25, y - h * .8),
-           (x + w * .3 * sx, y - h * .55), (x, y - h * .48)]
-    cv.poly(top, L.shade(c, sx * .4, -.8, .5), alpha=.45)
-    # cracks
-    cv.capsule(x - w * .05, y - h * .48, x + w * .08, y - h * .22, max(.4, h * .015), scale(c, .6), alpha=.7)
-    cv.capsule(x - w * .3, y - h * .4, x - w * .18, y - h * .2, max(.4, h * .012), scale(c, .62), alpha=.6)
+    cv.ellipse(x, y, w * .58, h * .1, (0, 0, 0), alpha=.22)
+    sh = __import__("pydraw.concepts.objects4", fromlist=["puff"]).puff(L, c, x - w * .05, y - h * .45, w * .55, h * .62)
+    cv.poly(pts, lambda px, py: (lambda b: scale(b, .82) if noise(px * .5, py * .5, 7) > .78 else
+                                 lighter(b, .08) if noise(px * .5, py * .5, 8) > .82 else b)(
+        scale(sh(px, py), .9 + .18 * fbm(px * .12, py * .12, 4))))
+    # a crack and a sunlit rim along the top
+    cv.capsule(x - w * .08, y - h * .7, x + w * .02, y - h * .45, max(.4, h * .012), scale(c, .6), alpha=.7)
+    cv.capsule(x + w * .02, y - h * .45, x - w * .02, y - h * .3, max(.4, h * .01), scale(c, .62), alpha=.6)
+    # pebbles at the foot
+    for dx, r_ in ((-.56, .07), (.55, .06), (.62, .04)):
+        lit_ellipse(cv, L, x + w * dx, y - h * r_ * .6, w * r_, h * r_ * .7, scale(c, .95))
     if ctx.place == "snow":
-        cv.poly(top, (240, 244, 250), alpha=.9)
+        cap = [(px, py) for px, py in pts if py < y - h * .72]
+        if len(cap) > 2:
+            x0_, x1_ = cap[0][0], cap[-1][0]
+            cap += [(x1_ + (x0_ - x1_) * t, y - h * .72 + h * .06 * math.sin(t * 9)) for t in [k / 10 for k in range(11)]]
+            cv.poly(cap, (240, 244, 250), alpha=.95)
 
 
 # ---------------------------------------------------------------- cactus

@@ -2,16 +2,35 @@
 from ..kit import *
 
 
+def quad(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
 @concept("cube", height=.5, aspect=1.15, row="front", setting="studio", on_top=.82,
          synonyms=["block", "box shape", "dice", "die"], default_color=(200, 60, 60))
 def draw_cube(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
-    s = h * .78   # front face size
+    s = h * .74   # front face size
     d = h - s     # rule: a cube shows front, top and one side face, receding toward the light
     side = 1 if L.d[0] >= 0 else -1
-    x0 = x - w / 2 + (0 if side > 0 else w - s) if False else x - s / 2 - side * d * .35
-    lit_box(cv, L, x0, y - s, x0 + s, y, d / .45 * .45 / .45, c, side)
+    x0 = x - s / 2 - side * d * .35
+    dx, dy = d * 1.1 * side, -d
+    # rule: each face gets a soft gradient (lit corner -> shaded corner) and the three visible edges a thin bright
+    # bevel line, plus a soft contact shadow: a plastic/ceramic block instead of three flat polygons
+    cv.ellipse(x + dx * .4, y + h * .01, s * .7, h * .06, (0, 0, 0), alpha=.22)
+    top = [(x0, y - s), (x0 + s, y - s), (x0 + s + dx, y - s + dy), (x0 + dx, y - s + dy)]
+    cv.poly(top, lambda px, py: mix(L.shade(c, 0, -1, .3), lighter(L.shade(c, 0, -1, .3), .12), (y - s - py) / max(1, -dy)))
+    xs = x0 + s if side > 0 else x0
+    sidef = [(xs, y - s), (xs + dx, y - s + dy), (xs + dx, y + dy), (xs, y)]
+    cv.poly(sidef, lambda px, py: mix(L.shade(c, side, 0, .4), darker(L.shade(c, side, 0, .4), .85), (py - y + s) / s))
+    front = L.shade(c, 0, 0, 1)
+    cv.poly(quad(x0, y - s, x0 + s, y), lambda px, py: mix(lighter(front, .12), darker(front, .88), ((py - y + s) / s) * .7 + .3 * ((px - x0) / s if side < 0 else 1 - (px - x0) / s)))
+    hl = lighter(c, .55)
+    e = max(.6, h * .012)
+    cv.capsule(x0, y - s, x0 + s, y - s, e, hl, alpha=.85)
+    cv.capsule(xs, y - s, xs, y, e, hl, alpha=.55)
+    cv.capsule(xs, y - s, xs + dx, y - s + dy, e, hl, alpha=.7)
     if inst.word in ("dice", "die"):   # rule: dice get pips on the front face
         for px_, py_ in ((.5, .5), (.25, .25), (.75, .75)):
             cv.ellipse(x0 + s * px_, y - s + s * py_, s * .07, s * .07, (30, 30, 30) if sum(c) > 300 else (245, 245, 245))
@@ -39,9 +58,18 @@ def draw_cylinder(cv, ctx, inst):
         u = (px - x) / rx
         u = max(-1, min(1, u))
         return L.shade(c, u, 0, (1 - u * u) ** .5)
+    # rule: glossy cylinder = round-shaded body, a soft vertical specular streak toward the light, a lit rim
+    # ellipse on top and a contact shadow
+    cv.ellipse(x + rx * .2, y - ry * .2, rx * 1.2, ry * 1.1, (0, 0, 0), alpha=.22)
     cv.ellipse(x, y - ry, rx, ry, body)
     cv.poly([(x - rx, y - ry), (x + rx, y - ry), (x + rx, y - h + ry), (x - rx, y - h + ry)], body)
-    cv.ellipse(x, y - h + ry, rx, ry, L.shade(c, 0, -1, .3))
+    sx = x + L.d[0] * rx * .45
+    cv.poly(quad(sx - rx * .08, y - h + ry * 1.6, sx + rx * .08, y - ry * 1.5), lighter(c, .55), alpha=.45)
+    cv.poly(quad(sx - rx * .03, y - h + ry * 1.8, sx + rx * .03, y - ry * 1.8), (255, 255, 255), alpha=.45)
+    cv.ellipse(x, y - h + ry, rx, ry, lambda px, py: mix(L.shade(c, 0, -1, .3), lighter(L.shade(c, 0, -1, .3), .2), (px - x + rx) / (2 * rx)))
+    pts = [(x + rx * math.cos(a), y - h + ry + ry * math.sin(a)) for a in [k * math.pi / 12 for k in range(13)]]
+    for a_, b_ in zip(pts, pts[1:]):
+        cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.5, h * .008), lighter(c, .5), alpha=.8)
 
 
 @concept("cone", height=.6, aspect=.75, row="front", setting="studio", on_top=1.0,
@@ -52,10 +80,15 @@ def draw_cone(cv, ctx, inst):
     rx, ry = w / 2, w * .14
 
     def body(px, py):
-        u = max(-1, min(1, (px - x) / rx))
+        u = max(-1, min(1, (px - x) / max(1.0, rx * (py - (y - h)) / h)))
         return L.shade(c, u * .9, -.3, (1 - u * u) ** .5)
+    # rule: cone = surface normal turns with the angle around the axis (shading follows the narrowing silhouette,
+    # not the base width), a specular streak running from the tip toward the lit side, contact shadow
+    cv.ellipse(x + rx * .2, y - ry * .3, rx * 1.15, ry * 1.1, (0, 0, 0), alpha=.22)
     cv.ellipse(x, y - ry, rx, ry, body)
     cv.poly([(x - rx, y - ry), (x + rx, y - ry), (x, y - h)], body)
+    sx = L.d[0] * .45
+    cv.poly([(x, y - h + h * .05), (x + rx * (sx + .1), y - ry * 1.4), (x + rx * (sx - .05), y - ry * 1.4)], (255, 255, 255), alpha=.4)
 
 
 def star_pts(cx, cy, ro, ri, n=5, rot=-math.pi / 2):
@@ -96,9 +129,39 @@ def draw_triangle(cv, ctx, inst):
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
     c = color_of(inst)
     side = 1 if L.d[0] >= 0 else -1
-    # rule: a triangle reads as a 3D pyramid with a lit and a shaded face
-    cv.poly([(x - w / 2, y), (x + w * .1 * side, y - h), (x + w * .15 * side, y + 1)], L.shade(c, -side * .7, -.3, .6))
-    cv.poly([(x + w * .15 * side, y + 1), (x + w * .1 * side, y - h), (x + w / 2, y)], L.shade(c, side * .7, -.3, .6))
+    if inst.word in ("prism", "triangular prism", "pyramid shape"):
+        # rule: the 3D words get a pyramid with a lit and a shaded face
+        cv.poly([(x - w / 2, y), (x + w * .1 * side, y - h), (x + w * .15 * side, y + 1)], L.shade(c, -side * .7, -.3, .6))
+        cv.poly([(x + w * .15 * side, y + 1), (x + w * .1 * side, y - h), (x + w / 2, y)], L.shade(c, side * .7, -.3, .6))
+        return
+    # rule: a triangle is a FLAT equilateral tile standing upright: soft diagonal gradient, an even bevel on all three
+    # edges (lit on the edges facing the light, shaded on the others) and a soft shadow - a 2D shape, not a pyramid
+    plate(cv, L, [(x - w / 2, y), (x, y - h), (x + w / 2, y)], c, w * .07)
+
+
+def plate(cv, L, pts, c, bev):
+    """Flat bevelled tile with outline pts (clockwise on screen): gradient face + per-edge bevel + soft shadow."""
+    n = len(pts)
+    cx = sum(p[0] for p in pts) / n
+    cy = sum(p[1] for p in pts) / n
+    ys = [p[1] for p in pts]
+    ytop, ybot = min(ys), max(ys)
+    cv.ellipse(cx + bev, ybot + bev * .2, (max(p[0] for p in pts) - min(p[0] for p in pts)) * .55, bev * 1.4, (0, 0, 0), alpha=.22)
+    inner = []
+    for px, py in pts:
+        dx, dy = cx - px, cy - py
+        d = math.hypot(dx, dy) or 1
+        k = bev * (2.0 if n == 3 else 1.414)
+        inner.append((px + dx / d * k, py + dy / d * k))
+    for i in range(n):
+        a, b = pts[i], pts[(i + 1) % n]
+        ia, ib = inner[i], inner[(i + 1) % n]
+        ex, ey = b[0] - a[0], b[1] - a[1]
+        nx, ny = ey, -ex                 # outward normal for clockwise-on-screen outlines
+        m = math.hypot(nx, ny) or 1
+        cv.poly([a, b, ib, ia], L.shade(c, nx / m * .9, ny / m * .9, .45))
+    face = L.shade(c, 0, 0, 1)
+    cv.poly(inner, lambda px, py: mix(lighter(face, .14), darker(face, .9), (py - ytop) / max(1, ybot - ytop)))
 
 
 @concept("planet", height=1.0, aspect=1.0, row="sky", setting="space", flying=True, on_top=.98,
@@ -257,9 +320,9 @@ def draw_window(cv, ctx, inst):
 def draw_square(cv, ctx, inst):
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
     c = color_of(inst)
-    # rule: flat 2D shapes get a slight bevel so they read as shapes, not holes
-    cv.poly([(x - w / 2, y), (x + w / 2, y), (x + w / 2, y - h), (x - w / 2, y - h)], L.flat(c, .7))
-    cv.poly([(x - w / 2, y - h), (x + w / 2, y - h), (x + w / 2 - w * .06, y - h + h * .06), (x - w / 2 + w * .06, y - h + h * .06)], L.flat(lighter(c, .3), .8))
+    # rule: flat 2D shapes are thin bevelled tiles facing the viewer (an even bevel on ALL four edges, no top or side
+    # faces) so they read as a square, not as a box or a cube
+    plate(cv, L, [(x - w / 2, y), (x - w / 2, y - h), (x + w / 2, y - h), (x + w / 2, y)], c, min(w, h) * .06)
 
 
 @concept("rectangle", height=.3, aspect=1.8, row="front", setting="studio", on_top=1.0,

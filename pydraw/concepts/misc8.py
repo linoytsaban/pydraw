@@ -159,20 +159,23 @@ def draw_spiral_galaxy(cv, ctx, inst):
     c = color_of(inst)
     cx, cy = x, y - h * .5
     rng = inst.rng
-    tilt = .55
-    # rule: arms = two logarithmic spirals of overlapping soft dots, fading outward; core drawn last on top
+    tilt = .62
+    # rule: arms = two logarithmic spirals (r grows exponentially with angle, ~1.3 turns) drawn as tight chains of
+    # glowing dots with DARK sky between the arms - a soft even disc reads as a ring or a planet; the arms must curl
+    turns = 1.35
     for arm in (0, math.pi):
-        for i in range(70):
-            t = i / 70
-            a = arm + t * 3.6 * math.pi / 1.4
-            r = w * (.04 + .44 * t)
+        for i in range(110):
+            t = i / 110
+            a = arm + t * turns * 2 * math.pi
+            r = w * .5 * (.08 + .92 * (math.exp(2.2 * t) - 1) / (math.exp(2.2) - 1))
             px, py = cx + math.cos(a) * r, cy + math.sin(a) * r * tilt
-            s = h * (.11 - .07 * t)
-            cv.ellipse(px, py, s, s * .8, mix((255, 250, 235), c, t), alpha=.5 * (1 - t * .6))
-    for _ in range(60):
+            s = w * (.07 - .045 * t)
+            cv.ellipse(px, py, s * 1.6, s * 1.6 * tilt, mix(c, (40, 30, 90), .3), alpha=.25 * (1 - t * .5))
+            cv.ellipse(px, py, s * .8, s * .8 * tilt, mix((255, 250, 235), c, .3 + .6 * t), alpha=.6 * (1 - t * .5))
+    for _ in range(70):
         a, r = rng.uniform(0, 2 * math.pi), w * .5 * rng.random() ** .7
         cv.ellipse(cx + math.cos(a) * r, cy + math.sin(a) * r * tilt, max(.5, U(cv) * .5), max(.5, U(cv) * .5), (255, 255, 250))
-    for k, a in ((.2, .4), (.13, .7), (.07, 1.0)):
+    for k, a in ((.16, .35), (.1, .7), (.05, 1.0)):
         cv.ellipse(cx, cy, w * k, w * k * tilt * 1.1, (255, 240, 200), alpha=a)
 
 
@@ -210,35 +213,67 @@ def draw_infinity(cv, ctx, inst):
 @concept("pedestal", height=1.2, aspect=.9, row="front", setting="studio", on_top=1.0,
          synonyms=["plinth", "stone pedestal", "marble pedestal", "statue base", "empty pedestal"], default_color=STONE)
 def draw_pedestal(cv, ctx, inst):
-    """Pedestal: a square stone block with a projecting cap slab and a stepped base, front-lit."""
+    """Pedestal: a square marble block with a projecting moulded cap slab and a stepped moulded base, front-lit."""
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
     c = color_of(inst)
-    # rule: plinth = three stacked slabs, wide-narrow-wide; side faces darker than the front
+    # rule: plinth = three stacked slabs, wide-narrow-wide; side faces darker than the front; thin moulding bands at
+    # cap and base and faint marble veins tell carved stone from a wooden lectern/podium
     d = w * .1
-    lit_box(cv, L, x - w * .48, y - h * .14, x + w * .48 - d, y, d, scale(c, .92))
-    lit_box(cv, L, x - w * .36, y - h * .82, x + w * .36 - d, y - h * .14, d, c)
-    lit_box(cv, L, x - w * .48, y - h, x + w * .48 - d, y - h * .82, d, lighter(c, .08))
-    cv.poly(quad(x - w * .24, y - h * .7, x + w * .24 - d, y - h * .26), L.shade(scale(c, .9), 0, 0, 1))   # inset panel
+    vein = darker(c, .8)
+
+    def marble(base, nx):
+        def f(px, py):
+            v = noise(px * .08 + py * .03, py * .05, 11)
+            k = abs(math.sin(px * .05 + py * .09 + v * 6))
+            return L.shade(mix(base, vein, .45) if k < .06 else base, nx, 0, 1)
+        return f
+    lit_box(cv, L, x - w * .48, y - h * .1, x + w * .48 - d, y, d, scale(c, .9))
+    lit_box(cv, L, x - w * .42, y - h * .16, x + w * .42 - d, y - h * .1, d, scale(c, .96))
+    lit_box(cv, L, x - w * .34, y - h * .8, x + w * .34 - d, y - h * .16, d, c)
+    cv.poly(quad(x - w * .34, y - h * .8, x + w * .34 - d, y - h * .16), marble(c, 0))
+    lit_box(cv, L, x - w * .41, y - h * .86, x + w * .41 - d, y - h * .8, d, scale(c, .95))
+    lit_box(cv, L, x - w * .48, y - h, x + w * .48 - d, y - h * .86, d, lighter(c, .08))
+    for yy in (y - h * .8, y - h * .16):
+        cv.poly(quad(x - w * .36, yy - h * .012, x + w * .36 - d, yy + h * .012), scale(c, .78))
+    # recessed front panel with a lit lower lip
+    cv.poly(quad(x - w * .22, y - h * .7, x + w * .22 - d, y - h * .26), L.shade(scale(c, .86), 0, 0, 1))
+    cv.poly(quad(x - w * .22, y - h * .27, x + w * .22 - d, y - h * .26), lighter(c, .3))
 
 
-@concept("obelisk", height=20.0, aspect=.2, row="back", setting="desert", on_top=1.0,
+@concept("obelisk", height=20.0, aspect=.22, row="back", setting="desert", on_top=1.0,
          synonyms=["egyptian obelisk", "stone obelisk", "monolith"], default_color=(214, 184, 130))
 def draw_obelisk(cv, ctx, inst):
-    """Obelisk: a tall slender four-sided stone shaft tapering up to a small pyramid tip, on a low base."""
+    """Obelisk: a tall four-sided stone shaft tapering up to a small stone pyramid tip, on a stepped plinth."""
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
     c = hazed(ctx, inst, color_of(inst))
-    base = h * .05
-    cv.poly(quad(x - w * .5, y - base, x + w * .5, y), L.shade(scale(c, .85), 0, -.3, .8))
-    sb, st = w * .36, w * .22
-    shaft_top = y - h * .9
-    # rule: two visible faces (lit + shadow) meeting at a centre edge make the square shaft read
+    # rule: a stepped stone plinth, a shaft that tapers only a little, and a SHORT blunt pyramidion in the same stone -
+    # a slim shaft with a long shiny pointed tip reads as a rocket or missile
+    base = h * .09
+    cv.poly(quad(x - w * .62, y - base * .45, x + w * .62, y), L.shade(scale(c, .85), 0, -.3, .8))
+    cv.poly(quad(x - w * .5, y - base, x + w * .5, y - base * .45), L.shade(scale(c, .92), 0, -.3, .8))
+    cv.poly(quad(x - w * .62, y - base * .5, x + w * .62, y - base * .45), L.shade(lighter(c, .1), 0, -1, .5))
+    sb, st = w * .38, w * .27
+    shaft_top = y - h * .94
     cv.poly([(x - sb, y - base), (x, y - base), (x, shaft_top), (x - st, shaft_top)], L.shade(c, -.7, 0, .7))
     cv.poly([(x, y - base), (x + sb, y - base), (x + st, shaft_top), (x, shaft_top)], L.shade(c, .7, 0, .7))
-    cv.poly([(x - st, shaft_top), (x, y - h), (x, shaft_top)], L.shade(GOLD, -.6, -.4, .7))
-    cv.poly([(x, shaft_top), (x, y - h), (x + st, shaft_top)], L.shade(GOLD, .6, -.4, .7))
-    for k in range(6):   # carved glyph marks down the face
-        yy = shaft_top + (y - base - shaft_top) * (.1 + k * .13)
-        cv.capsule(x - st * .7, yy, x - st * .25, yy, max(.4, U(cv) * .4), scale(c, .6))
+    tip = lighter(c, .08)
+    cv.poly([(x - st, shaft_top), (x, y - h), (x, shaft_top)], L.shade(tip, -.6, -.4, .7))
+    cv.poly([(x, shaft_top), (x, y - h), (x + st, shaft_top)], L.shade(tip, .6, -.4, .7))
+    # rule: hieroglyph columns = a vertical strip of small carved marks down the lit face
+    dk = scale(c, .62)
+    rows = 14
+    for k in range(rows):
+        t = .06 + k * .062
+        yy = y - base - (y - base - shaft_top) * t
+        half = sb + (st - sb) * t
+        gx = x + half * .5
+        u = max(.4, U(cv) * .45)
+        if k % 3 == 0:
+            cv.ellipse(gx, yy, half * .16, half * .1, dk)
+        elif k % 3 == 1:
+            cv.capsule(gx - half * .18, yy, gx + half * .18, yy, u, dk)
+        else:
+            cv.capsule(gx, yy - half * .1, gx, yy + half * .1, u, dk)
 
 
 @concept("greek temple", height=14.0, aspect=1.6, row="back", setting="field", on_top=1.0,
@@ -275,25 +310,52 @@ def draw_greek_temple(cv, ctx, inst):
 @concept("go kart", height=.65, aspect=2.0, row="front", setting="street", on_top=.6,
          synonyms=["go-kart", "gokart", "go cart", "kart", "karting car"], default_color=(230, 60, 40))
 def draw_go_kart(cv, ctx, inst):
-    """Go-kart: a low flat chassis with four fat exposed wheels, a seat, a steering wheel and a front nose bumper."""
+    """Go-kart: a low open tube-frame kart: fat small wheels, a bucket seat, a big steering wheel, side pods, a nose
+    fairing and an exposed engine with exhaust behind the seat."""
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
     f = facing(inst)
     X = lambda d: x + f * d
     c = color_of(inst)
-    r = h * .24
-    tire = (32, 32, 35)
-    # rule: far wheels first (offset up), then the chassis, then the near wheels: four wheels read as a kart
-    for d in (-w * .3, w * .32):
-        cv.ellipse(X(d) + f * w * .03, y - r - h * .06, r * .9, r * .9, scale(tire, .8))
-    cv.poly([(X(-w * .44), y - r * 1.1), (X(w * .38), y - r * 1.1), (X(w * .5), y - r * 1.5), (X(w * .48), y - r * 2.0),
-             (X(w * .2), y - r * 2.1), (X(-w * .44), y - r * 1.7)], lambda px, py: L.shade(c, 0, -.5, .7))
-    cv.poly(rrect(X(-w * .28) - w * .07, y - h * .82, X(-w * .28) + w * .07, y - r * 1.6, w * .03), (40, 40, 46))   # seat back
-    cv.capsule(X(w * .02), y - r * 1.9, X(w * .1), y - h * .7, max(.6, U(cv) * .6), (50, 50, 55))   # steering column
-    cv.ellipse(X(w * .1), y - h * .72, w * .05, h * .08, (40, 40, 46))
-    cv.poly(quad(X(-w * .5), y - h * .55, X(-w * .44), y - r * 1.1), (60, 60, 64))   # rear bumper / engine
-    for d in (-w * .3, w * .32):
+    tire = (30, 30, 33)
+    steel = (150, 155, 165)
+    rr, rf = h * .28, h * .24          # rule: rear tyres a bit bigger and wider than the front ones, as on a real kart
+    # rule: a kart is an OPEN frame hugging the ground (no cabin, no bodywork over the wheels): the gap between
+    # the thin floor and the road, the exposed seat, steering wheel and engine are what separate it from a car
+    # far wheels
+    cv.ellipse(X(-w * .3) + f * w * .035, y - rr - h * .05, rr * .95, rr * .95, scale(tire, .75))
+    cv.ellipse(X(w * .33) + f * w * .035, y - rf - h * .05, rf * .95, rf * .95, scale(tire, .75))
+    # tube frame + floor pan
+    fy = y - h * .3
+    cv.capsule(X(-w * .46), fy, X(w * .44), fy, lw(cv, h * .03, .6), steel)
+    cv.poly(quad(X(-w * .2), fy - h * .03, X(w * .22), fy + h * .02), (60, 62, 68))
+    # engine + exhaust behind the seat
+    ex = X(-w * .37)
+    cv.poly(rrect(ex - w * .07, y - h * .62, ex + w * .07, fy, w * .015), lambda px, py: L.shade((120, 124, 132), (px - ex) / (w * .07) * f, -.2, .8))
+    for k in range(3):
+        cv.poly(quad(ex - w * .07, y - h * (.56 - k * .07), ex + w * .07, y - h * (.54 - k * .07)), (80, 82, 88))
+    cv.capsule(ex - f * w * .03, y - h * .5, ex - f * w * .13, y - h * .62, lw(cv, h * .035, .6), (170, 170, 175))
+    # bucket seat
+    sx = X(-w * .18)
+    cv.poly([(sx - f * w * .07, y - h * .92), (sx + f * w * .0, y - h * .92), (sx + f * w * .05, fy - h * .14),
+             (sx + f * w * .16, fy - h * .14), (sx + f * w * .16, fy), (sx - f * w * .08, fy)], lambda px, py: L.shade((40, 40, 46), 0, -.3, .9))
+    # side pod (coloured) and nose fairing
+    cv.poly(rrect(min(X(-w * .22), X(w * .2)), y - h * .42, max(X(-w * .22), X(w * .2)), fy + h * .02, h * .06),
+            lambda px, py: L.shade(c, 0, -.6 + (py - y + h * .42) / (h * .2), .7))
+    cv.poly([(X(w * .2), fy + h * .02), (X(w * .2), y - h * .45), (X(w * .36), y - h * .4), (X(w * .5), y - h * .3), (X(w * .5), fy + h * .03)],
+            lambda px, py: L.shade(c, f * .3, -.5, .8))
+    cv.poly(quad(X(w * .2), y - h * .37, X(w * .5), y - h * .33), lighter(c, .35))
+    # steering column and a big wheel leaning toward the driver
+    cv.capsule(X(w * .18), y - h * .42, X(w * .06), y - h * .72, lw(cv, h * .025, .6), (50, 50, 55))
+    cv.ellipse(X(w * .05), y - h * .74, w * .025, h * .14, (35, 35, 40), rot=f * .35)
+    cv.ellipse(X(w * .05), y - h * .74, w * .012, h * .1, mix(c, (90, 90, 95), .5), rot=f * .35)
+    # rear bumper tubes
+    cv.capsule(X(-w * .48), y - h * .22, X(-w * .48), y - h * .5, lw(cv, h * .025, .6), steel)
+    # near wheels: fat tyres, small rims
+    for d, r in ((-w * .3, rr), (w * .33, rf)):
         cv.ellipse(X(d), y - r, r, r, tire)
-        lit_ellipse(cv, L, X(d), y - r, r * .5, r * .5, (200, 200, 205))
+        cv.ellipse(X(d), y - r, r * .8, r * .8, (48, 48, 52))
+        lit_ellipse(cv, L, X(d), y - r, r * .45, r * .45, (205, 205, 210))
+        cv.ellipse(X(d), y - r, r * .14, r * .14, (90, 90, 95))
 
 
 # ================================================================ props / shapes
@@ -369,18 +431,20 @@ def draw_swirl(cv, ctx, inst):
 @concept("dashed line", height=.12, aspect=5.0, row="front", setting="studio", shadow=False,
          synonyms=["dotted line", "broken line", "dash line"], default_color=(50, 100, 220))
 def draw_dashed_line(cv, ctx, inst):
-    """Dashed line: a straight row of evenly spaced thick rounded dashes."""
+    """Dashed line: a straight row of evenly spaced long square-ended dashes."""
     h, w, x, y = inst.h, inst.w, inst.x, inst.y
     c = color_of(inst)
     dotted = "dot" in (inst.word or "")
-    n = 7
-    r = h * (.28 if dotted else .14)
+    n = 7 if dotted else 9
+    r = h * (.28 if dotted else .06)
     for i in range(n):
-        x0 = x - w * .5 + w * i / n + r
+        x0 = x - w * .5 + w * i / n
         if dotted:
-            cv.ellipse(x0 + w / n * .3, y - h * .5, r, r, c)
+            cv.ellipse(x0 + w / n * .5, y - h * .5, r, r, c)
         else:
-            cv.capsule(x0, y - h * .5, x0 + w / n * .62 - 2 * r, y - h * .5, r, c)
+            # rule: dashes are LONG thin bars with square ends (length ~4x thickness, gaps ~half a dash) - short
+            # rounded capsules read as a row of dots
+            cv.poly(quad(x0 + w / n * .12, y - h * .5 - r, x0 + w / n * .88, y - h * .5 + r), c)
 
 
 @concept("water tower", height=25.0, aspect=.6, row="back", setting="field", on_top=1.0,
@@ -414,33 +478,38 @@ def draw_water_tower(cv, ctx, inst):
          synonyms=["propaganda poster", "movie poster", "wall poster", "vintage poster", "travel poster", "placard poster"],
          default_color=(205, 40, 40))
 def draw_poster(cv, ctx, inst):
-    """Poster: a tall paper sheet with a bold sunburst, a heroic silhouette and blank title bands (no letters)."""
+    """Poster: a tall paper sheet pinned to the wall, with a bold sunburst graphic and blank title bands."""
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
     c = color_of(inst)
-    paper = (238, 226, 196)
+    paper = (240, 230, 204)
     x0, x1, y0, y1 = x - w * .5, x + w * .5, y - h, y
     cv.poly(quad(x0 + w * .03, y0 + h * .02, x1 + w * .03, y1 + h * .015), (40, 36, 34), alpha=.35)   # drop shadow
-    cv.poly(quad(x0, y0, x1, y1), paper)
-    m = w * .06
-    ix0, ix1, iy0, iy1 = x0 + m, x1 - m, y0 + m, y1 - h * .24
+    # rule: a poster = paper with a white border, a graphic picture, a big title band and small text bars (no
+    # letters), push-pins in the top corners and a curled lower corner: the paper-on-a-wall cues name it, and the
+    # picture is a flat sunburst graphic, never a figure or a landscape that the eye reads as the subject
+    cv.poly([(x0, y0), (x1, y0), (x1, y1 - h * .07), (x1 - w * .1, y1), (x0, y1)], paper)
+    m = w * .07
+    ix0, ix1, iy0, iy1 = x0 + m, x1 - m, y0 + m, y1 - h * .3
     cv.poly(quad(ix0, iy0, ix1, iy1), c)
-    # rule: propaganda look = rays fanning from a low point, one big dark silhouette with a raised arm, title bands below
-    cx, cy = x, iy1
-    for k in range(9):
-        a0 = math.pi + k * math.pi / 9
-        a1 = a0 + math.pi / 18
-        R = h
-        pts = [(cx, cy), (cx + math.cos(a0) * R, cy + math.sin(a0) * R), (cx + math.cos(a1) * R, cy + math.sin(a1) * R)]
-        pts = [(min(ix1, max(ix0, px)), min(iy1, max(iy0, py))) for px, py in pts]
-        cv.poly(pts, lighter(c, .25))
-    ink = (30, 26, 28)
-    hx, hy = x - w * .05, iy1 - (iy1 - iy0) * .62
-    cv.ellipse(hx, hy, w * .075, w * .085, ink)
-    cv.poly([(hx - w * .16, iy1), (hx - w * .13, hy + w * .12), (hx + w * .12, hy + w * .12), (hx + w * .17, iy1)], ink)
-    cv.capsule(hx + w * .1, hy + w * .14, hx + w * .26, hy - w * .12, max(.8, w * .045), ink)   # raised arm
-    cv.ellipse(hx + w * .27, hy - w * .14, w * .05, w * .05, ink)                              # fist
-    cv.poly(quad(x0 + m, y1 - h * .2, x1 - m, y1 - h * .11), ink)
-    cv.poly(quad(x0 + m * 2, y1 - h * .085, x1 - m * 2, y1 - h * .045), c)
+    ink = darker(c, .4)
+    # sunburst rays fanning from a big sun low in the picture (a graphic, not a scene)
+    cx, cy = x, iy1 - (iy1 - iy0) * .25
+    for k in range(12):
+        a0 = math.pi + k * math.pi / 12 - .02
+        a1 = a0 + math.pi / 24
+        pts = [(cx, cy), (cx + math.cos(a0) * h, cy + math.sin(a0) * h), (cx + math.cos(a1) * h, cy + math.sin(a1) * h)]
+        cv.poly([(min(ix1, max(ix0, px)), min(iy1, max(iy0, py))) for px, py in pts], lighter(c, .3))
+    cv.poly(arc_pts(cx, cy, w * .22, w * .22, math.pi, 2 * math.pi, 16), (255, 226, 120))
+    cv.poly(quad(ix0, cy, ix1, iy1), ink)
+    cv.poly(quad(x0 + m, y1 - h * .25, x1 - m, y1 - h * .15), ink)
+    for k, (a, b) in enumerate(((.18, .82), (.28, .72))):
+        yy = y1 - h * (.115 - k * .045)
+        cv.poly(quad(x0 + w * a, yy, x0 + w * b, yy + h * .022), darker(paper, .62))
+    # curled corner
+    cv.poly([(x1, y1 - h * .07), (x1 - w * .1, y1), (x1 - w * .085, y1 - h * .06)], darker(paper, .8))
+    for px in (x0 + w * .06, x1 - w * .06):
+        cv.ellipse(px + w * .01, y0 + h * .035, w * .03, w * .03, (0, 0, 0), alpha=.3)
+        lit_ellipse(cv, L, px, y0 + h * .03, w * .03, w * .03, (215, 40, 40))
 
 
 @concept("meal", height=.1, aspect=2.4, row="front", setting="table", on_top=.6,

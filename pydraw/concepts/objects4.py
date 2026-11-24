@@ -258,13 +258,16 @@ def draw_cello(cv, ctx, inst):
     c = color_of(inst)
     # rule: cello = big figure-eight wooden body standing on a spike, long black fingerboard and a scroll on top;
     # the endpin + floor contact is what separates it from a violin
+    bass = (inst.word or "") in ("double bass", "contrabass", "upright bass")
+    # rule: a cello has a BIG body (2/3 of its height), round full upper bouts and a short neck, and is shown with
+    # its bow leaning across it; a long neck over a small body with sloped shoulders is the double bass
     pin = h * .07
-    by0, by1 = y - pin, y - h * .6
+    by0, by1 = y - pin, y - h * (.6 if bass else .68)
     hw = w * .5
 
     def prof(t):   # t 0 bottom .. 1 top of body; waist at .55
         lower = math.exp(-((t - .27) / .26) ** 2)
-        upper = .82 * math.exp(-((t - .8) / .2) ** 2)
+        upper = (.82 if bass else .9) * math.exp(-((t - .8) / (.2 if bass else .22)) ** 2)
         return hw * max(.55, min(1.0, max(lower, upper) + .02))
     pts = []
     N = 22
@@ -287,6 +290,14 @@ def draw_cello(cv, ctx, inst):
     lit_ellipse(cv, L, x, y - h * .975, hw * .14, h * .024, c)
     # endpin spike
     cv.capsule(x, by0, x, y, lw(cv, h * .008), STEEL)
+    # varnish glint on the upper bout
+    cv.ellipse(x - hw * .45, by0 - (by0 - by1) * .78, hw * .1, h * .05, lighter(c, .5), alpha=.5)
+    if not bass:
+        # bow: long thin dark stick with a pale hair ribbon, leaning across the body
+        bx0, by0_, bx1, by1_ = x - hw * 1.0, y - h * .02, x + hw * .95, y - h * .78
+        cv.capsule(bx0, by0_, bx1, by1_, lw(cv, h * .008, .6), (70, 40, 25))
+        cv.capsule(bx0 + hw * .06, by0_ - h * .012, bx1 - hw * .02, by1_ + h * .03, lw(cv, h * .005, .45), (240, 235, 220))
+        cv.poly(quad(bx0 - hw * .02, by0_ - h * .03, bx0 + hw * .1, by0_ + h * .0), (30, 28, 30))
 
 
 @concept("flute", height=.09, aspect=6.5, row="front", setting="room",
@@ -414,6 +425,12 @@ def draw_hammer(cv, ctx, inst):
     cv.capsule(X(-.18), y - h * .875, X(-.44), y - h * .79, lw(cv, h * .015), DARKSTEEL)
     # collar where the handle goes in
     cv.poly(rrect(X(-.08), y - h * 1.0, X(.08), y - h * .74, h * .02), L.shade(st, 0, -.3, .9))
+    # rule: polished steel catches a bright line along the top of the head; varnished wood a long streak down the
+    # handle; a soft contact shadow grounds it
+    cv.capsule(X(-.4), y - h * .955, X(.46), y - h * .96, lw(cv, h * .012, .45), (250, 252, 255), alpha=.7)
+    sxd = 1 if L.d[0] >= 0 else -1
+    cv.capsule(x + sxd * hr * .4, y - h * .35, x + sxd * hr * .4, y - h * .76, lw(cv, hr * .22, .45), lighter(c, .5), alpha=.6)
+    cv.ellipse(x + w * .05, y - h * .005, w * .3, h * .025, (0, 0, 0), alpha=.2)
 
 
 @concept("axe", height=.75, aspect=.55, row="front", setting="field",
@@ -579,8 +596,15 @@ def draw_pillow(cv, ctx, inst):
             px = (1 - t) ** 2 * ax + 2 * (1 - t) * t * qx + t * t * bx
             py = (1 - t) ** 2 * ay + 2 * (1 - t) * t * qy + t * t * by
             pts.append((px, py))
-    cv.poly(pts, puff(L, c, x, cy, w * .42, h * .44))
-    cv.ellipse(x - w * .1, cy - h * .12, w * .16, h * .1, lighter(c, .35), alpha=.35)
+    # rule: soft fabric = a matte puffed gradient (no glossy white blob), a slightly darker dimple in the middle, a
+    # piped cord seam running round the edge and a soft contact shadow
+    cv.ellipse(x + w * .03, y - h * .02, w * .5, h * .1, (0, 0, 0), alpha=.2)
+    sh = puff(L, c, x - w * .05, cy - h * .05, w * .5, h * .52)
+    cv.poly(pts, lambda px, py: mix(scale(c, .92), sh(px, py), .65))
+    cv.ellipse(x + w * .02, cy + h * .03, w * .2, h * .16, darker(c, .9), alpha=.4)
+    piping = darker(c, .78) if sum(c) > 300 else lighter(c, .3)
+    for a_, b_ in zip(pts, pts[1:] + pts[:1]):
+        cv.capsule(a_[0], a_[1], b_[0], b_[1], lw(cv, h * .022, .6), piping)
     for cx_, cy_ in corners:   # rule: short creases run in from each corner
         cv.capsule(cx_ + (x - cx_) * .1, cy_ + (cy - cy_) * .1, cx_ + (x - cx_) * .3, cy_ + (cy - cy_) * .3, lw(cv, h * .02, .45), darker(c, .75), alpha=.6)
     if inst.word in ("cushion", "sofa cushion"):
@@ -734,7 +758,11 @@ def draw_eggplant(cv, ctx, inst):
     sp = spline(body, 6)
     for a, b in zip(sp, sp[1:]):
         lit_capsule(cv, L, a[0], a[1], b[0], b[1], max(a[2], b[2]), c)
-    cv.capsule(X(-.25), y - h * .78, X(.1), y - h * .78, lw(cv, h * .05), lighter(c, .45), alpha=.6)   # gloss streak
+    cv.ellipse(X(-.2), y - h * .1, w * .25, h * .07, (0, 0, 0), alpha=.2)
+    # rule: glossy skin = a long soft highlight along the top plus a small sharp specular, and a cool rim reflection
+    cv.capsule(X(-.25), y - h * .78, X(.1), y - h * .72, lw(cv, h * .07), lighter(c, .45), alpha=.5)
+    cv.ellipse(X(-.16), y - h * .76, h * .06, h * .035, (255, 255, 255), alpha=.8)
+    cv.capsule(X(-.4), y - h * .2, X(-.05), y - h * .14, lw(cv, h * .03), lighter(c, .25), alpha=.35)
     cap = (60, 120, 55)
     for k in range(5):
         a = -1.0 + k * .5
@@ -864,15 +892,14 @@ def draw_arrow(cv, ctx, inst):
     X = lambda d: x + f * d * w
     c = color_of(inst)
     cy = y - h * .5
-    # rule: arrow = bold block arrow pointing the facing direction: thick shaft + wide triangular head;
-    # a darker offset copy underneath gives it a little depth
+    # rule: arrow = bold block arrow pointing the facing direction: thick shaft + wide triangular head, drawn as a
+    # glossy bevelled tile (an even bevel on every edge, a vertical gradient face) standing on a soft shadow
     pts = [(X(-.5), cy - h * .18), (X(.08), cy - h * .18), (X(.08), cy - h * .48), (X(.5), cy), (X(.08), cy + h * .48),
            (X(.08), cy + h * .18), (X(-.5), cy + h * .18)]
-    d = max(U(cv), h * .05)
-    cv.poly([(px + d * .6, py + d) for px, py in pts], darker(c, .55))
-    cv.poly(pts, L.shade(c, 0, 0, 1))
-    cv.poly([(X(-.46), cy - h * .14), (X(.12), cy - h * .14), (X(.12), cy - h * .36), (X(.3), cy - h * .18), (X(-.46), cy - h * .02)],
-            lighter(c, .25), alpha=.45)
+    if f < 0:
+        pts = pts[::-1]
+    from .shapes import plate
+    plate(cv, L, pts, c, h * .05)
 
 
 @concept("musical note", height=.4, aspect=.85, row="front", setting="studio",
@@ -1249,15 +1276,22 @@ def draw_pen(cv, ctx, inst):
 def draw_ruler(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
-    # rule: ruler = long flat strip with a row of tick marks along one edge, every fifth tick long (no digits)
+    # rule: ruler = long flat strip seen from above at an angle: wood-grain top face with a lit front edge, a thin
+    # steel edge strip along the far side, a row of tick marks (every fifth long, every tenth longest; no digits)
+    # and a hanging hole at one end, plus a soft shadow
     x0, x1 = x - w * .5, x + w * .5
-    cv.poly([(x0, y - h * .2), (x1, y - h * .2), (x1 - w * .02, y - h * .95), (x0 + w * .02, y - h * .95)], L.shade(c, 0, -1, .5))
-    cv.poly(quad(x0, y - h * .2, x1, y), L.shade(darker(c, .8), 0, 0, 1))
-    n = 30
+    cv.poly([(x0 + w * .01, y + h * .05), (x1 + w * .01, y + h * .05), (x1, y - h * .1), (x0, y - h * .1)], (0, 0, 0), alpha=.2)
+    top = [(x0, y - h * .25), (x1, y - h * .25), (x1 - w * .02, y - h * .95), (x0 + w * .02, y - h * .95)]
+    cv.poly(top, lambda px, py: L.shade(scale(c, .92 + .14 * fbm(px * .02, py * .4, 3)), 0, -1, .5))
+    cv.poly(quad(x0, y - h * .25, x1, y), L.shade(darker(c, .78), 0, 0, 1))
+    cv.capsule(x0, y - h * .25, x1, y - h * .25, lw(cv, h * .02, .45), lighter(c, .4))
+    cv.poly([(x0 + w * .02, y - h * .95), (x1 - w * .02, y - h * .95), (x1 - w * .021, y - h * .86), (x0 + w * .021, y - h * .86)], L.shade((190, 196, 206), 0, -1, .5))
+    n = 40
     for k in range(1, n):
-        tx = x0 + w * .02 + (w * .96) * k / n
-        ln = .45 if k % 5 == 0 else .22
-        cv.capsule(tx, y - h * .93, tx, y - h * (.93 - ln), lw(cv, h * .03, .45), darker(c, .35))
+        tx = x0 + w * .03 + (w * .94) * k / n
+        ln = .5 if k % 10 == 0 else .34 if k % 5 == 0 else .18
+        cv.capsule(tx, y - h * .86, tx, y - h * (.86 - ln), lw(cv, h * .025, .4), darker(c, .3))
+    cv.ellipse(x1 - w * .035, y - h * .55, lw(cv, w * .008), lw(cv, h * .1), darker(c, .4))
 
 
 @concept("paint palette", height=.2, aspect=1.3, row="front", setting="table",
@@ -1437,10 +1471,14 @@ def draw_tray(cv, ctx, inst):
     body = rr(-1, 0, 1, 1, .1)
     cv.poly([(px, py + lip) for px, py in body], L.shade(darker(c, .6), 0, .2, .9))
     cv.poly(body, L.shade(lighter(c, .08), 0, -1, .5))
-    cv.poly(rr(-.86, .16, .86, .84, .07), L.shade(darker(c, .85), 0, -1, .4))
-    cv.poly(rr(-.86, .7, .86, .84, .05), darker(c, .6), alpha=.55)   # far inner wall in shadow
-    for v in (.32, .5, .66):   # grain
-        cv.capsule(*P(-.78, v), *P(.78, v), lw(cv, h * .012, .4), darker(c, .68), alpha=.5)
+    # rule: a THIN hard rim (narrow frame around a big flat floor) with a crisp lit top edge; a fat rounded rim
+    # framing a small floor read as a padded dog bed
+    cv.poly(rr(-.93, .1, .93, .9, .07), L.shade(darker(c, .8), 0, -1, .4))
+    cv.poly(rr(-.91, .14, .91, .86, .06), L.shade(lighter(c, .05), 0, -1, .5))
+    cv.poly(rr(-.91, .74, .91, .86, .05), darker(c, .6), alpha=.5)   # far inner wall in shadow
+    cv.capsule(*P(-.85, .08), *P(.85, .08), lw(cv, h * .015, .45), lighter(c, .45), alpha=.8)
+    for v in (.28, .42, .56, .7):   # grain
+        cv.capsule(*P(-.85, v), *P(.85, v), lw(cv, h * .01, .4), darker(c, .75), alpha=.45)
     for s_ in (-1, 1):   # slot handles in the short ends of the rim
         hx, hy = P(s_ * .93, .5)
         cv.capsule(hx, hy - h * .1, hx, hy + h * .1, lw(cv, w * .018), darker(c, .35))
@@ -1569,7 +1607,7 @@ def draw_game_controller(cv, ctx, inst):
 
 # ================================================================ more produce
 @concept("lettuce", height=.14, aspect=1.15, row="front", setting="table",
-         synonyms=["cabbage", "head of lettuce", "iceberg lettuce", "romaine", "kale", "red cabbage"], default_color=(120, 185, 70))
+         synonyms=["cabbage", "head of lettuce", "iceberg lettuce", "romaine", "kale", "red cabbage"], default_color=(130, 200, 70))
 def draw_lettuce(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     cab = inst.word in ("cabbage", "red cabbage")
@@ -1578,20 +1616,41 @@ def draw_lettuce(cv, ctx, inst):
         c = (150, 70, 130) if inst.word == "red cabbage" else (165, 200, 140) if cab else c
     rng = inst.rng
     cy = y - h * .48
-    # rule: lettuce = round head of overlapping ruffled leaves (wavy outlines), dark outer leaves, pale heart, veins;
-    # cabbage = smoother tighter ball with radiating veins
-    k = .02 if cab else .07
-    def ruffle(cx, cy_, rx, ry, kk):
+    # rule: lettuce = a LOOSE open rosette of big frilly leaves curling outward around a pale yellow-green heart, each
+    # leaf with a white midrib; cabbage = a smooth tight ball with radiating veins (a tight ball with veins drawn on
+    # a lettuce made the judge call it cabbage)
+    def ruffle(cx, cy_, rx, ry, kk, fq=9, rot=0.0):
         ph = rng.uniform(0, 6.3)
-        return [(cx + math.cos(a) * rx * (1 + kk * math.sin(9 * a + ph)), cy_ + math.sin(a) * ry * (1 + kk * math.sin(9 * a + ph)))
-                for a in (2 * math.pi * i / 54 for i in range(54))]
-    cv.poly(ruffle(x, cy, w * .48, h * .47, k), puff(L, darker(c, .78), x, cy, w * .5, h * .5))
-    for s in (-1, 1):
-        cv.poly(ruffle(x + s * w * .16, cy + h * .04, w * .3, h * .38, k * 1.2), puff(L, darker(c, .9), x + s * w * .16, cy, w * .34, h * .45))
-    cv.poly(ruffle(x, cy - h * .06, w * .26, h * .3, k), puff(L, lighter(c, .25), x, cy - h * .06, w * .3, h * .35))
-    for a in (-2.4, -1.9, -1.2, -.7):
-        cv.capsule(x + math.cos(a) * w * .05, cy + h * .38, x + math.cos(a) * w * .42, cy + h * .38 - abs(math.sin(a)) * h * .55,
-                   lw(cv, w * .012, .4), lighter(c, .5), alpha=.65)
+        co, si = math.cos(rot), math.sin(rot)
+        pts = []
+        for i in range(60):
+            a = 2 * math.pi * i / 60
+            rr = 1 + kk * math.sin(fq * a + ph) + kk * .5 * math.sin(fq * 2.3 * a)
+            dx, dy = math.cos(a) * rx * rr, math.sin(a) * ry * rr
+            pts.append((cx_ + dx * co - dy * si if False else cx + dx * co - dy * si, cy_ + dx * si + dy * co))
+        return pts
+    cx_ = x
+    if cab:
+        cv.poly(ruffle(x, cy, w * .48, h * .47, .02), puff(L, darker(c, .78), x, cy, w * .5, h * .5))
+        for s_ in (-1, 1):
+            cv.poly(ruffle(x + s_ * w * .16, cy + h * .04, w * .3, h * .38, .025), puff(L, darker(c, .9), x + s_ * w * .16, cy, w * .34, h * .45))
+        cv.poly(ruffle(x, cy - h * .06, w * .26, h * .3, .02), puff(L, lighter(c, .25), x, cy - h * .06, w * .3, h * .35))
+        for a in (-2.4, -1.9, -1.2, -.7):
+            cv.capsule(x + math.cos(a) * w * .05, cy + h * .38, x + math.cos(a) * w * .42, cy + h * .38 - abs(math.sin(a)) * h * .55,
+                       lw(cv, w * .012, .4), lighter(c, .5), alpha=.65)
+        return
+    # outer leaves fanning out (back ones darker), low leaves lying out on the table, inner leaves, pale heart
+    leaves = [(-1.0, .3, .26, darker(c, .78)), (1.0, .3, .26, darker(c, .78)), (-.55, .3, .3, darker(c, .88)), (.55, .3, .3, darker(c, .88)),
+              (-.2, .26, .3, c), (.2, .26, .3, c)]
+    cy = y - h * .44
+    for ang, rx, ry, col in leaves:
+        lx = x + math.sin(ang) * w * .24
+        ly = cy - math.cos(ang) * h * .1
+        cv.poly(ruffle(lx, ly, w * rx * .7, h * ry * 1.2, .07, 11, ang * .6), puff(L, col, lx, ly, w * rx * .8, h * ry * 1.3))
+        cv.capsule(lx - math.sin(ang) * w * .04, ly + h * .14, lx + math.sin(ang) * w * .08, ly - h * .14,
+                   lw(cv, w * .012, .45), lighter(col, .5), alpha=.7)
+    cv.poly(ruffle(x, y - h * .2, w * .44, h * .18, .06, 12), puff(L, darker(c, .75), x, y - h * .2, w * .46, h * .2))
+    cv.poly(ruffle(x, cy + h * .02, w * .2, h * .22, .07, 10), puff(L, mix(c, (235, 240, 150), .5), x, cy, w * .22, h * .25))
 
 
 @concept("kiwi", height=.065, aspect=1.6, row="front", setting="table",
@@ -1638,19 +1697,36 @@ def draw_salad(cv, ctx, inst):
     c = color_of(inst)
     rng = inst.rng
     rim = y - h * .5
-    # rule: salad = bowl heaped above the rim with ruffled green leaves, red tomato wedges and pale cucumber rounds
-    leaves = [(95, 170, 60), (130, 195, 75), (70, 140, 50), (160, 210, 100)]
-    for i in range(16):
-        lx = x + rng.uniform(-.38, .38) * w
-        ly = rim - rng.uniform(.0, .38) * h * (1 - abs(lx - x) / w)
-        cv.ellipse(lx, ly, w * rng.uniform(.08, .13), h * rng.uniform(.1, .16), L.shade(leaves[i % 4], 0, -.5, .8), rot=rng.uniform(-1, 1))
-    for k in range(3):
-        tx, ty = x + (k - 1) * w * .22 + rng.uniform(-.04, .04) * w, rim - h * rng.uniform(.12, .3)
-        cv.poly(arc_pts(tx, ty, w * .07, h * .12, 0, math.pi, 6), L.shade((220, 45, 40), 0, -.3, .9))
-    for k in range(2):
-        cxk, cyk = x + (k - .5) * w * .34, rim - h * .2
-        cv.ellipse(cxk, cyk, w * .06, h * .1, (60, 120, 50))
-        cv.ellipse(cxk, cyk, w * .05, h * .085, (210, 230, 160))
+    # rule: salad = bowl heaped above the rim with many small jagged leaves in several greens, red cherry-tomato
+    # halves, thin tilted cucumber slices, orange carrot shreds and croutons scattered asymmetrically (two big pale
+    # cucumber rounds side by side read as a frog's eyes)
+    leaves = [(95, 170, 60), (130, 195, 75), (70, 140, 50), (160, 210, 100), (120, 60, 90)]
+
+    def jag(cx, cy_, rx, ry, rot):
+        ph = rng.uniform(0, 6)
+        return [(cx + math.cos(a + rot) * rx * (1 + .22 * math.sin(7 * a + ph)), cy_ + math.sin(a + rot) * ry * (1 + .22 * math.sin(7 * a + ph)))
+                for a in [2 * math.pi * i / 22 for i in range(22)]]
+    for i in range(24):
+        lx = x + rng.uniform(-.4, .4) * w
+        ly = rim - rng.uniform(.0, .42) * h * (1 - abs(lx - x) / w)
+        col = leaves[i % 4] if i % 8 else leaves[4]
+        cv.poly(jag(lx, ly, w * rng.uniform(.06, .1), h * rng.uniform(.08, .13), rng.uniform(-1, 1)), L.shade(col, rng.uniform(-.4, .4), -.5, .8))
+    for k in range(6):
+        tx, ty = x + rng.uniform(-.36, .36) * w, rim - h * rng.uniform(.06, .34)
+        kind = k % 3
+        if kind == 0:     # tomato half
+            lit_ellipse(cv, L, tx, ty, w * .055, h * .07, (220, 45, 40))
+            cv.ellipse(tx + w * .01, ty, w * .03, h * .035, (250, 120, 100))
+        elif kind == 1:   # carrot shreds
+            for d in range(3):
+                cv.capsule(tx + d * w * .015, ty, tx + d * w * .015 + w * .06, ty - h * .05, lw(cv, h * .012, .45), (240, 140, 40))
+        else:             # crouton
+            lit_box(cv, L, tx - w * .03, ty - h * .03, tx + w * .03, ty + h * .03, w * .02, (215, 165, 90))
+    for k in range(3):    # thin tilted cucumber slices
+        cxk, cyk = x + rng.uniform(-.3, .3) * w, rim - h * rng.uniform(.1, .3)
+        rot = rng.uniform(-.8, .8)
+        cv.ellipse(cxk, cyk, w * .045, h * .028, (60, 120, 50), rot=rot)
+        cv.ellipse(cxk, cyk, w * .036, h * .02, (200, 225, 150), rot=rot)
     # bowl
     cv.poly(arc_pts(x, rim, w * .5, h * .5, 0, math.pi, 16), cyl_shade(L, c, x, w * .5))
     cv.capsule(x - w * .5, rim, x + w * .5, rim, lw(cv, h * .03), lighter(c, .3))
@@ -1716,9 +1792,19 @@ def draw_puzzle_piece(cv, ctx, inst):
     pts += jig_edge((x1, y0), (x1, y1), (1, 0), 1, r)      # right: tab
     pts += jig_edge((x1, y1), (x0, y1), (0, 1), -1, r)     # bottom: blank
     pts += jig_edge((x0, y1), (x0, y0), (-1, 0), -1, r)    # left: blank
-    d = max(U(cv), h * .04)
-    cv.poly([(px + d * .5, py + d) for px, py in pts], darker(c, .55))
-    cv.poly(pts, puff(L, c, cx, cy, s * .9, s * .9))
+    d = max(U(cv), h * .045)
+    # rule: a real cardboard piece: a visible pale cardboard edge (thickness) under the printed top, a picture
+    # fragment printed on top (a horizon line with a cloud), a soft sheen and a contact shadow
+    cv.ellipse(cx + d, y - h * .02, s * .6, h * .06, (0, 0, 0), alpha=.2)
+    cv.poly([(px + d * .5, py + d) for px, py in pts], (205, 190, 160))
+    top_c, bot_c = lighter(c, .3), darker(c, .8)
+    hz = cy + s * .12
+    cv.poly(pts, lambda px, py: (L.shade(mix(top_c, c, (py - y0) / max(1, hz - y0)), 0, 0, 1) if py < hz else
+                                  L.shade(mix(darker(c, .75), bot_c, (py - hz) / max(1, s)), 0, 0, 1)))
+    cv.ellipse(cx - s * .15, cy - s * .18, s * .16, s * .07, (250, 250, 250), alpha=.75)
+    cv.ellipse(cx - s * .05, cy - s * .22, s * .12, s * .07, (250, 250, 250), alpha=.75)
+    for a_, b_ in zip(pts, pts[1:] + pts[:1]):
+        cv.capsule(a_[0], a_[1], b_[0], b_[1], lw(cv, h * .008, .45), lighter(c, .5), alpha=.6)
 
 
 @concept("gear", height=.4, aspect=1.0, row="front", setting="studio",

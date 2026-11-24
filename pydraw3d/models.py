@@ -15,8 +15,9 @@ def model(*names, aspect=1.0):
 
 
 class Part:
-    def __init__(self, fn, color, k=0.0, spec=.2, rough=.5, tex=None):
+    def __init__(self, fn, color, k=0.0, spec=.2, rough=.5, tex=None, emit=0.0):
         self.fn, self.color, self.k, self.spec, self.rough, self.tex = fn, np.asarray(color, float), k, spec, rough, tex
+        self.emit = emit   # 0..1: glows with its own colour (screens, lamps)
 
 
 def V(*a):

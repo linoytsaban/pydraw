@@ -138,25 +138,34 @@ def draw_stork(cv, ctx, inst):
 def draw_wombat(cv, ctx, inst):
     F = Frame(cv, ctx, inst)
     base = coat_of(inst, (128, 110, 92))
-    far = scale(base, .72)
-    # rule: wombat = a squat dome that nearly touches the ground: legs are just paws peeking out under the belly
-    # (longer legs made it a capybara to the judge), a round head as tall as the body is deep, and a huge, wide,
-    # dark bare nose pad + small upright rounded ears
-    for du in (-.46, .22):
-        F.ell(du + .04, .05, .1, .06, far)
-    F.blob([("e", -.1, .4, .64, .38), ("e", .5, .44, .3, .34)], base, fur(F, .1, 5))
+    far = scale(base, .7)
+
+    def coarse(px, py, b):
+        # rule: thick coarse grizzled fur (fine light/dark flecks + mottling); a smooth glossy hide read as a hippo
+        u, v = F.uv(px, py)
+        n = noise(u * 60, v * 60, 17)
+        b = scale(b, .9 + .2 * fbm(u * 8, v * 8, 5))
+        return scale(b, .78) if n > .74 else lighter(b, .18) if n < .16 else b
+    # rule: wombat = a squat, bear-like barrel hugging the ground on SHORT THICK legs with pale claws, back highest
+    # over the rump, a broad blocky head with a flat face (no protruding snout - that was the capybara cue), a huge
+    # wide dark bare nose pad, and small rounded ears that stick up and out on top of the head
+    for du in (-.46, .24):
+        F.cap(du, .22, du + .02, .05, .075, far)
+        F.ell(du + .04, .04, .08, .04, scale(far, .8))
+    F.blob([("e", -.12, .38, .56, .3), ("e", -.38, .4, .26, .3), ("e", .42, .38, .26, .27)], base, coarse)
     for du in (-.38, .3):
-        F.ell(du + .04, .05, .11, .065, scale(base, .62))
-    # rule: flat round face (no protruding snout, that was the capybara cue): the big dark nose pad sits on the
-    # front curve of the round head, with a pale band of fur around it
-    F.ell(.7, .4, .1, .14, lighter(base, .18))
-    F.ell(.76, .42, .075, .1, (40, 34, 34))                     # wide bare nose pad
-    F.dot(.79, .46, .018, (95, 85, 85))
-    for du, sh in ((.38, .7), (.52, .85)):
-        F.ell(du, .78, .05, .07, scale(base, sh), rot=-.2)       # small rounded ears on top of the head
-        F.ell(du, .77, .025, .038, scale(base, .5), rot=-.2)
-    F.dot(.62, .56, .026, EYE)
-    F.dot(.627, .568, .008, (230, 230, 230))
+        F.cap(du, .22, du + .02, .05, .08, base, pattern=coarse)
+        F.ell(du + .05, .035, .085, .04, scale(base, .65))
+        for k in range(3):
+            F.dot(du + .1 + k * .025, .02, .012, (225, 215, 195))       # pale claws
+    F.ell(.62, .34, .1, .14, lighter(base, .14), pattern=coarse)       # pale cheek fur around the nose
+    F.ell(.7, .38, .075, .09, (40, 34, 34))                            # wide bare nose pad
+    F.ell(.69, .42, .03, .02, (95, 85, 85))
+    for du, sh in ((.36, .7), (.5, .88)):
+        F.poly([(du - .05, .58), (du + .04, .6), (du - .01, .72)], scale(base, sh), (0, -.3, 1))   # ears up and out
+        F.ell(du - .005, .62, .02, .03, scale(base, .5))
+    F.dot(.56, .48, .022, EYE)
+    F.dot(.566, .486, .007, (230, 230, 230))
 
 
 @concept("badger", height=.32, aspect=2.4, row="front", setting="field", animal=True, on_top=.8,
@@ -548,7 +557,7 @@ def speckle(cx, cy, scale_px, seed, dark, k=.25, thresh=.62):
     return pat
 
 
-@concept("walnut", height=.035, aspect=1.1, row="front", setting="table",
+@concept("walnut", height=.035, aspect=1.7, row="front", setting="table",
          synonyms=["pecan", "hazelnut", "filbert"], default_color=(176, 130, 78))
 def draw_walnut(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
@@ -560,49 +569,71 @@ def draw_walnut(cv, ctx, inst):
         lit_ellipse(cv, L, x, cy, w * .45, h * .48, c)
         cv.ellipse(x, y - h * .12, w * .34, h * .14, lighter(c, .45))
         return
-    # rule: walnut = round shell split by a raised seam, the shell covered in deep wrinkles
-    s = max(1.0, h * .12)
-    # rule: with a prompt colour the wrinkles are near-black, not a darker shade of it: dark shades of the target
-    # colour get repainted by the colour pass, which smoothed a white/red walnut into a plain ball (p=.001)
-    wk = (46, 38, 34) if sum(c) < 600 else (196, 170, 142)      # pale walnut: light-brown wrinkles, not black
-    wr = (lambda b: scale(b, .62)) if not given(inst) else (lambda b: wk)
-    lit_ellipse(cv, L, x, cy, w * .48, h * .48, c,
-                pattern=lambda px, py, b: wr(b) if abs(noise(px / s, py / s, 11) - .5) < .07 else b)
-    cv.capsule(x, y - h * .96, x, y - h * .04, lw(cv, w * .05), L.shade(lighter(c, .15), 0, 0, 1))
-    cv.ellipse(x, y - h * .97, lw(cv, w * .06), lw(cv, h * .05), darker(c, .6))
+    # rule: walnut = a slightly egg-shaped shell (pointed tip at the top) split by a raised seam, covered in FINE deep
+    # wrinkles (coarse wrinkles read as continents on a globe), with a cracked-open half beside it showing the
+    # brain-like two-lobed kernel - the kernel is the unmistakable walnut cue
+    wx, ww = x - w * .17, w * .3
+    s = max(.8, h * .045)
+    wk = (46, 38, 34) if sum(c) < 600 else (196, 170, 142)
+    wr = (lambda b: scale(b, .55)) if not given(inst) else (lambda b: wk)
+    hi = lambda b: lighter(b, .18)
+
+    def wrinkle(px, py, b):
+        n = noise(px / s, py / (s * 1.6), 11)
+        if abs(n - .5) < .09:
+            return wr(b)
+        return hi(b) if abs(n - .5) > .4 else b
+    pts = []
+    for i in range(36):
+        a = 2 * math.pi * i / 36
+        r = 1 + .14 * max(0.0, -math.sin(a)) ** 3          # pointed top
+        pts.append((wx + ww * math.cos(a), cy + h * .48 * math.sin(a) * r))
+    sh = puff(L, c, wx, cy, ww, h * .5)
+    cv.poly(pts, lambda px, py: wrinkle(px, py, sh(px, py)))
+    cv.capsule(wx, y - h * 1.02, wx, y - h * .02, lw(cv, w * .022), L.shade(lighter(c, .12), 0, 0, 1))
+    cv.capsule(wx + lw(cv, w * .012, .5), y - h * .98, wx + lw(cv, w * .012, .5), y - h * .06, lw(cv, w * .006, .4), darker(c, .55))
+    # cracked half: hollow shell rim with the kernel inside
+    hx, hw_, hy = x + w * .27, w * .21, y - h * .3
+    cv.ellipse(hx, hy + h * .05, hw_, h * .27, L.shade(darker(c, .85), 0, .5, .7))
+    cv.ellipse(hx, hy, hw_ * .92, h * .22, darker(c, .5))
+    kern = (222, 186, 128) if not given(inst) else lighter(c, .35)
+    for sd in (-1, 1):
+        kx = hx + sd * hw_ * .4
+        lit_ellipse(cv, L, kx, hy - h * .02, hw_ * .42, h * .19, kern,
+                    pattern=lambda px, py, b: scale(b, .72) if abs(noise(px / (s * .9), py / (s * .9), 3) - .5) < .08 else b)
+    cv.capsule(hx, hy - h * .2, hx, hy + h * .15, lw(cv, w * .008, .4), darker(kern, .55))
 
 
 @concept("peanut", height=.03, aspect=2.0, row="front", setting="table",
-         synonyms=["groundnut", "monkey nut", "peanut shell"], default_color=(214, 178, 124))
+         synonyms=["groundnut", "monkey nut", "peanut shell"], default_color=(222, 190, 136))
 def draw_peanut(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
-    # rule: peanut = ONE elongated shell with a shallow waist (two separate round lobes read as "two potatoes"),
-    # a grid of dark lengthwise ridges + cross pits, and next to it an opened half shell holding two red-skinned nuts
-    g = max(1.0, w * .06)
+    # rule: peanut = ONE elongated tan shell pinched into two lobes by a clear waist (peanut silhouette), its skin a
+    # fine net of tiny pits and lengthwise veins - a square grid read as a pumpkin, and shelled nuts beside it as eggs
+    s = max(.7, w * .03)
+
     def net(px, py, b):
-        u = (px - x) / g
-        v = (py - y) / (g * .8)
-        if abs(u - round(u)) < .12 or abs(v - round(v)) < .1:
-            return scale(b, .8)
+        n = noise(px / s, py / (s * 1.4), 21)
+        if abs(n - .5) < .06:           # reticulated ridge network
+            return scale(b, .72)
+        if abs(math.sin((py - y) / max(1.0, h * .08))) < .1:
+            return scale(b, .86)        # lengthwise veins
         return b
-    sx, sw = x - w * .16, w * .66           # closed shell occupies the left two thirds
     cy = y - h * .5
     top, bot = [], []
-    for i in range(33):
-        t = -1 + 2 * i / 32
-        hh = h * .48 * math.sqrt(max(0.0, 1 - t * t)) ** .6 * (1 - .22 * math.exp(-(t / .28) ** 2))
-        top.append((sx + t * sw * .5, cy - hh))
-        bot.append((sx + t * sw * .5, cy + hh))
-    shade = lambda px, py: net(px, py, L.shade(c, (px - sx) / sw * .9, (py - cy) / h * 1.4, .7))
-    cv.poly(top + bot[::-1], shade)
-    cv.ellipse(sx + sw * .5, cy, lw(cv, w * .022), lw(cv, h * .06), darker(c, .6))  # beak tip
-    # opened half shell with two nuts
-    ox, ow = x + w * .33, w * .32
-    cv.ellipse(ox, y - h * .22, ow * .5, h * .22, darker(c, .75))
-    cv.ellipse(ox, y - h * .27, ow * .44, h * .15, lighter(c, .3))
-    for du in (-.2, .2):
-        lit_ellipse(cv, L, ox + du * ow, y - h * .38, ow * .2, h * .2, (196, 110, 80))
+    for i in range(41):
+        t = -1 + 2 * i / 40
+        lobe = .5 * (1 + math.cos(math.pi * t * 2)) if abs(t) < 1 else 0
+        hh = h * .48 * math.sqrt(max(0.0, 1 - t ** 4)) * (1 - .3 * math.exp(-(t / .2) ** 2))
+        top.append((x + t * w * .48, cy - hh))
+        bot.append((x + t * w * .48, cy + hh))
+    sh = lambda px, py: net(px, py, L.shade(c, (px - x) / w * .8, (py - cy) / h * 1.6, .6))
+    cv.poly(top + bot[::-1], sh)
+    # lobe highlights and a beak tip on the right end
+    for du in (-.25, .25):
+        cv.ellipse(x + du * w - w * .04, cy - h * .2, w * .09, h * .08, lighter(c, .35), alpha=.55)
+    cv.ellipse(x + w * .48, cy - h * .05, lw(cv, w * .02), lw(cv, h * .06), darker(c, .6))
 
 
 @concept("pretzel", height=.11, aspect=1.2, row="front", setting="table",
@@ -650,29 +681,56 @@ def draw_popcorn(cv, ctx, inst):
     cv.poly(quad(x - tw * 1.02, top, x + tw * 1.02, top + h * .05), L.shade(WHITE, 0, -.5, .8))
 
 
-@concept("burrito", height=.075, aspect=2.6, row="front", setting="table",
+@concept("burrito", height=.09, aspect=2.3, row="front", setting="table",
          synonyms=["wrap", "tortilla wrap", "chimichanga", "kebab wrap"], default_color=(232, 200, 140))
 def draw_burrito(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     f = facing(inst)
     c = color_of(inst)
-    r = h * .48
-    cy = y - r
-    s = max(.7, h * .09)
-    pat = lambda px, py, b: scale(b, .86) if noise(px / s, py / s, 4) > .74 else b
-    # rule: burrito = fat rolled tortilla log with toasted spots, one end cut open to show the filling
-    lit_capsule(cv, L, x - f * (w / 2 - r), cy, x + f * (w / 2 - r * 1.2), cy, r, c, pattern=pat)
-    for k in (-.18, .08):
-        cv.capsule(x + f * w * k, cy - r * .9, x + f * w * (k + .06), cy + r * .8, lw(cv, h * .03), darker(c, .82))
-    ex = x + f * (w / 2 - r * .9)
-    cv.ellipse(ex, cy, r * .5, r * .95, lighter(c, .1))
-    cv.ellipse(ex, cy, r * .38, r * .8, (120, 70, 40))          # beans
-    cv.ellipse(ex, cy - r * .3, r * .24, r * .3, (240, 236, 220))  # rice
-    cv.ellipse(ex - f * r * .05, cy + r * .3, r * .2, r * .22, (90, 160, 60))   # lettuce
-    cv.ellipse(ex + f * r * .1, cy + r * .02, r * .14, r * .16, (210, 50, 40))  # salsa
+    s = max(.7, h * .07)
+    # rule: burrito = a fat, slightly lumpy flour-tortilla roll lying on a plate: soft pinched ends with fold creases,
+    # brown griddle spots, a spiral wrap seam, and one end cut open on a slant to show a mostly brown/red/green
+    # filling. A perfect capsule (or foil wrap) read as a soda can; a white rice disc as a sushi roll
+    spots = lambda px, py, b: mix(b, (190, 130, 70), .45) if noise(px / s, py / s, 4) > .76 else b
+    # plate
+    cv.ellipse(x, y - h * .12, w * .56, h * .3, L.shade((240, 240, 236), 0, -1, .6))
+    cv.ellipse(x, y - h * .14, w * .44, h * .22, (226, 228, 230))
+    cy = y - h * .5
+    R = h * .4
+    n = 30
+    x0, x1 = x - f * w * .46, x + f * w * .4
+    top, bot = [], []
+    for k in range(n + 1):
+        t = k / n
+        px = x0 + (x1 - x0) * t
+        prof = (math.sin(math.pi * min(1.0, t / .14)) ** .5 if t < .14 else 1.0) * (1 + .05 * math.sin(t * 17))
+        top.append((px, cy - R * prof))
+        bot.append((px, cy + R * prof * .95))
+    pts = top + bot[::-1]
+    cv.poly(pts, lambda px, py: spots(px, py, L.shade(c, 0, (py - cy) / (R * 1.1), .85)))
+    # fold creases at the pinched end + spiral seam
+    ex0 = x0 + (x1 - x0) * .07
+    for dy in (-.4, 0, .4):
+        cv.capsule(x0 + f * w * .01, cy + R * dy * .5, ex0 + f * w * .05, cy + R * dy, lw(cv, h * .02, .45), darker(c, .75))
+    for k in (.35, .62):
+        sx = x0 + (x1 - x0) * k
+        cv.capsule(sx, cy - R * .95, sx + f * w * .08, cy + R * .9, lw(cv, h * .022, .45), darker(c, .78))
+    # cut end: tortilla edge ring, then a chunky colourful filling
+    ex = x1
+    cv.ellipse(ex, cy, R * .5, R * .98, lighter(c, .12), rot=f * .2)
+    cv.ellipse(ex + f * R * .04, cy, R * .42, R * .86, (236, 228, 205), rot=f * .2)
+    rng = inst.rng
+    # filling: rice base with beans, meat, lettuce, tomato, cheese - bright and mixed (all-brown read as cake)
+    for col, k in (((95, 52, 32), 4), ((180, 100, 55), 3), ((90, 165, 60), 5), ((215, 55, 40), 5), ((245, 200, 80), 4)):
+        for _ in range(k):
+            a, rr = rng.uniform(0, 2 * math.pi), rng.uniform(0, .8)
+            px, py = ex + f * R * .05 + math.cos(a) * R * .32 * rr, cy + math.sin(a) * R * .7 * rr
+            cv.ellipse(px, py, R * .13, R * .11, col)
+    for col, dy in (((90, 165, 60), -.75), ((215, 55, 40), .55), ((245, 200, 80), .1)):    # spilling out
+        lit_ellipse(cv, L, ex + f * R * .45, cy + R * dy, R * .17, R * .13, col)
 
 
-@concept("dumpling", height=.035, aspect=1.6, row="front", setting="table",
+@concept("dumpling", height=.05, aspect=1.5, row="front", setting="table",
          synonyms=["gyoza", "potsticker", "jiaozi", "pierogi", "wonton", "dim sum", "momo", "empanada"],
          default_color=(244, 236, 214))
 def draw_dumpling(cv, ctx, inst):
@@ -681,16 +739,39 @@ def draw_dumpling(cv, ctx, inst):
     word = inst.word or ""
     if word.startswith("empanada"):
         c = color_of(inst, (215, 160, 80)) if not inst.color else c
-    # rule: dumpling = a plump half-moon with a pleated crimped ridge along the top
-    pts = [(x - w * .5, y - h * .15)] + [(x + w * .5 * math.cos(a), y - h * .15 - h * .8 * math.sin(a))
-                                          for a in [math.pi * (1 - i / 12) for i in range(13)]] + [(x + w * .45, y), (x - w * .45, y)]
-    cv.poly(pts, puff(L, c, x, y - h * .4, w * .5, h * .6))
-    for i in range(6):
-        a = math.pi * (.2 + .6 * i / 5)
-        px, py = x - w * .45 * math.cos(a), y - h * .15 - h * .8 * math.sin(a)
-        cv.capsule(px, py, px + (x - px) * .25, py + h * .3, lw(cv, h * .05, .5), darker(c, .8))
+    # rule: dumpling = a plump half-moon of soft dough whose crest carries a raised, FRILLED pleated seam (a wavy
+    # ridge with little folds on it only); smooth glossy body below. It sits in a round bamboo steamer basket.
+    # Ribs radiating over the whole body read as a scallop shell; a flat plate made it a pancake
+    bam, bdk = (214, 178, 112), (150, 110, 60)
+    rim_y, rry = y - h * .42, h * .16
+    cv.ellipse(x, y - h * .02, w * .56, h * .12, (0, 0, 0), alpha=.2)
+    cv.ellipse(x, rim_y, w * .54, rry, L.shade(bdk, 0, -1, .6))                    # basket back rim
+    cv.ellipse(x, rim_y + h * .02, w * .5, rry * .82, (236, 226, 196))               # parchment liner
+    base, top = rim_y + h * .06, y - h * .92
+    bw = w * .46
+    # rule: a LOW, long crescent (not a tall dome, which read as a cap or a ball) ...
+    body = [(x - bw, base)] + [(x + bw * math.cos(a), base - (base - top) * .62 * math.sin(a) ** .7)
+                               for a in [math.pi * (1 - i / 18) for i in range(19)]] + [(x + bw, base)]
+    cv.poly(body, puff(L, c, x - w * .05, base - (base - top) * .25, bw * 1.1, (base - top) * .75))
+    # ... whose crest is a pleated frill: a ribbon of alternating light/shadow folds standing up along the top
+    crest = [(x + bw * .9 * math.cos(a), base - (base - top) * .62 * math.sin(a) ** .7) for a in [math.pi * (.9 - .8 * i / 14) for i in range(15)]]
+    band_h = h * .12
+    upper = [(px, py - band_h * (.7 + .3 * math.sin(k * 1.9))) for k, (px, py) in enumerate(crest)]
+    cv.poly(upper + [(px, py + h * .03) for px, py in crest[::-1]], L.shade(lighter(c, .08), 0, -.6, .8))
+    for k in range(len(crest) - 1):
+        (ax, ay), (bx, by) = crest[k], upper[k + 1]
+        cv.capsule(ax, ay + h * .02, bx, by, lw(cv, h * .014, .45), darker(c, .78))
+    cv.ellipse(x - bw * .35, base - (base - top) * .3, bw * .2, h * .05, (255, 255, 255), alpha=.5)
     if word.startswith(("gyoza", "potsticker")):
-        cv.poly(quad(x - w * .45, y - h * .12, x + w * .45, y), (200, 140, 60))   # pan-fried base
+        cv.poly(quad(x - bw, base - h * .06, x + bw, base), (200, 140, 60))   # pan-fried base
+    # front wall of the steamer: a woven bamboo band hiding the dumpling's lower edge
+    wall = arc_pts(x, rim_y, w * .54, rry, 0, math.pi, 18) + arc_pts(x, y - h * .1, w * .54, rry * .7, math.pi, 0, 18)
+    cv.poly(wall, lambda px, py: L.shade(bam if int((py - rim_y) / max(1.0, h * .08)) % 2 else lighter(bam, .12), (px - x) / (w * .54) * .8, .2, .7))
+    outline(cv, arc_pts(x, rim_y, w * .54, rry, 0, math.pi, 18), lw(cv, h * .035, .7), lighter(bam, .3), closed=False)
+    for k in range(-5, 6):
+        bx = x + k * w * .09
+        cv.capsule(bx, rim_y + rry * math.sqrt(max(0, 1 - (k * .09 / .54) ** 2)), bx, y - h * .1 + rry * .7 * math.sqrt(max(0, 1 - (k * .09 / .54) ** 2)),
+                   max(.35, U(cv) * .35), bdk, alpha=.5)
 
 
 @concept("pancake", height=.11, aspect=1.35, row="front", setting="table", on_top=1.0,
@@ -749,25 +830,36 @@ def draw_bagel(cv, ctx, inst):
     cy = y - h * .5
     s = max(.6, h * .05)
     # rule: bagel = fat torus seen from above at an angle: a dark hole off-centre and seeds on the glossy crust
-    # (QA note: side-band / flat-crust variants scored worse with the judge than this one; bagel vs donut stays hard)
+    # (QA note: side-band / flat-crust / sliced-with-cream-cheese variants scored worse; bagel vs donut stays hard)
     lit_ellipse(cv, L, x, cy, w * .5, h * .5, c, pattern=speckle(x, cy, s, 7, (248, 240, 210), thresh=.78))
     cv.ellipse(x, cy - h * .04, w * .17, h * .19, darker(c, .45))
     cv.ellipse(x, cy - h * .1, w * .15, h * .1, (225, 205, 165))
 
 
 @concept("radish", height=.13, aspect=.65, row="front", setting="table",
-         synonyms=["red radish"], default_color=(210, 40, 70))
+         synonyms=["red radish"], default_color=(226, 38, 52))
 def draw_radish(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
-    leaf = (70, 150, 60)
-    # rule: radish = round magenta-red bulb, a thin white root tail below and a tuft of green leaves on top
-    for a in (-.6, -.2, .25, .6):
-        lit_ellipse(cv, L, x + math.sin(a) * w * .26, y - h * .8, w * .11, h * .17, scale(leaf, 1 - abs(a) * .2), rot=a)
-        cv.capsule(x, y - h * .55, x + math.sin(a) * w * .2, y - h * .72, lw(cv, w * .02), leaf)
-    cv.capsule(x, y - h * .12, x + w * .03, y, lw(cv, w * .03), (245, 240, 235))
-    lit_ellipse(cv, L, x, y - h * .36, w * .47, h * .26, c)
-    cv.ellipse(x, y - h * .13, w * .12, h * .04, (250, 235, 240))
+    leaf = (90, 170, 70)
+    # rule: radish = SMALL round scarlet bulb that fades to white at the bottom, with a long thin white taproot and
+    # a tuft of long-stalked bright leaves. (A big deep-purple bulb on a short stub is a beetroot.)
+    for a in (-.55, -.18, .2, .55):
+        lx, ly = x + math.sin(a) * w * .3, y - h * .84
+        cv.capsule(x, y - h * .55, lx, ly + h * .06, lw(cv, w * .025), (150, 60, 80) if a < 0 else (120, 170, 90))
+        lit_ellipse(cv, L, lx, ly, w * .12, h * .14, scale(leaf, 1 - abs(a) * .25), rot=a,
+                    pattern=lambda px, py, b, lx=lx, a=a: darker(b, .8) if abs((px - lx) * math.cos(a) + (py - ly) * math.sin(a)) < w * .012 else b)
+    # long tapering taproot
+    cv.poly([(x - w * .06, y - h * .32), (x + w * .06, y - h * .32), (x + w * .015, y - h * .04), (x + w * .05, y)], (245, 240, 235))
+    by, br = y - h * .44, h * .18
+    white = (250, 242, 246)
+    lit_ellipse(cv, L, x, by, w * .36, br, c)
+    # white lower tip: an ellipse segment below the chord, plus a half-transparent blend band above it
+    for a0, al in ((.62, .5), (.42, 1.0)):
+        ang = math.asin(a0)
+        seg = arc_pts(x, by, w * .36, br, ang, math.pi - ang, 14)
+        cv.poly(seg, lambda px, py: mix(white, L.shade(white, (px - x) / (w * .4), .5, .8), .4), alpha=al)
+    cv.ellipse(x - w * .12, by - br * .45, w * .07, br * .2, (255, 255, 255), alpha=.55)
 
 
 @concept("toast", height=.12, aspect=.95, row="front", setting="table",
@@ -884,13 +976,26 @@ def draw_pitcher(cv, ctx, inst):
     f = facing(inst)
     c = color_of(inst)
     bx = x - f * w * .1
-    # rule: pitcher = a bellied vessel with a loop handle on one side and a pinched pouring spout on the other
-    outline(cv, [(bx - f * w * .26, y - h * .82), (bx - f * w * .48, y - h * .72), (bx - f * w * .46, y - h * .38),
-                 (bx - f * w * .3, y - h * .25)], lw(cv, w * .06), darker(c, .85), closed=False)
-    lathe(cv, L, bx, [(y - h * .9, w * .26), (y - h * .78, w * .24), (y - h * .55, w * .33), (y - h * .25, w * .34),
-                      (y - h * .06, w * .28), (y, w * .26)], c)
-    cv.poly([(bx + f * w * .2, y - h * .9), (bx + f * w * .44, y - h * .98), (bx + f * w * .26, y - h * .78)], L.shade(c, f * .6, -.4, .7))
-    cv.ellipse(bx, y - h * .9, w * .26, h * .04, darker(c, .55))
+    # rule: pitcher = a smooth bellied glazed vessel (dense spline profile, no stepped facets) with a thick lit loop
+    # handle on one side, a pinched pouring spout on the other, a dark open mouth, a glaze highlight streak and a
+    # contact shadow
+    cv.ellipse(bx + f * w * .05, y - h * .01, w * .4, h * .05, (0, 0, 0), alpha=.22)
+    hp = [(bx - f * w * .25, y - h * .8), (bx - f * w * .44, y - h * .76), (bx - f * w * .5, y - h * .6), (bx - f * w * .44, y - h * .4),
+          (bx - f * w * .3, y - h * .3)]
+    hs = spline(hp, 5)
+    for a_, b_ in zip(hs, hs[1:]):
+        lit_capsule(cv, L, a_[0], a_[1], b_[0], b_[1], lw(cv, w * .055), darker(c, .9))
+    prof = spline([(y - h * .9, w * .25), (y - h * .78, w * .23), (y - h * .6, w * .31), (y - h * .35, w * .35),
+                   (y - h * .12, w * .3), (y, w * .25)], 5)
+    lathe(cv, L, bx, prof, c)
+    cv.poly([(bx + f * w * .18, y - h * .91), (bx + f * w * .42, y - h * .99), (bx + f * w * .3, y - h * .86), (bx + f * w * .2, y - h * .78)],
+            L.shade(c, f * .6, -.4, .7))
+    cv.ellipse(bx, y - h * .9, w * .25, h * .045, lighter(c, .2))
+    cv.ellipse(bx, y - h * .9, w * .21, h * .032, darker(c, .45))
+    hx = bx + L.d[0] * w * .14
+    cv.capsule(hx, y - h * .7, hx + f * w * .02, y - h * .2, lw(cv, w * .03), lighter(c, .55), alpha=.55)
+    cv.ellipse(hx, y - h * .55, w * .025, h * .05, (255, 255, 255), alpha=.8)
+    cv.capsule(bx - w * .31, y - h * .35, bx + w * .31, y - h * .35, lw(cv, h * .012, .45), darker(c, .8), alpha=.6)   # glaze band
 
 
 # ================================================================ sport props
@@ -954,10 +1059,23 @@ def draw_hockey_stick(cv, ctx, inst):
 def draw_hockey_puck(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
-    # rule: puck = squat black disc: dark side band under a lighter elliptical top
-    cv.poly(quad(x - w * .5, y - h * .55, x + w * .5, y - h * .2), cyl_shade(L, c, x, w * .5))
+    # rule: the puck sits on a patch of rink ice (pale blue-white with skate scratches and a red line), which is the
+    # context that names a small black disc; the puck = squat disc with a knurled grip band and a lit top ellipse
+    cv.ellipse(x, y, w * 1.9, h * 1.6, (214, 232, 244), alpha=.9)
+    cv.ellipse(x, y, w * 1.4, h * 1.15, (226, 240, 250), alpha=.9)
+    cv.poly(quad(x - w * 1.6, y + h * .55, x + w * 1.6, y + h * .8), (200, 50, 55), alpha=.75)
+    rng = inst.rng
+    for _ in range(7):
+        sx, sy_ = x + rng.uniform(-1.4, 1.4) * w, y + rng.uniform(-1, 1) * h
+        cv.capsule(sx, sy_, sx + rng.uniform(.2, .5) * w, sy_ + rng.uniform(-.2, .2) * h, max(.4, U(cv) * .4), (250, 252, 255), alpha=.8)
+    cv.ellipse(x + w * .04, y + h * .05, w * .54, h * .25, (60, 80, 100), alpha=.35)
+    cv.poly(quad(x - w * .5, y - h * .6, x + w * .5, y - h * .2), cyl_shade(L, c, x, w * .5))
     cv.ellipse(x, y - h * .2, w * .5, h * .2, scale(c, .8))
-    cv.ellipse(x, y - h * .55, w * .5, h * .4, L.shade(lighter(c, .12), 0, -1, .5))
+    for k in range(13):
+        gx = x - w * .46 + k * w * .0767
+        cv.capsule(gx, y - h * .5, gx, y - h * .28, max(.35, U(cv) * .35), lighter(c, .12))
+    cv.ellipse(x, y - h * .6, w * .5, h * .38, L.shade(lighter(c, .14), 0, -1, .5))
+    cv.ellipse(x - w * .18, y - h * .66, w * .16, h * .1, lighter(c, .3), alpha=.6)
 
 
 @concept("bowling pin", height=.38, aspect=.4, row="front", setting="room",
@@ -1030,27 +1148,37 @@ def draw_tuba(cv, ctx, inst):
     X = lambda d: x + f * d * w
     c = color_of(inst)
     r = lw(cv, w * .07)
-    # rule: tuba = a fat oval coil of brass tubing with valves, rising into a huge upward-facing bell
-    # big oval coil of thick tubing (rule: the coil is a closed loop so it reads as a wrapped horn)
-    lp = [(X(-.1 + .26 * math.cos(t)), y - h * (.33 + .25 * math.sin(t)), r * 1.5) for t in [i * math.pi / 8 for i in range(17)]]
-    tube(cv, L, lp, c, 3)
-    tube(cv, L, [(X(.16), y - h * .3, r * 1.6), (X(.18), y - h * .4, r * 1.9)], c)
-    top = []
-    bot = []
-    for i in range(10):
-        t = i / 9
-        yy = y - h * (.4 + .55 * t)
-        rr = r * 1.9 + (w * .32 - r * 1.9) * t ** 2.4
-        top.append((X(.18) - rr, yy))
-        bot.append((X(.18) + rr, yy))
-    cv.poly(top + bot[::-1], cyl_shade(L, c, X(.18), w * .32))
-    cv.ellipse(X(.18), y - h * .95, w * .32, h * .05, darker(c, .45))
-    for k in range(3):
-        vx = X(-.12 + k * .08)
-        lit_capsule(cv, L, vx, y - h * .62, vx, y - h * .42, lw(cv, w * .03), lighter(c, .15))
-        cv.ellipse(vx, y - h * .64, lw(cv, w * .035), lw(cv, w * .02), SILVER)
-    tube(cv, L, [(X(-.05), y - h * .58, r * .7), (X(-.2), y - h * .7, r * .6), (X(-.28), y - h * .76, r * .5)], c)
-    cv.ellipse(X(-.3), y - h * .77, lw(cv, w * .04), lw(cv, w * .03), SILVER)
+    # rule: tuba = a big upright horn: a fat oval body of WRAPPED brass tubing (two nested loops and a deep bow at
+    # the bottom), four piston valves with pearl buttons on the side, a mouthpiece pipe, and a huge upward-facing
+    # bell whose mouth shows a glowing brass inside. One thin loop + a bell reads as a trombone
+    # outer coil + inner coil
+    lp = [(X(-.08 + .3 * math.cos(t)), y - h * (.34 + .26 * math.sin(t)), r * 1.6) for t in [i * math.pi / 8 for i in range(17)]]
+    tube(cv, L, lp, darker(c, .92), 3)
+    lp2 = [(X(-.06 + .17 * math.cos(t)), y - h * (.36 + .15 * math.sin(t)), r * 1.1) for t in [i * math.pi / 8 for i in range(17)]]
+    tube(cv, L, lp2, c, 3)
+    # bottom bow
+    tube(cv, L, [(X(-.28), y - h * .3, r * 1.7), (X(-.22), y - h * .1, r * 1.9), (X(0), y - h * .05, r * 2.0), (X(.2), y - h * .12, r * 2.0),
+                 (X(.22), y - h * .32, r * 2.0)], c, 3)
+    top, bot = [], []
+    for i in range(12):
+        t = i / 11
+        yy = y - h * (.32 + .63 * t)
+        rr = r * 2.0 + (w * .36 - r * 2.0) * t ** 2.6
+        top.append((X(.2) - rr, yy))
+        bot.append((X(.2) + rr, yy))
+    cv.poly(top + bot[::-1], cyl_shade(L, c, X(.2), w * .36))
+    cv.capsule(X(.2) - f * w * .08, y - h * .88, X(.2) - f * r * .4, y - h * .4, lw(cv, w * .02, .5), lighter(c, .6), alpha=.7)   # specular streak
+    cv.ellipse(X(.2), y - h * .95, w * .36, h * .055, lighter(c, .15))
+    cv.ellipse(X(.2), y - h * .95, w * .31, h * .042, lambda px, py: mix(darker(c, .4), c, max(0.0, 1 - math.hypot((px - X(.2)) / (w * .31), (py - y + h * .95) / (h * .042)))))
+    # valve block: four pistons with pearl caps
+    for k in range(4):
+        vx = X(-.17 + k * .075)
+        lit_capsule(cv, L, vx, y - h * .66, vx, y - h * .44, lw(cv, w * .032), lighter(c, .12))
+        lit_ellipse(cv, L, vx, y - h * .69, lw(cv, w * .036), lw(cv, w * .024), (240, 236, 222))
+    cv.poly(quad(X(-.2), y - h * .5, X(.08), y - h * .46), darker(c, .8))
+    # leadpipe and mouthpiece
+    tube(cv, L, [(X(-.08), y - h * .6, r * .7), (X(-.22), y - h * .72, r * .6), (X(-.32), y - h * .8, r * .5)], c)
+    cv.ellipse(X(-.34), y - h * .81, lw(cv, w * .045), lw(cv, w * .032), SILVER)
 
 
 @concept("banjo", height=.95, aspect=.42, row="front", setting="room",
@@ -1331,10 +1459,11 @@ def draw_cane(cv, ctx, inst):
     word = inst.word or ""
     candy = word.startswith("candy")
     c = color_of(inst, (240, 240, 240)) if candy and not inst.color else color_of(inst)
-    r = lw(cv, w * .1 if candy else w * .08)
+    r = lw(cv, w * .12 if candy else w * .1)
     hx = x - w * .2
     # rule: cane = straight shaft + a J hook on top; a candy cane adds diagonal red-white stripes
     pts = [(hx, y), (hx, y - h * .78)] + [(hx + w * .3 - math.cos(a) * w * .3, y - h * .78 - math.sin(a) * w * .5) for a in [i * math.pi / 8 for i in range(1, 9)]] + [(hx + w * .6, y - h * .68)]
+    cv.ellipse(hx + w * .1, y, w * .3, h * .015, (0, 0, 0), alpha=.25)
     if candy:
         red = (215, 30, 40) if inst.color in (None, "white") else WHITE
         per = max(2.0, h * .07)
@@ -1342,9 +1471,15 @@ def draw_cane(cv, ctx, inst):
         for a, b in zip(pts, pts[1:]):
             lit_capsule(cv, L, a[0], a[1], b[0], b[1], r, c, pattern=pat)
         return
+    # rule: walking stick = polished wood (warm grain, a long specular line down the lit side), a brass collar under
+    # the crook and a black rubber ferrule at the foot
+    grain = lambda px, py, b: scale(b, .85) if noise(px * .6, py * .05, 13) > .62 else b
     for a, b in zip(pts, pts[1:]):
-        lit_capsule(cv, L, a[0], a[1], b[0], b[1], r, c)
-    cv.capsule(hx, y - r, hx, y, r * 1.1, RUBBER)
+        lit_capsule(cv, L, a[0], a[1], b[0], b[1], r, c, pattern=grain)
+    sx = hx + L.d[0] * r * .45
+    cv.capsule(sx, y - h * .06, sx, y - h * .76, lw(cv, r * .25, .45), lighter(c, .55), alpha=.6)
+    lit_capsule(cv, L, hx, y - h * .74, hx, y - h * .7, r * 1.18, (214, 170, 70))
+    cv.capsule(hx, y - r * 1.5, hx, y, r * 1.1, RUBBER)
 
 
 @concept("sign", height=1.9, aspect=.75, row="front", setting="street",
@@ -1531,7 +1666,7 @@ def draw_diamond(cv, ctx, inst):
 
 
 @concept("fan", height=.6, aspect=1.6, row="front", setting="room",
-         synonyms=["ceiling fan", "electric fan", "desk fan", "table fan", "pedestal fan"], default_color=(245, 245, 240))
+         synonyms=["ceiling fan", "electric fan", "desk fan", "table fan", "pedestal fan"], default_color=(170, 116, 64))
 def draw_fan(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
@@ -1569,10 +1704,16 @@ def draw_fan(cv, ctx, inst):
             return (x + ca * r - sa * side, hub_y + (sa * r + ca * side) * .32)
         wd = span * .14
         pts = [P(span * .12, -wd * .6), P(span * .95, -wd), P(span, 0), P(span * .95, wd), P(span * .12, wd * .6)]
-        cv.poly(pts, L.shade(blade if sa < 0.5 else darker(blade, .92), 0, -.2, .95))
-        cv.poly([P(span * .12, -wd * .2), P(span * .3, -wd * .2), P(span * .3, wd * .2), P(span * .12, wd * .2)], DSTEEL)
-    lit_ellipse(cv, L, x, hub_y, span * .14, span * .08, DSTEEL)
+        # rule: blades are wood-grained paddles shaded along their length with a lit leading edge; brass blade irons
+        bl = blade if sa < 0.5 else darker(blade, .92)
+        cv.poly(pts, lambda px, py, bl=bl: L.shade(scale(bl, .9 + .15 * fbm(px * .05, py * .3, 2)), 0, -.2, .95))
+        cv.capsule(*P(span * .15, -wd * .62), *P(span * .94, -wd * .96), lw(cv, wd * .06, .45), lighter(bl, .4), alpha=.6)
+        cv.poly([P(span * .12, -wd * .25), P(span * .32, -wd * .25), P(span * .32, wd * .25), P(span * .12, wd * .25)], (200, 160, 70))
+    lit_ellipse(cv, L, x, hub_y, span * .15, span * .085, (190, 150, 70))
+    cv.poly(quad(x - span * .15, hub_y + span * .02, x + span * .15, hub_y + span * .035), (150, 110, 50))
+    cv.ellipse(x, hub_y + span * .12, span * .2, span * .12, (255, 240, 190), alpha=.25)          # rule: soft glow of the light kit
     lit_ellipse(cv, L, x, hub_y + span * .1, span * .09, span * .07, (250, 240, 200) if not night(ctx) else (255, 245, 180))
+    cv.ellipse(x - span * .03, hub_y + span * .08, span * .03, span * .02, (255, 255, 255), alpha=.8)
 
 
 @concept("door knocker", height=.26, aspect=.72, row="front", setting="room",

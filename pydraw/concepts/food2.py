@@ -711,23 +711,43 @@ def draw_corn(cv, ctx, inst):
     c = color_of(inst)
     w = inst.w / 2
     f = f_of(inst)
-    # rule: cob lies on the table: a long rounded yellow capsule with a kernel grid, green husk leaves peeled back at one end
+    # rule: cob lies on the table: a long rounded capsule packed with rows of plump, individually lit kernels (each
+    # a little rounded tile with its own highlight, rows bending round the cob), green husk leaves peeled back at
+    # one end with veins, a few pale silk threads, and a soft shadow
     ax, bx = x - f * w * .45, x + f * w * .92
     cy = y - h * .5
     r = h * .45
-
-    def kernels(px, py, b):
-        u, v = (px - x) / (r * .55), (py - cy) / (r * .4)
-        du, dv = u % 1, v % 1
-        if min(du, 1 - du) < .14 or min(dv, 1 - dv) < .14:
-            return scale(b, .72)
-        return b
-    lit_capsule(cv, L, ax, cy, bx - f * r * .3, cy, r, c, pattern=kernels)
+    cv.ellipse(x + f * w * .2, y - h * .02, w * .75, h * .1, (0, 0, 0), alpha=.2)
+    lit_capsule(cv, L, ax, cy, bx - f * r * .3, cy, r, scale(c, .7))
+    kx0, kx1 = min(ax, bx - f * r * .3), max(ax, bx - f * r * .3)
+    kw = r * .5
+    rows = 7
+    for j in range(rows):
+        t = -1 + 2 * (j + .5) / rows
+        ky = cy + t * r * .92
+        kh = r * .92 * 2 / rows * math.sqrt(max(.05, 1 - t * t)) * .95
+        off = (j % 2) * kw * .5
+        n = int((kx1 - kx0) / kw) + 1
+        for i in range(n):
+            kx = kx0 + off + i * kw
+            # shrink kernels near the rounded tip
+            d_end = min(kx - kx0, kx1 - kx) / r
+            if d_end < 0:
+                continue
+            sc = min(1.0, .4 + d_end * .9)
+            if kh * sc < .3:
+                continue
+            col = L.shade(c, 0, t * .9, math.sqrt(max(0.0, 1 - t * t)))
+            cv.ellipse(kx, ky, kw * .52 * sc, kh * .56 * sc, col)
+            cv.ellipse(kx - kw * .1, ky - kh * .15, kw * .14 * sc, kh * .14 * sc, lighter(col, .45), alpha=.8)
     husk = (110, 175, 70)
     hx = x - f * w * .4
     for dy, tip in ((-.55, (-.98, -.15)), (.5, (-.95, .35)), (0, (-1.0, .1))):
-        cv.poly([(hx, cy + r * dy - r * .5), (hx + f * w * .25, cy + r * dy * .7), (hx, cy + r * dy + r * .5),
-                 (x + f * w * tip[0], cy + r * tip[1])], L.shade(husk if dy else lighter(husk, .15), 0, dy - .3, .8))
+        pts = [(hx, cy + r * dy - r * .5), (hx + f * w * .25, cy + r * dy * .7), (hx, cy + r * dy + r * .5), (x + f * w * tip[0], cy + r * tip[1])]
+        cv.poly(pts, L.shade(husk if dy else lighter(husk, .15), 0, dy - .3, .8))
+        cv.capsule(hx + f * w * .15, cy + r * dy * .8, x + f * w * (tip[0] + .05), cy + r * tip[1], max(.4, h * .02), darker(husk, .75), alpha=.7)
+    for k in range(3):
+        cv.capsule(hx + f * w * .2, cy - r * .2 + k * r * .2, hx - f * w * .1, cy - r * .6 + k * r * .5, max(.35, h * .012), (240, 225, 160), alpha=.8)
 
 
 @concept("pumpkin", height=.3, aspect=1.3, row="front", setting="field", on_top=1.0,

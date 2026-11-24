@@ -838,21 +838,34 @@ def draw_haystack(cv, ctx, inst):
         pts = [(fx + math.cos(t * 6 * math.pi) * R * .7 * (1 - t), y - R + math.sin(t * 6 * math.pi) * R * (1 - t)) for t in [k / 40 for k in range(41)]]
         chain(cv, pts, lw(cv, h * .012, .5), scale(c, .7))
         return
-    # rule: a haystack = a tall rounded dome of golden straw with loose strands sticking out of its outline
-    pts = [(x - w * .5, y)] + [(x + math.cos(math.pi - math.pi * i / 16) * w * .48, y - h * .35 - math.sin(math.pi * i / 16) * h * .63)
-                               for i in range(17)] + [(x + w * .5, y)]
-    cv.poly(pts, lambda px, py: L.shade(scale(c, .85 + .3 * fbm(px * .4 * 128 / cv.h, py * .12 * 128 / cv.h, 7)),
-                                          (px - x) / w * 1.6, -.3, .8))
-    for k in range(22):
-        a = math.pi - math.pi * rng.random()
-        r1 = .9 + .2 * rng.random()
-        sx, sy = x + math.cos(a) * w * .46, y - h * .35 - math.sin(a) * h * .6
-        cv.capsule(sx, sy, sx + math.cos(a + rng.uniform(-.5, .5)) * w * .08 * r1, sy - math.sin(a) * h * .07 * r1,
-                   lw(cv, h * .008, .45), lighter(c, .25))
-    for k in range(10):
+    # rule: a haystack = a tall BEEHIVE-shaped mound of golden straw (wide base, sides curving in to a rounded peak,
+    # a stack pole poking out of the top), streaked with vertical straw texture and ragged strands at the outline -
+    # a low half-dome with a flat front read as a loaf or a taco
+    def prof(t):          # t = 0 base .. 1 top -> half width
+        return w * .5 * (1 - t ** 2.2) ** .55 * (1 - .12 * t)
+    n = 24
+    left = [(x - prof(k / n), y - h * .92 * k / n) for k in range(n + 1)]
+    right = [(x + prof(k / n), y - h * .92 * k / n) for k in range(n, -1, -1)]
+    cv.poly([(x - w * .5, y)] + left + right, lambda px, py: L.shade(
+        scale(c, .8 + .35 * fbm(px * 1.6 * 128 / cv.h, py * .18 * 128 / cv.h, 7)),
+        max(-1.0, min(1.0, (px - x) / max(1.0, prof(min(.99, (y - py) / (h * .92)))))) * .9, -.25, .6))
+    # stack pole
+    pc = (120, 84, 50)
+    cv.capsule(x + w * .01, y - h * .86, x + w * .03, y - h * 1.0, lw(cv, w * .015, .6), pc)
+    # darker band at the base where the straw is trampled/shaded
+    cv.poly([(x - w * .5, y)] + left[:4] + right[-4:], scale(c, .72), alpha=.5)
+    # loose strands sticking out of the outline
+    for k in range(30):
+        t = rng.uniform(.05, .97)
+        sd = rng.choice((-1, 1))
+        sx, sy = x + sd * prof(t), y - h * .92 * t
+        a = math.atan2(-(t + .1), sd * 1.0) + rng.uniform(-.5, .5)
+        L_ = h * rng.uniform(.04, .09)
+        cv.capsule(sx, sy, sx + math.cos(a) * L_, sy + math.sin(a) * L_, lw(cv, h * .006, .45), lighter(c, .25) if k % 2 else scale(c, .8))
+    for k in range(18):
         sx = x + rng.uniform(-.38, .38) * w
-        sy = y - rng.uniform(.1, .7) * h
-        cv.capsule(sx, sy, sx + rng.uniform(-.06, .06) * w, sy + h * .06, lw(cv, h * .006, .4), scale(c, .7))
+        sy = y - rng.uniform(.06, .75) * h
+        cv.capsule(sx, sy, sx + rng.uniform(-.03, .03) * w, sy + h * .07, lw(cv, h * .006, .4), scale(c, .66) if k % 2 else lighter(c, .3))
 
 
 def draw_wheelbarrow(cv, ctx, inst):
@@ -1022,24 +1035,46 @@ def draw_sleeping_bag(cv, ctx, inst):
     L, x, y, w, h = ctx.L, inst.x, inst.y, inst.w, inst.h
     c = color_of(inst)
     f = -1 if inst.facing == "left" else 1
-    P = lambda a, b: (x + f * a * w, y - b * h)
-    # rule: a sleeping bag lies flat, seen from above: a soft rounded padded rectangle with faint quilting, a white
-    # pillow poking out at the head end, and the top flap folded back in a big lining-coloured triangle
+    # rule: a sleeping bag = a MUMMY-shaped padded bag lying FLAT on the ground, seen from above at an angle: a low
+    # puffy top face (wide rounded hood end with a dark face opening and a pillow, tapering to a narrow rounded
+    # foot), quilted baffles running ACROSS it, a thin side wall below, and the zip corner folded open to show the
+    # lining. A straight-sided box read as a couch, a tall round tube as a pipe
     lining = (236, 226, 196) if inst.color not in ("white", "beige", "yellow") else (70, 90, 150)
-    xa, xb = P(-.47, 0)[0], P(.4, 0)[0]
-    x0, x1 = min(xa, xb), max(xa, xb)
-    yt, yb = y - h * .9, y - h * .16
-    r = h * .22
-    lit_ellipse(cv, L, *P(.4, .53), w * .08, h * .3, (244, 244, 246))       # pillow behind the head end
-    cv.poly(rrect(x0, yt + h * .1, x1, y - h * .02, r), L.shade(scale(c, .62), 0, .5, .8))
-    cv.poly(rrect(x0, yt, x1, yb, r), lambda px, py: L.shade(c, 0, (py - (yt + yb) / 2) / (yb - yt) * .8, .9))
-    for k in range(1, 5):
-        a = -.47 + .87 * k / 5 * .8
-        cv.capsule(*P(a, .84), *P(a, .22), lw(cv, h * .02, .45), scale(c, .78), alpha=.8)
-    hx = P(.4, 0)[0]
-    cv.poly([P(.12, .16), P(.4, .16), P(.4, .9)], L.shade(lining, 0, -.5, .8))
-    cv.poly([P(.12, .16), P(.4, .9), P(.36, .9), P(.08, .2)], scale(c, .5))
-    cv.capsule(*P(-.47 + .03, .16), *P(.12, .16), lw(cv, h * .025, .5), (220, 220, 226))
+    th = h * .16                                  # side wall thickness
+    cy = y - th - h * .36
+    head, foot = x + f * w * .45, x - f * w * .48
+    half = lambda t: h * (.4 - .2 * t ** 1.3)    # half-depth of the top face, t = 0 head .. 1 foot
+    n = 24
+    ts = [k / n for k in range(n + 1)]
+    X = lambda t: head + (foot - head) * t
+    # rounded ends: cap the outline with half ellipses
+    top = [(X(t), cy - half(t)) for t in ts]
+    bot = [(X(t), cy + half(t)) for t in ts]
+    hc = [(head + f * h * .12 * math.sin(a), cy - half(0) * math.cos(a)) for a in [k * math.pi / 10 for k in range(11)]]
+    fc = [(foot - f * h * .12 * math.sin(a), cy + half(1) * math.cos(a)) for a in [k * math.pi / 10 for k in range(11)]]
+    outline_pts = hc[::-1][:-1] + top + fc[1:-1] + bot[::-1]
+    cv.ellipse(x, y - th * .3, w * .52, h * .16, (0, 0, 0), alpha=.2)
+    cv.poly([(px, py + th) for px, py in outline_pts], L.shade(darker(c, .7), 0, .7, .5))      # side wall
+    cv.poly(outline_pts, lambda px, py: L.shade(c, 0, (py - cy) / (h * .6), .8))
+    # baffles: puffy bands across the bag
+    nb = 8
+    for k in range(nb):
+        t0, t1 = .2 + .8 * k / nb, .2 + .8 * (k + 1) / nb
+        tm = (t0 + t1) / 2
+        lit_ellipse(cv, L, X(tm), cy, abs(X(t1) - X(t0)) * .52, half(tm) * .95, c)
+        sx = X(t0)
+        pts = [(sx + f * h * .05 * math.sin(math.pi * u), cy - half(t0) + 2 * half(t0) * u) for u in [k2 / 6 for k2 in range(7)]]
+        chain(cv, pts, lw(cv, h * .014, .45), darker(c, .6))
+    # hood: raised rounded end, dark face opening facing up, a white pillow tucked in it
+    hx = X(.08)
+    lit_ellipse(cv, L, hx, cy, h * .3, half(0) * 1.02, lighter(c, .08))
+    cv.ellipse(hx + f * h * .04, cy - h * .02, h * .16, half(0) * .6, (34, 32, 40))
+    lit_ellipse(cv, L, hx + f * h * .07, cy - h * .02, h * .1, half(0) * .42, (238, 238, 242))
+    # zip along the near edge with the folded-open corner showing the lining
+    za, zb = .2, .85
+    chain(cv, [(X(t), cy + half(t) * .82) for t in [za + (zb - za) * k / 8 for k in range(9)]], lw(cv, h * .016, .45), (225, 225, 230))
+    cv.poly([(X(.2), cy + half(.2) * .85), (X(.36), cy + half(.36) * .85), (X(.24), cy - half(.24) * .1)], L.shade(lining, 0, -.6, .8))
+    cv.ellipse(X(zb), cy + half(zb) * .82, lw(cv, h * .03), lw(cv, h * .03), (200, 200, 206))
 
 
 # ================================================================ props
@@ -1492,7 +1527,7 @@ concept("phone booth", height=2.6, aspect=.48, row="mid", setting="street", on_t
         natural_colors={"red": (206, 32, 36)})(draw_phone_booth)
 concept("scarecrow", height=1.9, aspect=.95, row="mid", setting="field", on_top=1.0,
         default_color=(206, 70, 52), synonyms=["scare crow"])(draw_scarecrow)
-concept("haystack", height=2.0, aspect=1.2, row="mid", setting="field", on_top=1.0,
+concept("haystack", height=2.4, aspect=.95, row="mid", setting="field", on_top=1.0,
         default_color=(226, 184, 84), synonyms=["hay stack", "hay bale", "haybale", "hay", "round bale", "straw bale", "hay pile"],
         natural_colors={"yellow": (232, 196, 80), "golden": (226, 184, 84)})(draw_haystack)
 concept("wheelbarrow", height=.75, aspect=1.7, row="front", setting="field", on_top=.85,

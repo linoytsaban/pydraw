@@ -128,6 +128,7 @@ def draw_bowl(cv, ctx, inst):
     ry = w * .3
     top = y - h + ry
     # rule: foot ring, then a half-ellipse body below an elliptical rim
+    cv.ellipse(x + w * .05, y - h * .02, w * .7, h * .07, (0, 0, 0), alpha=.2)
     cv.ellipse(x, y - h * .07, w * .42, h * .09, L.shade(scale(c, .75), 0, .5, .8))
     body_h = (y - h * .1) - top
     side = cyl_shade(L, c, x, w)
@@ -137,15 +138,20 @@ def draw_bowl(cv, ctx, inst):
     cv.ellipse(x, top, w, ry, L.shade(lighter(c, .35), 0, -.8, .6))
     cv.ellipse(x, top + ry * .06, w * .92, ry * .8,
                lambda px, py: mix(scale(c, .5), scale(c, .85), (py - (top - ry * .8)) / (1.6 * ry)))
-    # thin contrasting stripe under the rim
-    band = lighter(c, .55) if sum(c) < 500 else scale(c, .7)
-    yb = top + body_h * .22
-    cv.poly([(x - w * .985, yb)] + [(x - w * .97 * math.cos(a * math.pi / 12), yb + ry * .9 * math.sin(a * math.pi / 12)) for a in range(1, 12)]
-            + [(x + w * .985, yb), (x + w * .97, yb + h * .07)]
-            + [(x + w * .95 * math.cos(a * math.pi / 12), yb + h * .07 + ry * .9 * math.sin(a * math.pi / 12)) for a in range(11, 0, -1)]
-            + [(x - w * .97, yb + h * .07)], cyl_shade(L, band, x, w))
+    # rule: glazed ceramic: a painted double pin-line following the curve under the rim (an ellipse arc, never a
+    # straight band), a soft vertical glaze highlight on the lit side, a bright rim lip and a contact shadow
+    band = lighter(c, .6) if sum(c) < 500 else scale(c, .6)
+    for k, dy in enumerate((.2, .3)):
+        yb = top + body_h * dy
+        arc = [(x - w * .985 * math.cos(a * math.pi / 16) * (1 - .04 * dy), yb + ry * .85 * math.sin(a * math.pi / 16)) for a in range(17)]
+        for a_, b_ in zip(arc, arc[1:]):
+            cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.5, h * (.018 if k == 0 else .01)), band, alpha=.9)
     gx = x + (w * .55 if L.d[0] > 0 else -w * .55)
-    cv.capsule(gx, top + body_h * .45, gx * .85 + x * .15, top + body_h * .7, max(.6, h * .035), (255, 255, 255), alpha=.4)
+    cv.ellipse(gx, top + body_h * .55, w * .06, body_h * .22, (255, 255, 255), alpha=.35)
+    cv.ellipse(gx, top + body_h * .5, w * .025, body_h * .1, (255, 255, 255), alpha=.6)
+    pts = [(x + w * math.cos(a), top + ry * math.sin(a)) for a in [k * math.pi / 16 for k in range(17)]]
+    for a_, b_ in zip(pts, pts[1:]):
+        cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.5, h * .012), lighter(c, .55), alpha=.8)
 
 
 def draw_vase(cv, ctx, inst):

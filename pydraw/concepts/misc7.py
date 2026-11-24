@@ -209,9 +209,18 @@ def draw_tshirt(cv, ctx, inst):
                      (P.x + sd * sw * 1.05, sh + P.h * (.18 if long_sl else .09)), (P.x + sd * sw * .8, sh + P.h * .04)], L.shade(c, sd * .5, 0, .8))
         cv.ellipse(P.x, sh, sw * .35, P.h * .015, darker(c, .7))
         return
-    # rule: a garment alone = the flat-lay front silhouette: body, sleeves out at the shoulders, a darker neck hole
-    top, bot = y - h, y
+    # rule: a garment alone = the flat-lay front silhouette: body, sleeves out at the shoulders, a darker neck hole;
+    # hung on a wooden hanger with a soft drop shadow, ribbed collar, stitched hems and two soft fabric folds
+    top, bot = y - h * .9, y
+    h = h * .9
     bw = w * .3
+    hook = (170, 172, 180)
+    cv.capsule(x, top - h * .02, x, top - h * .1, lw(cv, w * .012, .6), hook)
+    chain_pts = [(x, top - h * .1), (x + w * .02, top - h * .13), (x + w * .045, top - h * .1), (x + w * .04, top - h * .07)]
+    for a_, b_ in zip(chain_pts, chain_pts[1:]):
+        cv.capsule(a_[0], a_[1], b_[0], b_[1], lw(cv, w * .012, .6), hook)
+    cv.poly([(x + w * .03, top + h * .06), (x + w * .5, top + h * .2), (x + w * .45, top + h * .1), (x - w * .45, top + h * .1),
+             (x - w * .5, top + h * .2), (x + w * .03, top + h * .06)], (0, 0, 0), alpha=.12)
     sl_len = .62 if long_sl else .28
     for sd in (-1, 1):
         if long_sl:
@@ -226,7 +235,14 @@ def draw_tshirt(cv, ctx, inst):
             cx = x + sd * w * .44
             cv.capsule(x + sd * w * .5, top + h * sl_len + h * .25, x + sd * w * .38, top + h * sl_len + h * .27, lw(cv, h * .03), darker(c, .82))
     body = [(x - bw, top + h * .02), (x + bw, top + h * .02), (x + bw * 1.02, bot), (x - bw * 1.02, bot)]
-    cv.poly(body, lambda px, py: L.shade(c, (px - x) / (w * 1.2), -.1, .9))
+    cv.poly([(px + w * .03, py + h * .02) for px, py in body], (0, 0, 0), alpha=.15)
+    cv.poly(body, lambda px, py: L.shade(c, (px - x) / (w * 1.2), -.1 + .2 * (py - top) / h, .9))
+    # soft fabric folds: two long shaded creases + a lit ridge beside each
+    for sd, (fx0, fx1) in ((-1, (.55, .7)), (1, (.4, .6))):
+        a0, a1 = (x + sd * bw * fx0, top + h * .3), (x + sd * bw * fx1 * .8, bot - h * .05)
+        cv.capsule(a0[0], a0[1], a1[0], a1[1], lw(cv, w * .02, .5), darker(c, .86), alpha=.6)
+        cv.capsule(a0[0] + w * .02, a0[1], a1[0] + w * .02, a1[1], lw(cv, w * .012, .45), lighter(c, .2), alpha=.5)
+    cv.capsule(x - bw * .98, bot - h * .03, x + bw * .98, bot - h * .03, lw(cv, h * .006, .4), darker(c, .7), alpha=.7)
     if long_sl:
         cv.poly(quad(x - bw * 1.02, bot - h * .07, x + bw * 1.02, bot), darker(c, .82))
     if hood:
@@ -236,7 +252,8 @@ def draw_tshirt(cv, ctx, inst):
         for sd in (-1, 1):
             cv.capsule(x + sd * bw * .15, top + h * .2, x + sd * bw * .18, top + h * .42, lw(cv, h * .012, .5), WHITE)
     else:
-        cv.ellipse(x, top + h * .03, bw * .4, h * .07, darker(c, .6))
+        cv.ellipse(x, top + h * .03, bw * .44, h * .085, darker(c, .82))      # ribbed collar band
+        cv.ellipse(x, top + h * .03, bw * .36, h * .06, darker(c, .55))
         cv.ellipse(x, top + h * .01, bw * .4, h * .05, (255, 255, 255) if sum(c) < 300 else darker(c, .45), alpha=.0)
     if word.startswith(("jersey",)):
         cv.poly(quad(x - bw * .3, top + h * .35, x + bw * .3, top + h * .62), contrast(c))
@@ -282,22 +299,43 @@ def draw_telephone_pole(cv, ctx, inst):
             outline(cv, pts, lw(cv, h * .003, .45), (40, 40, 45), closed=False)
 
 
-@concept("telephone wire", height=1.2, aspect=3.2, row="front", setting="field", on_top=.82,
+@concept("telephone wire", height=6.5, aspect=1.35, row="mid", setting="field", on_top=.86,
          synonyms=["power line", "power lines", "telephone wires", "telephone line", "electric wire", "electrical wire",
                    "wire", "power cable", "overhead wire", "telegraph wire", "electric line"], default_color=(35, 35, 40))
 def draw_telephone_wire(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
-    # rule: a wire alone is invisible, so it is shown strung between two wooden poles with a crossbar; the top wire
-    # sits at the on_top height so birds placed 'on' it perch right on the line
-    wy = y - h * .82
-    for sd in (-1, 1):
-        px = x + sd * w * .47
-        cv.capsule(px, y, px, y - h, lw(cv, w * .012), (110, 76, 46))
-        cv.poly(quad(px - w * .04, wy - lw(cv, h * .015), px + w * .04, wy + lw(cv, h * .015)), (90, 62, 38))
-    for k, dy in enumerate((0, h * .12)):
-        pts = [(x - w * .47 + w * .94 * t, wy + dy + h * .05 * math.sin(math.pi * t)) for t in [i / 12 for i in range(13)]]
-        outline(cv, pts, lw(cv, h * .012, .55), c, closed=False)
+    # rule: a wire alone is invisible, so it is shown strung between TALL utility poles (towering over a person,
+    # not fence height) whose T crossbars carry insulators; the wires sag in catenaries high against the sky.
+    # The top wire sits at the on_top height so birds placed 'on' it perch right on the line
+    wood = hazed(ctx, inst, (112, 78, 48))
+    wy = y - h * .9
+    pr = lw(cv, w * .022)
+    poles = (x - w * .4, x + w * .4)
+    bh = lw(cv, h * .022, 1.4)
+    # rule: two crossbars (a wide upper one, a shorter lower one) so the wires hang at different heights instead of
+    # overlapping into one rope; each wire has its own sag depth
+    bars = ((wy, w * .14, (-.85, .85)), (wy + h * .1, w * .1, (-.8, .8)))
+    for px in poles:
+        cv.poly(quad(px - pr, y - h, px + pr, y), cyl_shade(L, wood, px, pr))
+        for yy, bw, ins in bars:
+            cv.poly(quad(px - bw, yy, px + bw, yy + bh), L.shade(darker(wood, .8), 0, -.4, .9))
+            for sd in ins:
+                cv.poly(quad(px + sd * bw - pr * .45, yy - lw(cv, h * .028, 1.4), px + sd * bw + pr * .45, yy),
+                        (150, 200, 180))
+    n = 0
+    for yy, bw, ins in bars:
+        for sd in ins:
+            n += 1
+            y0 = yy - lw(cv, h * .028, 1.4) + pr * .3
+            sag = h * (.05 + .025 * n)
+            a, b = poles[0] + sd * bw, poles[1] + sd * bw
+            pts = [(a + (b - a) * t, y0 + sag * math.sin(math.pi * t)) for t in [i / 20 for i in range(21)]]
+            outline(cv, pts, lw(cv, h * .002, .4), c, closed=False)
+            for side, px in ((-1, a), (1, b)):
+                ex = px + side * w * .3
+                pts = [(px + (ex - px) * t, y0 + sag * math.sin(math.pi * t * .5)) for t in [i / 8 for i in range(9)]]
+                outline(cv, pts, lw(cv, h * .002, .4), c, closed=False)
 
 
 @concept("walkway", height=.25, aspect=3.0, row="front", setting="field", shadow=False,
@@ -313,22 +351,35 @@ def draw_path(cv, ctx, inst):
     top_y = max(top_y, y - h * 4)
     bot_w, top_w = w * .5, w * .06
     gap = mix(c, (70, 100, 50), .5) if ctx.place not in ("street", "room", "studio") else darker(c, .6)
-    cv.poly([(x - bot_w, y), (x + bot_w, y), (x + top_w, top_y), (x - top_w, top_y)], gap)
+    bend0 = lambda t: w * .12 * math.sin(t * math.pi * 1.2) * (1 - t * .5)
+    ts = [k / 12 for k in range(13)]
+    edge = lambda t, sd: (x + bend0(t) + sd * (bot_w + (top_w - bot_w) * t) * 1.04, y - (y - top_y) * t)
+    cv.poly([edge(t, -1) for t in ts] + [edge(t, 1) for t in ts[::-1]], gap)
     if word.startswith(("dirt", "trail", "gravel")):
         cv.poly([(x - bot_w * .92, y), (x + bot_w * .92, y), (x + top_w * .9, top_y), (x - top_w * .9, top_y)], L.shade(c, 0, -1, .6))
         return
-    rows = 7
+    # rule: rows of FLAT irregular flagstones (top faces, not domes), spaced by true perspective - the nearest row
+    # is the tallest and rows shrink toward the horizon (inverted spacing piled the stones up into a pyramid); a
+    # gentle S-curve sends the path off into the distance
+    rows = 9
     rng = inst.rng
+    bend = lambda t: w * .12 * math.sin(t * math.pi * 1.2) * (1 - t * .5)
     for r_ in range(rows):
-        t0, t1 = (r_ / rows) ** 1.6, ((r_ + 1) / rows) ** 1.6
+        t0, t1 = 1 - (1 - r_ / rows) ** 1.7, 1 - (1 - (r_ + 1) / rows) ** 1.7
         ya, yb = y - (y - top_y) * t0, y - (y - top_y) * t1
         wa = bot_w + (top_w - bot_w) * t0
+        wb = bot_w + (top_w - bot_w) * t1
+        ca, cb = x + bend(t0), x + bend(t1)
         n = 3 if r_ % 2 == 0 else 2
         for k in range(n):
-            cx = x - wa + (2 * wa) * (k + .5) / n + rng.uniform(-.06, .06) * wa
-            rx = wa / n * .85
-            ry = (ya - yb) * .42
-            lit_ellipse(cv, L, cx, (ya + yb) / 2, rx, ry, scale(c, rng.uniform(.9, 1.08)))
+            u0, u1 = k / n + .03, (k + 1) / n - .03
+            j0, j1 = rng.uniform(-.02, .02), rng.uniform(-.02, .02)
+            gy = (ya - yb) * .1
+            pts = [(ca - wa + 2 * wa * (u0 + j0), ya - gy), (ca - wa + 2 * wa * (u1 + j1), ya - gy),
+                   (cb - wb + 2 * wb * (u1 + j1), yb + gy), (cb - wb + 2 * wb * (u0 + j0), yb + gy)]
+            tone = scale(c, rng.uniform(.88, 1.08))
+            cv.poly([(px, py + max(.6, (ya - yb) * .12)) for px, py in pts], darker(tone, .62))
+            cv.poly(pts, lambda px, py, tone=tone: L.shade(mix(tone, lighter(tone, .2), noise(px * .2, py * .2, 4) * .6), 0, -1, .6))
 
 
 @concept("basketball hoop", height=3.4, aspect=.55, row="mid", setting="field", on_top=.68,
@@ -379,19 +430,36 @@ def draw_trampoline(cv, ctx, inst):
 def draw_napkin(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
-    # rule: napkin = a folded cloth rectangle lying flat, seen from slightly above (a low parallelogram), with a
-    # coloured hem stripe, one soft fold line and a cast shadow; thin and square-cornered, unlike a round plate
+    # rule: napkin = a soft folded cloth seen from slightly above (a low parallelogram) whose front edge shows the
+    # stacked fold layers, with a fork and knife laid on it: the cutlery is what says 'napkin' rather than 'paper'
     hh = h * .7
     sk = w * .12
-    pts = [(x - w * .5 + sk, y - hh), (x + w * .5, y - hh), (x + w * .5 - sk, y), (x - w * .5, y)]
+    pts = [(x - w * .5 + sk, y - hh), (x + w * .46, y - hh), (x + w * .46 - sk, y), (x - w * .5, y)]
     cv.poly([(px + w * .02, py + h * .08) for px, py in pts], (0, 0, 0), alpha=.18)
-    cv.poly(pts, L.shade(c, 0, -.7, .7))
-    cv.poly([(x - w * .5, y), (x + w * .5 - sk, y), (x + w * .5 - sk, y + h * .08), (x - w * .5, y + h * .08)], darker(c, .85))
-    hem = (150, 185, 225) if sum(c) > 600 else lighter(c, .5)
-    inset = [(x - w * .5 + sk + w * .05, y - hh * .85), (x + w * .5 - w * .05, y - hh * .85), (x + w * .5 - sk - w * .03, y - hh * .15), (x - w * .5 + w * .07, y - hh * .15)]
-    outline(cv, inset, lw(cv, h * .025, .45), hem)
-    cv.poly([(x + w * .5, y - hh), (x + w * .22, y - hh), (x + w * .42, y - hh * .45)], L.shade(darker(c, .92), .3, -.2, .9))   # folded corner
-    cv.capsule(x - w * .5 + sk * .5 + w * .03, y - hh * .5, x + w * .5 - sk * .5 - w * .03, y - hh * .5, lw(cv, h * .04, .4), darker(c, .85))
+    cv.poly(pts, lambda px, py: L.shade(c, (px - x) / w * .5, -.7 + (py - y + hh) / hh * .3, .75))
+    # rule: three stacked fold layers along the front edge, each a slightly darker band = folded fabric
+    for k in range(3):
+        y0 = y + k * h * .045
+        cv.poly([(x - w * .5 + k * w * .01, y0), (x + w * .46 - sk - k * w * .01, y0),
+                 (x + w * .46 - sk - k * w * .01, y0 + h * .045), (x - w * .5 + k * w * .01, y0 + h * .045)], darker(c, .9 - k * .06))
+    # soft diagonal fold crease
+    cv.capsule(x - w * .5 + sk * .5 + w * .1, y - hh * .5, x + w * .46 - sk * .5 - w * .06, y - hh * .5, lw(cv, h * .02, .4), darker(c, .88))
+    # cutlery on top: a fork and a knife side by side, along the napkin
+    # rule: cutlery darker than a pale napkin (and lighter than a dark one) so it never melts into the cloth
+    steel = (120, 126, 138) if sum(c) > 560 else (205, 208, 215)
+    for k, kind in enumerate(("fork", "knife")):
+        cy = y - hh * (.66 - k * .32)
+        x0, x1 = x - w * .34 + (k * sk * .3), x + w * .3 - (k * sk * .3)
+        cv.capsule(x0, cy + h * .04, x1, cy + h * .04, lw(cv, h * .05, .6), (0, 0, 0), alpha=.3)
+        cv.capsule(x0, cy, x0 + (x1 - x0) * .45, cy, lw(cv, h * .06, .8), L.shade(steel, 0, -.6, .8))
+        if kind == "fork":
+            cv.capsule(x0 + (x1 - x0) * .45, cy, x0 + (x1 - x0) * .7, cy, lw(cv, h * .035, .6), L.shade(steel, 0, -.6, .8))
+            cv.poly(quad(x0 + (x1 - x0) * .7, cy - h * .07, x0 + (x1 - x0) * .76, cy + h * .07), L.shade(steel, 0, -.6, .8))
+            for t in (-.06, -.02, .02, .06):
+                cv.capsule(x0 + (x1 - x0) * .76, cy + h * t, x1, cy + h * t, lw(cv, h * .012, .4), L.shade(steel, 0, -.6, .8))
+        else:
+            cv.poly([(x0 + (x1 - x0) * .45, cy - h * .04), (x1 - w * .02, cy - h * .06), (x1, cy - h * .02),
+                     (x0 + (x1 - x0) * .45, cy + h * .03)], L.shade(lighter(steel, .2), 0, -.6, .8))
 
 
 @concept("marina", height=4.0, aspect=2.6, row="mid", setting="water", on_top=.3,
@@ -476,14 +544,31 @@ def draw_rocking_chair(cv, ctx, inst):
 def draw_grad_cap(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
-    # rule: mortarboard = flat square board seen at an angle (a wide rhombus) on a skull cap, with a gold tassel
-    # hanging off one corner
-    cv.poly([(x - w * .3, y - h * .45), (x + w * .3, y - h * .45), (x + w * .26, y), (x - w * .26, y)], L.shade(c, 0, 0, 1))
-    top = y - h * .55
-    cv.poly([(x - w * .5, top), (x, top - h * .45), (x + w * .5, top), (x, top + h * .45)], L.shade(lighter(c, .1), 0, -1, .5))
-    cv.ellipse(x, top, w * .04, h * .06, (230, 180, 40))
-    cv.capsule(x, top, x + w * .38, top + h * .1, lw(cv, h * .04, .5), (230, 180, 40))
-    cv.capsule(x + w * .38, top + h * .1, x + w * .4, top + h * .7, lw(cv, h * .07, .5), (230, 180, 40))
+    gold = (236, 186, 52)
+    # rule: mortarboard = flat square board seen at an angle (a wide rhombus with a visible edge thickness) on a
+    # rounded skull cap, a button in the centre and a gold tassel cord falling over one corner into a fringed end
+    cv.ellipse(x, y - h * .02, w * .3, h * .08, (0, 0, 0), alpha=.2)
+    skull = [(x - w * .29, y - h * .5)] + [(x - w * .29 * math.cos(i * math.pi / 12), y - h * .08 + h * .1 * math.sin(i * math.pi / 12)) for i in range(13)] + [(x + w * .29, y - h * .5)]
+    cv.poly(skull, cyl_shade(L, lighter(c, .08), x - w * .06, w * .3))
+    top = y - h * .58
+    th = max(h * .07, U(cv) * 1.5)
+    # board edge thickness (front two faces), then the top face with a soft sheen toward the light
+    cv.poly([(x - w * .5, top), (x, top + h * .4), (x, top + h * .4 + th), (x - w * .5, top + th)], L.shade(c, -.5, .3, .6))
+    cv.poly([(x + w * .5, top), (x, top + h * .4), (x, top + h * .4 + th), (x + w * .5, top + th)], L.shade(c, .5, .3, .6))
+    board = [(x - w * .5, top), (x, top - h * .4), (x + w * .5, top), (x, top + h * .4)]
+    cv.poly(board, lambda px, py: L.shade(lighter(c, .12), -.25 * (px - x) / w - .15, -.9, .5 + .25 * (1 - abs(px - x) / (w * .5))))
+    cv.poly([(x - w * .32, top - h * .08), (x - w * .06, top - h * .3), (x + w * .02, top - h * .27), (x - w * .26, top - h * .04)],
+            lighter(c, .3), alpha=.35)
+    # tassel: cord from the button to the right corner, then hanging, ending in a fringed tuft
+    cv.capsule(x, top, x + w * .47, top + h * .02, lw(cv, h * .035, .6), darker(gold, .85))
+    cv.ellipse(x, top, w * .035, h * .055, L.shade(gold, 0, -.6, .8))
+    cv.capsule(x + w * .47, top + h * .02, x + w * .46, top + h * .28, lw(cv, h * .035, .6), gold)
+    cv.ellipse(x + w * .46, top + h * .28, w * .02, h * .04, darker(gold, .8))
+    cv.poly([(x + w * .44, top + h * .3), (x + w * .48, top + h * .3), (x + w * .5, top + h * .52), (x + w * .42, top + h * .52)],
+            lambda px, py: L.shade(gold, (px - x - w * .46) / (w * .05), 0, .8))
+    for k in range(4):
+        fx = x + w * (.425 + k * .023)
+        cv.capsule(fx, top + h * .38, fx, top + h * .52, lw(cv, w * .003, .4), darker(gold, .75))
 
 
 @concept("diploma", height=.08, aspect=3.2, row="front", setting="table",
@@ -506,34 +591,57 @@ def draw_ashtray(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
     hh = max(h, U(cv) * 3)
-    # rule: ashtray = shallow round glass dish seen from above-side with notches in the rim and grey ash inside
-    cv.ellipse(x, y - hh * .5, w * .5, hh * 1.1, L.shade(c, 0, 1, .6))
-    cv.ellipse(x, y - hh * .9, w * .5, hh * 1.0, L.shade(lighter(c, .2), 0, -1, .6))
-    cv.ellipse(x, y - hh * .85, w * .36, hh * .7, darker(c, .75))
-    cv.ellipse(x - w * .05, y - hh * .8, w * .2, hh * .35, (120, 118, 115))
-    for sd in (-1, 1):
-        cv.ellipse(x + sd * w * .44, y - hh * .95, w * .05, hh * .25, darker(c, .6))
+    ry = w * .2                     # rule: the dish is seen from above-side, so its top is a fairly open ellipse
+    cy = y - hh * .8
+    # rule: ashtray = a shallow round dish (low thick wall, not a deep bowl) with U-shaped cigarette notches in the
+    # rim, grey ash and stubbed-out butts inside, and one lit cigarette resting in a notch trailing smoke
+    cv.ellipse(x, y - hh * .35, w * .5, ry, cyl_shade(L, lighter(c, .1), x - w * .2, w * .6))
+    cv.poly(quad(x - w * .5, cy, x + w * .5, y - hh * .35), cyl_shade(L, lighter(c, .1), x - w * .2, w * .6))
+    cv.ellipse(x, cy, w * .5, ry, L.shade(lighter(c, .25), 0, -1, .5))
+    cv.ellipse(x, cy + ry * .06, w * .38, ry * .72, darker(c, .62))
+    cv.ellipse(x, cy + ry * .12, w * .34, ry * .6, lambda px, py: mix((120, 118, 115), (165, 162, 158), noise(px * .3, py * .3, 5)))
+    # notches: dark U cut-outs at left, right and back of the rim
+    for ax, ay in ((-.44, 0), (.44, 0), (0, -.86)):
+        nx_, ny_ = x + ax * w, cy + ay * ry
+        cv.ellipse(nx_, ny_, w * .045, ry * .16, darker(c, .45))
+    # stubbed butts in the ash
+    for bx, by, a in ((-.1, .25, .4), (.12, .35, -.3)):
+        px, py = x + bx * w, cy + by * ry
+        cv.capsule(px - w * .06, py - w * .06 * a, px + w * .06, py + w * .06 * a, lw(cv, ry * .07, .6), (220, 150, 70))
+    # lit cigarette resting in the right notch
+    r = lw(cv, ry * .075, .8)
+    ax_, ay_ = x + w * .44, cy
+    bx_, by_ = x + w * .12, cy + ry * .3
+    cv.capsule(ax_ + w * .1, ay_ - ry * .12, bx_, by_, r, (246, 244, 238))
+    cv.capsule(ax_ + w * .1, ay_ - ry * .12, ax_ + w * .03, ay_ - ry * .04, r, (220, 150, 70))
+    cv.ellipse(bx_, by_, r * 1.1, r * 1.1, (240, 100, 40))
+    pts = [(bx_ + math.sin(t * 7) * w * .03, by_ - t * w * .55) for t in [i / 12 for i in range(13)]]
+    outline(cv, pts, lw(cv, r * .7, .5), (225, 225, 232), closed=False, alpha=.6)
 
 
-@concept("cigarette", height=.03, aspect=4.5, row="front", setting="table",
+@concept("cigarette", height=.03, aspect=7.0, row="front", setting="table",
          synonyms=["cigarettes", "cigar", "cigars", "cigarrette", "smoke", "joint"], default_color=(245, 243, 238))
 def draw_cigarette(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
-    cigar = (inst.word or "").startswith("cigar") and not (inst.word or "").startswith("cigarr")
+    # rule: only the words cigar/cigars draw a cigar ("cigarette" also starts with "cigar")
+    cigar = (inst.word or "") in ("cigar", "cigars")
     c = color_of(inst, (120, 75, 40) if cigar else None)
-    r = max(h * .5, U(cv) * 1.2)
+    r = max(h * (.5 if cigar else .32), U(cv) * 1.2)
     cy = y - r
-    # rule: cigarette = thin white stick with an orange filter on one end and a glowing ember + rising smoke curl on
-    # the other (the smoke is what makes something that small readable)
-    cv.capsule(x - w * .5, cy, x + w * .3, cy, r, L.shade(c, 0, -.3, .9))
+    # rule: cigarette = THIN white paper stick (long and slender, unlike a fat brown cigar) with an orange cork filter
+    # on one end, a grey ash cap and glowing ember on the other, and a thin rising smoke curl
+    x0, x1 = x - w * .5, x + w * .3
+    cv.capsule(x0, cy, x1, cy, r, lambda px, py: L.shade(c, 0, (py - cy) / r, .9))
     if not cigar:
-        cv.capsule(x - w * .5, cy, x - w * .25, cy, r, (220, 150, 70))
+        cv.capsule(x0, cy, x0 + w * .22, cy, r, lambda px, py: L.shade(mix((220, 150, 70), (190, 120, 50), noise(px * .8, py * .8, 3)), 0, (py - cy) / r, .9))
+        cv.poly(quad(x0 + w * .22, cy - r, x0 + w * .225, cy + r), (200, 170, 120))
+        cv.capsule(x1 - w * .02, cy, x1 + w * .03, cy, r, (130, 128, 125))
     else:
         cv.poly(quad(x - w * .2, cy - r, x - w * .1, cy + r), (200, 40, 40))
-    cv.ellipse(x + w * .32, cy, r * .9, r, (240, 90, 30))
-    cv.ellipse(x + w * .34, cy, r * .5, r * .6, (255, 200, 80))
-    pts = [(x + w * .34 + math.sin(t * 6) * w * .06, cy - r - t * w * .9) for t in [i / 10 for i in range(11)]]
-    outline(cv, pts, lw(cv, r * .6, .5), (215, 215, 222), closed=False, alpha=.7)
+    cv.ellipse(x1 + w * .04, cy, r * .8, r, (240, 90, 30))
+    cv.ellipse(x1 + w * .045, cy, r * .45, r * .55, (255, 200, 80))
+    pts = [(x1 + w * .05 + math.sin(t * 6) * w * .05, cy - r - t * w * .7) for t in [i / 12 for i in range(13)]]
+    outline(cv, pts, lw(cv, r * .45, .5), (215, 215, 222), closed=False, alpha=.6)
 
 
 @concept("jungle gym", height=2.2, aspect=1.6, row="mid", setting="park", on_top=.95,
@@ -625,28 +733,50 @@ def draw_wave(cv, ctx, inst):
 def draw_bust(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst, (170, 120, 60) if (inst.word or "").startswith("bronze") else None)
-    # rule: a bust = head, neck and the top of the shoulders carved in one stone colour on a square plinth; classical
-    # busts get curly hair and a full beard (blank eyes, no colour) - that is what names it sculpture, not person
-    cv.poly(quad(x - w * .25, y - h * .14, x + w * .25, y), L.shade(darker(c, .9), 0, 0, 1))
-    cv.poly(quad(x - w * .32, y - h * .18, x + w * .32, y - h * .13), L.shade(c, 0, -1, .5))
-    cv.poly([(x - w * .5, y - h * .18), (x - w * .42, y - h * .38), (x - w * .14, y - h * .46), (x + w * .14, y - h * .46),
-             (x + w * .42, y - h * .38), (x + w * .5, y - h * .18)], lambda px, py: L.shade(c, (px - x) / w, -.3, .9))
-    cv.poly(quad(x - w * .1, y - h * .58, x + w * .1, y - h * .42), L.shade(c, 0, 0, 1))
+    # rule: a bust = head, neck and the top of the shoulders carved in one stone colour on a turned round socle over a
+    # square block; classical busts get curly hair and a full beard (blank eyes, no colour) - that is what names it
+    # sculpture, not person. Every part is shaded as a rounded solid (puffed chest, lit cranium, soft occlusion
+    # under the jaw) with faint marble veins, so it reads as polished stone
+    vein = darker(c, .82)
+
+    def marble(sh):
+        def f(px, py):
+            b = sh(px, py)
+            k = abs(math.sin(px * .045 + py * .08 + noise(px * .06, py * .04, 5) * 5))
+            return mix(b, vein, .35) if k < .05 else b
+        return f
+    cv.ellipse(x + w * .04, y - h * .01, w * .36, h * .03, (0, 0, 0), alpha=.25)
+    # square block + turned socle
+    lit_box(cv, L, x - w * .26, y - h * .1, x + w * .2, y, w * .06, darker(c, .92))
+    soc = [(y - h * .1, w * .2), (y - h * .12, w * .2), (y - h * .14, w * .14), (y - h * .17, w * .12), (y - h * .19, w * .16), (y - h * .21, w * .16)]
+    left = [(x - r, yy) for yy, r in soc]
+    right = [(x + r, yy) for yy, r in reversed(soc)]
+    cv.poly(left + right, lambda px, py: L.shade(c, max(-1, min(1, (px - x) / (w * .2))), 0, .8))
+    # shoulders / chest: a puffed rounded mass
+    chest = [(x - w * .5, y - h * .2), (x - w * .46, y - h * .34), (x - w * .34, y - h * .43), (x - w * .14, y - h * .48),
+             (x + w * .14, y - h * .48), (x + w * .34, y - h * .43), (x + w * .46, y - h * .34), (x + w * .5, y - h * .2)]
+    cv.poly(chest, marble(__import__("pydraw.concepts.objects4", fromlist=["puff"]).puff(L, c, x - w * .05, y - h * .3, w * .55, h * .25)))
+    # neck with a soft shadow under the jaw
+    cv.poly(quad(x - w * .1, y - h * .6, x + w * .1, y - h * .44), lambda px, py: L.shade(c, (px - x) / (w * .12), 0, .8))
     hy = y - h * .72
+    cv.ellipse(x, y - h * .56, w * .11, h * .03, darker(c, .7), alpha=.6)
     lit_ellipse(cv, L, x, hy, w * .2, h * .16, c)
-    for k in range(7):   # curls
-        a = math.pi + k * math.pi / 6
-        lit_ellipse(cv, L, x + math.cos(a) * w * .19, hy - h * .04 + math.sin(a) * h * .14, w * .06, h * .05, darker(c, .92))
+    for k in range(9):   # curls, each a lit little ball
+        a = math.pi * .95 + k * math.pi * 1.1 / 8
+        lit_ellipse(cv, L, x + math.cos(a) * w * .19, hy - h * .03 + math.sin(a) * h * .14, w * .055, h * .045, darker(c, .94))
     beard = [(x - w * .17, hy + h * .01), (x + w * .17, hy + h * .01), (x + w * .13, hy + h * .17), (x, hy + h * .24), (x - w * .13, hy + h * .17)]
-    cv.poly(beard, L.shade(darker(c, .88), 0, .3, .9))
+    cv.poly(beard, L.shade(darker(c, .9), 0, .3, .9))
     for k in range(5):   # beard curls
-        lit_ellipse(cv, L, x - w * .12 + k * w * .06, hy + h * (.09 + .05 * (k % 2)), w * .04, h * .035, darker(c, .82))
-    cv.poly(quad(x - w * .13, hy - h * .07, x + w * .13, hy + h * .015), L.shade(c, 0, -.2, 1))   # face band (lighter)
+        lit_ellipse(cv, L, x - w * .12 + k * w * .06, hy + h * (.09 + .05 * (k % 2)), w * .04, h * .035, darker(c, .86))
+    face = [(x - w * .13, hy - h * .08), (x + w * .13, hy - h * .08), (x + w * .14, hy + h * .015), (x - w * .14, hy + h * .015)]
+    cv.poly(face, lambda px, py: L.shade(c, (px - x) / (w * .3), -.2, .95))
     for sd in (-1, 1):
-        cv.ellipse(x + sd * w * .065, hy - h * .035, w * .035, h * .016, darker(c, .45))   # eye sockets
-        cv.capsule(x + sd * w * .02, hy - h * .06, x + sd * w * .11, hy - h * .065, lw(cv, h * .008, .5), darker(c, .6))   # brows
-    cv.poly([(x, hy - h * .04), (x + w * .03, hy + h * .01), (x - w * .01, hy + h * .012)], darker(c, .7))   # nose
+        # rule: soft blank eye sockets only - drawn brows + sockets read as spectacles at this size
+        cv.ellipse(x + sd * w * .065, hy - h * .035, w * .03, h * .014, darker(c, .65))
+    cv.poly([(x, hy - h * .04), (x + w * .03, hy + h * .01), (x - w * .01, hy + h * .012)], darker(c, .72))   # nose
     cv.capsule(x - w * .05, hy + h * .04, x + w * .05, hy + h * .04, lw(cv, h * .008, .5), darker(c, .55))   # mouth
+    sx = 1 if L.d[0] >= 0 else -1
+    cv.ellipse(x + sx * w * .08, hy - h * .1, w * .05, h * .03, (255, 255, 255), alpha=.4)       # polished glint
 
 
 @concept("garbage bag", height=.7, aspect=.85, row="front", setting="street",
@@ -676,16 +806,46 @@ def draw_garbage_bag(cv, ctx, inst):
 def draw_old_fashioned(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
-    # rule: old fashioned = short heavy tumbler of amber spirit with a big clear ice cube, an orange peel twist and a
-    # red cherry; thick glass base
+    # rule: old fashioned = short heavy rocks tumbler (an open ellipse rim = round glass, not a mug: no handle), amber
+    # spirit seen THROUGH the glass, one big clear ice cube poking above the liquid, a curled orange peel hooked over
+    # the rim and a red cherry; a thick clear glass base with bright vertical glints
     gw = w * .42
-    cv.poly(quad(x - gw, y - h * .9, x + gw, y), (215, 228, 236), alpha=.5)
-    cv.poly(quad(x - gw * .9, y - h * .62, x + gw * .9, y - h * .14), lambda px, py: L.shade(c, (px - x) / w, 0, .8))
-    cv.poly(quad(x - gw, y - h * .14, x + gw, y), (225, 235, 240), alpha=.85)
-    cv.poly(rrect(x - gw * .55, y - h * .7, x + gw * .25, y - h * .3, w * .05), (235, 240, 245), alpha=.6)
-    cv.capsule(x + gw * .2, y - h * .66, x + gw * 1.1, y - h * 1.0, lw(cv, w * .05), (240, 140, 30))
-    lit_ellipse(cv, L, x + gw * .45, y - h * .58, w * .09, w * .09, (190, 20, 35))
-    cv.capsule(x - gw, y - h * .9, x + gw, y - h * .9, lw(cv, h * .015, .5), (245, 248, 252))
+    ry = h * .1
+    rim, base = y - h * .92 + ry, y - ry * .6
+    glass = (210, 226, 236)
+    cv.ellipse(x, y - ry * .5, gw * 1.05, ry * .9, (0, 0, 0), alpha=.18)
+    # back wall of the glass
+    cv.ellipse(x, rim, gw, ry, mix(glass, (255, 255, 255), .2), alpha=.45)
+    ly = y - h * .55
+    # liquid body, with a lighter surface ellipse
+    cv.poly(quad(x - gw * .94, ly, x + gw * .94, base - h * .14), lambda px, py: mix(c, darker(c, .62), (py - ly) / (h * .45) * .7 + .3 * max(0, (px - x) / gw)))
+    cv.ellipse(x, base - h * .14, gw * .94, ry * .85, lambda px, py: L.shade(darker(c, .7), (px - x) / gw, 0, .7))
+    # ice cube: pale cube with two faces, half submerged
+    ix, iy, s_ = x - gw * .15, ly - h * .02, gw * .55
+    cv.poly([(ix - s_ * .5, iy - s_ * .35), (ix + s_ * .25, iy - s_ * .5), (ix + s_ * .55, iy - s_ * .2), (ix - s_ * .2, iy - s_ * .05)], (238, 246, 252), alpha=.85)
+    cv.poly([(ix - s_ * .5, iy - s_ * .35), (ix - s_ * .2, iy - s_ * .05), (ix - s_ * .2, iy + s_ * .45), (ix - s_ * .5, iy + s_ * .25)], (205, 225, 240), alpha=.75)
+    cv.poly([(ix - s_ * .2, iy - s_ * .05), (ix + s_ * .55, iy - s_ * .2), (ix + s_ * .55, iy + s_ * .3), (ix - s_ * .2, iy + s_ * .45)], mix(c, (240, 245, 250), .55), alpha=.8)
+    cv.ellipse(x, ly, gw * .94, ry * .85, lighter(c, .35), alpha=.55)
+    # glass walls: front sides, thick base and rim
+    cv.poly(quad(x - gw, rim, x + gw, base), glass, alpha=.07)
+    cv.poly(quad(x - gw, base - h * .14, x + gw, base), mix(glass, (255, 255, 255), .3), alpha=.6)
+    cv.ellipse(x, base, gw, ry, mix(glass, (255, 255, 255), .2), alpha=.7)
+    for sd in (-1, 1):
+        cv.capsule(x + sd * gw, rim, x + sd * gw, base, lw(cv, w * .012, .6), mix(glass, (255, 255, 255), .5), alpha=.9)
+    cv.capsule(x - gw * .7, rim + ry * 1.5, x - gw * .7, base - h * .18, lw(cv, w * .02, .6), (255, 255, 255), alpha=.7)
+    cv.capsule(x - gw * .52, rim + ry * 1.5, x - gw * .52, ly - h * .05, lw(cv, w * .01, .5), (255, 255, 255), alpha=.5)
+    outline(cv, arc_pts(x, rim, gw, ry, 0, 2 * math.pi, 24), lw(cv, h * .012, .6), (250, 252, 255), alpha=.95)
+    # orange peel twist hooked over the right rim, cherry floating at the surface
+    pc = (245, 140, 30)
+    # rule: the orange garnish is a half wheel slotted onto the rim (segments visible) - never a stick or a curl
+    # hanging outside, which would read as a mug handle or a spoon
+    ox, oy, orr = x + gw * .62, rim - h * .02, w * .17
+    cv.poly(arc_pts(ox, oy, orr, orr, math.pi, 2 * math.pi, 14), pc)
+    cv.poly(arc_pts(ox, oy, orr * .82, orr * .82, math.pi, 2 * math.pi, 14), (255, 196, 90))
+    for k in range(1, 5):
+        a = math.pi + k * math.pi / 5
+        cv.capsule(ox, oy, ox + math.cos(a) * orr * .8, oy + math.sin(a) * orr * .8, lw(cv, w * .006, .4), (255, 236, 190))
+    lit_ellipse(cv, L, x + gw * .4, ly - h * .02, w * .08, w * .08, (190, 20, 35))
 
 
 @concept("bloody mary", height=.2, aspect=.6, row="front", setting="table",
@@ -700,11 +860,15 @@ def draw_bloody_mary(cv, ctx, inst):
     cv.poly([(x - gw * .92, y - h * .7), (x + gw * .92, y - h * .7), (x + bw * .9, y - h * .03), (x - bw * .9, y - h * .03)],
             lambda px, py: L.shade(c, (px - x) / w * 1.2, 0, .8))
     cv.capsule(x - gw, y - h * .78, x + gw, y - h * .78, lw(cv, h * .02, .5), (250, 250, 250))
-    cv.capsule(x - gw * .3, y - h * .4, x - gw * .7, y - h * 1.0, lw(cv, w * .07), (120, 190, 80))
-    for k in range(3):
-        a = -2.2 + k * .5
-        cv.poly([(x - gw * .7, y - h * .98), (x - gw * .7 + math.cos(a) * w * .18, y - h * .98 + math.sin(a) * h * .12),
-                 (x - gw * .6 + math.cos(a) * w * .14, y - h * .96 + math.sin(a) * h * .08)], (90, 170, 60))
+    # rule: the celery is a FAT pale-green ribbed stalk with a leafy crown (a thin green tube reads as a straw)
+    cv.capsule(x - gw * .3, y - h * .4, x - gw * .72, y - h * .98, lw(cv, w * .1), lambda px, py: L.shade((150, 200, 95), -.3, 0, .9))
+    cv.capsule(x - gw * .34, y - h * .42, x - gw * .76, y - h * .97, lw(cv, w * .02, .5), (205, 235, 160))
+    for k in range(3):     # rule: a few small pointed leaflets - a round leafy ball reads as broccoli
+        a = -2.3 + k * .55
+        lx, ly_ = x - gw * .72, y - h * .98
+        cv.poly([(lx, ly_), (lx + math.cos(a - .25) * w * .1, ly_ + math.sin(a - .25) * h * .07),
+                 (lx + math.cos(a) * w * .19, ly_ + math.sin(a) * h * .12), (lx + math.cos(a + .25) * w * .1, ly_ + math.sin(a + .25) * h * .07)],
+                L.shade((110, 180, 70), math.cos(a) * .5, -.5, .8))
     cv.poly([(x + gw * .6, y - h * .78), (x + gw * 1.15, y - h * .9), (x + gw * 1.05, y - h * .7)], (250, 225, 70))
     # rule: black pepper flecks in the thick tomato drink + a skewer of green olives tell it from juice or cola
     for k in range(8):
@@ -716,31 +880,46 @@ def draw_bloody_mary(cv, ctx, inst):
 
 @concept("sock", height=.32, aspect=.95, row="front", setting="room",
          synonyms=["socks", "pair of socks", "stocking", "stockings", "knee socks", "christmas stocking"],
-         plurals={"sock": "socks"}, default_color=(230, 80, 70))
+         plurals={"sock": "socks"}, default_color=(70, 115, 185))
 def draw_socks(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
     c = color_of(inst)
     f = facing(inst)
-    # rule: a sock = an L-shaped tube (leg + foot), white ribbed cuff, contrasting heel and toe caps and two stripes;
-    # one sock per instance so "a pair of socks" (count 2) is exactly two socks
+    word = inst.word or ""
+    stocking = "stocking" in word and "christmas" in word
+    # rule: a sock = a SLIM knitted tube bent into an L: a long narrow leg, a rounded heel, a foot as long as the leg
+    # is tall and a rounded toe. The cuff is ribbed in the sock's own colour (a white fluffy cuff on a chunky boot
+    # shape is a Christmas stocking). Contrasting heel/toe caps and two stripes; one sock per instance
     acc = (245, 245, 240) if sum(c) < 600 else (60, 110, 190)
-    lw_ = w * .2
-    bx = x - f * w * .22
-    top, ank = y - h, y - h * .34
-    cv.poly(quad(bx - lw_, top + h * .08, bx + lw_, ank), lambda px, py: L.shade(c, (px - bx) / (lw_ * 2), 0, .9))
-    foot = rrect(min(bx - f * lw_, bx + f * (lw_ + w * .42)), ank - h * .06, max(bx - f * lw_, bx + f * (lw_ + w * .42)), y, h * .16)
-    cv.poly(foot, L.shade(c, 0, -.2, .9))
-    tx0, tx1 = bx + f * (lw_ + w * .22), bx + f * (lw_ + w * .42)
-    cv.poly(rrect(min(tx0, tx1), ank + h * .0, max(tx0, tx1), y, h * .14), acc)          # toe cap
-    hx0, hx1 = bx - f * lw_, bx - f * lw_ * .2
-    cv.poly(rrect(min(hx0, hx1), y - h * .2, max(hx0, hx1), y, h * .08), acc)             # heel cap
-    cv.poly(quad(bx - lw_ * 1.06, top, bx + lw_ * 1.06, top + h * .15), L.shade(WHITE, 0, -.3, .9))
-    for j in range(3):
-        rx = bx - lw_ * .6 + j * lw_ * .6
-        cv.capsule(rx, top + h * .02, rx, top + h * .13, lw(cv, w * .008, .4), (195, 195, 195))
+    lw_ = w * .16
+    bx = x - f * w * .26
+    top, ank = y - h, y - h * .3
+    foot_end = bx + f * (lw_ + w * .55)
+    # outline of the L as one polygon: leg down, heel curve, sole, toe curve, instep back up to the front of the leg
+    pts = [(bx - f * lw_, top), (bx + f * lw_, top), (bx + f * lw_ * .92, ank - h * .02)]
+    pts += [(bx + f * lw_ * .92 + (foot_end - bx - f * lw_ * .92) * t, ank - h * .02 + h * .02 * math.sin(t * math.pi)) for t in (.3, .6, .85)]
+    toe = [(foot_end - f * h * .15 + f * h * .15 * math.cos(a), y - h * .15 + h * .14 * math.sin(a)) for a in [-math.pi / 2 + k * math.pi / 8 for k in range(9)]]
+    pts += toe
+    heel = [(bx - f * lw_ + f * h * .17 + f * h * .17 * math.cos(a), y - h * .17 + h * .17 * math.sin(a)) for a in [math.pi / 2 + k * math.pi / 8 for k in range(5)]]
+    pts += heel
+    cv.poly(pts, lambda px, py: L.shade(c, (px - bx) / (w * .6) * f * .4, -.15 + .3 * max(0, (py - ank) / (h * .3)), .9))
+    # knit texture: faint vertical ribs on the leg
+    for j in range(4):
+        rx = bx - lw_ * .75 + j * lw_ * .5
+        cv.capsule(rx, top + h * .16, rx, ank - h * .04, lw(cv, w * .006, .35), darker(c, .9), alpha=.6)
+    # toe and heel caps in the accent colour
+    cv.poly([(foot_end - f * h * .2, y - h * .29)] + toe + [(foot_end - f * h * .2, y)], acc)
+    cv.poly([(bx - f * lw_, y - h * .2)] + heel[:4] + [(bx - f * lw_ + f * h * .2, y), (bx - f * lw_ + f * h * .2, y - h * .1)], acc)
+    # ribbed cuff (same colour, darker, with rib lines)
+    cuff = darker(c, .85) if not stocking else WHITE
+    cv.poly(quad(bx - lw_ * 1.03, top, bx + lw_ * 1.03, top + h * .14), L.shade(cuff, 0, -.2, .9))
+    cv.poly(quad(bx - lw_ * 1.03, top - h * .01, bx + lw_ * 1.03, top + h * .02), darker(cuff, .8))
+    for j in range(5):
+        rx = bx - lw_ * .8 + j * lw_ * .4
+        cv.capsule(rx, top + h * .02, rx, top + h * .13, lw(cv, w * .006, .35), darker(cuff, .7))
     for j in range(2):
-        sy = top + h * (.26 + .12 * j)
-        cv.poly(quad(bx - lw_, sy, bx + lw_, sy + h * .05), acc)
+        sy = top + h * (.22 + .1 * j)
+        cv.poly(quad(bx - lw_, sy, bx + lw_, sy + h * .045), acc)
 
 
 @concept("solar system", height=2.0, aspect=1.6, row="sky", setting="space", flying=True,
@@ -779,24 +958,57 @@ def draw_solar_system(cv, ctx, inst):
             lit_ellipse(cv, L, px, py - rr * .1, rr * .9, rr * .75, col)
 
 
-@concept("deck", height=1.1, aspect=3.2, row="front", setting="mountains", on_top=.2, shadow=False,
+@concept("deck", height=1.6, aspect=1.9, row="front", setting="field", on_top=.48,
          synonyms=["wooden deck", "porch", "balcony", "patio", "terrace", "veranda", "decking", "wooden porch", "decks"],
          default_color=(165, 110, 62))
 def draw_deck(cv, ctx, inst):
     L, x, y, h, w = ctx.L, inst.x, inst.y, inst.h, inst.w
-    c = color_of(inst)
-    # rule: a deck = wooden plank floor in the foreground spanning the frame, receding planks (perspective lines), and
-    # a railing of posts + top rail along its far edge so the view beyond reads as 'overlooking'
-    W = cv.w
-    fy = y - h * .2
-    cv.poly(quad(0, fy, W, cv.h), L.shade(c, 0, -1, .55))
-    n = 9
-    for k in range(n + 1):
-        bx = W * k / n
-        cv.capsule(W / 2 + (bx - W / 2) * .55, fy, bx + (bx - W / 2) * .6, cv.h, lw(cv, W * .003, .5), darker(c, .65))
-    ry = fy - h * .8
-    for k in range(13):
-        px = W * (k + .5) / 13
-        cv.poly(quad(px - W * .008, ry, px + W * .008, fy), L.shade(lighter(c, .08), 0, 0, 1))
-    cv.poly(quad(0, ry - h * .08, W, ry + h * .02), L.shade(lighter(c, .15), 0, -1, .5))
-    cv.poly(quad(0, ry + h * .02, W, ry + h * .06), darker(c, .7))
+    c = hazed(ctx, inst, color_of(inst))
+    # rule: a deck = a raised wooden platform seen from the front and a little above: a plank floor (boards running
+    # back into the picture), a dark fascia board, support posts underneath, a railing with balusters around the
+    # back and sides, and wide steps down the front - the deck is the object, the landscape stays behind it
+    fl, fr = x - w * .5, x + w * .5
+    front = y - h * .4                 # front edge of the floor
+    back = y - h * .62                 # back edge (higher in the picture)
+    inset = w * .1
+    bl, br = fl + inset, fr - inset
+    # shadow under the platform and support posts
+    cv.poly(quad(fl + w * .02, front, fr - w * .02, y), darker(c, .35), alpha=.55)
+    for k in range(5):
+        px = fl + w * .04 + k * (w * .92) / 4
+        cv.poly(quad(px - w * .02, front, px + w * .02, y), cyl_shade(L, darker(c, .8), px, w * .02))
+    # back railing (behind the floor)
+    rail_h = h * .3
+    cv.poly(quad(bl, back - rail_h, br, back - rail_h + h * .035), L.shade(lighter(c, .12), 0, -1, .6))
+    for k in range(17):
+        px = bl + (br - bl) * k / 16
+        cv.poly(quad(px - w * .006, back - rail_h, px + w * .006, back), L.shade(darker(c, .9), 0, 0, 1))
+    # floor: trapezoid, planks running front-to-back with alternating tone
+    cv.poly([(fl, front), (fr, front), (br, back), (bl, back)], L.shade(c, 0, -1, .55))
+    n = 14
+    for k in range(n):
+        a0, a1 = fl + w * k / n, fl + w * (k + 1) / n
+        b0, b1 = bl + (br - bl) * k / n, bl + (br - bl) * (k + 1) / n
+        tone = L.shade(c if k % 2 else lighter(c, .08), 0, -1, .55)
+        cv.poly([(a0, front), (a1, front), (b1, back), (b0, back)], tone)
+        cv.capsule(a0, front, b0, back, lw(cv, w * .002, .4), darker(c, .62))
+    # fascia board along the front edge
+    cv.poly(quad(fl, front, fr, front + h * .07), L.shade(darker(c, .85), 0, 0, 1))
+    # side railings (receding)
+    for sd in (-1, 1):
+        ex, bx_ = (fl, bl) if sd < 0 else (fr, br)
+        cv.poly([(ex, front - rail_h * 1.2), (bx_, back - rail_h), (bx_, back - rail_h + h * .035), (ex, front - rail_h * 1.2 + h * .045)],
+                L.shade(lighter(c, .15), 0, -1, .6))
+        for k in range(7):
+            t = k / 6
+            px, py = ex + (bx_ - ex) * t, front + (back - front) * t
+            rh = rail_h * (1.2 - .2 * t)
+            cv.poly(quad(px - w * .007 * (1.3 - .5 * t), py - rh, px + w * .007 * (1.3 - .5 * t), py), L.shade(c, sd * .5, 0, .8))
+        cv.poly(quad(ex - w * .015, front - rail_h * 1.25, ex + w * .015, front + h * .07), L.shade(lighter(c, .1), 0, 0, 1))
+    # steps down the front centre
+    sw = w * .16
+    for k in range(3):
+        sy = front + h * .07 + k * (y - front - h * .07) / 3
+        sh_ = (y - front - h * .07) / 3
+        cv.poly(quad(x - sw - k * w * .01, sy, x + sw + k * w * .01, sy + sh_ * .3), L.shade(lighter(c, .1), 0, -1, .5))
+        cv.poly(quad(x - sw - k * w * .01, sy + sh_ * .3, x + sw + k * w * .01, sy + sh_), L.shade(darker(c, .85), 0, 0, 1))

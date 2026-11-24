@@ -64,7 +64,7 @@ def spot_pattern(F, dark, cellk=.085, kind="rosette", seed=1, v_min=.0, centre=N
     rule: rosettes open into rings only when a cell is >= 7 px; smaller cells fall back to solid spots so the
     coat reads as spotted instead of noisy at 128 px."""
     cell = max(4.0 * F.px, F.s * cellk)
-    ring = kind == "rosette" and cell >= 7 * F.px
+    ring = kind in ("rosette", "broken") and cell >= 7 * F.px
     inner = centre
 
     def pat(px, py, b):
@@ -83,6 +83,11 @@ def spot_pattern(F, dark, cellk=.085, kind="rosette", seed=1, v_min=.0, centre=N
                 best = min(best, d)
         if ring:
             if .17 < best < .33:
+                if kind == "broken":
+                    # rule: leopard rosettes are BROKEN rings (3-4 dark arcs) - a gap where the angle hits a lobe
+                    a = math.atan2(gy - cy - oy * .5, gx - cx - ox * .5)
+                    if math.sin(a * 3 + (cx * 7 + cy * 3)) > .5:
+                        return inner(b) if inner else scale(b, .84)
                 return dark
             if best <= .17:
                 return inner(b) if inner else scale(b, .88)
@@ -189,17 +194,18 @@ def draw_leopard(cv, ctx, inst):
         dark = (70, 70, 74)
     if inst.color in ("brown",):
         dark = (30, 22, 18)
-    kind = "solid" if cheetah else "rosette"
-    cell = .065 if cheetah else (.1 if jaguar else .085)
+    kind = "solid" if cheetah else ("rosette" if jaguar else "broken")
+    # rule: leopard rosettes must be big enough (>= 7 px cells) to open into rings, or the coat reads as cheetah dots
+    cell = .065 if cheetah else (.13 if jaguar else .12)
     spots = spot_pattern(F, dark, cell, kind, seed=inst.k * 3 + 2, v_min=.06,
-                         centre=(lambda b: scale(b, .82)) if (jaguar or snow) else None)
+                         centre=(lambda b: mix(scale(b, .8), (200, 110, 30), .25)) if not cheetah else None)
     pat = chain(fur(F, .1, 7), body_belly(F, base, belly, .4, .5), spots)
     far = scale(base, .68)
     farpat = chain(lambda px, py, b: far, spots)
-    L = 1.12 if cheetah else (.92 if jaguar else 1.0)      # rule: cheetah = long legs, jaguar = stocky
+    L = 1.12 if cheetah else (.84 if jaguar else .86)      # rule: cheetah = long legs, leopard/jaguar = short and stocky
     T = 1.35 if snow else 1.0                              # rule: snow leopards carry a thick long tail
-    hr0 = .095 if cheetah else (.12 if jaguar else .11)
-    fit(F, -.94, .68, .42 * L + .32 + hr0 * .9 + .03)
+    hr0 = .095 if cheetah else (.13 if jaguar else .125)
+    fit(F, -.94, .68 if cheetah else .73, .42 * L + .32 + hr0 * .9 + .03)
     # tail: long, low, curling up; dark tip
     F.taper([(-.5, .6), (-.64, .5), (-.74, .38), (-.84, .32), (-.9, .38)], .028 * T, .026 * T, base, spots)
     F.ell(-.9, .4, .026 * T, .03 * T, dark)
@@ -210,23 +216,24 @@ def draw_leopard(cv, ctx, inst):
     F.leg((.3, lv), (.31, .22 * L), .33, .055, .038, far, pattern=farpat)
     F.leg((-.36, lv + .02), (-.43, .24 * L), -.37, .062, .038, far, pattern=farpat)
     # body: lean in the cheetah, heavy in the jaguar
-    k = 1.0 if cheetah else (1.3 if jaguar else 1.18)    # rule: a deep chest keeps the cat from looking stick-like
+    k = 1.0 if cheetah else (1.3 if jaguar else 1.22)    # rule: a deep chest keeps the cat from looking stick-like
     by = lv + .1
     F.blob([("e", -.34, by + .07, .16 * k, .15 * k), ("c", -.34, by + .07, .25, by + .09, .14 * k),
             ("e", .27, by + .09, .15 * k, .17 * k), ("c", .3, by + .13, .44, by + .2, .1 * k)], base, pat)
-    hy = by + .22
-    hr = .095 if cheetah else (.12 if jaguar else .11)     # rule: cheetah head small and round
-    F.ell(.52, hy, hr, hr * .92, base, pattern=chain(fur(F, .1, 9), spots))
-    F.ell(.6, hy - .05, .06, .05, belly)
-    F.ell(.64, hy - .03, .02, .016, (70, 45, 40))
+    hy = by + (.22 if cheetah else .2)
+    hx = 0 if cheetah else .05     # rule: leopard carries its broad head lower and further forward, clear of the chest
+    hr = .095 if cheetah else (.13 if jaguar else .125)    # rule: cheetah head small and round, leopard head broad
+    F.ell(.52 + hx, hy, hr, hr * .92, base, pattern=chain(fur(F, .1, 9), spots))
+    F.ell(.6 + hx, hy - .05, .06, .05, belly)
+    F.ell(.64 + hx, hy - .03, .02, .016, (70, 45, 40))
     for du, sh in ((-.06, .8), (0, 1.0)):
-        F.ell(.46 + du, hy + hr * .9, .03, .03, scale(base, sh))
-        F.ell(.46 + du, hy + hr * .9, .015, .015, dark, lit=False)
-    F.dot(.57, hy + .03, .017, (200, 160, 60) if not panther else (220, 190, 70))
-    F.dot(.575, hy + .03, .009, EYE)
+        F.ell(.46 + du + hx, hy + hr * .9, .03, .03, scale(base, sh))
+        F.ell(.46 + du + hx, hy + hr * .9, .015, .015, dark, lit=False)
+    F.dot(.57 + hx, hy + .03, .017, (200, 160, 60) if not panther else (220, 190, 70))
+    F.dot(.575 + hx, hy + .03, .009, EYE)
     if cheetah:
         # rule: black "tear lines" from the eye to the mouth mark a cheetah
-        F.cap(.575, hy + .015, .6, hy - .08, .011, dark, lit=False)
+        F.cap(.575 + hx, hy + .015, .6 + hx, hy - .08, .011, dark, lit=False)
     # near legs
     F.leg((.33, lv), (.34, .22 * L), .37, .058, .04, base, pattern=spots)
     F.leg((-.3, lv + .02), (-.36, .24 * L), -.31, .065, .04, base, pattern=spots)
@@ -970,20 +977,23 @@ def draw_lizard(cv, ctx, inst):
     pat = chain(body_belly(F, base, belly, .1, .2), spots)
     far = scale(base, .7)
     # far legs: splayed, elbows up (rule: the sprawling bent legs say reptile)
-    F.taper([(.24, .14), (.34, .2), (.4, .02)], .035, .028, far)
-    F.taper([(-.28, .14), (-.4, .2), (-.46, .02)], .04, .03, far)
+    # rule: elbows/knees stay at body height and the feet plant OUT to the side - knees raised above the back read
+    # as a grasshopper
+    F.taper([(.24, .12), (.33, .12), (.37, .01)], .035, .026, far)
+    F.taper([(-.28, .12), (-.38, .12), (-.43, .01)], .04, .028, far)
     # long tapering tail
     F.taper([(-.3, .15), (-.55, .11), (-.78, .07), (-1.0, .04)], .075, .012, base, pat)
     # rule: a spindle body (fat middle, thin neck) + a distinct wedge head lifted on the neck; an even tube body
     # with the head at the end read as a dachshund / alligator once recoloured (brown lizard p=.05)
     F.blob([("e", -.04, .16, .34, .11), ("c", .26, .17, .4, .22, .05), ("e", .48, .25, .11, .075),
             ("c", .5, .24, .66, .2, .035)], base, pat)
-    F.cap(-.3, .25, .3, .25, .02, scale(base, .7), lit=False)          # dark dorsal stripe
+    for i in range(7):                                                  # row of dark dorsal blotches
+        F.ell(-.27 + i * .09, .235 + .012 * math.sin(i), .028, .014, scale(base, .62))
     if iguana:
         # rule: iguana = row of dorsal spikes and a dewlap under the chin
         for i in range(10):
             u = .38 - i * .09
-            F.poly([(u - .03, .27), (u + .03, .27), (u, .38 + .02 * (i % 2))], scale(base, .8), (0, 0, 1))
+            F.poly([(u - .03, .22), (u + .03, .22), (u, .33 + .02 * (i % 2))], scale(base, .8), (0, 0, 1))
         F.ell(.4, .1, .06, .07, mix(base, (220, 140, 80), .4))
     ey = .025 if not gecko else .04                     # rule: geckos have big bulging eyes
     F.dot(.5, .27, ey + .01, (220, 200, 90))
@@ -993,12 +1003,12 @@ def draw_lizard(cv, ctx, inst):
         red = (220, 50, 60)
         F.cap(.68, .15, .78, .15, .006, red, lit=False)
     # near legs
-    F.taper([(.22, .13), (.36, .21), (.42, .02)], .04, .03, base)
-    F.taper([(-.26, .13), (-.4, .21), (-.44, .02)], .045, .032, base)
-    for u in (.43, -.43):
-        r = .03 if gecko else .02
-        for d in (-.04, 0, .04):
-            F.dot(u + d, .02, r, scale(base, .85))
+    F.taper([(.22, .12), (.34, .12), (.39, .01)], .04, .028, base)
+    F.taper([(-.26, .12), (-.37, .12), (-.41, .01)], .045, .03, base)
+    for u in (.39, -.41):
+        r = .03 if gecko else .016
+        for d in (-.05, -.015, .02, .05):     # rule: long splayed toes fanned out on the ground
+            F.cap(u, .015, u + d * 1.3, .0, r, scale(base, .85))
 
 
 # ================================================================ chameleon
@@ -1110,20 +1120,23 @@ def draw_bison(cv, ctx, inst):
     pat = shag
     F.ell(-.6, .55, .02, .05, scale(base, .5))
     F.taper([(-.55, .7), (-.6, .58), (-.6, .52)], .012, .01, base)
-    F.leg((.2, .4), (.22, .18), .22, .06, .045, scale(cape, .8), HOOF, .03)
-    F.leg((-.36, .44), (-.4, .18), -.37, .055, .04, far, HOOF, .03)
+    # rule: short thick legs, the front ones wrapped in shaggy 'pantaloons' (long thin legs read as a horse)
+    F.leg((.2, .4), (.22, .16), .22, .075, .055, scale(cape, .8), HOOF, .035)
+    F.leg((-.36, .44), (-.4, .16), -.37, .07, .05, far, HOOF, .035)
     # massive hump over the shoulders, head hung low in front
     F.blob([("e", -.35, .56, .19, .18), ("c", -.35, .58, .1, .62, .17), ("e", .1, .66, .24, .3),
             ("e", .38, .5, .17, .2), ("e", .5, .42, .12, .14)], hind, pat)
+    # rule: one big dark shaggy mass joins hump, chest and head (the bison's woolly front half)
+    F.blob([("e", .3, .45, .2, .24), ("e", .18, .62, .2, .22)], cape, fur(F, .3, 7))
     F.ell(.47, .48, .12, .14, scale(cape, .85), pattern=fur(F, .3, 6))      # rule: a dark woolly face
-    F.ell(.47, .3, .08, .1, cape, pattern=fur(F, .3, 5))       # beard
+    F.ell(.47, .3, .1, .13, cape, pattern=fur(F, .3, 5))       # beard
     # short curved horns
     F.taper([(.44, .6), (.4, .66), (.42, .72), (.47, .74)], .028, .014, (34, 30, 30))
     F.dot(.52, .52, .02, (230, 220, 200))
     F.dot(.525, .52, .011, EYE)
     F.dot(.62, .38, .014, (20, 16, 16))
-    F.leg((.24, .4), (.26, .18), .27, .065, .048, cape, HOOF, .03, fur(F, .3, 8))
-    F.leg((-.31, .44), (-.34, .18), -.31, .06, .042, base, HOOF, .03)
+    F.leg((.24, .4), (.26, .16), .27, .08, .058, cape, HOOF, .035, fur(F, .3, 8))
+    F.leg((-.31, .44), (-.34, .16), -.31, .075, .052, base, HOOF, .035)
 
 
 # ================================================================ sloth (hanging from a branch)
@@ -1229,18 +1242,32 @@ def draw_hyena(cv, ctx, inst):
 def draw_capybara(cv, ctx, inst):
     F = Frame(cv, ctx, inst)
     base = coat(inst)
-    fit(F, -.52, .62, .8)
-    pat = fur(F, .2, 63)
+    fit(F, -.52, .66, .8)
+    seed = 63
+
+    def coarse(px, py, b):
+        # rule: coarse, wiry reddish fur = short dark vertical streaks (a smooth grey-brown hide reads as a hippo)
+        u, v = F.uv(px, py)
+        n = noise(u * 40, v * 9, seed)
+        return scale(b, .88) if n > .72 else lighter(b, .06) if n < .2 else b
+    pat = chain(fur(F, .2, 63), coarse)
     far = scale(base, .7)
-    F.cap(.25, .2, .26, .04, .06, far)
-    F.cap(-.3, .2, -.31, .04, .065, far)
-    # rule: a capybara is a hairy barrel with a big blunt box-shaped head, tiny ears and no tail
-    F.blob([("e", -.08, .4, .44, .3), ("c", .25, .48, .52, .48, .17), ("e", .53, .42, .09, .13)], base, pat)
-    F.ell(.58, .5, .04, .03, (40, 30, 26))
-    F.dot(.4, .6, .022, EYE)
-    F.ell(.3, .66, .035, .03, scale(base, .7))
-    F.cap(.29, .2, .3, .04, .064, base)
-    F.cap(-.25, .2, -.26, .04, .068, base)
+    F.cap(.25, .2, .26, .03, .05, far)
+    F.cap(-.3, .2, -.31, .03, .055, far)
+    # rule: a capybara is a hairy barrel (high rounded rump, no tail, no neck) with a LONG blunt box-shaped head held
+    # level - deep muzzle with a square end, eye and tiny round ears set high and far back on the head; a short round
+    # head on a fat body read as a hippopotamus
+    F.blob([("e", -.1, .4, .42, .3), ("e", -.3, .44, .22, .26), ("c", .2, .5, .44, .5, .17)], base, pat)
+    F.blob([("c", .3, .56, .55, .47, .13), ("e", .58, .44, .08, .11)], base, pat)
+    F.ell(.6, .38, .055, .05, scale(base, .8))                      # chin / lip
+    F.ell(.63, .5, .025, .02, (40, 30, 26))                          # nostril
+    F.dot(.4, .62, .02, EYE)
+    F.dot(.404, .626, .007, (220, 220, 220))
+    F.ell(.3, .7, .032, .03, scale(base, .65))                       # tiny round ear
+    F.cap(.29, .2, .3, .03, .055, base, pattern=pat)
+    F.cap(-.25, .2, -.26, .03, .06, base, pattern=pat)
+    for u in (.3, -.26):
+        F.ell(u + .015, .025, .045, .02, (60, 44, 34))
 
 
 # ================================================================ platypus
@@ -1413,8 +1440,8 @@ concept("bat", height=.18, aspect=2.2, row="sky", setting="field", animal=True, 
 concept("peacock", height=1.2, aspect=1.1, row="front", setting="field", animal=True, on_top=.5,
         default_color=(30, 96, 200), synonyms=["peafowl", "peahen"],
         natural_colors={"blue": (30, 96, 200), "white": (244, 242, 236)})(draw_peacock)
-concept("lizard", height=.08, aspect=3.0, row="front", setting="field", animal=True, on_top=.8,
-        default_color=(92, 160, 70), synonyms=["gecko", "iguana", "komodo dragon", "monitor lizard", "salamander", "newt",
+concept("lizard", height=.08, aspect=3.0, row="front", setting="desert", animal=True, on_top=.8,
+        default_color=(110, 175, 60), synonyms=["gecko", "iguana", "komodo dragon", "monitor lizard", "salamander", "newt",
                                                "skink"],
         natural_colors={"green": (92, 160, 70)})(draw_lizard)
 concept("chameleon", height=.25, aspect=1.5, row="front", setting="field", animal=True, on_top=.9,
@@ -1435,8 +1462,8 @@ concept("hyena", height=.85, aspect=1.24, row="mid", setting="field", animal=Tru
         default_color=(176, 150, 112), synonyms=["spotted hyena", "hyaena"],
         natural_colors={"brown": (150, 120, 85), "tan": (190, 160, 118)})(draw_hyena)
 concept("capybara", height=.6, aspect=1.43, row="front", setting="field", animal=True, on_top=.85,
-        default_color=(150, 108, 70), synonyms=[],
-        natural_colors={"brown": (150, 108, 70)})(draw_capybara)
+        default_color=(166, 110, 62), synonyms=[],
+        natural_colors={"brown": (166, 110, 62)})(draw_capybara)
 concept("platypus", height=.15, aspect=4.4, row="front", setting="field", animal=True, on_top=.8,
         default_color=(120, 82, 54), synonyms=["duck billed platypus", "duckbill platypus"],
         plurals={"platypus": "platypuses"})(draw_platypus)

@@ -33,6 +33,7 @@ A model is a list of `Part(fn, color, k=0, spec=.2, rough=.5, tex=None)`:
 - `color` sRGB 0-255. Each surface point takes the colour of the nearest part.
 - `k` > 0 blends this part smoothly into the union of the previous parts (smooth-min radius, in local units).
 - `spec` 0-1 specular strength, `rough` 0-1 (0.05 = glossy paint/glass, 0.9 = matte fur/leaves).
+- `emit` 0-1: the part glows with its own colour, ignoring light (screens, lamps, fire, neon).
 - `tex`: None (subtle noise), "fur", "leaves", "bark", "wood", "speckle", "tiles", "pores", "stone", "plaster".
 - `inst` (may be None) has `.word` (exact noun used, e.g. "puppy"), `.pose`, `.facing`, `.count`, `.k` (copy index).
 

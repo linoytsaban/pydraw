@@ -332,6 +332,11 @@ def draw_toilet(cv, ctx, inst):
     cv.ellipse(x, rim_y + h * .005, w * .32, h * .075, scale(c, .7))
     cv.ellipse(x, rim_y + h * .02, w * .26, h * .055, (150, 195, 220))
     cv.ellipse(x - w * .06, rim_y + h * .01, w * .08, h * .015, (215, 235, 245))
+    # rule: glazed porcelain = bright specular streaks on the bowl and tank toward the light, plus a contact shadow
+    sxd = 1 if ctx.L.d[0] >= 0 else -1
+    cv.capsule(x + sxd * w * .28, rim_y + h * .12, x + sxd * w * .2, rim_y + h * .3, max(u * .6, w * .025), (255, 255, 255), alpha=.55)
+    cv.capsule(x + sxd * w * .22 + sh, y - h * .95, x + sxd * w * .22 + sh, y - h * .62, max(u * .6, w * .02), (255, 255, 255), alpha=.4)
+    cv.ellipse(x + w * .03, y, w * .36, max(u, h * .025), (0, 0, 0), alpha=.18)
 
 
 # ---------------------------------------------------------------- electronics

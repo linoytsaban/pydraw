@@ -735,8 +735,12 @@ def draw_hat(cv, ctx, inst):
         kind, dflt = "cap", (40, 80, 170)
     elif "beret" in word:
         kind, dflt = "beret", (34, 32, 38)
-    else:
+    elif "top" in word:
         kind, dflt = "top", (34, 32, 38)
+    else:
+        # rule: a plain "hat" = the classic fedora (pinched crown, band, brim all round); a bare tall cylinder on a
+        # brim read as a cup
+        kind, dflt = "fedora", (120, 88, 60)
     c = color_of(inst, dflt)
     if kind == "cap":
         # rule: baseball cap = round low dome + a wide flat bill sticking out toward the facing side, button on top
@@ -796,8 +800,10 @@ def draw_hat(cv, ctx, inst):
         tops = [(x + rx * .92 * t, top + h * .11 * math.exp(-(t / .28) ** 2) + h * .14 * t ** 6) for t in [i / 8 - 1 for i in range(17)]]
         crown = [(x - rx, by - h * .02)] + tops + [(x + rx, by - h * .02)]
         if kind == "fedora":
-            crown = [(x - rx, by - h * .02), (x - rx * .85, top + h * .06), (x - rx * .3, top), (x, top + h * .08),
-                     (x + rx * .3, top), (x + rx * .85, top + h * .06), (x + rx, by - h * .02)]
+            # rule: fedora crown is LOW (about half the hat height) and tapers to a pinched, dented top
+            top = y - h * .7
+            crown = [(x - rx * 1.02, by - h * .02), (x - rx * .86, top + h * .08), (x - rx * .55, top + h * .01), (x - rx * .2, top + h * .03),
+                     (x, top + h * .1), (x + rx * .2, top + h * .03), (x + rx * .55, top + h * .01), (x + rx * .86, top + h * .08), (x + rx * 1.02, by - h * .02)]
         cv.poly(crown, cyl_shade(L, c, x, rx))
         cv.ellipse(x, by - h * .02, rx, bry * .4, cyl_shade(L, c, x, rx))
         cv.poly(quad(x - rx * .99, by - h * .16, x + rx * .99, by - h * .06), cyl_shade(L, band, x, rx))
@@ -1180,21 +1186,48 @@ def draw_shield(cv, ctx, inst):
 def draw_trophy(cv, ctx, inst):
     L, x, y, w, h = ctx.L, inst.x, inst.y, inst.w, inst.h
     c = color_of(inst)
+    side = 1 if L.d[0] >= 0 else -1
+
+    def metal(cx, rx, k=1.0):
+        # rule: polished metal = a banded reflection ramp across the form (dark edge, base, bright streak toward the
+        # light, mid, dark edge) instead of matte diffuse shading - that is what reads as gold/silver
+        stops = [(-1.0, scale(c, .45)), (-.55, scale(c, .85)), (-.15, c), (.3 * side, lighter(c, .65)), (.45 * side, lighter(c, .3)),
+                 (.75, scale(c, .7)), (1.0, scale(c, .4))]
+        stops.sort()
+
+        def f(px, py):
+            u = max(-1.0, min(1.0, (px - cx) / (rx or 1)))
+            for (u0, c0), (u1, c1) in zip(stops, stops[1:]):
+                if u <= u1:
+                    return scale(mix(c0, c1, (u - u0) / max(1e-6, u1 - u0)), k)
+            return scale(stops[-1][1], k)
+        return f
+    cv.ellipse(x + w * .04, y - h * .01, w * .4, h * .04, (0, 0, 0), alpha=.25)
     # handles: big ear loops either side (rule: two-handled cup on a stem + plinth = trophy)
-    for s in (-1, 1):
-        chain(cv, [(x + s * w * .3, y - h * .9), (x + s * w * .45, y - h * .88), (x + s * w * .48, y - h * .74),
-                   (x + s * w * .38, y - h * .62), (x + s * w * .2, y - h * .56)], lw(cv, w * .04), c, L)
-    lathe(cv, L, x, [(y - h, w * .36), (y - h * .85, w * .34), (y - h * .7, w * .29), (y - h * .58, w * .19), (y - h * .5, w * .07),
-                     (y - h * .4, w * .05), (y - h * .34, w * .08), (y - h * .3, w * .05), (y - h * .25, w * .16), (y - h * .22, w * .18)], c)
-    cv.ellipse(x, y - h, w * .36, h * .045, L.shade(scale(c, .6), 0, 1, .5))
-    cv.ellipse(x, y - h + h * .008, w * .3, h * .03, scale(c, .45))
-    # plinth
+    for s_ in (-1, 1):
+        chain(cv, [(x + s_ * w * .3, y - h * .9), (x + s_ * w * .45, y - h * .88), (x + s_ * w * .48, y - h * .74),
+                   (x + s_ * w * .38, y - h * .62), (x + s_ * w * .2, y - h * .56)], lw(cv, w * .045), c, L)
+    prof = [(y - h, w * .36), (y - h * .85, w * .34), (y - h * .7, w * .29), (y - h * .58, w * .19), (y - h * .5, w * .07),
+            (y - h * .4, w * .05), (y - h * .34, w * .08), (y - h * .3, w * .05), (y - h * .25, w * .16), (y - h * .22, w * .18)]
+    left = [(x - r, yy) for yy, r in prof]
+    right = [(x + r, yy) for yy, r in reversed(prof)]
+    cv.poly(left + right, metal(x, w * .36))
+    cv.ellipse(x, y - h, w * .36, h * .045, lighter(c, .3))
+    cv.ellipse(x, y - h + h * .008, w * .32, h * .032, scale(c, .45))
+    # embossed star on the cup
+    sx, sy, R = x, y - h * .8, w * .09
+    star = [(sx + math.cos(-math.pi / 2 + k * math.pi / 5) * (R if k % 2 == 0 else R * .45),
+             sy + math.sin(-math.pi / 2 + k * math.pi / 5) * (R if k % 2 == 0 else R * .45)) for k in range(10)]
+    cv.poly([(px + side * R * .12, py + R * .12) for px, py in star], scale(c, .55))
+    cv.poly(star, lighter(c, .45))
+    # plinth: dark polished wood with a lit top edge and a brass plate
     base = (55, 40, 32)
     cv.poly(quad(x - w * .3, y - h * .22, x + w * .3, y), cyl_shade(L, base, x, w * .3))
+    cv.poly(quad(x - w * .3, y - h * .22, x + w * .3, y - h * .205), lighter(base, .35))
     cv.poly(quad(x - w * .34, y - h * .05, x + w * .34, y), cyl_shade(L, scale(base, .8), x, w * .34))
-    cv.poly(quad(x - w * .14, y - h * .17, x + w * .14, y - h * .09), L.shade(lighter(c, .2), 0, 0, 1))
-    hx = x - w * .16 if L.d[0] >= 0 else x + w * .16
-    cv.capsule(hx, y - h * .94, hx * .7 + x * .3, y - h * .66, lw(cv, w * .03), (255, 250, 220), alpha=.6)
+    cv.poly(quad(x - w * .14, y - h * .17, x + w * .14, y - h * .09), metal(x, w * .14))
+    hx = x - w * .16 * side
+    cv.ellipse(x + side * w * .1, y - h * .82, w * .03, h * .06, (255, 252, 230), alpha=.85)
 
 
 # ---------------------------------------------------------------- kitchen
@@ -1286,20 +1319,28 @@ def draw_chopsticks(cv, ctx, inst):
     c = color_of(inst)
     f = facing(inst)
     P = lambda u_, v: (x + f * u_ * w, y - v * h)
-    # little ceramic rest under the thick ends
-    rx_, ry_ = P(-.28, .4)
-    lit_ellipse(cv, L, rx_, ry_ + h * .12, w * .06, h * .2, (240, 240, 235))
-    # rule: two long sticks, nearly parallel, tapering from a lacquered end to fine tips = chopsticks
-    for (u0, v0), (u1, v1) in (((-.48, .78), (.48, .96)), ((-.48, .3), (.47, .7))):   # rule: tips converge (pinch)
+    # rule: two long, THIN sticks (about 30x longer than thick) lying side by side and converging toward fine tips,
+    # their square back ends resting on a small ceramic rest, with gold lacquer bands near the back. Thick tapered
+    # sticks read as a baseball bat
+    rx_, ry_ = P(-.3, .32)
+    cv.ellipse(rx_, y - h * .04, w * .05, h * .1, (0, 0, 0), alpha=.2)
+    cv.poly(rrect(rx_ - w * .045, ry_ - h * .05, rx_ + w * .045, y - h * .02, h * .12), L.shade((236, 236, 230), 0, -.4, .9))
+    cv.ellipse(rx_, ry_ - h * .02, w * .025, h * .06, (90, 120, 170))
+    for (u0, v0), (u1, v1) in (((-.48, .62), (.48, .38)), ((-.46, .44), (.48, .16))):   # rule: tips converge (pinch)
         ax, ay = P(u0, v0)
         bx, by = P(u1, v1)
-        n = 6
-        for i in range(n):
-            t0, t1 = i / n, (i + 1) / n
-            r = h * (.13 - .08 * t0)
+        cv.capsule(ax, ay + h * .22, bx, by + h * .12, lw(cv, h * .04, .5), (0, 0, 0), alpha=.18)    # cast shadow
+        n = 8
+        for k in range(n):
+            t0, t1 = k / n, (k + 1) / n
+            r = h * (.075 - .05 * t0)
             p0 = (ax + (bx - ax) * t0, ay + (by - ay) * t0)
             p1 = (ax + (bx - ax) * t1, ay + (by - ay) * t1)
-            lit_capsule(cv, L, p0[0], p0[1], p1[0], p1[1], lw(cv, r, .5), c if t0 > .15 else scale(c, .55))
+            lit_capsule(cv, L, p0[0], p0[1], p1[0], p1[1], lw(cv, r, .5), c)
+        for t in (.12, .2):
+            px, py = ax + (bx - ax) * t, ay + (by - ay) * t
+            cv.capsule(px - f * w * .006, py - h * .07, px + f * w * .006, py + h * .07, lw(cv, w * .005, .5), (230, 190, 70))
+
 
 
 def draw_lightbulb(cv, ctx, inst):
@@ -1417,7 +1458,7 @@ concept("frying pan", height=.08, aspect=2.3, row="front", setting="table", on_t
         synonyms=["pan", "skillet", "frypan", "fry pan", "saute pan", "cast iron pan", "cast iron skillet"])(draw_frying_pan)
 concept("plate", height=.07, aspect=2.6, row="front", setting="table", on_top=.5, default_color=(244, 244, 240),
         synonyms=["dinner plate", "dish plate", "side plate", "empty plate", "ceramic plate"])(draw_plate)
-concept("chopsticks", height=.07, aspect=2.6, row="front", setting="table", on_top=1.0, default_color=(185, 45, 40),
+concept("chopsticks", height=.05, aspect=4.4, row="front", setting="table", on_top=1.0, default_color=(185, 45, 40),
         synonyms=["chopstick", "pair of chopsticks"])(draw_chopsticks)
 concept("lightbulb", height=.12, aspect=.62, row="front", setting="table", on_top=1.0, default_color=(255, 244, 190),
         synonyms=["light bulb", "bulb", "lamp bulb", "edison bulb", "incandescent bulb", "electric bulb"])(draw_lightbulb)
