@@ -72,4 +72,4 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   + expressions after v11.
 - v12 = variation layer on by default (variants, arbitrary colours, time/season/setting, framing, mood; neutral light when colours named).
   v12: geneval 4-seed .949, parti .330, aes 6.55; same code variation=0 (v12n): geneval .952, parti .358 (best). dev150: .393 vs .388.
-  diversity (mean pairwise L1 of 4 seeds): .036 -> .075. Report v3 published. Space still on v11 code (update needs user OK).
+  diversity (mean pairwise L1 of 4 seeds): .036 -> .075. Report v3 published. Space updated to v12 (variation slider + 4 variations button), smoke-tested live.
