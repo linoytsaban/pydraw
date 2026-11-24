@@ -492,7 +492,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 elif place in ("water", "beach", "lake", "sea", "river") and KX.get("water", "1") == "1":
                     # rule: water is a dark, glossy surface; the sky reflection is added after lighting (below);
                     # a beach is sand near the camera and sea beyond a shoreline
-                    shore = (q[:, 2] < (1.4 * upm * (1 + .15 * S.noise3(q * np.array([2, 0, 2]) / max(upm, 1e-3), seed)))) if place == "beach" else np.zeros(len(q), bool)
+                    # rule: the shoreline runs behind the subjects, so things on a beach stand on sand
+                    zsh = (max([o.base[2] + o.scale * .6 for o in objs if o.base[1] < .05 * o.scale] or [0]) + 1.4 * upm)
+                    shore = (q[:, 2] < (zsh * (1 + .06 * S.noise3(q * np.array([2, 0, 2]) / max(upm, 1e-3), seed)))) if place == "beach" else np.zeros(len(q), bool)
                     a_ = np.tile(lin((30, 70, 90)), (len(q), 1))
                     a_[shore] = lin((205, 185, 145)) * (0.85 + .25 * S.noise3(q[shore] * 40 / max(upm, 1e-3), seed))[:, None]
                     alb[g] = a_
