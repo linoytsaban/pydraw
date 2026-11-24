@@ -17,7 +17,7 @@ def fmt(v, p=3):
 
 table_rows = "".join(
     "<tr><td>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td></tr>" % (
-        esc(r["name"]), r["rules"] or "-", r["concepts"] or "-", fmt(r["geneval"]), fmt(r["diverse_heldout"]), fmt(r["parti"]),
+        esc(r["name"] if r["name"] != "v12n" else "v12, variation off"), r["rules"] or "-", r["concepts"] or "-", fmt(r["geneval"]), fmt(r["diverse_heldout"]), fmt(r["parti"]),
         fmt(r["aes_parti"] or r["aes_diverse"], 2), fmt(r["secs"], 2)) for r in order)
 if ref:
     table_rows += "<tr class=ref><td>SD 1.5 (reference)</td><td class=n>0 (weights)</td><td class=n>-</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>%s</td><td class=n>GPU</td></tr>" % (
@@ -44,6 +44,7 @@ out = (tpl.replace("{{TITLE}}", esc(N["title"])).replace("{{LEDE}}", N["lede"]).
        .replace("{{TABLE}}", table_rows).replace("{{CHART}}", chart_data).replace("{{GAL_HEAD}}", gal_head)
        .replace("{{GAL_ROWS}}", gal_rows).replace("{{STYLES}}", style_cells).replace("{{RULE_BARS}}", rule_bars)
        .replace("{{TOTAL_RULES}}", str(total_rules)).replace("{{TRY}}", N["try"]).replace("{{FINDINGS}}", N["findings"])
+       .replace("{{VARIATION}}", open(os.path.join(HERE, "out", "variation_rows.html")).read() if os.path.exists(os.path.join(HERE, "out", "variation_rows.html")) else "")
        .replace("{{METHOD}}", N["method"]).replace("{{GAPS}}", N["gaps"]).replace("{{NOTES}}", N["notes"]))
 open(os.path.join(HERE, "out", "pydraw_report.html"), "w").write(out)
 print("wrote", os.path.join(HERE, "out", "pydraw_report.html"), len(out) // 1024, "KB")
