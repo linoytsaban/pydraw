@@ -14,6 +14,17 @@ def init(code):
     with contextlib.redirect_stderr(io.StringIO()):
         from pydraw import plot
     _plot = plot
+    if os.environ.get("RENDERER") == "3d":
+        # 3D renderer: adapt the PIL result to the pydraw Image interface used below
+        from pydraw3d import plot3d
+
+        class _Img:
+            def __init__(self, im):
+                self.im, self.scene, self.trace = im, im.info.get("scene", {}), im.info.get("trace", [])
+
+            def save(self, path):
+                self.im.save(path)
+        _plot = lambda prompt, seed=0, size=512, style=None: _Img(plot3d(prompt, seed=seed, size=size))
 
 
 def job(args):
