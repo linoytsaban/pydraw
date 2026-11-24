@@ -607,7 +607,13 @@ def layout(scene, W, H, rng, trace):
             trace.append("layout: %s sits on %s at y=%.0f" % (it.concept, it.bound.concept, it.y))
         elif it.rel in ("behind", "in_front_of") and it.bound is not None and hasattr(it.bound, "x"):
             b = it.bound
-            it.x = b.x + (b.w * .3 + it.w * .25) * (1 if it.k % 2 == 0 else -1)
+            sib = [o for o in ground if o.bound is b and o.rel == it.rel]
+            if len(sib) > 1:   # rule: several things in front of / behind one thing spread out in a row
+                j = sib.index(it)
+                span = sum(o.w for o in sib) * 1.1
+                it.x = b.x - span / 2 + (j + .5) * span / len(sib)
+            else:
+                it.x = b.x + (b.w * .3 + it.w * .25) * (1 if it.k % 2 == 0 else -1)
     for s, rel, o in order:
         A = [it for it in insts if it.ent == s and hasattr(it, "x")]
         B = [it for it in insts if it.ent == o and hasattr(it, "x")]
