@@ -349,7 +349,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             scales.append((it.h * Z / f) / max(.01, it.world_h))
     upm = float(np.median(scales)) if scales else cam / 1.6     # world units per metre
     for it in order:
-        if it.bound is not None and id(it.bound) in placed:
+        if it.bound is not None and it.rel == "on" and id(it.bound) in placed:
             Z = placed[id(it.bound)]
         elif getattr(it, "pose", None) != "flying" and it.y > y0 + .5:
             Z = f * cam / (it.y - y0)
@@ -371,7 +371,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         # rule: only side-view things (animals, vehicles) flip for "facing left"; front-facing models (screens, books) never show their back
         yaw = (math.pi if side and getattr(it, "facing", None) == "left" else 0.0) + (-.55 if getattr(it, "facing", None) == "left" else .55) * (1 if side else 0)
         yaw += rng.uniform(-.15, .15)
-        objs.append(Obj(parts, (X, max(0.0, Yb) if it.bound is None else Yb, Z), Hw, yaw, it.concept, aspect))
+        objs.append(Obj(parts, (X, max(0.0, Yb) if (it.bound is None or it.rel != "on") else Yb, Z), Hw, yaw, it.concept, aspect))
         objs[-1].col = col
         objs[-1].target = COLORS[cname] if (cname in COLORS and e.get("color_explicit", True)) else None
         objs[-1].cname = cname
