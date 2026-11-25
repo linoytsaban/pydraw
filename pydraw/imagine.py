@@ -224,10 +224,11 @@ def _mark(plan, head_toks, pos, **kw):
     return d
 
 
-def _stuff_at(toks, j):
-    """(skin, word, length) of a stuff phrase at j ("ice cream", "swiss cheese", "white chocolate", "lego bricks")."""
+def _stuff_at(toks, j, made=True):
+    """(skin, word, length) of a stuff phrase at j ("ice cream", "swiss cheese", "white chocolate", "lego bricks").
+    made=False (adjective use): two-word stuff phrases are left to the parser ("stained glass window" is a style)."""
     two = " ".join(toks[j:j + 2])
-    if two in ("white chocolate", "dark chocolate", "milk chocolate", "ice cream", "cotton candy", "swiss cheese",
+    if made and two in ("white chocolate", "dark chocolate", "milk chocolate", "ice cream", "cotton candy", "swiss cheese",
                "stained glass", "sea glass", "lego bricks", "lego blocks", "candy canes", "gummy bears", "jelly beans",
                "playing cards", "fallen leaves", "autumn leaves", "pure gold", "solid gold"):
         sk = {"white chocolate": "white chocolate", "dark chocolate": "chocolate", "milk chocolate": "chocolate",
@@ -255,6 +256,8 @@ def _pre(toks, plan, trace):
             while j < len(out) and out[j] in ("of", "from", "out", "with", "entirely", "completely", "purely", "only"):
                 j += 1
             nb = _noun_before(out, i) or (_noun_before(out, i - 1) if out[i - 1] in ("is", "was", "all") else None)
+            if nb and out[nb[0] + nb[1] - 1] in PART_WORDS or (nb and out[nb[0] + nb[1] - 1] in U.OBJECT_PARTS):
+                nb = None   # rule: "a mane made of rope" describes a part; the parser's part rules handle it
             if t == "shaped" or not nb:
                 i += 1
                 continue
@@ -344,8 +347,8 @@ def _pre(toks, plan, trace):
     # --- (1b) "a Y X": stuff adjunct before a noun
     i = 0
     while i < len(out) - 1:
-        st = _stuff_at(out, i)
-        if st and out[i] not in NOT_ADJUNCT and not (i > 0 and out[i - 1] in ("of", "with", "made", "and")):
+        st = _stuff_at(out, i, made=False)
+        if st and out[i] not in NOT_ADJUNCT and not (i > 0 and out[i - 1] in ("stained", "sea", "cotton", "milk", "dark", "white")) and not (i + 1 < len(out) and " ".join(out[i:i + 2]) in ("ice cream", "stained glass", "cotton candy")) and not (i > 0 and out[i - 1] in ("of", "with", "made", "and")):
             skin, word, ln = st
             na = _noun_after(out, i + ln)
             if na and na[0] == i + ln:
@@ -645,6 +648,10 @@ def _post(scene, plan, trace):
     for p in sorted(plan, key=lambda d: d["pos"]):
         used = used_by.setdefault(p["op"], set())
         k = _find(scene, p["head"], set(used))
+        if k is None and p["op"] == "skin" and p.get("adjunct"):
+            # rule: "a wooden toy horse": the stuff word belongs to the next drawn thing even if the noun right after
+            # it was folded into a compound
+            k = next((j for j, e in enumerate(ents) if j not in used and not (e.get("imagine") or {}).get("skin")), None)
         if k is None:
             trace.append("imagine: no entity for '%s' (%s)" % (p["head"], p["op"]))
             continue

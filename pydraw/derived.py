@@ -9,8 +9,9 @@ def _sprite_draw(aspect, animal):
     def draw(cv, ctx, inst):
         from pydraw3d.sprite import render_sprite, blit
         from pydraw3d.models import MODELS
-        from .kit import color_of
-        c = color_of(inst)
+        from .understanding import COLORS
+        # rule: only a named colour recolours a derived model (its parts keep their own colours otherwise)
+        c = COLORS.get(inst.color) if getattr(inst, "color", None) in COLORS else None
         fn, asp = MODELS[inst.concept]
         parts = fn(c, inst)
         side = asp > 1.05 and animal
