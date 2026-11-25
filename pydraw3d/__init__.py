@@ -17,11 +17,16 @@ from pydraw.layout import layout
 from pydraw.variation import vary
 from . import sdf as S
 from .models import MODELS, fallback, load_all as _load_models
+from . import accel as _accel
 _load_models()
 from .families import load_all as _load_families
 _load_families()
 
 __all__ = ["plot3d"]
+import os as _os
+ACCEL = "accel=0" not in _os.environ.get("PYDRAW3D_EXP", "")   # dev switch: accel=0 = original brute-force SDF evaluation
+SHADOW_MARGIN = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "").split(",") if "=" in kv).get("shm", .4))
+AO_MARGIN = 1.5 if not ACCEL else .3   # rule (speed): AO probes reach .15 x scale; parts farther than that cannot occlude
 
 SKIES = {   # zenith, horizon, sun colour, sun intensity, ambient
     "day": ((70, 130, 215), (190, 215, 235), (255, 244, 225), 3.0, .9),
@@ -48,8 +53,29 @@ class Obj:
     def local(self, P):
         return S.rot_y((P - self.base) / self.scale, -self.yaw)
 
-    def dist(self, P):
+    def dist(self, P, margin=None):
         q = self.local(P)
+        if margin is not None and ACCEL:
+            # rule (speed): tight object/part boxes (pydraw3d/accel.py); exact SDF only within `margin` of a box
+            if not hasattr(self, "pbox"):
+                _accel.compute_bounds(self)
+            res = None
+            if self.box is not None:
+                bd = _accel.box_dist(q, *self.box)
+                ex = bd < margin
+                if not ex.all():
+                    res = bd.astype(np.float64)
+                    if not ex.any():
+                        return res * self.scale
+                    q = q[ex]
+            vals = _accel.part_values(self, q, margin)
+            d = None
+            for pt, e in zip(self.parts, vals):
+                d = e if d is None else S.smin(d, e, pt.k)
+            if res is None:
+                return d * self.scale
+            res[ex] = d
+            return res * self.scale
         d = None
         for pt in self.parts:
             e = pt.fn(q)
@@ -58,7 +84,10 @@ class Obj:
 
     def part_index(self, P):
         q = self.local(P)
-        ds = np.stack([pt.fn(q) for pt in self.parts], -1)
+        if ACCEL and hasattr(self, "pbox"):
+            ds = np.stack(_accel.part_values(self, q, .05), -1)
+        else:
+            ds = np.stack([pt.fn(q) for pt in self.parts], -1)
         return ds.argmin(-1), q
 
 
@@ -97,7 +126,7 @@ class Scene3D:
             # extent so penumbras (which read d) are not darkened by the bounding sphere
             dk = db.copy()
             if near.any():
-                dk[near] = o.dist(P[near])
+                dk[near] = o.dist(P[near], margin)
             better = dk < d
             d = np.where(better, dk, d)
             ids[better] = k
@@ -135,6 +164,8 @@ def normals(scene, P, eps):
 
 
 def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
+    if ACCEL:
+        return _accel.soft_shadow(scene, P, L, tmax, scl, k, steps, margin=SHADOW_MARGIN)
     # rule: shadow rays step in units of the object scale (not scene depth) so surfaces don't shadow themselves
     res = np.ones(len(P))
     t = np.full(len(P), .08 * scl)
@@ -151,7 +182,7 @@ def ambient_occ(scene, P, N, scale):
     occ, w = 0.0, 1.0
     for i in range(1, 6):
         h = scale * .03 * i
-        occ = occ + w * np.maximum(h - scene.dist(P + N * h, margin=1.5), 0)
+        occ = occ + w * np.maximum(h - scene.dist(P + N * h, margin=AO_MARGIN), 0)
         w *= .7
     return np.clip(1 - 3.0 * occ / scale / .03 / 5, 0, 1)
 
