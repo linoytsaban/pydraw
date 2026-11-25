@@ -303,3 +303,23 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   wall glow. Hooks: parse (2 lines), layout info_override + close-up fit, compose draw, pixel restamp, plot3d model.
 - read.py + bench/text_legibility.py: locate by diff vs PYDRAW_TEXT=0 render, binarise the IMAGE (2-means) or the
   change mask ("shape"), segment (component lines, local quadratic baseline), template-match against our own fonts.
+## wave 12 round 2: drawn textures, form shadows, framing (pixel renderer)
+- pydraw/pixeltex.py (knob tex=0, or tuft/bloom/ripple/sand/plank=0): grass = clean depth bands + drawn tufts
+  (v / w / 3- and 5-blade clumps, lighter tips) gathered in fbm-masked clumps, none near the horizon; flowers = 5-px
+  plus with an eye (near) / 2 px (far); water + beach sea = light-over-dark ripple dashes, longer near; beach sand =
+  short arced ripple strokes + shells; wood table tops / floors = flat boards, straight seams, a few grain strokes.
+  Marks go only on background pixels and are registered in cv.tex_keep so orphan/cluster cleanup leaves them.
+- pixelcraft.form_shadow (form=0): one body-level shadow per organic subject (animals, people, fruit; ids recorded in
+  compose as ctx.organic_ids): blurred mask = height, slope = normal, lit from the key side + above; the turned-away
+  part goes one band darker/cooler across all parts. On boxy things (sofa) it drew a wrong blob, hence organic only.
+- pixelcraft.ramp localcol (localcol=0): on organic subjects a shadow band keeps the local colour (cream dog's shade is
+  tan, not grey-lavender). Applied to every object first: a cabin's grey roof turned wall-brown, a sail hull-green.
+- pixelcraft.dark_rim (darkrim=0): dark subjects (median lum < 62) get a cool rim light inside the outline on the
+  lit side + top, so a black cat keeps its silhouette.
+- layout: perch rule (pydraw/perch.py, perch=0): animal on branch/bough/limb/twig/stick -> the perch is a horizontal
+  limb under its feet from the nearer frame edge (was: stick lying on the lawn, owl floating above). Leaves tried and
+  dropped (one object id -> cel banding merges them with bark into olive mud).
+- layout: "X flying a kite/balloon" -> the holder stands (actions.py gives the person pose=flying; fixed in layout).
+- layout: solo framing (solo=0, solo_k=.62): one entity, one instance, no framing word -> subject >= 62% of frame
+  height (chair, cactus, horse, cabin grow; lighthouse/castle limited by the top-margin fit).
+- parse regression 613/613 unchanged. Sheets: out/wave12_pixelcraft/pairs_round2.png (before = merged master).

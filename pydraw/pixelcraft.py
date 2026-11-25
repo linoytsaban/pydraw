@@ -38,9 +38,9 @@ LUM = np.array([.3, .59, .11])
 
 
 # ---------------------------------------------------------------- ramp
-def ramp(C):
-    """C: (k,3) cluster colours of one object (from cel banding). Returns the same bands re-tinted as a
-    hue-shifted ramp relative to the object's own value range."""
+def ramp(C, w=None):
+    """C: (k,3) cluster colours of one object (from cel banding), w: pixel count per cluster. Returns the same bands
+    re-tinted as a hue-shifted ramp relative to the object's own value range."""
     if not on("ramp") or len(C) < 2:
         return C
     s = knob("ramp", 1.0)
@@ -50,9 +50,24 @@ def ramp(C):
         return C
     mid = np.median(l)
     out = C.copy()
+    hsv = [colorsys.rgb_to_hsv(*(np.clip(c, 0, 255) / 255.0)) for c in C]
+    # the object's local colour = the most common clearly-coloured band
+    dom = None
+    if w is not None and on("localcol"):
+        cand = [(w[j], j) for j in range(len(C)) if hsv[j][1] > .15 and hsv[j][2] > .25]
+        if cand:
+            dom = hsv[max(cand)[1]]
     for j, c in enumerate(C):
-        h, sa, v = colorsys.rgb_to_hsv(*(np.clip(c, 0, 255) / 255.0))
+        h, sa, v = hsv[j]
+        r0 = (l[j] - mid) / max(1.0, (hi - lo) / 2)
+        if dom is not None and r0 < -.15 and sa < dom[1] * .7 and v > .08:
+            # rule (localcol): a shadow band keeps the object's local colour - a cream dog's shade is a deeper
+            # tan, not grey-lavender from the sky fill
+            h, sa = dom[0], max(sa, dom[1] * .9)
         if sa < .12 or v < .06:
+            if (h, sa) != hsv[j][:2]:
+                rr, gg, bb = colorsys.hsv_to_rgb(h, sa, v)
+                out[j] = (rr * 255, gg * 255, bb * 255)
             continue   # neutrals (greys, black noses, white bellies) stay neutral
         r = (l[j] - mid) / max(1.0, (hi - lo) / 2)
         r = max(-1.0, min(1.0, r))
@@ -92,6 +107,79 @@ def pixel_light(L, trace):
     L.sky_amount *= 1 - .5 * k
     L.ambient += .06 * k
     trace.append("pixelcraft: side key light (no pillow shading)")
+
+
+# ---------------------------------------------------------------- form shadow
+def form_shadow(A, I, light_dx, trace, only=None):
+    """rule (form shadow): an object gets ONE shadow shape from a body-level light test - the silhouette is
+    'inflated' (blurred mask = height, its slope = normal) and lit from the key side and above; the part turned
+    away (far side, underside, legs under the belly) is pushed one band darker and cooler, across all its parts
+    at once, instead of every capsule carrying its own little shading"""
+    if not on("form"):
+        return A
+    from scipy import ndimage
+    k = knob("form", 1.0)
+    sx = 1.0 if light_dx >= 0 else -1.0
+    Lv = np.array([sx * .62, -.62, .48])
+    Lv /= np.linalg.norm(Lv)
+    out = A.copy()
+    n = 0
+    ids, cnt = np.unique(I, return_counts=True)
+    for oid, c in zip(ids, cnt):
+        if oid == 0 or c < 300 or (only is not None and int(oid) not in only):
+            continue   # boxy man-made things have planar faces; their drawn shading already is the form
+        ys, xs = np.nonzero(I == oid)
+        y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+        sg = max(2.0, c ** .5 * .14)
+        pad = int(3 * sg) + 1
+        M = np.zeros((y1 - y0 + 2 * pad, x1 - x0 + 2 * pad))
+        sub = I[y0:y1, x0:x1] == oid
+        M[pad:-pad, pad:-pad] = sub
+        h = ndimage.gaussian_filter(M, sg)
+        gy, gx = np.gradient(h)
+        nz = np.maximum(h, 0) * .5 / sg + 1e-3
+        nx, ny = -gx * 1.0, -gy * 1.0
+        nn = np.sqrt(nx * nx + ny * ny + nz * nz)
+        d = (nx * Lv[0] + ny * Lv[1] + nz * Lv[2]) / nn
+        d = d[pad:-pad, pad:-pad]
+        sh = sub & (d < .12)
+        if sh.sum() < 8:
+            continue
+        reg = out[y0:y1, x0:x1]
+        X = reg[sh]
+        # one band darker, a little cooler
+        X = X * np.array([.8, .8, .86]) * (1 - .0 * k) + np.array([0, 0, 6])
+        reg[sh] = reg[sh] + (X - reg[sh]) * k
+        n += int(sh.sum())
+    trace.append("pixelcraft: body-level form shadow on %d px" % n)
+    return out
+
+
+def dark_rim(A, I, O, light_dx, night, trace):
+    """rule (dark subjects): a dark object (black cat, crow, tyre) would lose its outline against itself, so its
+    silhouette is drawn with a cool rim light - the pixel just inside the outline on the lit side and top"""
+    if not on("darkrim"):
+        return A
+    out = A.copy()
+    lum = A @ LUM
+    sx = 1 if light_dx >= 0 else -1
+    key = np.array([150, 170, 225.]) if not night else np.array([120, 140, 210.])
+    n = 0
+    ids, cnt = np.unique(I, return_counts=True)
+    dark = set(int(k) for k, c in zip(ids, cnt) if k and c >= 60 and np.median(lum[(I == k) & ~O]) < 62) if len(ids) else set()
+    if not dark:
+        return A
+    D = np.isin(I, list(dark)) & ~O
+    hit = np.zeros(I.shape, bool)
+    for dy, dx in ((0, sx), (-1, 0), (-1, sx)):
+        # pixel inside whose neighbour toward the light is outline of the same object
+        nb_o = _shift(O, dy, dx, False)
+        nb_i = _shift(I, dy, dx, -1)
+        hit |= D & nb_o & (nb_i == I)
+    out[hit] = A[hit] + (key - A[hit]) * .33
+    n = int(hit.sum())
+    trace.append("pixelcraft: cool rim light on %d px of dark subjects" % n)
+    return out
 
 
 # ---------------------------------------------------------------- helpers
@@ -300,7 +388,7 @@ def selout_colors(A, I, O, light_dx, night):
 
 
 # ---------------------------------------------------------------- clusters
-def clusters(A, I, trace, obj_n=4, bg_n=10, thr=44.0):
+def clusters(A, I, trace, obj_n=4, bg_n=10, thr=44.0, keep=None):
     """rule: no stray pixels: a connected same-colour cluster of <= obj_n px inside an object (<= bg_n px in the
     background) is repainted with the colour that surrounds it - when the two are close in value; high-contrast
     specks are features (eyes, stars, flowers, buttons) and stay"""
@@ -317,6 +405,10 @@ def clusters(A, I, trace, obj_n=4, bg_n=10, thr=44.0):
     bgn = int(knob("clus_bg", bg_n))
     obn = int(knob("clus_obj", obj_n))
     comb = key * 4096 + I
+    K = np.zeros(I.shape, bool)
+    if keep:
+        ky, kx = np.array(list(keep)).T
+        K[ky, kx] = True
     for pas in range(2):
         vals, inv, cnt = np.unique(comb, return_inverse=True, return_counts=True)
         inv = inv.reshape(I.shape)
@@ -341,6 +433,8 @@ def clusters(A, I, trace, obj_n=4, bg_n=10, thr=44.0):
                 y0, y1 = max(0, s[0].start - 1), min(H, s[0].stop + 1)
                 x0, x1 = max(0, s[1].start - 1), min(W, s[1].stop + 1)
                 cm = lab[y0:y1, x0:x1] == c
+                if K[y0:y1, x0:x1][cm].any():
+                    continue   # a drawn texture mark (tuft, flower, ripple), not a speck
                 ring = ndimage.binary_dilation(cm, st4) & ~cm & (I[y0:y1, x0:x1] == oid)
                 if ring.sum() < 2:
                     continue

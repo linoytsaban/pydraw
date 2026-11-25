@@ -190,6 +190,9 @@ def hills(cv, ctx, rng, color, layers=((-.05, .045, .55), (-.012, .03, .3)), rid
 def ground_plane(cv, ctx, near, far, seed=9, grain=.35, freq=1.0):
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     f = 128.0 / H * freq
+    from . import pixeltex
+    if near[1] > near[0] and pixeltex.active(cv, "tuft"):
+        grain = 0.0   # rule (pixel art): grass ground is clean depth bands; texture comes from drawn tufts
 
     def gnd(x, y):
         t = (y - y0) / (H - y0)
@@ -371,11 +374,16 @@ def beach(cv, ctx, scene, rng, trace, insts=()):
     cv.ellipse(hx, y0 + u, W * .22, H * .035, L.ground(mix((80, 120, 90), hor, .55)))
     cv.rows(y0 + u, y0 + 2 * u + 1, lambda x, y: L.ground(mix(deep, hor, .3)))
     sx = ctx.sun[0]
+    from . import pixeltex
+    _ptex_ripple = pixeltex.active(cv, "ripple")
     for _ in range(int(30 * W / 384 * 2)):
         wy = rng.uniform(y0 + 2, shore - 1)
         # rule: sparkles cluster in a column under the sun (its reflection), sparse elsewhere
         wx = rng.gauss(sx, W * .08) if rng.random() < .5 else rng.uniform(0, W)
-        cv.capsule(wx, wy, wx + rng.uniform(2, 6) * u, wy, .4 * u, glint(scene), alpha=.45)
+        if not _ptex_ripple:
+            cv.capsule(wx, wy, wx + rng.uniform(2, 6) * u, wy, .4 * u, glint(scene), alpha=.45)
+    if _ptex_ripple:
+        pixeltex.ripples(cv, ctx, scene, rng, trace, y0 + 2 * u + 1, shore - 2, glint(scene), int(24 * W / 256))
 
     def sand(x, y):
         t = (y - shore) / (H - shore)
@@ -386,6 +394,8 @@ def beach(cv, ctx, scene, rng, trace, insts=()):
             c = mix(c, (190, 160, 120), .5)
         return L.ground(c)
     cv.rows(shore, H, sand)
+    if pixeltex.active(cv, "sand"):
+        pixeltex.sand_marks(cv, ctx, scene, rng, trace, shore, int(40 * W / 256))
     cv.poly([(x, shore + u * (1.2 * math.sin(x / W * 19) + 1)) for x in range(0, W + 4, max(1, W // 64))] + [(W, shore - u), (0, shore - u)], (245, 250, 255), alpha=.85)
     cv.poly([(x, shore - 2.5 * u + u * (math.sin(x / W * 13 + 2))) for x in range(0, W + 4, max(1, W // 64))] + [(W, shore - 3 * u), (0, shore - 3 * u)], (230, 245, 250), alpha=.35)
     trace.append("scene: beach -> sea band, headland, foam line, wet sand, rippled sand")
@@ -403,11 +413,16 @@ def water(cv, ctx, scene, rng, trace, insts=()):
     # rule: the far shore is mirrored as a soft dark band on the water right under it
     cv.rows(y0 + 1, y0 + 1 + H * .025, lambda x, y: L.ground(mix(mix((45, 95, 60), hor, .3), wf, .55)))
     sx = ctx.sun[0]
+    from . import pixeltex
+    _ptex_ripple = pixeltex.active(cv, "ripple")
     for _ in range(int(60 * W / 384 * 2)):
         wy = rng.uniform(y0 + 2, H)
         t = (wy - y0) / (H - y0)
         wx = rng.gauss(sx, W * .1) if rng.random() < .4 else rng.uniform(0, W)
-        cv.capsule(wx, wy, wx + (2 + 7 * t) * u, wy, .35 * u, glint(scene), alpha=.4)
+        if not _ptex_ripple:
+            cv.capsule(wx, wy, wx + (2 + 7 * t) * u, wy, .35 * u, glint(scene), alpha=.4)
+    if _ptex_ripple:
+        pixeltex.ripples(cv, ctx, scene, rng, trace, y0 + 1 + H * .025, H, glint(scene), int(50 * W / 256))
     ctx.waterline = True
     # rule: things that can't float stand on a near bank, so a dog by a boat isn't wading
     landlubbers = [it for it in insts if it.info.get("setting") not in ("water", "underwater") and it.pose != "flying" and it.rel != "on"]
@@ -604,14 +619,21 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
         floor = rng.choice([(165, 115, 75), (186, 142, 98), (146, 100, 68)])
 
         # floor: wooden planks converging to a vanishing point with thin seams (calm, not loud stripes)
+        from .pixeltex import active as _pt_active, wood_tone
+        _plank = _pt_active(cv, "plank")
+
         def fl(x, y):
             t = (y - y0) / (H - y0)
             uu = (x - W / 2) / (t + .08)
             pw = W * .12
             idx = math.floor(uu / pw)
             seam = (uu - idx * pw) < pw * .07 / (t + .3)
-            n = fbm(uu * .01, y * .2, 3)
-            tone = .94 + .04 * ((idx * 7) % 3) / 2 + .05 * (n - .5)
+            if _plank:
+                tone = .94 + .04 * ((idx * 7) % 3) / 2
+                tone *= wood_tone(idx, (uu - idx * pw) / pw, (y - y0) / (H * .04 * (t + .3)), False) / .93
+            else:
+                n = fbm(uu * .01, y * .2, 3)
+                tone = .94 + .04 * ((idx * 7) % 3) / 2 + .05 * (n - .5)
             if seam:
                 tone *= .86
             lit = 0
@@ -712,12 +734,19 @@ def table(cv, ctx, scene, rng, trace):
             return
 
     # rule: a wooden top is a few long boards parallel to the front edge, with fine horizontal grain
+    from .pixeltex import active as _pt_active, wood_tone
+    _plank = _pt_active(cv, "plank")
+
     def tb(x, y):
         t = (y - y0) / (H - y0)
         d = 1 / (t + .25)                       # perspective depth
         board = math.floor(d * 2.2)
         frac = d * 2.2 - board
         seam = frac < .06 + .06 * (1 - t)
+        if _plank:
+            # rule (pixel art): clean boards, straight seams, a few short grain strokes
+            v = wood_tone(board, frac, x / (W * .09), seam) * (.92 + .16 * t)
+            return scale(wood, k * v * litk(x, y))
         grain = fbm(x * .02 * 128 / W, d * 6, 7 + board)
         streak = .5 + .5 * math.sin(d * 40 + grain * 5)
         v = (.86 + .05 * ((board * 5) % 3) / 2 + .05 * streak + .16 * t)

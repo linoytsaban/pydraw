@@ -236,6 +236,14 @@ def layout(scene, W, H, rng, trace):
         if rel is None:
             continue
         rels.append((s, rel, o))
+    # rule: "a boy flying a kite" - the verb belongs to the held thing: someone who can't fly but holds a thing that
+    # flies stands on the ground (the kite flies)
+    for s_, rel_, o_ in scene["relations"]:
+        if rel_ == "holding" and o_ < len(scene["entities"]) and scene["entities"][o_]["concept"] in CONCEPTS and CONCEPTS[scene["entities"][o_]["concept"]]["flying"]:
+            for it in insts:
+                if it.ent == s_ and it.pose == "flying" and not it.info["flying"]:
+                    it.pose = None
+                    trace.append("layout: %s flies the %s from the ground" % (it.concept, scene["entities"][o_]["concept"]))
     # rule: flying things fly unless a ground relation pins them; 'above' a grounded thing = flying over it if they can fly
     pinned = {s for s, rel, o in rels if rel in ("on", "next_to", "under", "in_front_of", "behind")}
     pinned |= {o for s, rel, o in rels if rel == "above" and not CONCEPTS[scene["entities"][o]["concept"]]["flying"]}   # rule: the thing below stays grounded (unless it lives in the sky, like the moon)
@@ -332,6 +340,11 @@ def layout(scene, W, H, rng, trace):
     _E = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
     target_px = H * float(_E.get("subj", .52)) / (1 + .3 * (n_subj - 1))
     target_px *= scene.get("vary", {}).get("size_k", 1.0)
+    if len(scene["entities"]) == 1 and n_subj == 1 and len(insts) == 1 and not scene.get("framing") \
+            and _E.get("solo", "1") != "0":
+        # rule (framing): a lone subject is the picture - it fills well over half the frame height (a pixel artist
+        # frames the hero big, with a clear silhouette), still leaving room for the setting above
+        target_px = max(target_px, H * float(_E.get("solo_k", .62)))
     if scene.get("distance") == "far":   # rule: "in the distance" = small and far
         target_px *= .4
 
@@ -877,6 +890,8 @@ def layout(scene, W, H, rng, trace):
                 it.facing = "left" if it.rng.random() < .5 else "right"
             else:
                 it.facing = "left" if it.x > W / 2 else "right"
+    from .perch import layout_rule as _perch
+    _perch(insts, W, H, trace)
     for it in insts:
         trace.append("layout: %r" % it)
     return insts, y0
