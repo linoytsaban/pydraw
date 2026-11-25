@@ -149,3 +149,14 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   pitch, snake body plans, seal sits up + nose anchor. 3D moon/crescent/star models (night prompts stay 3D).
 - pydraw3d/interact.py: held things to hand/mouth/beak/nose anchors, riders' seat on saddle (or surface probe),
   animals rest on natural supports, groups share heading. Sheets: out/wave11_pose/pairs_dev.png, pairs_gen.png.
+## wave 11 natural-image statistics (pydraw3d/natural.py, agent)
+- photographic 3D renders only (style None/smooth/photo/realistic; knob nat=0 off, cam=0 textures only, sharp=, jq=, iso=).
+- surfaces: 64^3 solid tiles synthesised to hand-written stats per material (slope, anisotropy, cross-scale coupling,
+  skew/kurtosis via Cornish-Fisher + histogram matching, alternating subband-energy projection), 2 lookups 5.3x apart.
+  Dead leaves (r^-3): 3D foliage balls for tree crowns, upright grass blades in log-depth octave bands, gravel/asphalt,
+  distant tree line. Sand ripples, snow, wood fibre, plaster, facade grime as 2D PS-lite tiles with mips.
+- camera: barrel 2.5% + lateral CA, MTF core+skirt, half cos^4 vignetting, 2x Bayer RGGB sensor (shot+read noise, ISO by
+  light), OLPF, Malvar demosaic, 2x2 bin, inverse CCM, partial grey-world AWB (day), spectrum-sized sharpening, JPEG q88.
+- AA edge threshold .06 -> .11 when on (textures are band-limited; else +60% re-shaded pixels). Time ratio on/off 0.99.
+- spectrum (24 own prompts, bench/natural_spectrum.py): fit slope -3.12 -> -2.98 (natural ~ -2); textures alone -3.07.
+  The gap is structural (big flat sky/wall areas, smooth models, AA/MTF), not fixable by surface texture alone.

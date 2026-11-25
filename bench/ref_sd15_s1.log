@@ -1,0 +1,80 @@
+Multiple distributions found for package optimum. Picked distribution: optimum
+Flax classes are deprecated and will be removed in Diffusers v0.40.0. We recommend migrating to PyTorch classes or pinning your version of Diffusers.
+Flax classes are deprecated and will be removed in Diffusers v0.40.0. We recommend migrating to PyTorch classes or pinning your version of Diffusers.
+Loading pipeline components...:   0%|                                                    | 0/6 [00:00<?, ?it/s]/home/ubuntu/.local/lib/python3.10/site-packages/kornia/feature/lightglue.py:44: FutureWarning: `torch.cuda.amp.custom_fwd(args...)` is deprecated. Please use `torch.amp.custom_fwd(args..., device_type='cuda')` instead.
+  @torch.cuda.amp.custom_fwd(cast_inputs=torch.float32)
+Loading pipeline components...:  17%|███████▎                                    | 1/6 [00:00<00:01,  2.53it/s]
+Loading weights:   0%|                                                                 | 0/196 [00:00<?, ?it/s][ALoading weights: 100%|█████████████████████████████████████████████████████| 196/196 [00:00<00:00, 9613.44it/s]
+Loading pipeline components...:  67%|█████████████████████████████▎              | 4/6 [00:00<00:00,  7.65it/s]Loading pipeline components...: 100%|████████████████████████████████████████████| 6/6 [00:00<00:00,  9.82it/s]Loading pipeline components...: 100%|████████████████████████████████████████████| 6/6 [00:00<00:00,  8.20it/s]
+You have disabled the safety checker for <class 'diffusers.pipelines.stable_diffusion.pipeline_stable_diffusion.StableDiffusionPipeline'> by passing `safety_checker=None`. Ensure that you abide to the conditions of the Stable Diffusion license and do not expose unfiltered results in services or applications open to the public. Both the diffusers team and Hugging Face strongly recommend to keep the safety filter enabled in all public facing circumstances, disabling it only for use-cases that involve analyzing network behavior or auditing its results. For more information, please have a look at https://github.com/huggingface/diffusers/pull/254 .
+0
+8
+16
+24
+32
+40
+48
+56
+64
+72
+80
+88
+96
+104
+112
+120
+128
+136
+144
+152
+160
+168
+176
+184
+192
+200
+208
+216
+224
+232
+240
+248
+256
+264
+272
+280
+288
+296
+304
+312
+320
+328
+336
+344
+352
+360
+368
+376
+384
+392
+400
+408
+416
+424
+432
+440
+448
+456
+464
+472
+480
+488
+496
+504
+512
+520
+528
+536
+544
+552
+done
