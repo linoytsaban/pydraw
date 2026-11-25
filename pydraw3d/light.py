@@ -20,7 +20,7 @@ MATERIALS = {   # entity material (pydraw/materials.py words) -> part flags
     "metal": dict(metal=1.0, rough=.18, tint=(205, 208, 214)),
     "gold": dict(metal=1.0, rough=.15, tint=(255, 196, 86)),
     "bronze": dict(metal=1.0, rough=.28, tint=(212, 140, 80)),
-    "jade": dict(sss=.9, spec=.7, rough=.12, tint=(80, 170, 115)),
+    "jade": dict(sss=.9, spec=.7, rough=.12, tint=(45, 125, 75)),
     "clay": dict(sss=.3),
     "marble": dict(sss=.5, spec=.5, rough=.2),
 }
@@ -96,7 +96,7 @@ def apply_materials(parts, fn, concept, ent, cname, inst=None, col=None):
         elif _skin(tuple(pt.color)) and ("person" in concept or fam in ("primate",) or concept in ("man", "woman", "boy", "girl", "child", "baby")):
             pt.sss = .6
         elif fam in SSS_CONCEPTS_FAMILY or pt.tex in ("leaves", "pores", "speckle") and fam not in ("quadruped", "bird"):
-            pt.sss = max(getattr(pt, "sss", 0), .45)
+            pt.sss = max(getattr(pt, "sss", 0), .25)
     return None
 
 

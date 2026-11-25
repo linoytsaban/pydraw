@@ -530,6 +530,13 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             hor, zen = back, back * .7
             sunc, sun_i, amb = lin((150, 170, 225)), .35, .45
 
+    # rule (colour bleeding): the light bouncing up from the ground has the ground's colour (green under animals
+    # on grass, warm wood under things on a table, white on snow) and scales with the sun
+    bounce_c = lin((120, 110, 90)) * .25
+    if LIGHT and KX.get("bleed", "1") == "1":
+        gcol = lin((150, 102, 64)) if place == "table" else lin((160, 118, 80)) if (studio and place != "studio") else \
+            (back if studio else lin(GROUNDS.get(place, GROUNDS["field"])[0]) if place not in ("water", "lake", "sea", "river") else lin((60, 90, 110)))
+        bounce_c = bounce_c * .4 + gcol * sunc * sun_i * .07
     floor_ref = lin((150, 102, 64)) if place == "table" else (lin((160, 118, 80)) if (studio and place != "studio") else (back if studio else hor))
     def bg(D, xsf, ysf, land=True):
         # ---- background ----
@@ -734,7 +741,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             spc = spec * np.clip(N @ L, 0, 1) ** 0 * np.clip((N * H).sum(-1), 0, 1) ** shin * (shin + 8) / 60 * sha
             fres = spec * (1 - np.clip(-(N * D[hi]).sum(-1), 0, 1)) ** 5
             light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
-                     + lin((120, 110, 90)) * .25 * (bounce * ao)[:, None])
+                     + bounce_c * (bounce * ao)[:, None])
             if lights:
                 light = light + _light.point_lights(sc, lights, Ph, N, ids, scl, lgain)
             if fl is not None and fl.any:

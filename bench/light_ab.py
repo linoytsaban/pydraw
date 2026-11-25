@@ -14,6 +14,10 @@ SETS = {
     "glass": ["a wine glass on a table", "a glass of water", "a glass sphere", "a crystal ball on a table",
               "a bottle on a table", "two glass bottles", "a glass vase with flowers", "an ice cube",
               "a glass cube and a red sphere", "a diamond", "a fishbowl", "a jar on a table"],
+    "show": ["a glass sphere on a table", "a crystal ball on a table", "a diamond", "a wine glass on a table",
+             "an ice cube", "a chrome teapot", "a silver sphere and a gold cube", "a bronze horse",
+             "a jade elephant", "a lamp on a table at night", "a campfire at night", "a lantern in the snow at night",
+             "a birthday cake at night", "a house at night", "a tv in a room at night", "a tree at sunset"],
     "night": ["a house at night", "a lamp on a table at night", "a street at night", "a campfire at night",
               "a car on a street at night", "a candle on a table", "a lantern in the snow at night", "a tv in a room at night"],
 }
