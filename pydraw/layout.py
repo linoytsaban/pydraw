@@ -688,7 +688,7 @@ def layout(scene, W, H, rng, trace):
         elif getattr(it, "wall_hung", False):
             riders_ = [o for o in insts if o.bound is it and o.rel == "on"]
             it.h = min(it.h, y0 * .45) if not riders_ else min(H * .55, y0 * .95)   # rule: a sill someone sits on is big
-            if it is subj and len(scene["entities"]) == 1 + sum(1 for e in scene["entities"] if e.get("implicit")):
+            if it is subj and len(scene["entities"]) == 1 + sum(1 for e in scene["entities"] if e.get("implicit") or e.get("worn_on") is not None):
                 it.h = max(it.h, min(H * .45, y0 * .9))   # rule: a wall-hung thing that is the whole prompt is drawn large
             if riders_:
                 it.wall_y = y0 * .05 + it.h
@@ -835,7 +835,7 @@ def layout(scene, W, H, rng, trace):
         if hasattr(it, "x"):
             half = min(it.w / 2, W * .47)
             it.x = max(half, min(W - half, it.x))
-    if scene.get("framing") == "close" and len(scene["entities"]) == 1 and len(insts) == 1 and ground:
+    if scene.get("framing") == "close" and len([e for e in scene["entities"] if e.get("worn_on") is None]) == 1 and len(insts) == 1 and ground:
         # rule: close-up / portrait framing fills the frame with the subject; people are cropped to head and shoulders
         it = ground[0]
         k = (H * (2.1 if it.concept == "person" else .9)) / it.h

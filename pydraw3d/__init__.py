@@ -560,7 +560,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     camd = None
     import re as _re
     _framing = bool(_re.search(r"close[- ]?up|portrait|macro|wide shot|establishing|aerial|from above|top view|bird'?s[- ]eye|from below|low angle|high angle|isometric|eye level", text.lower()))
-    _single = len(scene["entities"]) == 1 and scene["entities"][0].get("count", 1) == 1
+    _shown = [e_ for e_ in scene["entities"] if e_.get("worn_on") is None]   # (worn things are part of their wearer)
+    _single = len(_shown) == 1 and _shown[0].get("count", 1) == 1
     # rule: the director takes over only where it measurably helped by eye (framing words, a single subject); plain
     # multi-object scenes keep the layout's camera (the director could only shrink spread-out groups)
     _outdoor = place not in ("studio", "table", "room", "kitchen", "bedroom", "bathroom", "office", "street", "space", "sky")
