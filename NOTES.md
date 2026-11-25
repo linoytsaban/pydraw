@@ -106,3 +106,15 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - GenEval parses unchanged (553/553); 26/26 parse tests.
 - 3D painting algorithms (pydraw3d/paint.py): Hertzmann oil strokes, watercolour, pencil hatching, comic.
 - bench/creative_frozen.txt: 119 creative prompts written before the families existed (never tune on them).
+
+## 2026-11-25 wave 11: cinematography (pydraw3d/camera.py, knob cam=0 turns it off)
+- After back-projection, a pure-code director re-photographs the 3D world: shot type from framing words
+  (close-up/portrait/macro/wide/aerial/from below/isometric/eye level, read from the raw text, parser untouched) and from
+  content (tabletop, single small thing, pets at eye level, large animals low angle, buildings/landscapes establishing).
+- Composition = hand-written energy over surface point clouds sampled from each SDF (coarse grid + 4^3 refine):
+  cut-off and edge tangents, z-buffer occlusion (counted things stay >75% visible), left/right + above order kept,
+  size, thirds/golden centre of interest, headroom, lead room, horizon on a third / not through a head, balance,
+  kissing subjects, empty-foreground. Random search 500 + local refine; ~0.3 s per image.
+- Light from the camera frame: 3/4 key (profile animals lit on the visible flank), sunset back/side sun + rim, night rim.
+  Depth cues: haze measured from the layout camera (pulling back does not fog the subject), out-of-focus foreground
+  grass on the free side (not over subjects), lens vignette. Sheets: out/wave11_camera/pairs_*.png.
