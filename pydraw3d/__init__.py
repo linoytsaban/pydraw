@@ -122,6 +122,7 @@ class Scene3D:
         elif self.backdrop_z is not None and not (ACCEL and self.cove <= 0):
             d = S.smin(d, self.backdrop_z - P[:, 2], self.cove)
         ids = np.full(len(P), -1)
+        skip = getattr(self, "skip", ())
         if self.street is not None:
             # rule: a street has a row of buildings behind the far pavement (stepped heights, flat facades)
             hh, _ = self.facade_h(P[:, 0])
@@ -134,6 +135,8 @@ class Scene3D:
             d = np.where(better, df, d)
             ids[better] = -3
         for k, o in enumerate(self.objs):
+            if k in skip:
+                continue   # (see-through pass behind glass objects)
             db = S.length(P - o.center) - o.radius
             near = db < margin * o.scale
             # rule: outside the bound the true distance is at least db; add the bound radius minus the object's real
@@ -205,6 +208,8 @@ def ambient_occ(scene, P, N, scale):
 
 def texture(kind, q, base, seed=0):
     """rule: every surface gets a little material variation (fur, bark, leaves...) so nothing looks like flat plastic"""
+    if callable(kind):   # imagination skins (pydraw3d/imagine.py) bring their own texture functions
+        return kind(q, base, seed)
     if _NAT.ON:
         # rule (natural): photographic renders use solid textures synthesised to hand-written natural statistics
         return _NAT.surface(kind, q, base, seed, _texture_legacy)
@@ -452,6 +457,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             Z = f * cam / (it.y - y0)
             scales.append((it.h * Z / f) / max(.01, it.world_h))
     upm = float(np.median(scales)) if scales else cam / 1.6     # world units per metre
+    tops = {}
     for it in order:
         if it.bound is not None and it.rel == "on" and id(it.bound) in placed:
             Z = placed[id(it.bound)]
@@ -470,6 +476,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         col = COLORS.get(cname) if cname in COLORS else CONCEPTS[it.concept].get("default_color")
         fn, aspect = interact.model_for(it, e, MODELS.get(it.concept), trace) or (None, CONCEPTS[it.concept]["aspect"])
         parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
+        if e.get("imagine") or e.get("material"):
+            # rule: imagination (materials / skins on any model): see pydraw3d/imagine.py
+            from .imagine import apply_entity
+            parts = apply_entity(parts, e, col, aspect, trace)
         if LIGHT and tod == "night":
             _light.night_dress(parts, it.concept, fn)
         mat3 = _light.apply_materials(parts, fn, it.concept, e, cname, it, col) if LIGHT else None
@@ -493,6 +503,14 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         # rule: only side-view things (animals, vehicles) flip for "facing left"; front-facing models (screens, books) never show their back
         yaw = (math.pi if side and getattr(it, "facing", None) == "left" else 0.0) + (-.55 if getattr(it, "facing", None) == "left" else .55) * (1 if side else 0)
         yaw += rng.uniform(-.15, .15)
+        if it.bound is not None and it.rel == "on" and id(it.bound) in tops and (getattr(it, "attrs", None) or {}).get("fixed_scale"):
+            # rule (surreal scale): a tiny thing on a support stands exactly on the support's drawn top
+            bX, bY, bZ, bH, bparts = tops[id(it.bound)]
+            from .imagine import union, top_at
+            ty = top_at(union(bparts), 0.0, 0.0, 2.0)
+            ty = CONCEPTS[it.bound.concept].get("on_top", 1.0) if ty is None else ty
+            X, Yb, Z = bX, bY + bH * ty - .01 * bH, bZ
+        tops[id(it)] = (X, max(0.0, Yb), Z, Hw, parts)
         objs.append(Obj(parts, (X, max(0.0, Yb) if (it.bound is None or it.rel != "on") else Yb, Z), Hw, yaw, it.concept, asp_r))
         objs[-1].col = col
         objs[-1].target = COLORS[cname] if (cname in COLORS and e.get("color_explicit", True)) else None
@@ -611,6 +629,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         Oc = O if O_ is None else O_   # secondary rays (refraction / reflection) start on a surface
         t, hit = march(sc, Oc, D, zfar)
         P = Oc + D * t[:, None]
+        O0 = Oc
 
         sky = bg(D, xsf, ysf) if not (depth and studio and LIGHT) else _light.studio_env(D, back, L, floor_ref)
         col = sky.copy()
@@ -744,6 +763,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 # rule (natural): ground / walls / facades get dead-leaves and synthesised-statistics detail
                 alb[g] = _NAT.ground(place, Ph[g], alb[g], D[hi][g], t[hi][g], f, upm, cam, wallm, ids[g], studio, seed)
             em = np.zeros(len(hi)) if fac_em is None else fac_em
+            metal = np.zeros(len(hi))   # imagination skins: metals tint their reflections with their own colour
+            glass = np.zeros(len(hi))   # imagination skins: glass / ice / jelly let the scene behind show through
             cpart = np.zeros(len(hi), bool)
             fl = _light.Flags(len(hi)) if LIGHT else None
             for k, o in enumerate(objs):
@@ -767,9 +788,18 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                             fl.collect(pt, np.nonzero(sel)[0][m])
                         if getattr(pt, "emit", 0):
                             em[np.nonzero(sel)[0][m]] = pt.emit
+                        if getattr(pt, "metal", 0):
+                            metal[np.nonzero(sel)[0][m]] = pt.metal
+                        if getattr(pt, "glass", 0):
+                            glass[np.nonzero(sel)[0][m]] = pt.glass
                         if o.target is not None and o.col is not None and np.allclose(pt.color, o.col):
                             cpart[np.nonzero(sel)[0][m]] = True
                 alb[sel], spec[sel], rough[sel] = a, sp, ro
+            if LIGHT:
+                # rule (merge): with the light module on, glass and metal parts are traced by pydraw3d/light.py;
+                # the imagination engine's simpler see-through / tinted-mirror passes stand down
+                metal[:] = 0
+                glass[:] = 0
             scl = np.maximum(np.array([o.scale for o in objs]).mean() if objs else cam, .05)
             if lcache is not None and pix is None:
                 sha, ao, good = lcache.lookup(xsf[hi], ysf[hi], ids)
@@ -820,6 +850,15 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 Rv = Dv - 2 * (Dv * Ns).sum(-1)[:, None] * Ns
                 refl = bg(Rv.astype(np.float32), xsf[hi][si], ysf[hi][si], land=False)
                 fr = .15 + .55 * (1 - np.clip(-(Dv * Ns).sum(-1), 0, 1)) ** 3
+                mt = metal[si][:, None]
+                if mt.any():
+                    # rule (metal): a metal has almost no diffuse colour; it mirrors its surroundings (dark ground below,
+                    # bright sky above) at every angle, tinted by its own colour
+                    fr = fr * (1 - mt[:, 0]) + .9 * mt[:, 0]
+                    down = np.clip(-Rv[:, 1] * 3, 0, 1)[:, None]
+                    rm = refl * (1 - .8 * down) * alb[si] * 2.6
+                    refl = refl * (1 - mt) + rm * mt
+                    c[si] = c[si] * (1 - .75 * mt)
                 c[si] = c[si] * (1 - fr[:, None] * .6) + refl * (fr * ao[si])[:, None]
             if fl is not None and fl.any and ((fl.glass > 0).any() or (fl.metal > 0).any()):
                 c = _light.secondary(c, fl, ids, Ph, N, D[hi], alb, rough, sha, ao, objs,
@@ -836,6 +875,24 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 vdn = np.clip(-(N * D[hi]).sum(-1), 0, 1)
                 rim = (1 - vdn) ** 3 * rimk * obj
                 c = c + (sunc * .6 + hor * .4)[None, :] * (rim * ao)[:, None]
+            if glass.any() and O_ is None and KX.get("glass", "1") == "1":
+                # rule (glass): the ray goes on through the object, bent a little toward the inside (refraction), and the
+                # scene behind is shaded with the glass objects skipped; the glass tints it and keeps its own
+                # reflections at grazing angles (Fresnel)
+                gi = np.nonzero(glass > 0)[0]
+                Dg, Ng = D[hi][gi], N[gi]
+                D2 = Dg - .35 * Ng
+                D2 = (D2 / S.length(D2)[:, None]).astype(D.dtype)
+                sc.skip = {k for k, o in enumerate(objs) if any(getattr(pt, "glass", 0) for pt in o.parts)}
+                try:
+                    behind, _, _, _ = shade(D2, xsf[hi][gi], ysf[hi][gi], O_=(Ph[gi] + D2 * 1e-3).astype(D.dtype))
+                finally:
+                    sc.skip = ()
+                tint = alb[gi] / np.maximum(alb[gi].max(-1, keepdims=True), 1e-3)
+                fres = .08 + .8 * (1 - np.clip(-(Dg * Ng).sum(-1), 0, 1)) ** 3
+                g_ = glass[gi][:, None]
+                see = behind * (.35 + .65 * tint) * (1 - fres[:, None])
+                c[gi] = c[gi] * (1 - g_) + (see + c[gi] * (fres[:, None] * .7 + .05)) * g_
             # rule: aerial perspective, far things fade into the horizon colour
             tfog = t[hi] if camd is None else np.maximum(t[hi] - camd.fog_offset, 0)
             fog = 1 - np.exp(-tfog / (zfog * (.5 if studio else .25)) * fogk * (.45 if place == "street" else 1))

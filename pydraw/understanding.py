@@ -637,6 +637,9 @@ def parse(text, trace):
     text = text.lower().replace("-", " ").replace("'s", "")
     toks = re.findall(r"[a-z]+|\d+", text)
     toks = [TYPOS.get(t, t) for t in toks]
+    # rule: imaginative phrases (made of / shaped like / chimeras / surreal scale) are rewritten first (pydraw/imagine.py)
+    from . import imagine as _imagine
+    toks, _iplan = _imagine.pre(toks, trace)
     trace.append("understand: tokens=%s" % " ".join(toks))
     scene = {"text": raw, "entities": [], "relations": [], "time": "day", "place": None, "season": None,
              "weather": None, "unknown": [], "style": None, "room": None, "art": None}
@@ -1600,4 +1603,5 @@ def parse(text, trace):
     scene["relations"].sort(key=lambda r: 0 if r[1] in ("on", "in_a", "riding", "under") else 1)
     if scene["unknown"]:
         trace.append("understand: not drawn, unknown words: %s" % ", ".join(scene["unknown"]))
+    _imagine.post(scene, _iplan, trace)
     return scene
