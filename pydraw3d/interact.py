@@ -64,6 +64,9 @@ def prepare(insts, scene, trace):
             it.facing = "right" if it.x > ch.x else "left"
             ch.facing = it.facing
             trace.append("3d: %s flees from %s (both face %s)" % (it.concept, ch.concept, it.facing))
+    if scene.get("arrange") == "facing":
+        for it in insts:
+            it.turn_to = True
     # rule: a group moving together (two dogs racing, ducks swimming, a herd running) shares one heading
     if scene.get("arrange") != "facing":
         for k, grp in by_ent.items():

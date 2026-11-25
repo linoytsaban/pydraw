@@ -52,6 +52,8 @@ ARM = {
     "guitar_body": ((-.02, .56, -.18), (1, -.8, .5)),
     "drum": ((.12, .52, -.27), (1, -.6, .4)),
     "flute": ((.0, .86, -.16), (1, -.8, .2)),
+    "fiddle_neck": ((.3, .8, -.26), (1, -1, .2)),
+    "bow": ((-.02, .74, -.2), (1, -.6, .4)),
     "hips": ((.19, .55, .02), (1, .3, .3)),
 }
 LEG = {
@@ -209,6 +211,8 @@ def m_person(col, inst=None):
             kind = holding
             if holding in ("drum", "drums", "piano"):
                 ra, la = "drum", "drum"
+            elif holding in ("violin", "viola", "fiddle"):
+                ra, la = "bow", "fiddle_neck"   # rule: a violin rests on the left shoulder, the right arm bows
             elif holding in ("flute", "trumpet", "saxophone", "clarinet"):
                 ra, la = "flute", "flute"
             else:
@@ -231,7 +235,7 @@ def m_person(col, inst=None):
     HC = np.array([0, .895, 0])
     vs = 1.0
     if child:
-        hr = .088
+        hr = .102
         vs = (1 - hr * 2.25) / (1 - .066 * 2.25)
         HC = np.array([0, 1 - hr * 1.25, 0])
     sw = (.118 if not female else .105) * (.9 if child else 1)
@@ -415,6 +419,8 @@ def m_person(col, inst=None):
         anchors["hand"] = anchors["hands"] = Tt.pt((.06, sv(.6), -.13))
     if ra == "drum":
         anchors["hand"] = anchors["hands"] = Tt.pt((0, sv(.36), -.3))
+    if ra == "bow":
+        anchors["hand"] = anchors["held"] = Tt.pt((.1, sv(.7), -.12))
     if ra == "flute":
         anchors["hand"] = anchors["hands"] = (arms[-1][2] + arms[1][2]) * .5
     two = ra == la and ra in ("hands", "drum", "flute")
@@ -424,6 +430,8 @@ def m_person(col, inst=None):
     anchors["seat"] = np.array([0, hipy - .055, 0])
     Troot = Rigid(t=(0, dy, 0))
     fac = getattr(inst, "facing", None)
+    if getattr(inst, "turn_to", None) and not yaw:
+        yaw = 38   # rule: people facing each other (talking, sharing, meeting) turn toward one another
     if yaw and fac in ("left", "right") and name != "ride":
         Troot = about((0, 0, 0), rot_axis("y", yaw if fac == "left" else -yaw)) @ Troot
     if name == "lie":

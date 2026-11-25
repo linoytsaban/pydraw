@@ -157,12 +157,7 @@ def apply(scene, trace):
             return max(prv, key=lambda k: pos[k])
         return nxt[0] if nxt else None
 
-    for i, t in enumerate(toks):
-        if t not in VERBS:
-            continue
-        k = owner(i)
-        if k is None:
-            continue
+    def _verb(k, i, t):
         e = ents[k]
         pose, act = VERBS[t]
         at = e.setdefault("attrs", {}) if e.get("attrs") is not None else e.setdefault("attrs", {})
@@ -171,16 +166,13 @@ def apply(scene, trace):
         if pose and e.get("pose") in (None, "standing") and not (pose == "flying" and e["concept"] == "person"):
             # rule: "hanging" a kite / "flying a kite" are not poses of the person
             if pose == "flying" and i + 1 < len(toks) and toks[i + 1] in DET:
-                continue
-            if pose == "running" and act == "chase" and e["concept"] == "person":
-                pass
+                return
             e["pose"] = pose
             trace.append("actions: '%s' -> %s pose=%s action=%s" % (t, e["concept"], pose, act))
         elif act:
             trace.append("actions: '%s' -> %s action=%s" % (t, e["concept"], act))
         if act in HEAD_DOWN and e["concept"] != "person" and e.get("pose") in (None, "standing"):
             # rule: an animal eating / drinking (not holding food in its paws or beak) lowers its head to it
-            nx = toks[i + 1:i + 3]
             if not any(w in MOUTH_WORDS | HAND_WORDS for w in toks[i:]):
                 if family_of(e["concept"]) in ("primate",):
                     # rule: apes / monkeys eat from the hand: the food is held up to the mouth
@@ -197,6 +189,22 @@ def apply(scene, trace):
                 ents[b].setdefault("attrs", {})["flee_from"] = k
         if t in ("hanging", "hangs", "dangling") and "upside" in toks[i:i + 4]:
             at["upside_down"] = True
+
+    for i, t in enumerate(toks):
+        if t not in VERBS:
+            continue
+        k0 = owner(i)
+        if k0 is None:
+            continue
+        ks = [k0]
+        # rule: "a man and a woman dancing": a verb after "A and B" belongs to both
+        for j in anim:
+            if pos[j] is not None and pos[k0] is not None and pos[j] < pos[k0] and "and" in toks[pos[j]:pos[k0]] and \
+                    not any(w in VERBS for w in toks[pos[j] + 1:pos[k0]]) and pos[k0] < i:
+                ks.append(j)
+        for k in ks:
+            _verb(k, i, t)
+
     # rule: "hanging from a branch / tree": a hanging creature brings its own branch and trunk (the support is
     # part of the hanging pose), so the named support is not drawn a second time lying on the ground
     for k in [k for k in anim if ents[k].get("pose") == "hanging"]:
@@ -261,6 +269,15 @@ def apply(scene, trace):
         if scene.get("place") is None or " sea " in text or " ocean " in text or " lake " in text:
             scene["place"] = "water"
             trace.append("actions: swimming -> water")
+    # rule: "sharing an umbrella / a pizza": the first of them holds the shared thing between them
+    for i, t in enumerate(toks):
+        if t in ("sharing", "share", "shares") and anim:
+            objs = [b for b in range(len(ents)) if b not in anim and pos[b] is not None and pos[b] > i]
+            if objs and not any(r == "holding" and b == objs[0] for a, r, b in scene["relations"]):
+                b = objs[0]
+                scene["relations"] = [(x, r, y) for x, r, y in scene["relations"] if y != b and x != b]
+                scene["relations"].append((anim[0], "holding", b))
+                trace.append("actions: shared %s held between them" % ents[b]["concept"])
     # rule: "walking a dog" = the dog walks too
     for i, t in enumerate(toks):
         if t in ("walking", "walks") and i + 2 < len(toks) and toks[i + 1] in DET:
