@@ -82,6 +82,9 @@ def _celband(px, ids, trace, k_obj=6):
             for j in range(kk):
                 if (a == j).any():
                     C[j] = X[a == j].mean(0)
+        if _EXP.get("craft", "1") != "0":
+            from .pixelcraft import ramp
+            C = ramp(C)   # rule: the object's bands become a hue-shifted ramp (pixelcraft.ramp)
         out[m] = C[a]
         n += 1
     trace.append("pixelart: flat cel bands inside %d objects" % n)
@@ -147,15 +150,34 @@ def finish(cv, outline_ids, trace, dither=6.0):
         import numpy as np
         cv.px = [[list(p) for p in row] for row in _celband(cv.px, cv.ids, trace)]
         dither = float(_EXP.get("cdither", 0.0))   # rule: no screen-door dither; gradients become clean bands
+    craft = LOOK == "clean" and _EXP.get("craft", "1") != "0"
+    if craft:
+        # pixel-art craft rules (pydraw/pixelcraft.py): background pop, silhouette cleanup, 1px lines, sel-out
+        import numpy as np
+        from . import pixelcraft as pc
+        A = np.asarray(cv.px, float)
+        I = np.asarray(cv.ids, np.int64)
+        A = pc.smooth_bands(A, I, trace)
+        A = pc.bgpop(A, I, trace)
+        A, I = pc.silhouette(A, I, trace)
+        O = pc.outline_mask(I, outline_ids)
+        A, I, O = pc.thin_lines(A, I, O, trace)
+        A = pc.selout_colors(A, I, O, getattr(cv, "light_dx", 0), getattr(cv, "time", "day") == "night")
+        cv.px = A.tolist()   # nested lists of [r, g, b] lists, as the canvas expects
+        cv.ids = I.tolist()
+        ys, xs = np.nonzero(O)
+        out = list(zip(xs.tolist(), ys.tolist()))
+        trace.append("pixelart: outlined %d silhouette pixels (sel-out)" % len(out))
     px, ids = cv.px, cv.ids
     # rule: selective outline - an object's silhouette pixels darken where it borders something behind it
     area = {}
-    for row in ids:
+    for row in (() if craft else ids):
         for v in row:
             if v:
                 area[v] = area.get(v, 0) + 1
-    out = []
-    for y in range(H):
+    if not craft:
+        out = []
+    for y in (() if craft else range(H)):
         for x in range(W):
             k = ids[y][x]
             if not k or area.get(k, 0) < 40 or k not in outline_ids:
@@ -171,7 +193,7 @@ def finish(cv, outline_ids, trace, dither=6.0):
             if edge:
                 out.append((x, y))
     olmode = _EXP.get("ol", "dark")
-    for x, y in out:
+    for x, y in (() if craft else out):
         p = px[y][x]
         if olmode == "dark":
             # rule: outline = deep, slightly blue-violet version of the pixel (keeps a hint of its hue);
@@ -179,7 +201,8 @@ def finish(cv, outline_ids, trace, dither=6.0):
             p[0], p[1], p[2] = p[0] * .2 + 14, p[1] * .2 + 12, p[2] * .22 + 24
         else:
             p[0], p[1], p[2] = p[0] * .42 + 8, p[1] * .40 + 6, p[2] * .48 + 18
-    trace.append("pixelart: outlined %d silhouette pixels" % len(out))
+    if not craft:
+        trace.append("pixelart: outlined %d silhouette pixels" % len(out))
     if _EXP.get("rimpx", "1") != "0":
         # rule: one-pixel inner highlight just inside the silhouette on the side facing the light (and the top)
         k = float(_EXP.get("rimpx", "1"))
@@ -216,7 +239,20 @@ def finish(cv, outline_ids, trace, dither=6.0):
         import numpy as np
         A = np.asarray(px, float)
         A, n = _orphans(A, np.asarray(ids))
-        A = _tight_palette(A, int(_EXP.get("ncol", 48)))
+        if craft and _EXP.get("split", "1") != "0":
+            A = pc.split_palette(A, np.asarray(ids, np.int64), int(_EXP.get("ncol", 48)), float(_EXP.get("pmerge", 13.0)), trace)
+        else:
+            A = _tight_palette(A, int(_EXP.get("ncol", 48)))
+        if craft:
+            # rules: cluster cleanup on the final colours, then hand anti-aliasing snapped back into the palette
+            I = np.asarray(ids, np.int64)
+            A = pc.clusters(A, I, trace)
+            Ai = A.reshape(-1, 3).astype(np.int64)
+            pk = np.unique((Ai[:, 0] << 16) | (Ai[:, 1] << 8) | Ai[:, 2])
+            pal = np.stack([(pk >> 16) & 255, (pk >> 8) & 255, pk & 255], -1).astype(float)
+            A2, naa = pc.hand_aa(A, I, O, trace)
+            if naa:
+                A = pc.snap_to(A2, (A2 != A).any(-1), pal)
         for y in range(H):
             for x in range(W):
                 px[y][x][0], px[y][x][1], px[y][x][2] = A[y, x]
