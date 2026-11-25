@@ -36,6 +36,30 @@ def _job(a):
     return i, dt, any("pixel renderer" in x for x in tr)
 
 
+def _pair(a):
+    i, da, db = a
+    out = []
+    for d, exp in ((da, "nat=0"), (db, "nat=1")):
+        out.append(_job((i, d, exp))[1])
+    return i, out
+
+
+def pair(a, b):
+    """fair timing: each worker renders the same prompt off then on back to back (same load, both processes warm
+    after the first prompt; the first prompt per worker includes the one-off tile synthesis)"""
+    os.environ.setdefault("OMP_NUM_THREADS", "2")
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")
+    from multiprocessing import Pool
+    for nm in (a, b):
+        os.makedirs(os.path.join(OUT, nm), exist_ok=True)
+    with Pool(8) as p:
+        res = p.map(_pair, [(i, os.path.join(OUT, a), os.path.join(OUT, b)) for i in range(len(PROMPTS))], chunksize=1)
+    ta = sum(r[1][0] for r in res) / len(res)
+    tb = sum(r[1][1] for r in res) / len(res)
+    json.dump({PROMPTS[i]: t for i, t in res}, open(os.path.join(OUT, "times_%s_%s.json" % (a, b)), "w"), indent=1)
+    print("%s mean %.2fs   %s mean %.2fs   ratio %.2f" % (a, ta, b, tb, tb / ta))
+
+
 def render(name, exp):
     os.environ.setdefault("OMP_NUM_THREADS", "2")   # same thread budget per worker for fair timings
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "2")
@@ -74,7 +98,9 @@ def sheet(a, b, crop=False):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "render":
+    if sys.argv[1] == "pair":
+        pair(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "render":
         render(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else "")
     else:
         sheet(sys.argv[2], sys.argv[3], crop="--crop" in sys.argv)

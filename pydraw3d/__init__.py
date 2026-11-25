@@ -737,7 +737,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         col, idm, tm, cmp_ = shade(rays(xsf, ysf), xsf, ysf)
         idg = idm.reshape(n, n)
         lum = (col * np.array([.3, .59, .11])).sum(-1).reshape(n, n) ** (1 / 2.2)
-        thr = float(KX.get("aathr", .06))
+        # rule (natural): synthesised texture is band-limited (mip / fade), so it must not trigger edge re-shading
+        thr = float(KX.get("aathr", .11 if _NAT.ON else .06))
         edge = np.zeros((n, n), bool)
         eh = (idg[:, :-1] != idg[:, 1:]) | (np.abs(lum[:, :-1] - lum[:, 1:]) > thr)
         ev = (idg[:-1, :] != idg[1:, :]) | (np.abs(lum[:-1, :] - lum[1:, :]) > thr)
