@@ -35,7 +35,7 @@ def make_light(scene, sun_x, sun_y, W, H, trace):
 
 
 def shadow(cv, ctx, it):
-    if not it.info.get("shadow", True):
+    if not it.info.get("shadow", True) or getattr(it, "shadow_skip", False):
         return
     if it.rel == "on" and it.bound is not None and it.bound.concept in ("tree", "pine"):
         return
@@ -150,7 +150,11 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             sink = it.h * (.3 if it.pose != "sitting" else .2)
             cv.clip_y = it.y
             it.y += sink
-        CONCEPTS[it.concept]["draw"](cv, ctx, it)
+        if getattr(it, "perch", False):
+            from .perch import draw as draw_perch
+            draw_perch(cv, ctx, it)   # rule: a perch is a limb under the animal (pydraw/perch.py)
+        else:
+            CONCEPTS[it.concept]["draw"](cv, ctx, it)
         if sink:
             it.y -= sink
             cv.clip_y = None
