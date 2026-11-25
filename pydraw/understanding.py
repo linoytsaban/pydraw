@@ -341,12 +341,53 @@ def _open_ok(toks, i, ln, idx):
     return True
 
 
+def _word_family(word):
+    try:
+        from .open_vocab import resolve, _wn
+        from pydraw3d.families import TAXA, load_all
+        load_all()
+        wn = _wn()
+        lem = (wn.morphy(word.replace(" ", "_"), wn.NOUN) or word).replace("_", " ") if wn else word
+        if lem not in TAXA or not TAXA[lem].get("family"):
+            return None
+        return resolve(word, CONCEPTS)
+    except Exception:
+        return None
+
+
+def _compound_first(toks, i, idx):
+    """rule: a two-word WordNet compound ("rock python", "worker bee", "boa constrictor") beats a one-word concept
+    match on its first word, when the first word is a noun (not an adjective like "horned" / "polar") and the
+    compound reaches a specific generator family."""
+    if i + 1 >= len(toks) or (toks[i], toks[i + 1]) in idx or toks[i] in COLORS or toks[i] in SETTINGS:
+        return None
+    try:
+        from .open_vocab import resolve, _wn
+        wn = _wn()
+        if wn is None or not wn.synsets(toks[i] + "_" + toks[i + 1], "n") or wn.synsets(toks[i], "a") or wn.synsets(toks[i], "s"):
+            return None
+        return resolve(toks[i] + " " + toks[i + 1], CONCEPTS, strict=True)
+    except Exception:
+        return None
+
+
 def match_noun(toks, i, fallback=True):
     idx = index()
+    if fallback and (toks[i],) in idx:
+        hit = _compound_first(toks, i, idx)
+        if hit:
+            return hit, 2
     for ln in (3, 2, 1):
         key = tuple(toks[i:i + ln])
         if len(key) == ln and key in idx:
-            return idx[key], ln
+            hit = idx[key]
+            if fallback and " ".join(key) != hit[0] and " ".join(key) not in CONCEPTS:
+                # rule: a synonym that is really a stand-in (canoe -> sailboat, van -> truck) yields to a generator
+                # family that has an explicit entry for this very word
+                ov = _word_family(" ".join(key))
+                if ov:
+                    return ov, ln
+            return hit, ln
     if fallback:
         # rule: unknown nouns borrow the nearest drawable concept from the fallback lexicon
         from .lexicon import lookup

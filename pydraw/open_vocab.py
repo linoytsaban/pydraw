@@ -267,7 +267,7 @@ def family_model(name):
         lemma = name.replace(" ", "_")
         if not wn.synsets(lemma, "n"):
             return None
-        ch = _choose(wn, lemma, TAXA)
+        ch = _pinned(wn, name, TAXA) or _choose(wn, lemma, TAXA)
         if ch is None:
             return None
         s, names, hits = ch
@@ -285,6 +285,7 @@ def family_model(name):
     asp = aspect_of(fam, merged)
 
     def model_fn(c, inst=None, _p=merged, _f=fam):
-        return build(_f, _p, c, inst)
+        # rule: a concept with no default colour takes its taxon's colour (not the family's generic default)
+        return build(_f, _p, c if c is not None else _p.get("color"), inst)
     model_fn.family = fam
     return model_fn, asp

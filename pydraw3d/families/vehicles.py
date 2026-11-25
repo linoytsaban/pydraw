@@ -948,7 +948,7 @@ taxon("fire_engine.n.01", color=(210, 30, 30), cargo_col=(210, 30, 30), lightbar
 taxon("garbage_truck.n.01", color=(60, 140, 70), cargo_col=(60, 140, 70))
 taxon("tow_truck.n.01", cargo="bed", cargo_h=.7, color=(240, 160, 30))
 taxon("tractor.n.01", "farm_machine.n.01", "tractor", _p=TRACTOR, height=2.6, color=(60, 150, 60), setting="field")
-taxon("harvester.n.02", "combine.n.02", _p=dict(TRACTOR, length=2.4, cab=(.1, .4), cargo="box", cargo_x=(-.5, .05), cargo_h=.85, rear_r=.25,
+taxon("harvester.n.02", "combine.n.01", _p=dict(TRACTOR, length=2.4, cab=(.1, .4), cargo="box", cargo_x=(-.5, .05), cargo_h=.85, rear_r=.25,
                                                 axle_x=(-.3, .3), hood_w=1.0), height=3.5)
 taxon("tracked_vehicle.n.01", "bulldozer.n.01", "caterpillar.n.02", _p=TRACKED, color=(240, 180, 30), height=3.0)
 taxon("tank.n.01", "armored_vehicle.n.01", "armored_car.n.02", "panzer", _p=TANK, color=(85, 100, 60), height=2.4)
@@ -962,7 +962,7 @@ taxon("horse-drawn_vehicle.n.01", "cart.n.01", "handcart.n.01", "carriage.n.04",
 taxon("wagon.n.01", _p=WAGON, color=WOOD)
 taxon("covered_wagon.n.01", "conestoga.n.01", _p=dict(WAGON, cargo="canopy", cargo_x=(-.5, .2)), color=WOOD)
 taxon("carriage.n.02", "coach.n.04", "stagecoach.n.01", "buggy.n.01", "hansom.n.01", "cab.n.02", _p=CARRIAGE, color=(40, 40, 45))
-taxon("handcart.n.01", "pushcart.n.02", "barrow.n.03", _p=dict(CART, shafts=0, length=1.4, axle_x=(0,), body_x=(-.5, .5), wheel_r=.3))
+taxon("handcart.n.01", "barrow.n.03", _p=dict(CART, shafts=0, length=1.4, axle_x=(0,), body_x=(-.5, .5), wheel_r=.3))
 taxon("buckboard.n.01", _p=CART)
 taxon("child's_wagon", "wagon", _p=dict(KART, cargo="open", wheel_r=.15, lift=.2, deck=.45, body_x=(-.5, .4), shafts=0, lamps=0, bumper=0),
       color=(205, 35, 35), height=.6)
@@ -980,8 +980,8 @@ taxon("locomotive.n.01", "railcar.n.01", "passenger_car.n.01", "streetcar.n.01",
 taxon("locomotive.n.01", "electric_locomotive.n.01", "diesel_locomotive.n.01", _p=LOCO, color=(190, 50, 40), cargo_col=(190, 50, 40))
 taxon("steam_locomotive.n.01", _p=STEAM, color=(40, 90, 60))
 taxon("streetcar.n.01", "tramcar.n.01", "tram", pole=1, color=(215, 50, 40), stripe=(245, 235, 200), length=2.8, setting="street")
-taxon("freight_car.n.01", "boxcar.n.01", "gondola.n.01", "hopper.n.02", _p=BOXCAR, color=(140, 60, 40), cargo_col=(140, 60, 40))
-taxon("gondola.n.01", "hopper.n.02", cargo="hopper", cargo_h=.8)
+taxon("freight_car.n.01", "boxcar.n.01", "gondola_car.n.01", "hopper.n.02", _p=BOXCAR, color=(140, 60, 40), cargo_col=(140, 60, 40))
+taxon("gondola_car.n.01", "hopper.n.02", cargo="hopper", cargo_h=.8)
 taxon("bullet_train.n.01", nose=.5, rake_f=.6, color=(240, 240, 245), stripe=(30, 80, 170), roof=.95)
 taxon("monorail.n.01", "subway_train.n.01", color=(200, 205, 210), stripe=(30, 120, 200))
 taxon("roller_coaster.n.01", _p=dict(RAIL, length=2.2, win="none", cargo="open", roof=0, wheel_r=.1, axle_x=(-.35, .35)), color=(220, 40, 40))
@@ -1012,11 +1012,11 @@ SUB = BB(sub=1, length=2.8)
 
 taxon("craft.n.02", "vessel.n.02", "boat.n.01", _p=SHIP, setting="water", animal=False, height=10.0, color=(30, 35, 45))
 taxon("boat.n.01", _p=dict(SHIP, length=2.0, decks=((-.2, .15, .16),), funnels=0, hull_h=.36, scale=None), color=(240, 240, 238), height=4.0)
-taxon("small_boat.n.01", "rowboat.n.01", "dinghy.n.01", "skiff.n.01", "punt.n.01", "dory.n.01", _p=ROWBOAT, height=1.0, color=(70, 120, 160))
+taxon("small_boat.n.01", "rowboat.n.01", "dinghy.n.01", "skiff.n.01", "punt.n.02", "dory.n.01", _p=ROWBOAT, height=1.0, color=(70, 120, 160))
 taxon("canoe.n.01", "dugout_canoe.n.01", "pirogue.n.01", _p=CANOE, color=(200, 90, 40), height=.6)
 taxon("kayak.n.01", _p=dict(CANOE, open=0, seats=0, deck_col=(240, 180, 30)), color=(240, 180, 30), height=.5)
 taxon("gondola.n.02", _p=dict(CANOE, length=2.8, sheer=.35, seats=1), color=(25, 25, 30))
-taxon("raft.n.01", "barge.n.01", "lighter.n.01", "scow.n.01", "houseboat.n.01", "pontoon.n.01", _p=FLAT, color=(110, 70, 45), height=2.0)
+taxon("raft.n.01", "barge.n.01", "scow.n.01", "houseboat.n.01", "pontoon.n.01", _p=FLAT, color=(110, 70, 45), height=2.0)
 taxon("barge.n.01", "scow.n.01", wheelhouse=(-.5, -.3, .3), color=(60, 60, 70), deck_col=(130, 100, 60))
 taxon("houseboat.n.01", decks=((-.35, .3, .35),), dk_col=(240, 230, 200))
 taxon("raft.n.01", deck_col=(170, 130, 80), hull_h=.12, color=(150, 110, 70), masts=1, sail="square", mast_h=1.0, height=1.5)
@@ -1033,23 +1033,23 @@ taxon("liner.n.04", "ocean_liner", "cruise_ship.n.01", "passenger_ship.n.01", _p
 taxon("ferry.n.01", _p=dict(LINER, funnels=1, hull2=(30, 80, 150), decks=((-.35, .3, .16), (-.2, .2, .13))), color=(250, 250, 250), height=15.0)
 taxon("tugboat.n.01", "steamboat.n.01", "towboat.n.01", _p=TUG, color=(210, 50, 40), height=6.0)
 taxon("fishing_boat.n.01", "trawler.n.02", "smack.n.03", _p=dict(TUG, wheelhouse=(-.3, -.05, .28), masts=1, funnels=0), color=(60, 110, 170), height=6.0)
-taxon("warship.n.01", "battleship.n.01", "destroyer.n.04", "cruiser.n.02", "frigate.n.01", "corvette.n.01", "gunboat.n.01",
+taxon("warship.n.01", "battleship.n.01", "destroyer.n.01", "cruiser.n.02", "frigate.n.01", "corvette.n.01", "gunboat.n.01",
       _p=dict(SHIP, mat="matte", funnel_col=(110, 115, 120), dk_col=(130, 138, 145), hull2=(130, 138, 145), win=0, masts=1), color=(130, 138, 145), height=30.0)
 taxon("aircraft_carrier.n.01", _p=dict(SHIP, mat="matte", flat=1, bow=.4, decks=((.05, .2, .25),), funnels=0, dk_col=(130, 138, 145), win=0,
                                       hull2=None, deck_col=(80, 84, 90)), color=(130, 138, 145), height=60.0)
-taxon("tanker.n.01", "cargo_ship.n.01", "freighter.n.01", "container_ship.n.01", "oil_tanker.n.01",
+taxon("tanker.n.01", "cargo_ship.n.01", "bottom.n.07", "container_ship.n.01", "oil_tanker.n.01",
       _p=dict(SHIP, length=3.0, decks=((-.48, -.3, .25), (-.46, -.32, .15)), funnel_col=(240, 240, 240), hull2=(30, 30, 35)), color=(170, 40, 35), height=30.0)
 taxon("submarine.n.01", "submersible.n.01", "u-boat.n.01", _p=SUB, color=(55, 60, 66), height=6.0)
 taxon("submersible.n.01", "bathyscaphe.n.01", length=1.8, color=(240, 190, 30))
 taxon("lifeboat.n.01", _p=dict(ROWBOAT, open=0, seats=0, oars=0, decks=((-.3, .3, .15),)), color=(240, 120, 30))
 taxon("ark.n.02", "noah's_ark", _p=dict(FLAT, length=2.6, decks=((-.4, .4, .35),), dk_col=(150, 100, 60), mat="wood", hull_h=.35), color=(130, 85, 50))
-taxon("hovercraft.n.01", "hydrofoil.n.03", _p=dict(YACHT, length=2.2, decks=((-.3, .3, .2),)), color=(240, 240, 240))
+taxon("hovercraft.n.01", "hydrofoil.n.02", _p=dict(YACHT, length=2.2, decks=((-.3, .3, .2),)), color=(240, 240, 240))
 taxon("lifeboat", "pedalo", "paddleboat", _p=dict(ROWBOAT, oars=0, seats=1), color=(240, 240, 240))
 # aircraft
 AIR = dict(family="aircraft", setting="sky", flying=True, animal=False)
 taxon("aircraft.n.01", "heavier-than-air_craft.n.01", "airplane.n.01", _p=AIR, height=8.0, color=(238, 240, 244))
-taxon("airliner.n.01", "jetliner.n.01", "jumbo_jet.n.01", engines=2, stripe=(30, 70, 160))
-taxon("jumbo_jet.n.01", engines=4, length=2.8)
+taxon("airliner.n.01", "jetliner.n.01", "jumbojet.n.01", engines=2, stripe=(30, 70, 160))
+taxon("jumbojet.n.01", engines=4, length=2.8)
 taxon("bomber.n.01", length=2.6, engines=4, windows=0, color=(110, 118, 100), mat="matte", sweep=.3, span=1.3, height=10.0)
 taxon("fighter.n.02", "jet.n.01", "warplane.n.01", "interceptor.n.01", length=2.4, fus_r=.12, span=.75, sweep=.9, chord=.25, engines=0,
       windows=0, canopy=1, color=(140, 148, 158), mat="matte", tail_h=.35, nose_col=None)
@@ -1062,7 +1062,7 @@ taxon("glider.n.01", "sailplane.n.01", length=2.2, fus_r=.09, span=1.6, chord=.0
       color=(245, 245, 245), height=1.5)
 taxon("hang_glider.n.01", family="aircraft", length=1.4, fus_r=.03, span=1.2, sweep=.5, chord=.3, engines=0, windows=0, canopy=0, tail_h=.02,
       color=(230, 50, 50))
-taxon("helicopter.n.01", "rotorcraft.n.01", "autogiro.n.01", kind="heli", length=2.0, color=(220, 50, 40), height=4.0)
+taxon("helicopter.n.01", "autogiro.n.01", kind="heli", length=2.0, color=(220, 50, 40), height=4.0)
 taxon("lighter-than-air_craft.n.01", "airship.n.01", "blimp.n.02", kind="blimp", length=2.6, color=(205, 208, 214), height=15.0)
 taxon("balloon.n.01", "hot-air_balloon.n.01", kind="balloon", color=(225, 50, 45), height=15.0)
 taxon("drone.n.04", "unmanned_aerial_vehicle", kind="heli", length=1.4, color=(60, 60, 66), height=.3)
@@ -1076,7 +1076,7 @@ taxon("missile.n.01", "guided_missile.n.01", "ballistic_missile.n.01", "intercon
       profile=((.0, 0), (.16, .01), (.16, .82), (.1, .94), (.0, 1.0)), fins=4, fin_w=.14, fin_h=.15, nose_col=(200, 40, 40), color=(225, 228, 230))
 taxon("missile.n.01", "guided_missile.n.01", "cruise_missile.n.01", "surface-to-air_missile.n.01", "air-to-air_missile.n.01", orient="side",
       length=4.0, flame=1, setting="sky", flying=True, height=1.0)
-taxon("space_probe.n.01", "satellite.n.03", "artificial_satellite.n.01", "space_station.n.01", kind="probe", setting="space", flying=True,
+taxon("space_probe.n.01", "satellite.n.03", "satellite.n.01", "space_station.n.01", kind="probe", setting="space", flying=True,
       color=(215, 170, 60), height=3.0)
 taxon("projectile.n.01", "missile.n.02", family="rocket", orient="side", length=3.2, setting="table", height=.2,
       profile=((.0, 0), (.18, .0), (.18, .7), (.12, .9), (.0, 1.0)), fins=0, nose_col=None, color=(190, 150, 70), mat="metal")
@@ -1133,7 +1133,7 @@ taxon("snowmobile", "snowmobile.n.01", _p=dict(TRACKED, length=2.2, win="none", 
                                                body_x=(-.5, .45), nose=.3, ski=1, lamps=1, roof=0), color=(30, 100, 200), height=1.2, setting="snow")
 taxon("unicycle", "unicycle.n.01", family="cycle", kind="uni", wheel_r=.3, wheels=1, frame_col=None, basket=0, engine=0, scale=None,
       color=(220, 40, 40), height=1.3)
-taxon("ufo", "flying_saucer.n.01", "unidentified_flying_object", family="aircraft", **{k: v for k, v in _F["aircraft"][2].items() if k != "kind"},
+taxon("ufo", "unidentified_flying_object.n.01", "unidentified_flying_object", family="aircraft", **{k: v for k, v in _F["aircraft"][2].items() if k != "kind"},
       kind="saucer", color=(180, 186, 196), height=3.0, flying=True, setting="sky")
 taxon("hot air balloon", "hot-air_balloon.n.01", family="aircraft", **{k: v for k, v in _F["aircraft"][2].items() if k != "kind"},
       kind="balloon", color=(225, 50, 45), height=15.0, flying=True, setting="sky")
@@ -1151,7 +1151,7 @@ taxon("balloon", "balloon.n.02", family="lathe", profile=((.0, 0), (.04, .02), (
       setting="field")
 
 # ---- pinned senses: WordNet's most frequent sense of these words is a person / abstraction / other thing
-for _w, _s in (("van", "van.n.05"), ("torpedo", "torpedo.n.06"), ("satellite", "artificial_satellite.n.01"), ("schooner", "schooner.n.02"),
+for _w, _s in (("van", "van.n.05"), ("torpedo", "torpedo.n.06"), ("satellite", "satellite.n.01"), ("schooner", "schooner.n.02"),
                ("scooter", "scooter.n.02"), ("fighter", "fighter.n.02"), ("tug", "tugboat.n.01"), ("liner", "liner.n.04"),
                ("carrier", "aircraft_carrier.n.01"), ("racer", "racer.n.02"), ("sub", "submarine.n.01"), ("cruiser", "cruiser.n.02"),
                ("tender", "tender.n.04"), ("coach", "bus.n.01"), ("camper", "camper.n.02"), ("tram", "streetcar.n.01"), ("jet", "jet.n.01"), ("bomber", "bomber.n.01")):

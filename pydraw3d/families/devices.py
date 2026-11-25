@@ -622,12 +622,12 @@ taxon("laptop.n.01", "notebook.n.02", "portable_computer.n.01", _p=DB(shape="lap
 taxon("server.n.03", "mainframe.n.01", "supercomputer.n.01", _p=TOWER, color=(30, 32, 36), height=1.8, setting="room")
 taxon("tablet.n.04", "tablet_computer", "e-reader", _p=dict(MONITOR, bw=.75, stand=0, screen=(.06, .04, .94, .96)), color=(30, 30, 34),
       height=.25, setting="table")
-taxon("printer.n.02", "printer.n.03", "photocopier.n.01", "copier", "fax.n.02", "scanner.n.02", _p=PRINTER, color=(225, 226, 230), height=.3,
+taxon("printer.n.02", "printer.n.03", "photocopier.n.01", "copier", "facsimile.n.02", "scanner.n.02", _p=PRINTER, color=(225, 226, 230), height=.3,
       setting="table")
 taxon("photocopier.n.01", "copier", _p=dict(PRINTER, bw=1.0, top=.15, feet=0, lift=0, wheels=1), height=1.2, setting="room")
 taxon("amplifier.n.01", "loudspeaker.n.01", "subwoofer.n.01", "woofer.n.01", "speaker_system", _p=SPEAKERBOX, color=(30, 30, 34), height=.5)
 taxon("amplifier.n.01", _p=dict(SPEAKERBOX, bw=1.1, grille=1, knobs=5, knob_x=(.1, .9), knob_y=.85), color=(35, 35, 38), height=.4)
-taxon("receiver.n.01", "tuner.n.03", "set.n.13", "radio_receiver.n.01", "stereo.n.01", "hi-fi", "boom_box", "boombox",
+taxon("receiver.n.01", "set.n.13", "radio_receiver.n.01", "stereo.n.01", "hi-fi", "boom_box", "boombox",
       _p=dict(ELECTRONIC, bw=1.6, grille=2, screen=(.38, .55, .62, .8), knobs=2, knob_x=(.42, .58), knob_y=.3, buttons=None, handle="top",
               antenna=1), color=(40, 40, 46), height=.3)
 taxon("oscilloscope.n.01", "spectrometer.n.01", "mass_spectrometer.n.01", "electrocardiograph.n.01", "seismograph.n.01",
@@ -647,7 +647,7 @@ taxon("jukebox.n.01", _p=dict(SLOT, bw=.8, reels=0, screen=(.15, .45, .85, .7), 
 taxon("slot_machine.n.01", "one-armed_bandit", "fruit_machine", _p=SLOT, color=(200, 40, 45), height=1.6, setting="room")
 taxon("pinball_machine.n.01", "arcade_game", "arcade_machine", _p=dict(SLOT, reels=0, screen=(.1, .55, .9, .92), screen_col=(80, 150, 250), handle=None),
       color=(40, 40, 120), height=1.8, setting="room")
-taxon("vending_machine.n.01", "atm.n.02", "automatic_teller_machine", "cash_machine",
+taxon("vending_machine.n.01", "cash_machine.n.01", "automatic_teller_machine", "cash_machine",
       _p=DB(bw=.75, bd=.65, screen=(.08, .3, .62, .92), screen_col=(200, 220, 240), buttons=(2, 4), btn_box=(.7, .45, .92, .85), feet=0),
       color=(200, 40, 40), height=1.8, setting="street")
 taxon("battery.n.02", "voltaic_pile.n.01", "dry_cell", "cell.n.03", "storage_battery.n.01",
@@ -681,7 +681,7 @@ taxon("safe.n.01", "strongbox.n.01", "safe-deposit.n.01", "vault.n.03", "safe", 
 taxon("cashbox.n.01", _p=dict(SAFE, handle="top", bw=1.2, bd=.8, dial=0, door=None), height=.15, setting="table")
 taxon("clock.n.01", "timer.n.01", "alarm_clock.n.01", "timepiece.n.01", _p=dict(GAUGE, shape="round", bw=1.0, bd=.5, dial=.38, dial_xy=(.5, .5),
                                                                                   feet=1, antenna=0), color=(200, 50, 45), height=.2, setting="table")
-taxon("telegraph.n.01", "telegraph_key.n.01", "teleprinter.n.01", "ticker", _p=dict(MACHINE, bw=1.4, bd=.8, top=.5, finish="wood", dial=0, vents=0,
+taxon("telegraph.n.01", "telegraph_key.n.01", "teletypewriter.n.01", "ticker", _p=dict(MACHINE, bw=1.4, bd=.8, top=.5, finish="wood", dial=0, vents=0,
                                                                                       knobs=2, buttons=None, knob_y=.6, knob_x=(.2, .8)),
       color=(140, 95, 55), height=.15, setting="table")
 taxon("robot.n.01", "automaton.n.02", "android.n.01", _p=dict(GADGET, bw=.7, bd=.6, screen=(.15, .55, .85, .85), screen_col=(90, 230, 250), antenna=2,
@@ -710,7 +710,7 @@ SHOTGUN = GB(length=4.4, barrel=.55, mag="tube", bores=1, handguard=1)
 MUSKET = GB(length=5.0, barrel=.55, mag=None, handguard=1, wood=(130, 80, 40), bore=.04)
 MG = GB(length=4.2, barrel=.42, stock="rifle", mag="box", wood=None, metal=(50, 52, 50), handguard=1, bipod=1, muzzle=1)
 SMG = GB(length=2.8, barrel=.28, stock="skeleton", mag="box", wood=None, handguard=0)
-taxon("weapon.n.01", "weaponry.n.01", "arms", "firearm.n.01", "gun.n.01", "small_arm.n.01", _p=RIFLE, height=.3, setting="table",
+taxon("weapon.n.01", "weaponry.n.01", "arms", "firearm.n.01", "gun.n.01", _p=RIFLE, height=.3, setting="table",
       color=(45, 46, 50), animal=False)
 taxon("rifle.n.01", "carbine.n.01", "musket.n.01", "sniper_rifle.n.01", "assault_rifle.n.01", "repeating_firearm.n.01", "autoloader.n.01",
       "automatic_firearm.n.01", _p=RIFLE)
@@ -719,11 +719,11 @@ taxon("sniper_rifle.n.01", "rifle.n.01", scope=1)
 taxon("carbine.n.01", _p=dict(RIFLE, length=3.4, scope=0))
 taxon("musket.n.01", "flintlock.n.01", "muzzle_loader.n.01", "matchlock.n.01", "arquebus.n.01", "blunderbuss.n.01", _p=MUSKET)
 taxon("shotgun.n.01", "scattergun", "double-barrelled_shotgun", _p=SHOTGUN)
-taxon("pistol.n.01", "handgun", "revolver.n.01", "derringer.n.01", "automatic_pistol.n.01", "colt.n.03", _p=PISTOL,
+taxon("pistol.n.01", "handgun", "revolver.n.01", "derringer.n.01", "automatic_pistol.n.01", _p=PISTOL,
       height=.15)
 taxon("revolver.n.01", "six-shooter.n.01", mag="drum", drum_r=.13, barrel=.2, metal=(120, 122, 128))
 taxon("machine_gun.n.01", "gatling_gun.n.01", "light_machine_gun", _p=MG, height=.35)
-taxon("submachine_gun.n.01", "machine_pistol.n.01", "tommy_gun.n.01", "uzi.n.01", _p=SMG, height=.3)
+taxon("submachine_gun.n.01", "burp_gun.n.01", "tommy_gun.n.01", "uzi.n.01", _p=SMG, height=.3)
 taxon("tommy_gun.n.01", _p=dict(SMG, stock="rifle", wood=(140, 85, 45), mag="drum", length=3.2))
 taxon("air_gun.n.01", "airgun", "bb_gun.n.01", "pellet_gun", _p=dict(RIFLE, length=3.6, mag=None))
 taxon("water_gun", "water_pistol.n.01", "squirt_gun", "ray_gun", "toy_gun", _p=dict(PISTOL, wood=None, bore=.07), color=(40, 160, 230))
@@ -731,7 +731,7 @@ taxon("flare_gun", "flare_pistol", "starting_gun", _p=dict(PISTOL, wood=None, bo
 # cannons and artillery: the 2D side routes to the hand-made "cannon" concept; the 3D side (and words with no
 # concept) use the firearm family's cannon
 taxon("artillery.n.01", "cannon.n.01", "cannon.n.02", "howitzer.n.01", "mortar.n.01", "field_gun", "armament.n.01",
-      "high-angle_gun.n.01", "carronade.n.01", "culverin.n.01", "bombard.n.01", _p=GB(kind="cannon"), alias="cannon", height=1.4, setting="field")
+      "high-angle_gun.n.01", "culverin.n.01", "bombard.n.01", _p=GB(kind="cannon"), alias="cannon", height=1.4, setting="field")
 taxon("cannon", _p=GB(kind="cannon"), height=1.4, setting="field")
 
 # ---- hand-made concepts with pixel art but no 3D model borrow these (word-level taxa are used ALONE there, so each
