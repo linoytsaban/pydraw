@@ -311,6 +311,8 @@ def layout(scene, W, H, rng, trace):
     cam = max(.08, min(1.6, .8 * ref.world_h))
     if scene.get("camera") == "high":   # rule: looking down from above means the camera is above the subject
         cam = max(cam, 1.6 * ref.world_h)
+    elif scene.get("camera") == "low":   # rule: from below = the camera sits near the ground, so the subject towers
+        cam = min(cam, .25 * ref.world_h)
     for it in insts:
         if it.implicit:   # rule: with an added table the camera sits just above table-top height
             cam = max(cam, min(1.6, it.world_h * 1.25))
@@ -565,7 +567,7 @@ def layout(scene, W, H, rng, trace):
     elif grounded:
         max_y = max(it.y for it in grounded)
         want = H * .86
-        if max_y < want and max_y > y0 + 1:
+        if max_y < want and max_y > y0 + 1 and scene.get("camera") != "low":
             k = min(4.0, (want - y0) / (max_y - y0))
             for it in grounded:
                 it.y = y0 + (it.y - y0) * k

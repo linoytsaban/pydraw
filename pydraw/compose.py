@@ -109,6 +109,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         pixel_light(ctx.L, trace)
     ctx.haze_color = (200, 220, 240)
     cv = Canvas(W, H, ss=ss)
+    cv.id_concept = {}
     cv.unit = H / 128.0
     bg = SCENES.get(scene["place"], SCENES["field"])
     if scene["place"] in ("beach", "water"):
@@ -127,7 +128,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                     p[i] = v + (hc[i] - v) * .18 * k
     features(cv, ctx, scene, rng, trace)
     concepts_used = {it.concept for it in insts}
-    ctx.deco_flowers = scene["place"] == "field" and "flower" not in concepts_used and scene["time"] != "night"
+    ctx.deco_flowers = scene["place"] == "field" and "flower" not in concepts_used and scene["time"] != "night" and not scene.get("sparse")
     riders = [it for it in insts if it.rel == "on" and it.pose != "flying"]
     ground = [it for it in insts if it.pose != "flying" and it.rel != "on"]
     flying = [it for it in insts if it.pose == "flying"]
@@ -138,6 +139,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     def draw(it):
         oid[0] += 1
         cv.cur_id = oid[0]
+        cv.id_concept[oid[0]] = it.concept   # wave 12 (mood): which object each id is
         outline_ids.add(oid[0])
         sink = 0
         if it.info.get("animal") and it.concept not in ("person", "bird", "butterfly", "fish", "snake", "duck", "owl", "penguin") \
@@ -246,6 +248,9 @@ def finish(cv, ctx, scene, rng, insts, trace):
         # rule: colour grade (warm highlights, cool shadows; +0.13 judge aesthetic), except on objects whose
         # colour the prompt named, which must stay exactly that colour
         grade(cv, scene, skip=ctx.colored_ids)
+    if scene.get("mood"):
+        from .mood import grade_px   # wave 12: mood palette, contrast, exposure, haze, vignette, dutch angle
+        grade_px(cv, scene, skip=ctx.colored_ids, y0=y0)
     # vignette (rule: darken corners to focus the subject; pixel art skips it because it bands into rings)
     if cv.ss == 1 or scene.get("style") in ("comic", "pop", "sketch"):
         return

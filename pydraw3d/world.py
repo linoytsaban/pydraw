@@ -347,7 +347,7 @@ class World:
         self.snowing = any(k in t for k in ("snowing", "snowfall", "blizzard", "snowstorm", "falling snow", "snowflakes"))
         self.rain = w == "rain" or any(k in t for k in ("rain", "storm"))
         self.fog_w = w == "fog" or any(k in t for k in ("fog", "mist", "haze"))
-        self.overcast = self.rain or "overcast" in t or "cloudy" in t or self.snowing
+        self.overcast = self.rain or "overcast" in t or "cloudy" in t or self.snowing or bool(scene.get("overcast"))   # wave 12: mood
         self.aurora = "aurora" in t or "northern lights" in t or "southern lights" in t
         self.uw = bool(self.b.get("underwater"))
         if self.uw:
