@@ -181,6 +181,18 @@ def m_person(col, inst=None):
     bald = "bald" in words or (old and not female and k % 2 == 0 and not e.get("hair"))
     top, sleeves, bottom, bkind, full = _outfit(e, inst, col, k)
     shoes = (40, 34, 32) if full not in ("dress",) else darker(top, .6)
+    # wave 12: worn things, chibi proportions, and anthropomorphic animals dressed on this skeleton
+    look = getattr(inst, "char_look", None)
+    wear = list(attrs.get("wear") or [])
+    chibi = bool(attrs.get("chibi"))
+    if look:
+        from .characters import person_outfit
+        skin = tuple(look["fur"])
+        bald, female, child, old = True, False, False, False
+        top, sleeves, bottom, bkind, full = person_outfit(look, wear, None)
+        shoes = darker(skin, .8) if not look.get("hooves") else tuple(look["hooves"])
+        if look.get("eye_patch") and not look.get("mask"):
+            shoes = tuple(look["eye_patch"])
 
     # ---- pose
     p = pose_of(inst)
@@ -238,8 +250,19 @@ def m_person(col, inst=None):
         hr = .102
         vs = (1 - hr * 2.25) / (1 - .066 * 2.25)
         HC = np.array([0, 1 - hr * 1.25, 0])
+    if look or chibi:
+        # rule (wave 12): a character's head is big (chibi: about a third of the height); the body below it shrinks
+        hr = (.17 if chibi else .125) if look else .15
+        vs = (1 - hr * 2.25) / (1 - .066 * 2.25)
+        HC = np.array([0, 1 - hr * 1.25, 0])
     sw = (.118 if not female else .105) * (.9 if child else 1)
     hw = .072 if not female else .08
+    LT = 1.0   # limb thickness
+    if look:
+        sw, hw = sw * 1.12, hw * 1.4   # rule: an animal character is round-bellied, with plump limbs
+        LT = 1.55 if chibi else 1.4
+    elif chibi:
+        LT = 1.2
     sv = lambda y: y * vs
     pel = np.array([0, sv(.52), 0])
     hipy = sv(.495)
@@ -297,7 +320,7 @@ def m_person(col, inst=None):
         d = None
         for s in (-1, 1):
             a, el, hd = arms[s]
-            e_ = seg(p, a, el, .036, .03)
+            e_ = seg(p, a, el, .036 * LT, .03 * LT)
             d = e_ if d is None else np.minimum(d, e_)
         return d
 
@@ -305,7 +328,7 @@ def m_person(col, inst=None):
         d = None
         for s in (-1, 1):
             a, el, hd = arms[s]
-            e_ = seg(p, el, hd, .029, .023)
+            e_ = seg(p, el, hd, .029 * LT, .023 * LT)
             d = e_ if d is None else np.minimum(d, e_)
         return d
 
@@ -316,17 +339,17 @@ def m_person(col, inst=None):
             u = hd - el
             u /= np.linalg.norm(u)
             c = hd + u * .022
-            e_ = S.ellipsoid(p, V(*c), V(.026, .03, .022))
+            e_ = S.ellipsoid(p, V(*c), V(.026, .03, .022) * LT)
             th = S.capsule(p, c, c + np.array([-s * .02, .012, -.012]), .009)
             e_ = np.minimum(e_, th)
             d = e_ if d is None else np.minimum(d, e_)
         return d
 
     def thighs(p):
-        return np.minimum(seg(p, legs[-1][0], legs[-1][1], .058, .046), seg(p, legs[1][0], legs[1][1], .058, .046))
+        return np.minimum(seg(p, legs[-1][0], legs[-1][1], .058 * LT, .046 * LT), seg(p, legs[1][0], legs[1][1], .058 * LT, .046 * LT))
 
     def shins(p):
-        return np.minimum(seg(p, legs[-1][1], legs[-1][2], .045, .036), seg(p, legs[1][1], legs[1][2], .045, .036))
+        return np.minimum(seg(p, legs[-1][1], legs[-1][2], .045 * LT, .036 * LT), seg(p, legs[1][1], legs[1][2], .045 * LT, .036 * LT))
 
     def shoes_fn(p):
         d = None
@@ -337,7 +360,7 @@ def m_person(col, inst=None):
             fwd = np.array([0, 0, -1.0]) - u * (u[2] * -1)
             fwd = fwd / max(np.linalg.norm(fwd), 1e-6)
             c = an + fwd * .03 - u * .0
-            e_ = S.ellipsoid(p, V(*c), V(.04, .034, .062) if abs(u[1]) > .7 else V(.04, .06, .04))
+            e_ = S.ellipsoid(p, V(*c), (V(.04, .034, .062) if abs(u[1]) > .7 else V(.04, .06, .04)) * LT)
             d = e_ if d is None else np.minimum(d, e_)
         return d
 
@@ -384,7 +407,8 @@ def m_person(col, inst=None):
         parts.append(Part(U(top_fn + bottom_fns[:1]), top, k=.02, spec=.2, rough=.6))
         parts.append(Part(U(bottom_fns[1:]), top, k=.02, spec=.2, rough=.6))
     else:
-        parts.append(Part(U(top_fn), top, k=.02, spec=.2, rough=.6))
+        parts.append(Part(U(top_fn), top, k=.02, spec=.2, rough=.6,
+                          pat=("stripes", look["stripes"], 3.2) if look and look.get("stripes") and tuple(top) == tuple(skin) else None))
         parts.append(Part(U(bottom_fns), bottom, k=.02, spec=.15, rough=.7))
     if full == "suit":   # rule: a suit shows a white shirt V and a tie
         def vee(p):
@@ -400,10 +424,46 @@ def m_person(col, inst=None):
         parts.append(Part(lambda p: S.rbox(Tt.inv_pts(p), V(0, hipy + .052, 0), (hw + .021, .011, .067), .01), (58, 44, 34), spec=.5, rough=.3))
 
     # ---- head (head frame: centre HC, faces -z), posed by Th
-    head_parts = _head(hr, HC, skin, hair, hlen, bald, e.get("beard"), e.get("expression"), sleep, female, child, old, k)
+    if look:
+        from .characters import head3d
+        head_parts, Hh = head3d(look, HC, hr, "sleepy" if sleep else (e.get("expression") or getattr(inst, "expression", None)), chibi or bool(look))
+    else:
+        head_parts = _head(hr, HC, skin, hair, hlen, bald, e.get("beard"), e.get("expression"), sleep, female, child, old, k)
+        Hh = None
+    if wear:
+        from .characters import head_wear, body_wear, Head
+        if Hh is None:
+            Hh = Head()
+            # rule: a person's hat sits on the hair, which is bigger than the skull
+            Hh.c, Hh.r = HC + np.array([0, hr * .12, hr * .06]), hr
+            Hh.a = np.array([hr * 1.14, hr * 1.12, hr * 1.16]) if not bald else np.array([hr * 1.06, hr * 1.02, hr * 1.06])
+            Hh.top = Hh.c[1] + Hh.a[1]
+            Hh.eyes = [HC + np.array([s * hr * .36, hr * .12, -hr * .98]) for s in (-1, 1)]
+            Hh.er = hr * .13
+        fs_ = -1 if getattr(inst, "facing", None) == "left" else 1
+        head_parts += head_wear(wear, Hh, fs_, person=not look)
     for pt in head_parts:
         pt.fn = posed(pt.fn, Th)
     parts += head_parts
+
+    if wear or look:
+        # wave 12: neckwear / cape / backpack / apron on the torso anchors (torso frame, posed with the lean)
+        from .characters import body_wear, tail3d
+        zs = np.linspace(-.3, .3, 241)
+        def _surf(y, front=True):
+            q = np.stack([np.zeros_like(zs), np.full_like(zs, y), zs], -1)
+            d = torso_l(q)
+            ins = np.nonzero(d < 0)[0]
+            return float(zs[ins[0]] if front else zs[ins[-1]]) if len(ins) else (-.07 if front else .07)
+        B = dict(neck=np.array([0, sv(.79), _surf(sv(.74))]), neck_r=.035 if not look else .05, chest_z=_surf(sv(.66)),
+                 back_z=_surf(sv(.66), False), sh_y=shy, sw=sw, hip_y=hipy, ground=-dy, torso=torso_l, skirt_z=_surf(hipy + .02) - .02)
+        bw_ = body_wear(wear, B, -1 if getattr(inst, "facing", None) == "left" else 1)
+        for pt in bw_:
+            pt.fn = posed(pt.fn, Tt)
+        parts += bw_
+        if look:
+            parts += tail3d(look, np.array([0, hipy - .01, _surf(hipy + .02, False) - .01]), e.get("expression"), 1.0,
+                            -1 if getattr(inst, "facing", None) == "left" else 1)
 
     # ---- held instruments: drumsticks in the hands
     if ra == "drum":
@@ -501,6 +561,8 @@ def _head(hr, HC, skin, hair, hlen, bald, beard, expr, sleep, female, child, old
                           bc, spec=.15, rough=.8))
     # eyes / brows / mouth by expression
     ex = expr or ("happy" if k % 3 != 2 else None)
+    if ex == "sleepy":
+        sleep = True   # wave 12: sleepy = eyes shut (half-closed lids read as shut at this size)
     ey = c + np.array([0, hr * .12, -hr * .93])
     er = hr * (.13 if not child else .16)
     dx = hr * .36
@@ -510,9 +572,14 @@ def _head(hr, HC, skin, hair, hlen, bald, beard, expr, sleep, female, child, old
                           (50, 35, 30), spec=.2, rough=.5))
     else:
         big = 1.3 if ex in ("surprised", "scared") else 1.0
-        parts.append(Part(lambda p: np.minimum(S.ellipsoid(p, V(*(ey + np.array([-dx, 0, 0]))), V(er * .8 * big, er * big, er * .6)),
-                                               S.ellipsoid(p, V(*(ey + np.array([dx, 0, 0]))), V(er * .8 * big, er * big, er * .6))),
-                          (28, 22, 20), spec=1.0, rough=.06))
+        if ex == "winking":   # wave 12: the screen-right eye winks (a closed arc), the other stays open
+            parts.append(Part(lambda p: np.minimum(S.ellipsoid(p, V(*(ey + np.array([-dx, 0, 0]))), V(er * .8, er, er * .6)),
+                                                   S.capsule(p, ey + np.array([dx - er, -er * .1, -er * .2]), ey + np.array([dx + er, -er * .1, -er * .2]), er * .28)),
+                              (28, 22, 20), spec=1.0, rough=.06))
+        else:
+            parts.append(Part(lambda p: np.minimum(S.ellipsoid(p, V(*(ey + np.array([-dx, 0, 0]))), V(er * .8 * big, er * big, er * .6)),
+                                                   S.ellipsoid(p, V(*(ey + np.array([dx, 0, 0]))), V(er * .8 * big, er * big, er * .6))),
+                              (28, 22, 20), spec=1.0, rough=.06))
         hl = ey + np.array([er * .3, er * .35, -er * .55])
         parts.append(Part(lambda p: np.minimum(S.sphere(p, V(*(hl - np.array([dx, 0, 0]))), er * .28), S.sphere(p, V(*(hl + np.array([dx, 0, 0]))), er * .28)),
                           (255, 255, 255), spec=1.0, rough=.05))
@@ -530,6 +597,8 @@ def _head(hr, HC, skin, hair, hlen, bald, beard, expr, sleep, female, child, old
     # mouth
     my = c[1] - hr * .47
     mz = c[2] - hr * .9
+    if ex == "winking":
+        ex = "happy"
     if ex in ("laughing", "surprised", "shouting", "scared", "crying"):
         w_, h_ = {"laughing": (.32, .2), "surprised": (.16, .2), "shouting": (.26, .26), "scared": (.22, .12), "crying": (.26, .14)}[ex]
         parts.append(Part(lambda p: S.ellipsoid(p, V(0, my, mz), V(hr * w_, hr * h_, hr * .12)), (120, 40, 45), spec=.4, rough=.4))

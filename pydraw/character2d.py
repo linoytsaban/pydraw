@@ -21,6 +21,7 @@ BLUSH = (240, 140, 150)
 TEAR = (120, 190, 245)
 MOUTH = (110, 34, 44)
 TONGUE = (235, 110, 120)
+GOLD2 = (225, 180, 60)
 
 
 def _dk(c, k=.62):
@@ -248,8 +249,10 @@ def ears(cv, L, R, lk, expr, back=True):
             th = math.radians(38 if kind != "long" else 20)
             bx, by = hx + s * math.sin(th) * rx * .78, hy - math.cos(th) * ry * .8
             ang = math.radians(_ear_angle(expr, 18 if kind == "pointed" else 12 if kind == "long" else 30))
-            if kind == "long" and expr in ("sad", "crying", "scared"):
+            if kind == "long" and expr in ("sad", "crying"):
                 ang = math.radians(105)   # rule: a sad rabbit's ears flop down at the sides
+            elif kind == "long" and expr in ("scared", "angry"):
+                ang = math.radians(48)    # a scared rabbit lays its ears back
             dx, dy = s * math.sin(ang), -math.cos(ang)
             if kind == "pointed":
                 le, wb = ry * .78 * es, ry * .36 * max(.8, es)
@@ -305,6 +308,9 @@ def head(cv, L, R, lk, expr, chibi):
                      (hx + math.cos(a) * rx * .7 - px * rx * .3, hy + math.sin(a) * ry * .7 - py * ry * .3)], lk["spikes"])
     if kind == "mammal" or kind == "primate":
         ears(cv, L, R, lk, expr, back=True)
+    if kind == "bird" and lk.get("comb"):
+        for k_, dx in enumerate((-.25, 0, .25)):   # rule: a chicken's red comb on top of the head
+            lit_ellipse(cv, L, hx + dx * rx + f * rx * .05, hy - ry * (1.0 + (.12 if k_ == 1 else 0)), rx * .17, ry * .24, lk["comb"])
     if kind == "bird" and lk.get("crest") == "ears":
         for s in (-1, 1):
             cv.poly([(hx + s * rx * .35, hy - ry * .7), (hx + s * rx * .95, hy - ry * 1.35), (hx + s * rx * .8, hy - ry * .45)],
@@ -553,6 +559,12 @@ def glasses(cv, L, R, style, col):
     fr = tuple(col) if col else ((30, 28, 32) if style == "sun" else (60, 50, 50))
     w = max(.55, er * .2)
     (ax, ay), (bx, by) = R.eyes
+    if style == "monocle":   # one ring on the near eye and a little chain
+        ex_, ey_ = R.eyes[1] if R.f > 0 else R.eyes[0]
+        cv.ellipse(ex_, ey_, er * .95, er * .95, (225, 235, 245), alpha=.35)
+        _arc(cv, ex_, ey_, er * 1.0, er * 1.0, 0, 2 * math.pi, w * 1.2, GOLD2, 12)
+        _arc(cv, ex_ + R.f * er * .2, ey_ + er * 2.2, er * .6, er * 1.2, -math.pi * .5, math.pi * .3, w * .8, GOLD2, 5)
+        return
     for ex_, ey_ in R.eyes:
         if style == "sun":
             cv.ellipse(ex_, ey_, er * 1.05, er * .85, (30, 30, 38))
@@ -700,7 +712,11 @@ def _sit(cv, L, inst, R, lk, expr, chibi, wear):
     R.ground, R.cx = g, x
     if kind == "frog":
         body_h = .34
-    hy = g - U * (body_h + hr * .78)
+    neck = min(.55, lk.get("neck", 0) * .8) if (kind == "mammal" and lk.get("neck", 0) > .3) else 0.0
+    if neck:
+        top += neck
+        U = _fit(inst, top, .44)
+    hy = g - U * (body_h + hr * .78 + neck)
     if expr in ("sad", "crying", "sleepy"):
         hy += U * .03   # rule: a sad / sleepy head hangs a little
     R.hx, R.hy, R.ry = x + f * U * .02, hy, U * hr
@@ -749,6 +765,14 @@ def _sit(cv, L, inst, R, lk, expr, chibi, wear):
         R.neck = (R.hx, R.hy + R.ry * .9, R.rx * .7)
         R.shoulders = (x, g - U * .3)
     else:
+        if lk.get("spikes"):
+            for k_ in range(11):   # rule: a hedgehog's spines fan out behind its whole body
+                a_ = math.pi * (.95 + k_ * .11)
+                bx_, by_ = bcx + math.cos(a_) * bw * .7, bcy + math.sin(a_) * bh * .8
+                cv.poly([(bx_ - U * .05, by_), (bcx + math.cos(a_) * bw * 1.45, bcy + math.sin(a_) * bh * 1.35), (bx_ + U * .05, by_)], lk["spikes"])
+        if neck:   # rule: a long-necked animal (giraffe, llama) keeps its neck when it sits as a character
+            lit_capsule(cv, L, x, bcy - bh * .6, R.hx, hy + R.ry * .4, U * .085, fur,
+                        pattern=(lambda px, py, b: lk["spots"] if lk.get("spots") and (int(px / max(1, U * .06)) + int(py / max(1, U * .07))) % 3 == 0 else b))
         for s in (-1, 1):   # haunches
             lit_ellipse(cv, L, bcx + s * bw * .75, g - U * .1, U * .14, U * .11, fur)
             cv.ellipse(bcx + s * bw * 1.0, g - U * .02, U * .09, U * .035, _dk(fur, .85) if not lk.get("hooves") else lk["hooves"])
@@ -984,7 +1008,7 @@ def _clothes_biped(cv, L, R, gw, U, tcx, tcy, tw, torso, hip_y, g, f):
 def wear_person(cv, ctx, inst):
     """absorbed wearables on a person drawn by people.py (it reports inst.head = (hx, hy, rx, ry, f))"""
     at = getattr(inst, "attrs", None) or {}
-    wear = [w for w in (at.get("wear") or []) if w["item"] in ("hat", "glasses", "bowtie", "tie", "scarf", "headphones")]
+    wear = [w for w in (at.get("wear") or []) if w["item"] in ("hat", "glasses", "bowtie", "tie", "scarf", "headphones") and not w.get("role")]
     hd = getattr(inst, "head", None)
     if not wear or not hd:
         return

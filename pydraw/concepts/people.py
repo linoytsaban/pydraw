@@ -906,7 +906,7 @@ def draw_person(cv, ctx, inst):
             hand_item = "cane"
     if chibi:
         # rule (wave 12): chibi / cute = a head about a third of the height on a short body
-        bodyk, headk, legk = bodyk * .95, 2.05 if age != "child" else 1.7, .3
+        bodyk, headk, legk = .97, 2.3 if age != "child" else 2.1, .28
     if hair_named:
         hair = hair_named                         # rule: a hair colour named in the prompt beats role/age/rng hair
         if style == "bald":

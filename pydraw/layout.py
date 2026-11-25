@@ -124,7 +124,7 @@ def layout(scene, W, H, rng, trace):
         if e.get("attrs"):
             from .characters import char_info   # wave 12: character boxes (anthro animals stand, chibi people are short)
             info = char_info(e, info)
-        for k in range(e["count"]):
+        for k in range(e["count"] if e.get("worn_on") is None else 0):   # wave 12: a worn thing is drawn by its wearer
             # rule: repeated instances vary a little in size so a group doesn't look cloned
             jitter = rng.uniform(.92, 1.06) if e["count"] > 1 else 1.0
             insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], shade=e.get("shade", 1.0),

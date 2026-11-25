@@ -7,7 +7,7 @@ CHARACTER specs that both renderers read:
   entity["attrs"]["wear"]     [{"item": hat | glasses | bowtie | tie | scarf | cape | apron | jacket | shirt | dress |
                                 robe | vest | overalls | backpack | headphones, "style": ..., "color": rgb or None}]
                               worn ENTITIES (a hat, a bow tie, the parser's "t shirt" stand-in for a suit / costume /
-                              apron) are absorbed into their wearer and removed from the scene, so a wearer draws its
+                              apron) are absorbed into their wearer (entity["worn_on"] = wearer), so a wearer draws its
                               own clothes on its own anchors (head top, eyes, neck, torso, back)
   entity["attrs"]["anthro"]   True: the animal stands on its hind legs, has arms and hands (clothes, roles, playing an
                               instrument, reading, holding with paws, "mascot", "anthropomorphic")
@@ -153,6 +153,8 @@ def _worn_item(e, toks, at):
         if "tiara" in w:
             st = "tiara"
         return {"item": "hat", "style": st, "color": col}
+    if "monocle" in w:
+        return {"item": "glasses", "style": "monocle", "color": col}
     if c == "sunglasses":
         return {"item": "glasses", "style": "sun" if "sun" in w or "shades" in w else "clear", "color": col}
     if c == "tie":
@@ -175,7 +177,7 @@ def _worn_item(e, toks, at):
 def apply(scene, trace):
     """the character post-pass (see the module doc)"""
     from .registry import CONCEPTS
-    from .actions import _toks, _locate, _remove
+    from .actions import _toks, _locate
     ents = scene["entities"]
     if not ents:
         return scene
@@ -243,6 +245,7 @@ def apply(scene, trace):
     # ---- absorb worn things into their wearer
     rels = scene["relations"]
     absorbed = []
+    owner_of = {}
     for a, r, b in list(rels):
         if r not in ("wearing", "in_a") or a not in crea or b in crea:
             continue
@@ -254,10 +257,62 @@ def apply(scene, trace):
             at.setdefault("wear", []).append(item)
             trace.append("characters: %s wears %s (%s)" % (ents[a]["concept"], item["item"], item["style"] or "-"))
         absorbed.append(b)
-    for b in sorted(set(absorbed), reverse=True):
-        _remove(scene, b)
-    ents = scene["entities"]
-    pos = _locate(toks, ents)
+        owner_of[b] = a
+    # rule: a wearable the parser left unrelated ("a man in a top hat and a bow tie") belongs to the creature named
+    # before it when a wearing word ("wearing", "in", "with", "dressed") stands between them
+    WEAR_C = {"hat", "crown", "helmet", "graduation cap", "sunglasses", "tie", "scarf", "backpack", "headphones"}
+    related = {x for a_, r_, b_ in rels for x in (a_, b_)}
+    for b_, e_ in enumerate(ents):
+        if b_ in absorbed or b_ in related or b_ in crea or pos[b_] is None:
+            continue
+        if e_["concept"] not in WEAR_C and "monocle" not in (e_.get("word") or ""):
+            continue
+        prev = [k for k in crea if pos[k] is not None and pos[k] < pos[b_]]
+        if not prev:
+            continue
+        a_ = max(prev, key=lambda k: pos[k])
+        if not set(toks[pos[a_]:pos[b_]]) & {"wearing", "wears", "in", "with", "dressed", "has", "sporting"}:
+            continue
+        item = _worn_item(e_, toks, pos[b_])
+        if item:
+            ents[a_].setdefault("attrs", {}).setdefault("wear", []).append(item)
+            absorbed.append(b_)
+            owner_of[b_] = a_
+            trace.append("characters: %s also wears %s" % (ents[a_]["concept"], item["item"]))
+    # rule: wearables the dictionary has no object for (beanie, beret, monocle, bandana, scarves) after a wearing word
+    DROPPED = {"beanie": ("hat", "beanie"), "beanies": ("hat", "beanie"), "beret": ("hat", "beret"), "berets": ("hat", "beret"),
+               "sombrero": ("hat", "sombrero"), "fedora": ("hat", "fedora"), "bowler": ("hat", "bowler"), "toque": ("hat", "chef"),
+               "tiara": ("hat", "tiara"), "monocle": ("glasses", "monocle"), "bandana": ("scarf", None), "scarves": ("scarf", None),
+               "scarf": ("scarf", None), "bowtie": ("bowtie", None), "bowties": ("bowtie", None), "earmuffs": ("headphones", None),
+               "goggles": ("glasses", "clear"), "spectacles": ("glasses", "clear"), "eyeglasses": ("glasses", "clear")}
+    from .understanding import COLORS
+    for i, t in enumerate(toks):
+        if t not in DROPPED:
+            continue
+        prev = [k for k in crea if pos[k] is not None and pos[k] < i]
+        if not prev:
+            continue
+        a_ = max(prev, key=lambda k: pos[k])
+        if not set(toks[pos[a_]:i]) & {"wearing", "wears", "in", "with", "dressed", "has", "sporting"}:
+            continue
+        item, style = DROPPED[t]
+        at_ = ents[a_].setdefault("attrs", {})
+        if any(w["item"] == item for w in at_.get("wear") or []):
+            continue
+        col = next((tuple(COLORS[w]) for w in toks[max(0, i - 2):i] if w in COLORS), None)
+        if t in ("monocle",):
+            style = "monocle"
+        at_.setdefault("wear", []).append({"item": item, "style": style, "color": col})
+        for k in [k for k, e_ in enumerate(ents) if k not in absorbed and (e_.get("word") or "").split()[-1:] == [t]]:
+            absorbed.append(k)
+            owner_of[k] = a_
+        trace.append("characters: %s wears %s (%s, a word with no object)" % (ents[a_]["concept"], item, t))
+    # rule: an absorbed thing stays in the scene (it is in the picture, on its wearer) but is drawn by the wearer:
+    # entity["worn_on"] = the wearer's index; the renderers make no separate object for it
+    for b in set(absorbed):
+        ents[b]["worn_on"] = owner_of.get(b)
+        if owner_of.get(b) is not None and not any(r_ in ("wearing", "in_a") and b_ == b for a_, r_, b_ in scene["relations"]):
+            scene["relations"].append((owner_of[b], "wearing", b))
     # ---- clothes (parser outfits) and roles -> items; anthro triggers
     for k, e in enumerate(ents):
         if not is_creature(e):
@@ -289,6 +344,13 @@ def apply(scene, trace):
             if role:
                 trace.append("characters: %s dressed as %s (%s)" % (e["concept"], role, ", ".join(w["item"] for w in wear)))
         else:
+            # rule: a person named by a role ("a wizard", "a chef") wears the role's hat (3D; people.py draws its own)
+            role = (e.get("word") or "").split()[-1] if e.get("word") else None
+            role = role if role in ROLE_KIT else at.get("role")
+            for item, style, col in ROLE_KIT.get(role, []):
+                if item == "hat" and "hat" not in have:
+                    wear.append({"item": "hat", "style": style, "color": col, "role": True})
+                    have.add("hat")
             # rule: a person's cape (an "outer" garment) is drawn as a cape, not as a jacket
             for g in at.get("outfit") or []:
                 if g.get("kind") == "cape" and "cape" not in have:
@@ -322,7 +384,7 @@ def apply(scene, trace):
                 elif act in ("drink", "eat") and oc in ("cup", "mug", "coffee", "tea", "wine glass", "ice cream", "donut",
                                                        "pizza", "sandwich", "hot dog", "cake", "popcorn", "bottle", "burger"):
                     why = "%ss %s" % (act, oc)
-            if act in ("wave", "cheer", "dance", "point") and fam != "bird":
+            if act in ("wave", "cheer", "dance", "point"):
                 why = why or act
         if why or at.get("anthro"):
             # rule: an anthro character holds what it plays / reads / uses in its paws, like a person
@@ -351,9 +413,32 @@ def apply(scene, trace):
         if e.get("pose") in NO_CHAR_POSES and at["char"] == "biped" and e.get("pose") not in ("walking", "upright", "dancing"):
             pass
         e["pose"] = None if at["char"] == "sit" or e.get("pose") in ("upright", "rearing") else e.get("pose")
+        if fam == "bird" and e["pose"] in (None, "flying"):
+            e["pose"] = "standing"   # rule: a bird character stands on the ground (it is not a speck in the sky)
         trace.append("characters: %s drawn as a %s character" % (e["concept"], at["char"]))
-    if len(ents) == 1 and ents[0]["concept"] == "person" and ents[0]["count"] == 1 and ents[0].get("expression") \
-            and not scene.get("framing") and not scene.get("place") and not scene["relations"]:
+    # rule: only a wearer that draws its own clothes keeps them absorbed: a posed animal drawn by its normal model
+    # (a dog running in a hat) keeps the hat as a thing on its head (the layout's worn-thing anchors); a person's
+    # backpack stays the backpack object the person renderers already carry on the back
+    for b_, e_ in enumerate(ents):
+        a_ = e_.get("worn_on")
+        if a_ is None:
+            continue
+        w8 = ents[a_]
+        keep = (w8.get("attrs") or {}).get("char") or (w8["concept"] == "person" and e_["concept"] != "backpack")
+        if not keep:
+            del e_["worn_on"]
+            it_ = _worn_item(e_, toks, None)
+            wl = (w8.get("attrs") or {}).get("wear") or []
+            if it_ and w8["concept"] == "person":
+                for j, w in enumerate(wl):
+                    if w["item"] == it_["item"]:
+                        del wl[j]
+                        break
+            trace.append("characters: %s stays a separate %s (its wearer has no character drawing)" % (e_["concept"], e_["concept"]))
+    shown = [e for e in ents if e.get("worn_on") is None]
+    if len(shown) == 1 and shown[0]["concept"] == "person" and shown[0]["count"] == 1 and shown[0].get("expression") \
+            and not scene.get("framing") and not scene.get("place") \
+            and not [r_ for r_ in scene["relations"] if ents[r_[2]].get("worn_on") is None]:
         # rule: a lone person whose point is a face (an expression, now that worn things are absorbed) is a close-up
         scene["framing"] = "close"
         trace.append("characters: lone %s person -> close-up" % ents[0]["expression"])
@@ -419,13 +504,13 @@ def look(concept, color=None, word=None):
                  trunk=float(P.get("trunk", 0) or 0) > 0, tusks=float(P.get("tusks", 0) or 0) > 0,
                  spikes=(cc(P.get("spike_col"), _shade(fur, .6)) if float(P.get("spikes", 0) or 0) > 0 else None),
                  fluffy=float(P.get("fluffy", 0) or 0) > .5, hooves=cc(P.get("hoof_col")) if P.get("feet") == "hooves" else None,
-                 bib=cc(P.get("bib")))
+                 bib=cc(P.get("bib")), neck=float(P.get("neck_len", .14) or 0))
         if P.get("mane"):
             L["mane"] = cc(P.get("mane_col") if P.get("mane_col") != "dark" else None, _shade(fur, .62))
         pat = P.get("pat")
         if pat and isinstance(pat, (tuple, list)) and pat[0] == "stripes":
             L["stripes"] = tuple(pat[1])
-        elif pat and isinstance(pat, (tuple, list)) and pat[0] in ("spots", "rosettes"):
+        elif pat and isinstance(pat, (tuple, list)) and pat[0] in ("spots", "rosettes", "patches"):
             L["spots"] = tuple(pat[1])
         L["whiskers"] = concept in ("cat", "kitten", "tiger", "lion", "mouse", "field mouse", "rat", "rabbit", "leopard", "otter", "seal")
         if L["snout"] < .055 and L["ears"] == "pointed":
@@ -444,6 +529,10 @@ def look(concept, color=None, word=None):
                  crest=("ears" if P.get("crest_kind") == "ears" and float(P.get("crest", 0) or 0) > 0 else
                         "tuft" if float(P.get("crest", 0) or 0) > .05 else None),
                  face_disc=(_light(fur, .45) if P.get("face") == "front" else None))
+        if P.get("crest_kind") == "comb" or concept in ("chicken", "hen", "rooster", "cock"):
+            L["comb"] = (215, 40, 40)
+        if float(P.get("neck", 0) or 0) > .4:
+            L["neck"] = float(P.get("neck"))
         if concept == "penguin" or (word or "").endswith("penguin"):
             L.update(belly=(246, 244, 238), beak=(240, 150, 50))
         if L["beak_shape"] == "flat":
@@ -503,7 +592,8 @@ def frame(scene, insts, W, H, trace):
     (the layout sizes animals by their real height: a mouse would be 20 px)."""
     free = [it for it in insts if hasattr(it, "h") and it.bound is None and getattr(it, "pose", None) != "flying"]
     chars = [it for it in free if (getattr(it, "attrs", None) or {}).get("char")
-             or (it.concept == "person" and ((getattr(it, "attrs", None) or {}).get("wear") or (getattr(it, "attrs", None) or {}).get("chibi")))]
+             or (it.concept == "person" and (any(not w.get("role") for w in (getattr(it, "attrs", None) or {}).get("wear") or [])
+                                             or (getattr(it, "attrs", None) or {}).get("chibi")))]
     if not chars or len(free) > 2 or len(chars) < len(free) and len(free) > 1 and len(chars) < 1:
         return
     close = scene.get("framing") == "close"
@@ -526,6 +616,13 @@ def frame(scene, insts, W, H, trace):
                     and mode == "biped" and o.h < it.h * .5:
                 # rule: an instrument played by a character is about half its height (a guitar, not a toy)
                 k2 = it.h * .5 / o.h
+                o.h *= k2
+                o.w *= k2
+        for o in insts:
+            if getattr(o, "held_by", None) == it.ent and mode == "biped" and not (o.concept in INSTRUMENTS or family_of(o.concept) == "instrument") \
+                    and o.concept not in ("balloon", "kite", "umbrella", "flag") and o.h > it.h * .32:
+                # rule: what a character holds in a paw is at most about a third of its height (a strawberry, not a beach ball)
+                k2 = it.h * .32 / o.h
                 o.h *= k2
                 o.w *= k2
         tgt = H * {"sit": .5, "biped": .6, "person": .62}[mode] * (1.0 if len(free) == 1 else .78)

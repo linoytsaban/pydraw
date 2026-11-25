@@ -78,6 +78,10 @@ def prepare(insts, scene, trace):
 def model_for(it, e, entry, trace):
     """(fn, aspect) for an instance: the hand-made model, or its generator family when the instance is posed."""
     from pydraw.registry import CONCEPTS
+    from .characters import model_for as _char_model   # wave 12: anthro / sitting characters
+    ch = _char_model(it, e, entry, trace)
+    if ch is not None:
+        return ch
     info = CONCEPTS.get(it.concept, {})
     if entry is None or getattr(entry[0], "family", None) or not info.get("animal"):
         return entry
@@ -147,7 +151,8 @@ def place(it, obj, trace):
             k = host.radius * .45 / obj.radius   # rule: a long thing carried in a beak is shorter than the bird
             obj.scale *= k
             obj.radius *= k
-        if n in ("held", "hand") and b.concept != "person" and obj.scale > host.scale * .32:
+        if n in ("held", "hand") and b.concept != "person" and not ((getattr(b, "attrs", None) or {}).get("char") == "biped") \
+                and obj.scale > host.scale * .32:
             k = host.scale * .32 / obj.scale   # rule: an animal's paw holds something about a third of its size
             obj.scale *= k
             obj.radius *= k

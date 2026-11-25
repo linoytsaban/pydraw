@@ -450,7 +450,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             if fm:
                 MODELS[c_] = fm
                 trace.append("3d: %s has no hand-made 3D model -> generator family" % c_)
-    missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS})
+    missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS and e.get("worn_on") is None})   # (worn: drawn by the wearer)
     if missing and KX.get("fallback", "pixel") == "pixel":
         # rule: if any object has no 3D model yet, the whole picture uses the pixel renderer (consistent style
         # beats a mix of 3D models and placeholder boxes)
