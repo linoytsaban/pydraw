@@ -212,16 +212,16 @@ BIOMES = {
     "farm": dict(ground="grass", relief=4, far=110, far0=500, trees=("broad", .06, 60, 16), fields=1, barns=1, hero=("oak",)),
     "cornfield": dict(ground="dirt", relief=2, far=100, far0=600, trees=("broad", .05, 120, 16), corn=1, fields=1),
     "village": dict(ground="grass", relief=5, far=160, far0=500, trees=("broad", .12, 40, 13), houses=1, fields=1, hero=("oak",)),
-    "forest": dict(ground="forest", relief=4, far=200, far0=450, trees=("mixed", .92, 9, 5.5), haze=1200, hero=("spruce", "pine", "oak")),
+    "forest": dict(ground="forest", relief=4, far=200, far0=450, trees=("mixed", .92, 9, 5.5), haze=1200, hero=("oak",)),
     "jungle": dict(ground="jungle", relief=3, far=260, far0=400, trees=("jungle", 1.0, 7, 6.0), haze=600, humid=1, hero=("palm", "palm")),
-    "mountains": dict(ground="alpine", relief=10, far=360, far0=250, trees=("conifer", .3, 40, 7), snowline=230, hero=("spruce",)),
+    "mountains": dict(ground="alpine", relief=10, far=360, far0=250, trees=("conifer", .3, 40, 7), snowline=230),
     "valley": dict(ground="alpine", relief=6, far=380, far0=300, trees=("conifer", .3, 40, 7), snowline=260, valley=1, water="river_z"),
     "cliff": dict(ground="rocky", relief=3, far=420, far0=600, trees=("conifer", .5, 30, 7), snowline=220, cliff=140, mist=1),
     "ledge": dict(ground="rock", relief=2, far=420, far0=600, trees=("conifer", .5, 30, 7), snowline=220, cliff=200, wall=1, mist=1),
     "canyon": dict(ground="redsand", relief=2, far=260, far0=180, style="mesa", trees=None, canyon=1, rocks=.06),
     "desert": dict(ground="sand", relief=0, far=130, far0=900, style="mesa", trees=None, dunes=26),
     "savanna": dict(ground="savanna", relief=3, far=160, far0=900, trees=("acacia", .05, 50, 24), haze=1600, hero=("acacia", "acacia")),
-    "snow": dict(ground="snow", relief=6, far=380, far0=450, trees=("snowpine", .22, 40, 8), snowline=-1e9, hero=("spruce",)),
+    "snow": dict(ground="snow", relief=6, far=380, far0=450, trees=("snowpine", .22, 40, 8), snowline=-1e9),
     "glacier": dict(ground="ice", relief=4, far=560, far0=300, trees=None, snowline=-1e9, crevasses=1),
     "arctic": dict(ground="snow", relief=1, far=220, far0=900, trees=None, snowline=-1e9, water="sea_ice"),
     "beach": dict(ground="sand", relief=0, far=170, far0=600, trees=None, water="sea", headlands=1),
@@ -419,7 +419,11 @@ class World:
     def _scatter(self, xm, zm, Hb, sel, cell, dens, seed, kind, hrange, rrange, densfn=None):
         """impostor instances on a jittered grid (3x3 neighbour cells): returns (bump top height in m, instance hash)
         for the selected points. kind decides the crown profile."""
-        x, z = xm[sel], zm[sel]
+        # rule (anti-aliasing): an instance must span >= ~2.5 grid rows in depth (rows lengthen with distance), or
+        # it becomes a one-row pillar; farther instances are dropped (dense covers continue as a canopy LOD)
+        zlim = rrange[0] / (1.25 * self.dv)
+        inner = zm[sel] < zlim
+        x, z = xm[sel][inner], zm[sel][inner]
         ix, iz = np.floor(x / cell).astype(np.int64), np.floor(z / cell).astype(np.int64)
         best = np.full(len(x), -1e9)
         hid = np.zeros(len(x))
@@ -447,7 +451,7 @@ class World:
                 ok &= base > self.wl + .25
                 dk = d
                 if kind == "conifer":
-                    b = hh * (1 - dk) ** 1.1 * (1 + .07 * np.sin(dk * 18))
+                    b = hh * np.clip(1 - dk, 0, None) ** 1.1 * (1 + .07 * np.sin(dk * 18))
                 elif kind == "broad":
                     # lumpy crown: irregular outline + cauliflower top
                     dk = d * (.8 + .4 * vnoise(x / 1.7, z / 1.7, seed + 5))
@@ -473,7 +477,10 @@ class World:
                 better = ok & (top > best)
                 best = np.where(better, top, best)
                 hid = np.where(better, s * .999 + 1e-4, hid)
-        return best, hid
+        B_ = np.full(len(inner), -1e9)
+        I_ = np.zeros(len(inner))
+        B_[inner], I_[inner] = best, hid
+        return B_, I_
 
     def build(self):
         t0 = __import__("time").time()
@@ -629,9 +636,9 @@ class World:
             sel = (zs > start) & (zm < lod) & (np.abs(xm) < zm * .7 + 20)
             if self.b.get("cliff"):
                 sel &= zs > 5
-            kinds = {"mixed": [("conifer", (13, 24), (2.0, 3.2)), ("broad", (9, 15), (3.5, 5.5))],
+            kinds = {"mixed": [("conifer", (13, 24), (2.0, 3.2)), ("broad", (8, 13), (4.5, 6.5))],
                      "conifer": [("conifer", (12, 22), (1.8, 3.0))], "snowpine": [("conifer", (10, 18), (1.8, 2.8))],
-                     "broad": [("broad", (7, 12), (3.8, 6.0))], "jungle": [("broad", (16, 28), (5, 8)), ("palm", (12, 20), (3, 4.5))],
+                     "broad": [("broad", (7, 11), (4.5, 6.5))], "jungle": [("broad", (16, 28), (5, 8)), ("palm", (12, 20), (3, 4.5))],
                      "palm": [("palm", (7, 12), (2.2, 3.2))], "acacia": [("acacia", (5, 8), (4, 6))],
                      "dead": [("dead", (5, 9), (1.5, 2.5))]}[kind]
             for j, (kk, hr, rr) in enumerate(kinds):
@@ -660,6 +667,7 @@ class World:
                 tp[up] = best[up] - Hb[sel][up]
                 top[sel] = tp
                 sel = sel_
+            lod = min(700.0, max(r_[0] for _, _, r_ in kinds) / (1.25 * self.dv))
             if dens >= .3:
                 # rule (LOD): far forests are a continuous lumpy canopy (single trees would be sub-pixel noise)
                 far = (zm >= lod) & (np.abs(xm) < zm * .7)
@@ -1122,7 +1130,7 @@ class World:
         if tm_.any():
             th = np.maximum(self.lookup(self.top, x[tm_], z[tm_], nearest=True), 1e-6)
             rel = (P[tm_, 1] - self.lookup(self.Hb_units, x[tm_], z[tm_])) / th
-            cut = np.select([mat[tm_] == BROAD, mat[tm_] == ACACIA, mat[tm_] == PALM, mat[tm_] == DEAD], [.36, .7, .8, 1.1], .06)
+            cut = np.select([mat[tm_] == BROAD, mat[tm_] == ACACIA, mat[tm_] == PALM, mat[tm_] == DEAD], [.26, .7, .8, 1.1], .06)
             under = rel < cut
             a = alb[tm_]
             trunk = lin((52, 40, 30)) * (.6 + .5 * (np.sin(xm[tm_] * 9) > .3))[:, None]
@@ -1241,7 +1249,11 @@ class World:
             sunc = lin((235, 238, 245))
             sun_i, amb = sun_i * .3, amb * 1.35
         if self.fog_w and not self.uw:
-            hor = hor * .5 + lin((200, 205, 210)) * .5 * (1 if self.tod == "day" else .3)
+            g = 1 if self.tod == "day" else .3 if self.tod == "night" else .7
+            hor = lin((196, 200, 206)) * g
+            zen = zen * .35 + hor * .65
+            sun_i, amb = sun_i * .55, amb * 1.2
+            self.overcast = True
         if self.aurora and self.tod == "night":
             amb *= 1.4
             zen = zen * .6 + lin((20, 60, 50)) * .4
@@ -1358,7 +1370,7 @@ class World:
             return c * tr + wc * (1 - tr)
         vis = self.b.get("haze", 2600)
         if self.fog_w:
-            vis = 220
+            vis = 90
         elif self.rain or self.snowing:
             vis = 700
         k = np.clip(D[:, 1] * tm / 400, -30, 30)
@@ -1457,7 +1469,9 @@ class World:
 
     # ------------------------------------------------------------------ hero dressing objects
     def hero_objects(self, Obj, objs):
-        """a few real SDF trees (generator family models) at the sides, 18-70 m away, never covering a subject"""
+        """a few real SDF trees (generator family models) at the sides, 22-70 m away, never covering a subject.
+        rule (speed): only round-crowned trees / palms / acacias (their overhangs need real geometry); conifers stay
+        impostor cones (a hero conifer's needle SDF costs more than the whole rest of the picture)"""
         names = self.b.get("hero")
         if not names or "trees" in self.skip or self.KX.get("hero", "1") != "1":
             return []
@@ -1479,11 +1493,15 @@ class World:
             fn, asp = fm
             for _ in range(12):
                 zm_ = self.zbm + rng.uniform(22, 70) * (1.6 if self.biome == "savanna" else 1.0)
+                if "palm" in nm and self.b.get("water"):
+                    zm_ = self.zbm + rng.uniform(-1.5, .5)   # palms lean over the beach right beside the subjects
                 hh = rng.uniform(.75, 1.15) * {"acacia": 8, "coconut palm": 11, "palm": 12, "willow": 10, "birch": 13, "spruce": 16}.get(nm, 12)
                 # rule: hero trees frame the picture near its edges, whole (crown inside the frame), never covering a subject
-                if (hh - self.cam / m) / zm_ > .4:
+                if (hh - self.cam / m) / zm_ > .4 and not ("palm" in nm and self.b.get("water")):
                     zm_ = (hh - self.cam / m) / .4
                 uc = sides[i % 2] * rng.uniform(.28, .46)
+                if "palm" in nm and self.b.get("water"):
+                    uc = sides[i % 2] * rng.uniform(.5, .7)
                 half = .5 * hh * asp / zm_
                 core = .35 * half
                 if any(not (uc + core < a - .03 or uc - core > b + .03) for a, b in subs):
@@ -1492,7 +1510,7 @@ class World:
                     continue
                 x, z = uc * zm_ * m, zm_ * m
                 yb = float(self.height_at(np.array([x]), np.array([z]))[0])
-                if yb < self.wl * m + .2 * m or (self.water.any() and float(self.lookup(self.H, np.array([x]), np.array([z]))[0]) < self.wl * m):
+                if self.wl > -1e8 and float(self.lookup(self.H, np.array([x]), np.array([z]))[0]) < self.wl * m + .05 * m:
                     continue
                 parts = fn(None, None)
                 ob = Obj(parts, (x, yb, z), hh * m, rng.uniform(0, 6.28), "_world_" + nm, asp)

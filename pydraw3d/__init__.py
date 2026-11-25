@@ -120,7 +120,7 @@ def march(scene, O, D, tmax, steps=160):
         h = d < 4e-4 * t[idx] + 1e-5
         hit[idx[h]] = True
         t[idx] += np.where(h, 0, d * .85)
-        alive[idx[h | (t[idx] > tmax)]] = False
+        alive[idx[h | (t[idx] > (tmax[idx] if np.ndim(tmax) else tmax))]] = False
     # rule: polish the hit points onto the surface (uneven stopping distances show up as contour bands in AO/shadows)
     hi = np.nonzero(hit)[0]
     for _ in range(4):
@@ -466,7 +466,12 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         L = np.array([sx, .7, -.5]); L /= np.linalg.norm(L)
         sunc = lin((255, 246, 235))
         sun_i, amb = 2.4, 1.1
-    world = None
+    world = interior = None
+    if wall_z is not None and place not in ("studio", "table") and KX.get("interior", "1") == "1":
+        # rule (interior): rooms are furnished: furniture along the back wall, rug, paintings, curtains, a window view
+        from .interior import make_interior
+        interior = make_interior(scene, objs, wall_z, upm, cam, seed, L, trace, Obj, MODELS)
+        objs.extend(interior.objs)
     if not studio and KX.get("world", "1") == "1":
         # rule (world): outdoor scenes get a procedurally generated world around the subjects (pydraw3d/world.py)
         from .world import make_world
@@ -509,7 +514,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         if world is not None:
             # rule (world): terrain hits come from the column heightfield caster, objects from the SDF march
             tw, hw = world.cast(D)
-            t_o, h_o = march(sc_obj, O, D, tobj)
+            t_o, h_o = march(sc_obj, O, D, np.minimum(np.where(hw, tw * 1.001, tobj), tobj))
             useo = h_o & (~hw | (t_o < tw))
             t, hit = np.where(useo, t_o, tw), useo | hw
         else:
@@ -572,6 +577,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                                    (np.abs(q[:, 0] - .9 * upm * np.sign(-L[0])) < .025 * upm) | (np.abs(q[:, 1] - 1.45 * upm) < .025 * upm))
                     a_[win] = lin((200, 225, 245)) * 3.0   # bright sky through the window (emissive-ish)
                     a_[frame] = lin((245, 245, 240))
+                    if interior is not None:
+                        a_ = interior.surfaces(q, wallm, a_, win, frame)
                     alb[g] = a_
                     spec[g], rough[g] = np.where(wallm, .05, .35), np.where(wallm, .9, .35)
                 elif studio:
