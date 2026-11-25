@@ -215,3 +215,19 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - What it buys (gi_demo.py): compile=1,gi=32 = one-bounce path-traced diffuse light (32 rays/px, sun+sky at the bounce,
   part colours, emissive parts, bilateral denoise) replacing sky x AO + bounce hack, for +0-0.9 s at 512. Non-world
   scenes only. Look: fills shadows with bounced colour (warm table under apples), flatter/less contact darkening.
+## wave 12: pixel-art craft rules (pydraw/pixelcraft.py, default pixel renderer, look=clean)
+- named rules, each with a knob (PYDRAW_EXP; craft=0 = all off, bit-identical to the previous clean finish):
+  light (side key light, less rim/sky fill: no pillow shading; light_k strength, default .7), ramp (cel bands become
+  a hue-shifted ramp: shadows toward violet + richer, lights toward yellow; near-neutrals barely move), bands (3x3
+  majority smoothing of cel-band borders, lines at any slope protected), sil (1px nub/notch silhouette cleanup),
+  line (L-corner cut so outlines are 1px 8-connected), selout (outline from the object's own colour: dark+cool on
+  the underside / away from the light, a deep local shade on the lit side), split (two-group palette: backdrop and
+  subjects median-cut separately, shared only when near-identical), clus (tiny same-colour clusters merge into the
+  surrounding colour if close in colour; thin strokes and high-contrast specks kept), aa (hand AA at steps of
+  gentle silhouette curves, snapped back into the palette), bgpop (desaturate backdrop; OFF by default).
+- finding: the old single global median cut + merge let a big sky/lawn absorb a subject's greys - the same castle
+  came out tan, green-mossy, pink or navy depending on unrelated knobs. split palette fixes that.
+- bgpop tried and dropped: a desaturated backdrop gets merged into the subject by the palette and kills sunset pinks.
+- framing/zoom not done: on the 20-prompt sheet most subjects already fill the frame; the small ones (bicycle by a
+  wall, chickens near a barn, boy + kite) have wide/tall subject groups so a group zoom gains little.
+- cost: +0.3-0.9 s per pixel render. Sheets: out/wave12_pixelcraft/pairs_before_after.png, sheet_before/after.png.

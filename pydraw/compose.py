@@ -104,6 +104,9 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     if EXP.get("light") == "drama":
         ctx.L.strength *= 1.25
         ctx.L.ambient *= .8
+    if ss == 1:
+        from .pixelcraft import pixel_light
+        pixel_light(ctx.L, trace)
     ctx.haze_color = (200, 220, 240)
     cv = Canvas(W, H, ss=ss)
     cv.unit = H / 128.0
