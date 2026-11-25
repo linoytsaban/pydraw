@@ -5,6 +5,8 @@ from . import family, taxon
 from ..models import Part, V, darker
 from .. import sdf as S
 from .animals_other import (rcone, chain, mirror_z, eyes, lighter, rotz, rotx, flat_fin, fit, hashable, make_aspect, EYE, like)
+from . import P as _PB
+from ..pose import pose_of, pitch_parts, Model
 
 
 # =====================================================================================================
@@ -279,7 +281,8 @@ def f_fish(P, col, inst=None, _aspect_only=False):
         # rule: a ray seen edge-on is a line; bank it toward the viewer (-z) so its kite shape reads
         for pt in parts:
             pt.fn = (lambda f: (lambda p: f(rotx(p, (0, 0, 0), .9))))(pt.fn)
-    parts, asp = fit(parts, key=("fish", hashable(dict(P))))
+    deg = {"jump": 35, "graze": -25, "rear": 50, "upright": 50}.get(pose_of(inst), 0)
+    parts, asp = fit(pitch_parts(parts, deg), key=("fish", hashable(dict(P)), deg))
     return asp if _aspect_only else parts
 
 
@@ -459,8 +462,21 @@ def _pin_raw(P, col):
 
 @family("pinniped", aspect=lambda Pm: _pin_aspect(Pm), **PIN_DEFAULTS)
 def f_pinniped(P, col, inst=None, _aspect_only=False):
-    parts, asp = fit(_pin_raw(P, col), key=("pinniped", hashable(dict(P))))
-    return asp if _aspect_only else parts
+    pz = pose_of(inst)
+    # rule: a balancing / begging / upright seal sits up tall; a lying / sleeping / swimming one lies flat
+    r = {"balance": 1.0, "upright": 1.0, "sit": .9, "howl": 1.0, "lie": .1, "sleep": 0.0, "swim": .2, "crawl": .15}.get(pz)
+    if r is not None:
+        P = _PB(dict(P, raise_=r))
+    raw = _pin_raw(P, col)
+    hr = P.head
+    H = np.array([.42 + .02 * (1 - P.raise_), .5 + .34 * P.raise_, 0])
+    sn = H + np.array([hr * 1.3 * P.snout, -hr * .15, 0])
+    parts, asp = fit(raw, key=("pinniped", hashable(dict(P))))
+    if _aspect_only:
+        return asp
+    h, sh = fit.last
+    an = {"nose": sn + np.array([-.01, .03, 0]), "mouth": sn - np.array([.02, .03, 0]), "saddle": np.array([-.05, .3 * P.fat, 0])}
+    return Model.of(parts, aspect=asp, anchors={k: tuple((v - sh) / h) for k, v in an.items()})
 
 
 _pin_aspect = make_aspect("pinniped")

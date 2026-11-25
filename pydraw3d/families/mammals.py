@@ -17,7 +17,8 @@ from . import family, taxon
 from ..models import Part, V, darker
 from .. import sdf as S
 from ..models_animals import rcone, chain, mirror_z, eyes, xform
-from ..pose import pose_of, Rigid, rot_axis, about, posed, ik2, finish_posed, eyelids
+from ..pose import pose_of, action_of, Rigid, rot_axis, about, posed, ik2, finish_posed, eyelids, Model
+from pydraw.registry import CONCEPTS as CONCEPTS_
 
 EYE = (22, 18, 18)
 PINK = (232, 160, 160)
@@ -232,7 +233,7 @@ def _quad_pose(pose, P, G):
         j, ft = ik2(a, tgt, l1, l2, spec[2] if len(spec) > 2 else bend)
         legs[k] = ([a, j, ft], rs)
     return dict(Tb=Tb, Tn=Tn, Th=Th, legs=legs, mouth=sp.get("mouth", 0) if (P.feet != "hooves" or pose in ("howl",)) else 0,
-                closed=bool(sp.get("closed")), sleep=bool(sp.get("sleep")), tail=sp.get("tail"), pitch=pitch, floor=floor)
+                closed=bool(sp.get("closed")), sleep=bool(sp.get("sleep")), tail=sp.get("tail"), pitch=pitch, floor=floor, mode=mode)
 
 
 def _quad_legs(QZ, P, lr, g):
@@ -706,7 +707,8 @@ def _quad(P, col, inst):
                "saddle": QZ["Tb"].pt(R * .4 + C * .6 + np.array([0, g * 1.0, 0])),
                "head": QZ["Th"].pt(H + np.array([0, h, 0])), "pivot": QZ["Tb"].pt(np.array([0, by, 0]))}
     # the seat: the lowest point of the posed rump / belly (where a sitting / riding animal touches what it is on)
-    anchors["seat"] = QZ["Tb"].pt(R + np.array([g * .2, 0, 0])) - np.array([0, gr * .95, 0])
+    if QZ["mode"] in ("sit", "lie"):
+        anchors["seat"] = QZ["Tb"].pt(R + np.array([g * .2, 0, 0])) - np.array([0, gr * .95, 0])
     out = finish_posed(parts, bb.y1, anchors, floor=QZ.get("floor"))
     return out, out.aspect
 
@@ -731,6 +733,18 @@ def _prim(P, col, inst):
     bb = _BB()
     g, h, T = P.girth, P.head, P.torso
     pose = P.pose
+    want = pose_of(inst)
+    hang = want == "hang"
+    if want in ("sit", "ride", "lie", "sleep", "perch", "kneel", "balance") and pose != "hop":
+        pose = "sit"
+    elif want in ("stand", "upright", "hang", "walk", "run", "dance") and pose != "hop":
+        pose = "stand"
+    act = action_of(inst) or ""
+    holding = getattr(inst, "holding", None)
+    # rule: what the near hand does: food goes to the mouth, a wave / cheer goes up, anything else is held in front
+    hand_do = "mouth" if (act in ("eat", "drink") or (holding and act in ("", "carry", "hold") and
+                                                         (CONCEPTS_.get(holding, {}).get("setting") == "table"))) else \
+        "up" if act in ("wave", "cheer") else "hold" if holding else None
     if pose == "sit":
         hip = np.array([0.0, g * .9, 0])
         sh = hip + np.array([.03, T, 0])
@@ -790,16 +804,41 @@ def _prim(P, col, inst):
     else:
         elbow = sha + np.array([.05, -P.arm_len * .5, .0])
         hand = elbow + np.array([P.arm_len * .35, P.arm_len * .05, -.04]) if P.arm_len < .3 else sha + np.array([.03, -P.arm_len, .02])
+    if hang:
+        # rule: hanging upside down = the standing body flipped, so the arms (raised here) dangle below the head
+        elbow = sha + np.array([.03, P.arm_len * .5, .02])
+        hand = sha + np.array([.06, P.arm_len * .95, .04])
     arm_pts = [sha, elbow, hand]
     bb.pts(arm_pts, P.arm_r)
+    near = None
+    if hand_do:
+        shn = sha * np.array([1, 1, -1])
+        if hand_do == "mouth":
+            tgt = H + fd * h * 1.05 - up * h * .35 + side * h * .15
+        elif hand_do == "up":
+            tgt = shn + np.array([-P.arm_len * .45, P.arm_len * .8, -.06])
+        else:
+            tgt = shn + np.array([P.arm_len * .55, -P.arm_len * .3, -.1])
+        L_ = np.linalg.norm(tgt - shn)
+        mid = (shn + tgt) * .5 + np.array([0, -max(P.arm_len * .5 - L_ * .5, 0) - .01, -.04])
+        if hand_do == "up":
+            mid = (shn + tgt) * .5 + np.array([.0, 0, -.1])
+        near = [shn, mid, tgt]
+        bb.pts(near, P.arm_r)
 
     def limbs(p):
         q = mirror_z(p)
         d = chain(q, legs_pts, lr)
         if pose != "hop":
             d = S.smin(d, S.ellipsoid(q, V(*fp), V(P.foot * .9, P.leg_r * .9, P.leg_r * 1.3)), .03)
-        d = np.minimum(d, chain(q, arm_pts, [P.arm_r * 1.2, P.arm_r, P.arm_r * .95]))
-        d = np.minimum(d, S.sphere(q, V(*hand), P.arm_r * 1.25))
+        if near is None:
+            d = np.minimum(d, chain(q, arm_pts, [P.arm_r * 1.2, P.arm_r, P.arm_r * .95]))
+            d = np.minimum(d, S.sphere(q, V(*hand), P.arm_r * 1.25))
+        else:
+            d = np.minimum(d, chain(p, arm_pts, [P.arm_r * 1.2, P.arm_r, P.arm_r * .95]))
+            d = np.minimum(d, S.sphere(p, V(*hand), P.arm_r * 1.25))
+            d = np.minimum(d, chain(p, near, [P.arm_r * 1.2, P.arm_r, P.arm_r * .95]))
+            d = np.minimum(d, S.sphere(p, V(*near[2]), P.arm_r * 1.25))
         return d
 
     def body(p):
@@ -888,12 +927,48 @@ def _prim(P, col, inst):
             fr = math.pi * 2 * 5 / max(P.tail, .05)
             parts.append(Part(_shell(tail, lambda p: (np.sin(S.length(p - t0) * fr) - .1) * .02, .004), _ccol(P.tail_rings, col),
                               spec=P.spec, rough=P.rough, tex=P.tex))
-    return _finish(parts, bb)
+    hand_pt = near[2] if near is not None else hand * np.array([1, 1, -1])
+    anchors = {"hand": hand_pt, "held": hand_pt, "seat": np.array([hip[0], max(hip[1] - g * .95, 0), 0]),
+               "saddle": H + up * h, "head": H + up * h, "mouth": H + fd * h}
+    if hang:
+        return _hang(parts, bb, H[1] + h, legs_pts, P, anchors)
+    hgt = max(bb.y1, 1e-3)
+    sc = 1.0 / hgt
+    cx = (bb.x0 + bb.x1) * .5
+    parts, asp = _finish(parts, bb)
+    return Model.of(parts, aspect=asp, height=1.0, anchors={k: tuple((np.asarray(v) - np.array([cx, 0, 0])) * sc) for k, v in anchors.items()}), asp
+
+
+def _hang(parts, bb, ht, legs_pts, P, anchors):
+    """a body hanging upside down by its feet from a branch: the body flipped about its middle and lifted, plus the
+    branch it hangs from and the trunk that holds the branch up (the support is part of the picture)"""
+    lift = ht * .75
+    T = Rigid(t=(0, lift, 0)) @ about((0, ht * .5, 0), rot_axis("z", 180))
+    for pt in parts:
+        pt.fn = posed(pt.fn, T)
+    feet = [T.pt(q) for q in legs_pts[-1:]]
+    fy = max(f[1] for f in feet) + P.leg_r * 1.2
+    fx = feet[0][0]
+    br = max(.025, ht * .05)
+    tx = fx - ht * .9
+    wood = (112, 80, 52)
+    parts.append(Part(lambda p: np.minimum(rcone(p, (tx, 0, .05), (tx, fy + ht * .25, .05), br * 2.2, br * 1.6),
+                                           rcone(p, (tx, fy - br * .5, .05), (fx + ht * .35, fy, 0.0), br * 1.4, br * .8)),
+                      wood, k=br, spec=.1, rough=.85, tex="bark"))
+    parts.append(Part(lambda p: S.sphere(p, V(tx - ht * .1, fy + ht * .45, .05), ht * .42) * .9 + .02 * (S.noise3(p * 12) - .5),
+                      (70, 140, 60), k=.02, spec=.05, rough=.9, tex="leaves"))
+    anchors = {k: T.pt(v) for k, v in anchors.items()}
+    return finish_posed(parts, ht, anchors, floor=0.0, max_h=1.7), None
+
 
 
 @family("primate", aspect=lambda P: _prim(P, None, None)[1], **PDEF)
 def f_primate(P, col, inst=None):
     return _prim(P, col, inst)[0]
+
+
+def _primate_action(inst):
+    return action_of(inst)
 
 
 # ============================================================ bat

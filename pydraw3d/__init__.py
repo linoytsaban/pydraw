@@ -411,10 +411,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
         asp_r = max(aspect, getattr(parts, "aspect", None) or 0, getattr(parts, "height", 1.0) or 1.0)   # a posed model's real extent
         box_a = CONCEPTS[it.concept]["aspect"]
-        if fn and aspect > box_a * 1.08 and KX.get("fitw", "1") == "1":
+        if fn and max(aspect, getattr(parts, "aspect", None) or 0) > box_a * 1.08 and KX.get("fitw", "1") == "1":
             # rule: a model wider than its layout box (a family model borrowed for a concept, a long low animal)
             # shrinks to the box width, so it is not cropped or pushed into its neighbours
-            Hw *= box_a * 1.08 / aspect
+            Hw *= box_a * 1.08 / max(aspect, getattr(parts, "aspect", None) or 0)
         if fn is not None and getattr(fn, "family", None) and it.bound is None and KX.get("famdepth", "1") == "1":
             # rule: the layout gives a family model's FRONT line; its body is deep, so its centre goes back by half
             # its depth (else big things - tents, igloos, buildings - spill out of the bottom of the frame)

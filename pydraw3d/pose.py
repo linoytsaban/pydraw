@@ -209,3 +209,14 @@ def eyelids(c, r, n, col, both=True, mirror=None):
     lid = Part(lambda p: S.sphere(M(p), c, r * 1.03), col, spec=.2, rough=.6)
     lash = Part(lambda p: S.capsule(M(p), a, b, r * .16), (30, 24, 22), spec=.3, rough=.5)
     return [lid, lash]
+
+
+def pitch_parts(parts, deg):
+    """whole-body pitch (deg, + = nose up) of a raw model about its origin, before the family's fit() measures it
+    (rigid-bodied families: a jumping fish / frog arcs nose-up, a grazing fish noses down)"""
+    if not deg:
+        return parts
+    T = Rigid(rot_axis("z", deg))
+    for pt in parts:
+        pt.fn = posed(pt.fn, T)
+    return parts

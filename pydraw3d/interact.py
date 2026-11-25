@@ -15,6 +15,8 @@ from . import sdf as S
 from .pose import pose_of
 
 _OBJ = {}   # id(inst) -> Obj, per render (reset in prepare)
+SEAT_FURNITURE = {"couch", "chair", "bench", "bed", "sofa", "toilet", "dining table", "table", "desk", "bathtub", "car", "truck",
+                  "bus", "train", "boat", "airplane", "bicycle", "motorcycle"}
 SEATS = {"bicycle": (-.12, .84), "motorcycle": (-.1, .6), "scooter": (-.2, .55), "tricycle": (-.1, .6), "unicycle": (0, .9),
          "skateboard": (0, .12), "surfboard": (0, .1), "snowboard": (0, .08), "horse": (-.05, .72), "donkey": (-.05, .72),
          "elephant": (-.05, 1.0), "camel": (-.05, 1.0), "cow": (-.05, .72), "zebra": (-.05, .72)}
@@ -73,7 +75,7 @@ def model_for(it, e, entry, trace):
     carry = (bool(getattr(it, "holding", None)) and it.concept != "person") or getattr(it, "ridden", False)
     if p in (None, "stand", "fly", "perch") and not carry:
         return entry
-    if it.concept in ("person", "bird", "teddy bear"):
+    if it.concept in ("person", "teddy bear"):
         return entry
     from pydraw.open_vocab import family_model
     fm = family_model(it.concept)
@@ -131,6 +133,14 @@ def place(it, obj, trace):
             for pt in obj.parts:
                 pt.fn = posed(pt.fn, T)
             obj.yaw = host.yaw + math.pi / 2
+        if n in ("mouth", "beak", "nose") and obj.radius > host.radius * .45:
+            k = host.radius * .45 / obj.radius   # rule: a long thing carried in a beak is shorter than the bird
+            obj.scale *= k
+            obj.radius *= k
+        if n in ("held", "hand") and b.concept != "person" and obj.scale > host.scale * .32:
+            k = host.scale * .32 / obj.scale   # rule: an animal's paw holds something about a third of its size
+            obj.scale *= k
+            obj.radius *= k
         if n in ("mouth", "beak", "nose") and obj.scale > host.scale * .55:
             # rule: what a mouth / beak carries is at most about half the carrier's height
             k = host.scale * .55 / obj.scale
@@ -148,6 +158,20 @@ def place(it, obj, trace):
             obj.base = w - np.array([0, obj.scale * .5, 0])        # mouth / beak: centred between the jaws
         obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
         trace.append("3d: %s placed at %s's %s" % (it.concept, b.concept, n))
+        return
+    from pydraw.registry import CONCEPTS
+    if getattr(it, "rel", None) == "on" and CONCEPTS.get(it.concept, {}).get("animal") and not getattr(it, "riding", False) \
+            and b.concept not in SEAT_FURNITURE and (CONCEPTS.get(b.concept, {}).get("open_vocab") or {}).get("family") != "furniture":
+        # rule: an animal on a natural support (a branch, a rock, a log) rests its seat / feet on the support's surface
+        lx = S.rot_y((obj.base - host.base)[None, :] / host.scale, -host.yaw)[0]
+        a = top_point(host.parts, x=float(lx[0]))
+        if a is not None:
+            _, seat = _anchor(obj, "seat")
+            w = world_pt(host, (lx[0], a[1], lx[2]))
+            dy = (w[1] - (seat[1] * obj.scale if seat is not None else 0.0)) - obj.base[1]
+            obj.base = obj.base + np.array([0, dy, 0])
+            obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
+            trace.append("3d: %s rests on the surface of %s" % (it.concept, b.concept))
         return
     if getattr(it, "riding", False) or getattr(it, "pose3d", None) == "ride":
         n, a = _anchor(host, "saddle")

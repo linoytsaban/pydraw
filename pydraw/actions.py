@@ -24,7 +24,7 @@ _v("howling howls howl roaring roars baying crowing", "howling", "howl")
 _v("racing galloping gallops sprinting sprints charging fleeing flees dashing dashes jogging jogs trotting trots", "running")
 _v("running runs", "running")
 _v("rearing rears", "rearing")
-_v("grazing grazes foraging forages", "grazing", "eat")
+_v("grazing grazes foraging forages pecking pecks", "grazing", "eat")
 _v("swimming swims paddling diving", "swimming")
 _v("crawling crawls creeping creeps slithering slithers stalking sneaking sneaks prowling prowls", "crawling")
 _v("hanging hangs dangling dangles swinging", "hanging")
@@ -138,7 +138,7 @@ def apply(scene, trace):
     for k in range(len(ents) - 1, -1, -1):
         w = (ents[k].get("word") or ents[k]["concept"])
         held_by = [a for a, r, b in scene["relations"] if b == k and r == "holding"]
-        if held_by and w.split()[-1] not in toks and ents[held_by[0]]["concept"] != "person" and _animate(ents[held_by[0]], CONCEPTS):
+        if held_by and w.split()[-1] not in toks and CONCEPTS.get(ents[held_by[0]]["concept"], {}).get("animal") and w.split()[-1] in ("cup", "mug", "glass"):
             trace.append("actions: no implied %s for an animal" % ents[k]["concept"])
             _remove(scene, k)
     pos = _locate(toks, ents)
@@ -197,6 +197,23 @@ def apply(scene, trace):
                 ents[b].setdefault("attrs", {})["flee_from"] = k
         if t in ("hanging", "hangs", "dangling") and "upside" in toks[i:i + 4]:
             at["upside_down"] = True
+    # rule: "hanging from a branch / tree": a hanging creature brings its own branch and trunk (the support is
+    # part of the hanging pose), so the named support is not drawn a second time lying on the ground
+    for k in [k for k in anim if ents[k].get("pose") == "hanging"]:
+        if pos[k] is None:
+            continue
+        for j in range(len(ents) - 1, -1, -1):
+            if j in anim or pos[j] is None or pos[j] <= pos[k]:
+                continue
+            if "from" in toks[pos[k]:pos[j]] and family_of(ents[j]["concept"]) in ("wood", "tree", None) and \
+                    ents[j]["concept"] in ("branch", "tree", "stick", "limb", "bough", "vine", "palm tree", "pine") + tuple(
+                    c for c in [ents[j]["concept"]] if family_of(c) in ("wood", "tree")):
+                trace.append("actions: %s hangs from its own branch (drop separate %s)" % (ents[k]["concept"], ents[j]["concept"]))
+                _remove(scene, j)
+                pos = _locate(toks, scene["entities"])
+                anim = [a for a, e in enumerate(scene["entities"]) if _animate(e, CONCEPTS)]
+                break
+    ents = scene["entities"]
     # rule: "standing on one leg" (or "on one foot")
     if re.search(r" on one (leg|foot) ", text):
         for k in anim:
@@ -209,7 +226,7 @@ def apply(scene, trace):
            for w in MOUTH_WORDS | HAND_WORDS):
         rels = []
         for a, r, b in scene["relations"]:
-            if r in ("on", "in", "in_a") and b in anim and a not in anim:
+            if r in ("on", "in", "in_a") and b in anim and a > b:
                 rels.append((b, "holding", a))
                 ents[b].setdefault("attrs", {}).setdefault("action", "carry")
                 trace.append("actions: %s held in %s's mouth / hands" % (ents[a]["concept"], ents[b]["concept"]))
