@@ -106,3 +106,16 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - GenEval parses unchanged (553/553); 26/26 parse tests.
 - 3D painting algorithms (pydraw3d/paint.py): Hertzmann oil strokes, watercolour, pencil hatching, comic.
 - bench/creative_frozen.txt: 119 creative prompts written before the families existed (never tune on them).
+
+## wave 11 pose (bodies that DO things)
+- pydraw3d/pose.py: canonical pose vocabulary + Rigid transforms, 2-bone IK, Model (parts + aspect/height/anchors),
+  finish_posed (poses keep the STANDING scale: lying is low, rearing tall). pydraw/actions.py: parser post-pass, verbs ->
+  pose / attrs["action"] / holding-in-mouth / chase (flee_from) / facing / shared things; hooked at the end of parse().
+- quadruped: walk run jump crawl sit lie sleep rear upright howl graze swim carry (torso/neck/head groups + IK legs,
+  open jaw, eyelids, wrapped tail). Hand-made animal models swap to their family when posed (interact.model_for).
+- person: new models_person.py (IK limbs, outfits from attrs, hair colour/length, beard, child/old, expressions,
+  hand actions wave/read/drink/eat/play guitar/violin/drums/flute, ride/cycle/sit/lie/kneel/dance, turn to face).
+- bird (one leg, swim, sleep, peck, beak anchor), primate (hang from own tree, hand to mouth, wave), fish/frog/lizard
+  pitch, snake body plans, seal sits up + nose anchor. 3D moon/crescent/star models (night prompts stay 3D).
+- pydraw3d/interact.py: held things to hand/mouth/beak/nose anchors, riders' seat on saddle (or surface probe),
+  animals rest on natural supports, groups share heading. Sheets: out/wave11_pose/pairs_dev.png, pairs_gen.png.
