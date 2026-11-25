@@ -450,7 +450,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             if fm:
                 MODELS[c_] = fm
                 trace.append("3d: %s has no hand-made 3D model -> generator family" % c_)
-    missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS})
+    missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS and not (e.get("attrs") or {}).get("text")})
     if missing and KX.get("fallback", "pixel") == "pixel":
         # rule: if any object has no 3D model yet, the whole picture uses the pixel renderer (consistent style
         # beats a mix of 3D models and placeholder boxes)
@@ -510,7 +510,13 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         e = scene["entities"][it.ent] if isinstance(getattr(it, "ent", None), int) and it.ent < len(scene["entities"]) else {}
         cname = e.get("color")
         col = COLORS.get(cname) if cname in COLORS else CONCEPTS[it.concept].get("default_color")
-        fn, aspect = interact.model_for(it, e, MODELS.get(it.concept), trace) or (None, CONCEPTS[it.concept]["aspect"])
+        if (e.get("attrs") or {}).get("text"):   # rule (wave 12): carriers of writing (pydraw/typography/draw3d.py)
+            from pydraw.typography.draw3d import carrier_model
+            if scene.pop("text_close", False) and scene.get("framing") == "close":
+                scene["framing"] = None
+            fn, aspect = carrier_model(e["attrs"]["text"], it, e, MODELS.get(it.concept), trace)
+        else:
+            fn, aspect = interact.model_for(it, e, MODELS.get(it.concept), trace) or (None, CONCEPTS[it.concept]["aspect"])
         parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
         if e.get("imagine") or e.get("material"):
             # rule: imagination (materials / skins on any model): see pydraw3d/imagine.py
@@ -522,7 +528,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         if mat3:
             trace.append("3d: %s rendered as %s" % (it.concept, mat3))
         asp_r = max(aspect, getattr(parts, "aspect", None) or 0, getattr(parts, "height", 1.0) or 1.0)   # a posed model's real extent
-        box_a = CONCEPTS[it.concept]["aspect"]
+        box_a = it.info["aspect"]   # (== CONCEPTS aspect unless a carrier of writing overrides it)
         aw = max(aspect, getattr(parts, "aspect", None) or 0) if getattr(parts, "fit_width", False) else aspect
         if fn and aw > box_a * 1.08 and KX.get("fitw", "1") == "1":
             # rule: a model wider than its layout box (a family model borrowed for a concept, a long low animal)

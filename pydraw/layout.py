@@ -121,6 +121,8 @@ def layout(scene, W, H, rng, trace):
     insts = []
     for ei, e in enumerate(scene["entities"]):
         info = CONCEPTS[e["concept"]]
+        if e.get("info_override"):   # rule (wave 12): a carrier of writing has its own proportions (pydraw/typography)
+            info = dict(info, **e["info_override"])
         for k in range(e["count"]):
             # rule: repeated instances vary a little in size so a group doesn't look cloned
             jitter = rng.uniform(.92, 1.06) if e["count"] > 1 else 1.0
@@ -843,6 +845,10 @@ def layout(scene, W, H, rng, trace):
             s2 = W * 1.0 / it.w
             it.h *= s2
             it.w *= s2
+        if (getattr(it, "attrs", None) or {}).get("text"):
+            # rule (wave 12): a carrier of writing stays whole in the frame (its writing must not be cropped)
+            s2 = min(1.0, W * .9 / it.w, H * .86 / it.h)
+            it.h, it.w, it.y = it.h * s2, it.w * s2, H * .95
         trace.append("layout: close-up framing (subject h=%.0f)" % it.h)
     for it in ground:
         it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in tuple(_INDOOR) + ("space", "underwater") else 0
