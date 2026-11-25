@@ -27,11 +27,18 @@ patch patches stripe stripes face faces icon icons system portrayal quarters qua
 diagram symbol logo emoji text word words letter letters sign mood feeling atmosphere theme concept idea design scenery setting environment place area region location spot
 """.split())
 
-PREFERRED_ROOTS = ("organism.n.01", "artifact.n.01", "food.n.02", "food.n.01", "natural_object.n.01",
+PREFERRED_ROOTS = ("beverage.n.01", "organism.n.01", "artifact.n.01", "food.n.02", "food.n.01", "natural_object.n.01",
                    "plant_part.n.01", "geological_formation.n.01", "imaginary_being.n.01", "solid.n.03")
 BAD_PATH = ("geological_formation.n.01", "clothing.n.01", "jewelry.n.01", "adornment.n.01", "headdress.n.01",
             "animal_product.n.01", "abstraction.n.06", "body_part.n.01", "person.n.01", "fabric.n.01",
             "material.n.01", "substance.n.07", "piece_of_cloth.n.01", "garment.n.01")
+
+
+def _bad(names):
+    """rule: a path through a non-object node is rejected, except that food and drink (which WordNet files under
+    substance / matter, and drinks under helping, a measure) stay drawable."""
+    edible = "food.n.01" in names or "food.n.02" in names or "beverage.n.01" in names
+    return any(b in names for b in BAD_PATH if not (edible and b in ("substance.n.07", "material.n.01", "abstraction.n.06")))
 
 
 def _wn():
@@ -66,7 +73,7 @@ def _choose(wn, lemma, TAXA):
     best = None
     for rank, i in enumerate(order):
         s = syns[i]
-        if rank == 0 and cnt(s) > 0 and all(any(b.name() in BAD_PATH for b in path) for path in s.hypernym_paths()):
+        if rank == 0 and cnt(s) > 0 and all(_bad([b.name() for b in path]) for path in s.hypernym_paths()):
             return None   # rule: the word's main sense is a landscape / garment / person / material: not an object
         if rank > 0 and i > 1 and cnt(s) == 0:
             break   # rule: never fall through to a rare sense ("hill" must not become an artificial mound)
@@ -74,7 +81,7 @@ def _choose(wn, lemma, TAXA):
             names = [x.name() for x in path]
             if not any(r in names for r in PREFERRED_ROOTS):
                 continue
-            if any(b in names for b in BAD_PATH):
+            if _bad(names):
                 continue
             hits = [n for n in names if n in TAXA]
             if not hits or "family" not in {k for n in hits for k in TAXA[n]}:
@@ -159,6 +166,12 @@ def resolve(word, CONCEPTS, trace=None, strict=False):
         return None
     ch = _pinned(wn, lemma, TAXA) or _choose(wn, lemma.replace(" ", "_"), TAXA)
     if ch is None:
+        # rule: a word-level taxon with its own family is used even when WordNet's senses are unusable
+        if lemma in TAXA and TAXA[lemma].get("family") in FAMILIES:
+            _register_word(lemma, TAXA[lemma], CONCEPTS) if lemma not in CONCEPTS else None
+            res = (lemma, None, plural)
+            _CACHE[key] = res
+            return res
         return None
     s, names, hits = ch
     merged = {}
