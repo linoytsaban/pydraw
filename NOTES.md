@@ -106,3 +106,23 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - GenEval parses unchanged (553/553); 26/26 parse tests.
 - 3D painting algorithms (pydraw3d/paint.py): Hertzmann oil strokes, watercolour, pencil hatching, comic.
 - bench/creative_frozen.txt: 119 creative prompts written before the families existed (never tune on them).
+
+## 2026-11-25 wave 11: dictionary reader (pydraw/gloss.py) - appearance from WordNet's own text
+- rule layer between the ancestors' taxa and the word's own hand taxon (hand still wins, key by key), applied to every
+  open-vocabulary word in open_vocab.resolve (_with_gloss). Reads: the word's name, its gloss, the glosses of the
+  synsets between it and its nearest taxon, part / substance meronyms. Hand grammar: modifier runs attach to the next
+  region / part noun ("dark chestnut coat", "long neck", "two handles"), else to the whole; "red-breasted",
+  "long-tailed", "crimson-and-grey", "cream-colored", "eel-shaped"; with / having / without; "smaller than X",
+  "similar to X" (X's params if same family); clause cuts (feeds on, used for, that sells...), proper names
+  ("Black Sea"), colour nouns ("osage orange"), alternatives ("yellow or purple" -> first).
+- mapped per family: colours per region (belly/bib/mask/sock/tail/wing/head/bill/legs/flowers/bark/fruit/roof...),
+  Part pat, parts (neck/legs/tail/ears/snout/horns/antlers/tusks/trunk/hump/mane/crest/spines/armour, bill shape,
+  crest, fins, frill, hood, wings, antennae; flower bloom kind; tree crown; spout/lid/handles; sails/oars/funnels;
+  towers/dome/columns/chimney; drawers/shelves...), proportions, material, setting, height.
+- bench/gloss_coverage.py: WordNet noun leaves under animal/plant/artifact: 46% of drawable leaves get >= 1 change
+  (no-own-taxon: animals 64%, plants 70%, artifacts 27%); excluding height-only changes (invisible alone): 38% overall
+  (animals 49%, plants 62%, artifacts 20%). Spot check of 40 random changed leaves: ~35 right direction.
+- sheets: out/wave11_gloss/sheet_picked.png (77 words, biased toward gloss-touched words), sheet_auto.png (44 most
+  frequent single-word leaves, unbiased: only 12 change - common words have functional glosses).
+- by eye: birds / mammals / flowers clearly gain (colours, red legs, white edelweiss on snow, fireweed spikes, loggia
+  columns, muskrat brown in water); artifacts barely (gloss can't fix a wrong family; material colour only).

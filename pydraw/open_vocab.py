@@ -191,11 +191,38 @@ def resolve(word, CONCEPTS, trace=None, strict=False):
     fam = merged.get("family")
     if fam not in FAMILIES:
         return None
+    merged = _with_gloss(lemma, s, names, TAXA, fam, merged, FAMILIES)
     name = lemma
     if name not in CONCEPTS:
         _register(name, fam, merged, s, names, CONCEPTS, aspect_of, build)
     res = (name, None, plural)
     _CACHE[key] = res
+    return res
+
+
+def _with_gloss(lemma, s, names, TAXA, fam, merged, FAMILIES):
+    """rule: between the ancestors' taxa and the word's own hand-written taxon sits what the dictionary itself says
+    about the word (pydraw.gloss: gloss, lemma name, meronyms -> colours, pattern, parts, proportions, material,
+    setting). Hand entries (the word's own synset or word taxon) still win, key by key."""
+    from . import gloss
+    if not gloss.ENABLED[0]:
+        return merged
+    own = (s.name(), lemma)
+    base = {}
+    for n in names:
+        if n in TAXA and n not in own:
+            base.update(TAXA[n])
+    base["family"] = fam
+    out, notes, _ = gloss.layer(lemma, s, names, TAXA, fam, base, FAMILIES[fam][2])
+    if not out:
+        return merged
+    res = dict(base)
+    res.update(out)
+    for n in own:
+        if n in TAXA:
+            res.update(TAXA[n])
+    res["family"] = fam
+    res["_gloss"] = notes
     return res
 
 
@@ -232,7 +259,7 @@ def _register(name, fam, merged, s, names, CONCEPTS, aspect_of, build):
                           on_top=float(merged.get("on_top", 1.0)), default_color=tuple(col) if col else None,
                           natural_colors=merged.get("natural_colors") or {}, flying=flying,
                           shadow=bool(merged.get("shadow", True)), plurals={name: _plural(name)},
-                          open_vocab=dict(family=fam, synset=s.name(), path=[n for n in names if n in _taxa()],
+                          open_vocab=dict(family=fam, synset=s.name(), path=[n for n in names if n in _taxa()], gloss=merged.get("_gloss", []),
                                           specific=name in _taxa() or any(n in _taxa() and not _taxa()[n].get("root") for n in names[-3:])))
     MODELS[name] = (model_fn, aspect)
 
