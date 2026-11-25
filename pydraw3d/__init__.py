@@ -489,7 +489,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             if fm:
                 MODELS[c_] = fm
                 trace.append("3d: %s has no hand-made 3D model -> generator family" % c_)
-    missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS and e.get("worn_on") is None})   # (worn: drawn by the wearer)
+    missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS and e.get("worn_on") is None   # (worn: drawn by the wearer)
+                      and (((e.get("attrs") or {}).get("text") or {}).get("kind") or "generic") == "generic"})
     if missing and KX.get("fallback", "pixel") == "pixel":
         # rule: if any object has no 3D model yet, the whole picture uses the pixel renderer (consistent style
         # beats a mix of 3D models and placeholder boxes)
@@ -549,9 +550,15 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         e = scene["entities"][it.ent] if isinstance(getattr(it, "ent", None), int) and it.ent < len(scene["entities"]) else {}
         cname = e.get("color")
         col = COLORS.get(cname) if cname in COLORS else CONCEPTS[it.concept].get("default_color")
-        fn, aspect = interact.model_for(it, e, MODELS.get(it.concept), trace) or (None, CONCEPTS[it.concept]["aspect"])
+        if (e.get("attrs") or {}).get("text"):   # rule (wave 12): carriers of writing (pydraw/typography/draw3d.py)
+            from pydraw.typography.draw3d import carrier_model
+            if scene.pop("text_close", False) and scene.get("framing") == "close":
+                scene["framing"] = None
+            fn, aspect = carrier_model(e["attrs"]["text"], it, e, MODELS.get(it.concept), trace)
+        else:
+            fn, aspect = interact.model_for(it, e, MODELS.get(it.concept), trace) or (None, CONCEPTS[it.concept]["aspect"])
         parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
-        if e.get("imagine") or e.get("material"):
+        if (e.get("imagine") or e.get("material")) and not (e.get("attrs") or {}).get("text"):   # (writing carriers handle their material)
             # rule: imagination (materials / skins on any model): see pydraw3d/imagine.py
             from .imagine import apply_entity
             parts = apply_entity(parts, e, col, aspect, trace)
@@ -562,7 +569,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         if mat3:
             trace.append("3d: %s rendered as %s" % (it.concept, mat3))
         asp_r = max(aspect, getattr(parts, "aspect", None) or 0, getattr(parts, "height", 1.0) or 1.0)   # a posed model's real extent
-        box_a = CONCEPTS[it.concept]["aspect"]
+        box_a = it.info["aspect"]   # (== CONCEPTS aspect unless a carrier of writing overrides it)
         aw = max(aspect, getattr(parts, "aspect", None) or 0) if getattr(parts, "fit_width", False) else aspect
         if fn and aw > box_a * 1.08 and KX.get("fitw", "1") == "1":
             # rule: a model wider than its layout box (a family model borrowed for a concept, a long low animal)
@@ -590,6 +597,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         objs.append(Obj(parts, (X, max(0.0, Yb) if (it.bound is None or it.rel != "on") else Yb, Z), Hw, yaw, it.concept, asp_r))
         objs[-1].col = col
         objs[-1].target = COLORS[cname] if (cname in COLORS and e.get("color_explicit", True)) else None
+        if (e.get("attrs") or {}).get("text"):
+            objs[-1].target = None   # rule (wave 12): the colour check would recolour the writing; the carrier model paints the colour itself
         objs[-1].cname = cname
         objs[-1].ent, objs[-1].k, objs[-1].inst = getattr(it, "ent", None), getattr(it, "k", 0), it
         objs[-1].yaw += program.get("yaw", {}).get((objs[-1].ent, objs[-1].k), 0.0)

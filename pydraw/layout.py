@@ -124,6 +124,8 @@ def layout(scene, W, H, rng, trace):
         if e.get("attrs"):
             from .characters import char_info   # wave 12: character boxes (anthro animals stand, chibi people are short)
             info = char_info(e, info)
+        if e.get("info_override"):   # rule (wave 12): a carrier of writing has its own proportions (pydraw/typography)
+            info = dict(info, **e["info_override"])
         for k in range(e["count"] if e.get("worn_on") is None else 0):   # wave 12: a worn thing is drawn by its wearer
             # rule: repeated instances vary a little in size so a group doesn't look cloned
             jitter = rng.uniform(.92, 1.06) if e["count"] > 1 else 1.0
@@ -849,6 +851,10 @@ def layout(scene, W, H, rng, trace):
             s2 = W * 1.0 / it.w
             it.h *= s2
             it.w *= s2
+        if (getattr(it, "attrs", None) or {}).get("text"):
+            # rule (wave 12): a carrier of writing stays whole in the frame (its writing must not be cropped)
+            s2 = min(1.0, W * .9 / it.w, H * .86 / it.h)
+            it.h, it.w, it.y = it.h * s2, it.w * s2, H * .95
         trace.append("layout: close-up framing (subject h=%.0f)" % it.h)
     from .characters import frame as _char_frame   # wave 12: a lone character is the subject (big enough for its face)
     _char_frame(scene, insts, W, H, trace)

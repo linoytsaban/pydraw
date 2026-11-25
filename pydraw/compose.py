@@ -152,6 +152,9 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         if (getattr(it, "attrs", None) or {}).get("char"):
             from .character2d import draw as draw_char   # wave 12: animals drawn as characters (face, clothes, anthro)
             draw_char(cv, ctx, it)
+        elif (getattr(it, "attrs", None) or {}).get("text"):   # rule (wave 12): carriers of writing (pydraw/typography)
+            from .typography.draw2d import draw as _text_draw
+            _text_draw(cv, ctx, it, CONCEPTS[it.concept]["draw"], trace)
         else:
             CONCEPTS[it.concept]["draw"](cv, ctx, it)
             if (getattr(it, "attrs", None) or {}).get("wear") and getattr(it, "head", None):

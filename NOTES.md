@@ -284,3 +284,22 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - 3D: biped = models_person skeleton with the species head, fur skin, plump limbs, tail, (chibi head .17); sit =
   own SDF body; birds keep an egg body (raised wing = wave). Wearables on head / body anchors, also for people.
 - layout hook frame(): a lone character is >= 50-60% of frame height. Sheets: out/wave12_chars/sheet_*.png
+## wave 12: writing in pictures (pydraw/typography/)
+- understand.py: quoted text, unquoted "says / reads / reading / titled / with the word / the words", names after a
+  carrier ("a book called Ocean Tales"; "a cat named Tom" stays a name), "sign for Elm Street", style words around the
+  writing ("in red letters", "in cursive", "in gold", "embroidered with", "handwritten note", "blue neon sign").
+  Writing is cut out of the prompt before parsing (no "reading" poses, no "Monday" objects); attach() puts it on the
+  carrier entity (attrs["text"]) or adds a sign; neon signs = night, not the neon art style. Prompts without writing
+  are untouched (parse regression 613/613). Carrier kinds: sign street neon banner billboard poster chalkboard
+  whiteboard mug cake book shirt storefront gravestone plaque card + generic (any other noun).
+- fonts.py (fonts as code): pixel 3x5 caps, 5x7 full (upper/lower/digits/punct), 10x14 = 5x7 through EPX, bold cuts;
+  a stroke font (95 glyphs as polylines + arcs). field.py: faces sans/bold/serif (auto serifs + broad-nib contrast)/
+  script (slanted broad nib, exit tails)/hand (jitter)/mono, balanced line breaking, vectorised distance field.
+- ink.py materials: printed painted ink marker reflective gold carved engraved embossed neon chalk icing embroidered.
+- draw2d.py: 16 carriers drawn on the canvas with known surfaces (planar / cylinder with curved lines), auto surface
+  (largest flat rectangle) on other concepts; pixel art uses the pixel fonts below cap 11 px; writing is stamped
+  AFTER the pixel finish (cel-band / palette never see it). draw3d.py: SDF carriers; decals via Part.tex, real
+  grooves (carved/engraved), raised gold metal letters, icing tubes on the cake side, emissive neon tubes + self-lit
+  wall glow. Hooks: parse (2 lines), layout info_override + close-up fit, compose draw, pixel restamp, plot3d model.
+- read.py + bench/text_legibility.py: locate by diff vs PYDRAW_TEXT=0 render, binarise the IMAGE (2-means) or the
+  change mask ("shape"), segment (component lines, local quadratic baseline), template-match against our own fonts.

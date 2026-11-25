@@ -638,7 +638,10 @@ def parse(text, trace):
     scene["actions"]: [{"subject": entity, "verb": str, "object": entity | None}] for verbs between entities
       ("drive": the subject sits INSIDE the object vehicle at the driver's seat; "fight": the two face off)."""
     raw = text
-    # rule: quoted text is writing to render (out of scope: no letters are ever drawn), not objects to draw
+    # rule (wave 12): writing in the prompt ('a sign that says "OPEN"') is cut out and rendered by pydraw/typography
+    from .typography.understand import extract as _tx_extract, attach as _tx_attach
+    text, _texts = _tx_extract(text, trace)
+    # rule: any other quoted text is ignored (not objects to draw)
     quoted = re.findall(r'"[^"]*"|\u201c[^\u201d]*\u201d', text)
     if quoted:
         trace.append("understand: ignoring quoted text %s (pydraw draws no letters)" % ", ".join(quoted))
@@ -1618,4 +1621,5 @@ def parse(text, trace):
     if scene["unknown"]:
         trace.append("understand: not drawn, unknown words: %s" % ", ".join(scene["unknown"]))
     _imagine.post(scene, _iplan, trace)
+    _tx_attach(scene, _texts, trace)
     return scene
