@@ -213,7 +213,7 @@ BIOMES = {
     "cornfield": dict(ground="dirt", relief=2, far=100, far0=600, trees=("broad", .05, 120, 16), corn=1, fields=1),
     "village": dict(ground="grass", relief=5, far=160, far0=500, trees=("broad", .12, 40, 13), houses=1, fields=1, hero=("oak",)),
     "forest": dict(ground="forest", relief=4, far=200, far0=450, trees=("mixed", .92, 9, 5.5), haze=1200, hero=("oak",)),
-    "jungle": dict(ground="jungle", relief=3, far=260, far0=400, trees=("jungle", 1.0, 7, 6.0), haze=600, humid=1, hero=("palm", "palm")),
+    "jungle": dict(ground="jungle", relief=3, far=260, far0=400, trees=("jungle", 1.0, 7, 6.0), haze=600, humid=1, hero=("palm", "palm", "palm")),
     "mountains": dict(ground="alpine", relief=10, far=360, far0=250, trees=("conifer", .3, 40, 7), snowline=230),
     "valley": dict(ground="alpine", relief=6, far=380, far0=300, trees=("conifer", .3, 40, 7), snowline=260, valley=1, water="river_z"),
     "cliff": dict(ground="rocky", relief=3, far=420, far0=600, trees=("conifer", .5, 30, 7), snowline=220, cliff=140, mist=1),
@@ -225,11 +225,11 @@ BIOMES = {
     "glacier": dict(ground="ice", relief=4, far=560, far0=300, trees=None, snowline=-1e9, crevasses=1),
     "arctic": dict(ground="snow", relief=1, far=220, far0=900, trees=None, snowline=-1e9, water="sea_ice"),
     "beach": dict(ground="sand", relief=0, far=170, far0=600, trees=None, water="sea", headlands=1),
-    "lagoon": dict(ground="sand", relief=0, far=100, far0=900, trees=("palm", .5, 60, 6), water="lagoon", hero=("coconut palm", "coconut palm")),
+    "lagoon": dict(ground="sand", relief=0, far=100, far0=900, trees=None, water="lagoon"),
     "lake": dict(ground="grass", relief=3, far=300, far0=500, trees=("mixed", .55, 25, 7), water="lake", hero=("birch",)),
     "river": dict(ground="grass", relief=3, far=160, far0=600, trees=("broad", .4, 20, 9), water="river", hero=("willow",)),
     "harbour": dict(ground="stone", relief=0, far=160, far0=800, trees=None, water="harbour"),
-    "swamp": dict(ground="swamp", relief=1, far=60, far0=800, trees=("dead", .3, 12, 8), water="swamp", haze=380, humid=1, mist=1, hero=("willow",)),
+    "swamp": dict(ground="swamp", relief=1, far=60, far0=800, trees=None, water="swamp", haze=380, humid=1, mist=1),
     "volcanic": dict(ground="basalt", relief=6, far=300, far0=400, trees=None, volcano=1, haze=900, rocks=.08),
     "underwater": dict(ground="seabed", relief=1.5, far=0, far0=60, trees=None, underwater=1, rocks=.12),
 }
@@ -608,7 +608,7 @@ class World:
             pool = smooth(.5, .54, f) * smooth(1, 4, zs)
             if self.floaters:
                 pool = np.maximum(pool, smooth(self.float_back + 4, self.float_back + 2, zm))
-            H = H * (1 - pool) - .4 * pool + .08
+            H = H * (1 - pool) - .4 * pool + .08 * smooth(0, 6, zs)
             H = np.where(zs < 0, np.where(pool > .5, -.4, 0.0), H)
         if B.get("pond"):
             sg = 1 if sd % 2 == 0 else -1
@@ -638,14 +638,14 @@ class World:
                 sel &= zs > 5
             kinds = {"mixed": [("conifer", (13, 24), (2.0, 3.2)), ("broad", (8, 13), (4.5, 6.5))],
                      "conifer": [("conifer", (12, 22), (1.8, 3.0))], "snowpine": [("conifer", (10, 18), (1.8, 2.8))],
-                     "broad": [("broad", (7, 11), (4.5, 6.5))], "jungle": [("broad", (16, 28), (5, 8)), ("palm", (12, 20), (3, 4.5))],
+                     "broad": [("broad", (7, 11), (4.5, 6.5))], "jungle": [],
                      "palm": [("palm", (7, 12), (2.2, 3.2))], "acacia": [("acacia", (5, 8), (4, 6))],
                      "dead": [("dead", (5, 9), (1.5, 2.5))]}[kind]
             for j, (kk, hr, rr) in enumerate(kinds):
                 cl = cell * (1.0 if len(kinds) == 1 else 1.3)
                 # rule: round-crowned impostors only far away (near, a heightfield crown reads as a green wall);
                 # near trees are conifers (cones read fine) or real SDF hero trees
-                nearlim = {"broad": 70.0 if self.biome != "jungle" else 12.0, "acacia": 250.0, "palm": 60.0}.get(kk, 0.0)
+                nearlim = {"broad": 70.0 if self.biome != "jungle" else 45.0, "acacia": 250.0, "palm": 60.0}.get(kk, 0.0)
                 sel_k = sel & (zs > nearlim) if nearlim else sel
                 if not sel_k.any():
                     continue
@@ -667,7 +667,7 @@ class World:
                 tp[up] = best[up] - Hb[sel][up]
                 top[sel] = tp
                 sel = sel_
-            lod = min(700.0, max(r_[0] for _, _, r_ in kinds) / (1.25 * self.dv))
+            lod = min(700.0, max(r_[0] for _, _, r_ in kinds) / (1.25 * self.dv)) if kinds else start
             if dens >= .3:
                 # rule (LOD): far forests are a continuous lumpy canopy (single trees would be sub-pixel noise)
                 far = (zm >= lod) & (np.abs(xm) < zm * .7)
@@ -677,10 +677,12 @@ class World:
                 ok = far & (Hb > self.wl + .3) & (cov > .05)
                 if self.b.get("snowline") is not None and self.b["snowline"] > -1e8:
                     ok &= Hb < self.b["snowline"] - 30
-                can = 16 * cov * (.75 + .5 * fbm2(xm / 9, zm / 9, 2, sd + 23)) * smooth(lod, lod + 60, zm)
+                lump = fbm2(xm / 9, zm / 9, 2, sd + 23) if self.biome != "jungle" else fbm2(xm / 16, zm / 16, 3, sd + 23)
+                can = (16 if self.biome != "jungle" else 24) * cov * (.75 + .5 * lump) * smooth(lod, lod + 60, zm)
                 H = np.where(ok, Hb + can, H)
                 mat = np.where(ok & (can > 1), CONIF if kind in ("conifer", "snowpine", "mixed") else BROAD, mat)
                 aux = np.where(ok & (can > 1), fbm2(xm / 7, zm / 7, 1, sd), aux)
+                self.canopy = ok & (can > 1)
         if B.get("rocks") and "rocks" not in skip:
             sel = (zs > 6) & (zm < 500)
             best, hid = self._scatter(xm, zm, Hb, sel, 9.0, B["rocks"], sd + 41, "rock", (.5, 2.2), (1.0, 2.6))
@@ -929,6 +931,10 @@ class World:
                 cc = lin(a) * (1 - h[mk]) + lin(b) * h[mk]
                 leaf = (.7 + .6 * vnoise(xm[mk] * 1.7, zm[mk] * 1.7, sd + 105))[:, None]
                 alb[mk] = cc * leaf
+        if getattr(self, "canopy", None) is not None:
+            # canopy LOD: crown-sized light/dark clumps so a far forest is not a smooth green hill
+            ck = self.canopy
+            alb[ck] *= (.45 + .9 * fbm2(xm[ck] / 4, zm[ck] / 4, 3, sd + 109))[:, None]
         if self.season == "autumn":
             mk = mat == BROAD
             red = aux[mk] > .7
@@ -1154,7 +1160,7 @@ class World:
 
     @property
     def refl_k(self):
-        return {"lagoon": .45, "swamp": .6, "harbour": .6}.get(self.b.get("water"), .85)
+        return {"lagoon": .45, "swamp": .25, "harbour": .6}.get(self.b.get("water"), .85)
 
     def water_mask(self, P):
         if self.wl < -1e8:
@@ -1174,6 +1180,11 @@ class World:
         c = bot * tr + scat * (1 - tr)
         foam = (depth < .12) & (vnoise(P[:, 0] / m * 3, P[:, 2] / m * 3, self.seed + 130) > .45)
         c[foam] = lin((235, 240, 240))
+        if self.b.get("water") == "swamp":
+            # rule: swamp water is covered in patches of duckweed / algae
+            xm, zm = P[:, 0] / m, P[:, 2] / m
+            pt = smooth(.42, .55, fbm2(xm * 1.2, zm * 1.2, 3, self.seed + 135)) * (.7 + .3 * vnoise(xm * 9, zm * 9, self.seed))
+            c = c * (1 - pt[:, None]) + lin((80, 112, 40)) * pt[:, None] * 1.4
         return c * base_light
 
     def reflect(self, P, R, sky_fn):
@@ -1380,7 +1391,8 @@ class World:
             # low mist: dense near the ground level of the far land (valley floor) and thin above
             my = getattr(self, "mist_y", 0.0)
             yy = P[:, 1] / m
-            od = od + smooth(my + 40, my, yy) * smooth(20, 200, tm) * (.9 if self.b.get("cliff") else .5)
+            patchy = .5 + .7 * fbm2(P[:, 0] / m / 60, P[:, 2] / m / 60, 3, self.seed + 136)
+            od = od + smooth(my + 40, my, yy) * smooth(20, 200, tm) * (.9 if self.b.get("cliff") else .18) * patchy
         f = 1 - np.exp(-od)
         sd_ = np.clip(D @ self.L, 0, 1)
         hz = self.hor[None, :] * (1 + .0 * sd_[:, None]) + self.sunc[None, :] * (sd_ ** 6 * (.6 if self.tod == "sunset" else .25))[:, None] * (0 if self.overcast else 1)
@@ -1493,15 +1505,11 @@ class World:
             fn, asp = fm
             for _ in range(12):
                 zm_ = self.zbm + rng.uniform(22, 70) * (1.6 if self.biome == "savanna" else 1.0)
-                if "palm" in nm and self.b.get("water"):
-                    zm_ = self.zbm + rng.uniform(-1.5, .5)   # palms lean over the beach right beside the subjects
                 hh = rng.uniform(.75, 1.15) * {"acacia": 8, "coconut palm": 11, "palm": 12, "willow": 10, "birch": 13, "spruce": 16}.get(nm, 12)
                 # rule: hero trees frame the picture near its edges, whole (crown inside the frame), never covering a subject
                 if (hh - self.cam / m) / zm_ > .4 and not ("palm" in nm and self.b.get("water")):
                     zm_ = (hh - self.cam / m) / .4
                 uc = sides[i % 2] * rng.uniform(.28, .46)
-                if "palm" in nm and self.b.get("water"):
-                    uc = sides[i % 2] * rng.uniform(.5, .7)
                 half = .5 * hh * asp / zm_
                 core = .35 * half
                 if any(not (uc + core < a - .03 or uc - core > b + .03) for a, b in subs):
@@ -1510,7 +1518,7 @@ class World:
                     continue
                 x, z = uc * zm_ * m, zm_ * m
                 yb = float(self.height_at(np.array([x]), np.array([z]))[0])
-                if self.wl > -1e8 and float(self.lookup(self.H, np.array([x]), np.array([z]))[0]) < self.wl * m + .05 * m:
+                if self.wl > -1e8 and float(self.lookup(self.H, np.array([x]), np.array([z]))[0]) < self.wl * m - 1e-6:
                     continue
                 parts = fn(None, None)
                 ob = Obj(parts, (x, yb, z), hh * m, rng.uniform(0, 6.28), "_world_" + nm, asp)
@@ -1525,6 +1533,8 @@ class World:
 NO_WORLD = ("studio", "table", "room", "kitchen", "bedroom", "bathroom", "office", "street", "space", "moon", "sky",
             "restaurant", "cafe", "library", "classroom", "supermarket", "garage", "cave", "throne room", "stadium",
             "station", "airport", "court", "rooftop", "alley")
+AMPHIBIOUS = {"frog", "toad", "turtle", "tortoise", "crocodile", "alligator", "hippo", "hippopotamus", "otter", "beaver",
+              "platypus", "crab", "newt", "salamander", "capybara", "seal", "walrus", "sea lion", "penguin"}
 NOT_SWIMMERS = {"duck", "swan", "goose", "pelican", "penguin", "seagull", "gull", "flamingo", "heron"}
 
 
@@ -1552,7 +1562,9 @@ def make_world(scene, text, objs, upm, cam, seed, tod, L, trace, KX):
             trace.append("world: harbour world replaces the marina object")
     for o in objs:
         c = CONCEPTS.get(o.name, {})
-        o.floats = c.get("setting") in ("water", "underwater") and o.base[1] < .1 * o.scale + 1e-6
+        # rule: amphibious animals (frogs, turtles, crocodiles...) stand on the bank; boats, birds on water and
+        # sea animals are in the water
+        o.floats = c.get("setting") in ("water", "underwater") and o.base[1] < .1 * o.scale + 1e-6 and o.name not in AMPHIBIOUS
     lift = 0.0
     if biome == "underwater":
         # rule: swimmers hover above the seabed (the seabed is lowered under them); things that live on the bottom
