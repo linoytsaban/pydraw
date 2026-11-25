@@ -921,9 +921,6 @@ T("baton.n.01", "truncheon.n.01", "baton.n.03", "baton.n.04", tool="rod", hr=.01
 T("drumstick.n.02", tool="rod", hr=.025, taper=.45, knob=.02, height=.3, color=(220, 180, 120))
 T("club.n.03", "cudgel.n.01", "bludgeon.n.01", "truncheon.n.01", "truncheon.n.01", "knobkerrie.n.01", "lathi.n.01", "indian_club.n.01",
       tool="rod", hr=.03, taper=2.2, height=.6, color=(140, 95, 55))
-T("bat.n.05", tool="rod", hr=.025, taper=2.4, height=.8, color=(205, 160, 105))
-T("paddle.n.01", tool="paddle", tip=.4, hw=.11, dgrip=1, height=1.2, color=(190, 140, 80), paint="head", setting="water")
-T("paddle.n.01", setting="table")
 T("oar.n.01", "scull.n.02", "sweep", tool="paddle", tip=.3, hw=.07, hr=.02, dgrip=0, height=2.0, color=(190, 140, 80), setting="field")
 T("pole.n.01", tool="rod", hr=.015, taper=1.0, height=2.0, setting="field")
 T("fishing_rod.n.01", tool="fishing", height=1.0, setting="field", paint="handle", color=(40, 40, 45))
@@ -985,7 +982,7 @@ T("hook.n.05", "crochet_needle.n.01", "fishhook.n.01", tool="crowbar", color=STE
 T("kitchen_utensil.n.01", "cooking_utensil.n.01", tool="spatula", tip=.35, hw=.08, height=.3, color=STEEL, setting="table")
 T("turner.n.08", "spatula.n.01", "fish_slice.n.01", tool="spatula", tip=.35, hw=.08, handle_mat="plastic", color=STEEL)
 T("ladle.n.01", "dipper.n.01", "skimmer.n.02", tool="ladle", hw=.14, color=STEEL, height=.3, setting="table", family="tool")
-T("whisk.n.01", "eggbeater.n.02", "mixer.n.04", tool="whisk", tip=.55, hw=.09, hr=.03, color=STEEL, height=.28)
+T("whisk.n.01", "eggbeater.n.02", tool="whisk", tip=.55, hw=.09, hr=.03, color=STEEL, height=.28)
 T("rolling_pin.n.01", tool="rod", hr=.08, taper=1.0, height=.08, color=(215, 175, 120))
 T("masher.n.02", "potato_masher", tool="generic", hw=.09, height=.25)
 T("baster.n.03", tool="pen", hr=.05, color=(220, 60, 50))
@@ -1017,7 +1014,7 @@ for _w, _s in (("spear", "spear.n.01"), ("bow", "bow.n.04"), ("staff", "staff.n.
                ("needle", "needle.n.03"), ("rasp", "rasp.n.02"), ("hammer", "hammer.n.02"), ("rake", "rake.n.03"), ("wrench", "wrench.n.03"),
                ("key", "key.n.01"), ("crook", "crook.n.03"), 
                ("chisel", "chisel.n.01"), ("brush", "brush.n.02"), ("comb", "comb.n.01"), ("mop", "swab.n.02"),
-               ("paddle", "paddle.n.01"), ("whip", "whip.n.01"), ("fork", "fork.n.04"),
+               ("whip", "whip.n.01"), ("fork", "fork.n.04"),
                ("torch", "torch.n.01"), ("match", "match.n.01"), ("pen", "pen.n.01"), ("saber", "cavalry_sword.n.01")):
     TAXA.setdefault(_w, {})["synset"] = _s
 TAXA["needle"].setdefault("family", "tool")

@@ -418,6 +418,8 @@ taxon("cashew.n.02", axis="side", elong=2.0, bend=1.2, tip=.6, color=(235, 215, 
 taxon("pistachio.n.02", "macadamia_nut.n.02", "brazil_nut.n.02", color=(220, 200, 150))
 taxon("pine_cone", "pinecone.n.01", "cone.n.03", "strobile.n.01", **FR, elong=1.6, widest=.35, tip=.55, skin="scales",
       color=(140, 90, 50), color2=(90, 55, 30), top="stem", height=.12, setting="forest")
+taxon("tuber.n.01", "rhizome.n.01", "corm.n.01", axis="side", elong=1.8, tip=.5, color=(170, 130, 85), skin="speckle", top="none",
+      gloss=.2, height=.08, setting="table")
 taxon("cereal.n.03", "rice.n.01", "wheat.n.02", "grain.n.02", color=(225, 200, 140))
 # single leaves and other plant parts
 taxon("leaf.n.01", "foliage.n.01", family="leaf", animal=False, shape="oval", height=.12, color=(90, 150, 55), setting="table")
@@ -441,9 +443,11 @@ def _alias_plant_senses():
     except Exception:
         return
     plant = wn.synset("plant.n.02")
-    for key in list(dict.fromkeys(_MINE)):
-        if ".n." not in key:
-            continue
+    keys = [k for k in dict.fromkeys(_MINE) if ".n." in k]
+    # rule: not only the listed produce: every WordNet produce / edible fruit / nut lends its look to its plant sense
+    for root in ("produce.n.01", "edible_fruit.n.01", "edible_nut.n.01"):
+        keys += [x.name() for x in wn.synset(root).closure(lambda z: z.hyponyms())]
+    for key in dict.fromkeys(keys):
         try:
             syn = wn.synset(key)
         except Exception:

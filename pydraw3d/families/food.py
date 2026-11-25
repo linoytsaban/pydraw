@@ -1542,3 +1542,6 @@ taxon("fruitcake", synset="fruitcake.n.02")
 taxon("truffle", synset="truffle.n.03")
 taxon("danish", synset="danish.n.02")
 taxon("drumstick", synset="drumstick.n.01")
+# milkshake.n.01 hangs under helping.n.01 (a measure): borrow the smoothie sense's beverage path
+taxon("milkshake", family="drink", height=.2, setting="table", animal=False, vessel="shake", color=(240, 150, 180), garnish=("whip", "cherry", "straw"), fill=.9)
+taxon("shake", family="drink", height=.2, setting="table", animal=False, vessel="shake", color=(240, 150, 180), garnish=("whip", "cherry", "straw"), fill=.9)

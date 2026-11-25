@@ -688,6 +688,6 @@ like("frog", "frog.n.01")
 like("snake", "snake.n.01")
 like("lizard", "lizard.n.01")
 like("brachiosaurus", "sauropod.n.01", neck=1.3, leg=1.2)
-for w_, s_ in (("adder", "adder.n.03"), ("asp", "asp.n.02"), ("viper", "viper.n.01"), ("toad", "frog.n.01"),
+for w_, s_ in (("adder", "adder.n.03"), ("asp", "asp.n.02"), ("viper", "viper.n.01"), ("toad", "true_toad.n.01"),
                ("dinosaur", "dinosaur.n.01"), ("tortoise", "tortoise.n.01"), ("terrapin", "terrapin.n.01")):
     like(w_, s_)

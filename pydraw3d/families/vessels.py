@@ -544,7 +544,7 @@ Vt("jug.n.01", "pitcher.n.02", "pitcher.n.02", "creamer.n.02", "carafe.n.01", "c
    label=None, lid=None, **CER)
 Vt("pitcher.n.02", "pitcher.n.02", "creamer.n.02", profile="pitcher", hollow=.3)
 Vt("carafe.n.01", "carafe.n.01", "cruet.n.01", handles=0, spout=None, profile="flask", lid="cork", **GLASSY)
-Vt("jar.n.01", "mason_jar.n.01", "cookie_jar.n.01", "jampot.n.01", "crock.n.03", "canopic_jar.n.01", "pickle_jar", profile="jar", lid="cap",
+Vt("jar.n.01", "mason_jar.n.01", "jampot.n.01", "crock.n.03", "canopic_jar.n.01", "pickle_jar", profile="jar", lid="cap",
    color=(215, 230, 235), color2=(200, 50, 50), label=(.3, .6, (245, 235, 205)), fill=None, height=.2, setting="table", glass=1,
    spec=1.0, rough=.05)
 Vt("crock.n.03", "canopic_jar.n.01", glass=0, color=(205, 185, 150), lid="dome", label=None, spec=.4, rough=.4)
@@ -561,9 +561,8 @@ Vt("pot.n.01", "stockpot.n.01", "saucepot.n.01", "caldron.n.01", "pottle.n.01", 
    handle_y=.82, handle_r=.1, handle_t=.03, lid="dome", knob=1, color=(80, 82, 88), color2=(55, 55, 60), height=.22, setting="table", **MET)
 Vt("caldron.n.01", "cauldron", profile="cauldron", lid=None, knob=0, hollow=.3, handles=1, handle="bail", bail_h=.9, legs=3,
    fill=(90, 160, 60), fill_y=.85, color=(45, 45, 50), height=.5, setting="room", spec=.5, rough=.4)
-Vt("teapot.n.01", "coffeepot.n.01", "samovar.n.01", profile="teapot", hollow=0, handles=1, handle="loop", handle_y=.42, handle_r=.17,
+Vt("teapot.n.01", "samovar.n.01", profile="teapot", hollow=0, handles=1, handle="loop", handle_y=.42, handle_r=.17,
    spout="tea", lid="dome", knob=1, color=(235, 232, 225), color2=(235, 232, 225), height=.2, **CER)
-Vt("coffeepot.n.01", profile="coffeepot", spout="kettle", color=(190, 195, 205), color2=(40, 40, 45), **MET)
 Vt("kettle.n.01", "teakettle.n.01", profile="kettle", hollow=0, handles=1, handle="bail", bail_h=.8, spout="kettle", lid="dome", knob=1,
    color=(190, 60, 50), color2=(40, 40, 45), height=.25, **MET)
 Vt("pan.n.01", "frying_pan.n.01", "frying_pan.n.01", "omelet_pan.n.01", "saute_pan", "griddle.n.01", profile="pan", hollow=.17, wall=.03,
@@ -591,10 +590,10 @@ Vt("basket.n.01", "basket.n.01", "wicker_basket.n.01", "shopping_basket.n.01", "
    wall=.04, weave=1, handles=1, handle="bail", bail_h=1.0, color2=(170, 120, 60), color=(195, 145, 80), height=.3, setting="table",
    spec=.1, rough=.85)
 Vt("hamper.n.02", "wastepaper_basket.n.01", profile="bucket", handles=0, handle="lug")
-Vt("can.n.01", "tin.n.02", "beer_can.n.01", "soda_can.n.01", "coffee_can.n.01", "canister.n.02", "caddy.n.01", "milk_can.n.01", "oilcan.n.01",
+Vt("can.n.01", "beer_can.n.01", "soda_can.n.01", "coffee_can.n.01", "milk_can.n.01", "oilcan.n.01",
    "cannikin.n.01", "tin_can", profile="can", hollow=0, label=(.12, .88, (200, 40, 40)), color=SILVER, height=.12, setting="table",
    lid=None, **MET)
-Vt("canister.n.02", "caddy.n.01", profile="canister", lid="flat", label=(.3, .7, (230, 200, 120)))
+Vt("coffee_can.n.01", profile="canister", lid="flat", label=(.3, .7, (230, 200, 120)))
 Vt("milk_can.n.01", profile="urn", handles=2, handle="lug", lid="flat", label=None, height=.6)
 Vt("oilcan.n.01", profile="kettle", spout="kettle", label=None, color=(200, 160, 60), handles=1, handle="loop")
 Vt("watering_can.n.01", "watering_pot", profile="canister", spout="kettle", handles=1, handle="tall", handle_y=.6, color=(70, 150, 90),
@@ -631,16 +630,6 @@ Vt("streetlight.n.01", "street_lamp", "lamppost.n.01", profile=((.12, 0), (.1, .
    glow=1.0, color=(50, 55, 60), color2=(60, 60, 65), height=4.0, setting="street", **MET)
 # bags and cases (soft containers): a sack is a lumpy solid of revolution tied at the neck; a handbag / case is a
 # flattened one with a carrying handle
-Vt("bag.n.01", "sack.n.01", "drawstring_bag.n.01", "gunnysack.n.01", "sandbag.n.01", "mailbag.n.01", "money_bag", profile="sack", lumpy=.05,
-   bands=(.87,), band_w=.02, color=(190, 160, 110), color2=(120, 80, 45), spec=.05, rough=.95, height=.5, setting="room", lid=None)
-Vt("duffel_bag.n.01", "sea_bag.n.01", "kit_bag", "gym_bag", profile="canister", lumpy=.02, sx=1.0, sz=1.0, handles=1, handle="bail",
-   bail_h=.5, color=(60, 80, 120), color2=(30, 30, 35), bands=(), height=.35)
-Vt("bag.n.04", "handbag", "purse.n.01", "clutch_bag.n.01", "tote_bag.n.01", "shoulder_bag.n.01", "satchel.n.01", "reticule.n.02",
-   profile="handbag", sx=1.5, sz=.45, lumpy=0, handles=1, handle="bail", bail_h=.9, handle_t=.03, color=(150, 40, 45), color2=(150, 40, 45),
-   bands=(.62,), band_w=.02, spec=.5, rough=.35, height=.25, setting="table", lid=None)
-Vt("case.n.05", "briefcase.n.01", "suitcase.n.01", "bag.n.06", "attache_case.n.01", "kit.n.01", "portfolio.n.01", "carton.n.02", "toolbox",
-   profile=((.42, 0), (.45, .04), (.45, .92), (.42, 1.0)), sx=1.6, sz=.25, boxy=1, handles=1, handle="bail", bail_h=.45, handle_t=.03,
-   color=(90, 60, 40), color2=(40, 35, 30), bands=(.5,), band_w=.015, spec=.4, rough=.4, height=.4, setting="room", lid=None)
 Vt("canteen.n.01", "hip_flask.n.01", profile=((.05, 0), (.25, .05), (.36, .2), (.4, .42), (.36, .64), (.25, .78), (.08, .84), (.07, .95)),
    sx=1.0, sz=.4, glass=0, color=(110, 120, 80), lid="cap", color2=(50, 50, 50), spec=.4, rough=.5, height=.22)
 # headwear / regalia kept here because they are solids of revolution

@@ -93,6 +93,8 @@ def f_crystal(P, col, inst=None):
     rng = rng_for(P, inst)
     col = col or (200, 170, 230)
     if P.form == "gem":
+        if P.cut == "sphere":
+            return [Part(lambda p: S.sphere(p, V(0, .5, 0), .5), col, spec=1.0, rough=.08, emit=P.glow)]
         if P.cut == "cabochon":
             prof = smooth_prof([(0, 0), (.6, .02), (.62, .12), (.5, .4), (.25, .55), (0, .6)])
             return [Part(lambda p: S.lathe(p, prof), col, spec=1.0, rough=.05, emit=P.glow)]
@@ -195,8 +197,26 @@ def f_shell(P, col, inst=None):
         parts.append(Part(clam, col, spec=P.gloss, rough=.4, pat=("bands", c2, 1.4)))
     elif form == "cowrie":
         parts.append(Part(lambda p: S.ellipsoid(p, V(0, .42, 0), V(.72, .42, .45)), col, spec=.9, rough=.08, pat=("spots", c2, 1.3)))
-    elif form in ("spiral", "ammonite"):
-        flat = form == "ammonite"
+    elif form == "spiral":
+        # rule: conch / whelk: a spindle lying on its side - stepped pointed spire (+x), fat body whorl, tapering
+        # siphonal canal (-x) - with a spiral suture groove and a flared glossy lip facing the viewer
+        from .plants import lathe_mono
+        prof = [(0, 0), (.05, .06), (.12, .18), (.33, .38), (.42, .52), (.36, .62), (.3, .66), (.27, .72), (.19, .78), (.16, .84),
+                (.09, .9), (.06, .95), (0, 1.0)]
+        prof = [(r * .95, y * 1.45) for r, y in smooth_prof(prof, 2)]
+
+        def conch(p):
+            q = np.stack([p[:, 1] - .42, p[:, 0] + .72, p[:, 2]], -1)
+            d = lathe_mono(q, prof)
+            ang = np.arctan2(q[:, 2], q[:, 0])
+            groove = .02 * np.abs(np.sin(ang * .5 + q[:, 1] * 11)) ** 4 * (q[:, 1] > .85)
+            knobs = .025 * np.clip(np.sin(ang * 4) * np.exp(-((q[:, 1] - .78) / .06) ** 2), 0, 1)
+            return (d + groove - knobs) * .8
+        parts.append(Part(conch, col, spec=P.gloss, rough=.35, pat=("bands", c2, .7)))
+        parts.append(Part(lambda p: S.ellipsoid(p, V(-.05, .4, -.2), V(.32, .28, .07)), P.color2 and lighter(P.color2, .3) or lighter(col, .3),
+                          k=.05, spec=.9, rough=.1))
+    elif form == "ammonite":
+        flat = True
 
         def spiral(p):
             # rule: a coiled shell is a log spiral of tube cross-sections; sampled as a chain of spheres growing
@@ -306,7 +326,7 @@ taxon("sapphire.n.01", "sapphire.n.02", color=(30, 60, 200))
 taxon("topaz.n.01", "topaz.n.02", "citrine.n.01", color=(240, 170, 60))
 taxon("opal.n.01", "opaque_gem.n.01", "pearl.n.01", "moonstone.n.01", "turquoise.n.01", "jade.n.01", "onyx.n.01", cut="cabochon",
       color=(230, 230, 240))
-taxon("pearl.n.01", color=(245, 240, 232))
+taxon("pearl.n.01", color=(245, 240, 232), cut="sphere")
 taxon("turquoise.n.01", color=(80, 200, 190))
 taxon("jade.n.01", color=(80, 165, 105))
 taxon("ice.n.01", "icicle.n.01", family="crystal", form="icicle", color=(210, 232, 248), height=.5, setting="snow", **NO)
@@ -322,12 +342,12 @@ taxon("cowrie.n.01", family="shell", form="cowrie", color=(235, 215, 185), color
 taxon("fossil.n.02", family="shell", form="ammonite", fossil=1, color=(190, 175, 150), color2=(150, 135, 115),
       height=.2, setting="table", **NO)
 taxon("ammonite.n.01", fossil=1)
-taxon("stump.n.01", "tree_stump", family="wood", form="stump", height=.5, setting="forest", **NO)
-taxon("branch.n.02", "limb.n.02", "stick.n.02", "branchlet.n.01", "twig", family="wood", form="branch", height=.3, setting="forest", **NO)
-taxon("log", "firelog", family="wood", form="log", height=.5, setting="forest", **NO)
-taxon("driftwood", family="wood", form="driftwood", height=.3, setting="beach", **NO)
+taxon("stump.n.01", "tree_stump", family="wood", form="stump", color=(110, 80, 55), height=.5, setting="forest", **NO)
+taxon("branch.n.02", "limb.n.02", "stick.n.02", "branchlet.n.01", "twig", family="wood", form="branch", color=(110, 85, 60), height=.3, setting="forest", **NO)
+taxon("log", "firelog", family="wood", form="log", color=(110, 80, 55), height=.5, setting="forest", **NO)
+taxon("driftwood", family="wood", form="driftwood", color=(195, 185, 170), height=.3, setting="beach", **NO)
 taxon("plant_part.n.01", "plant_organ.n.01", family="leaf", shape="oval", height=.12, setting="table", color=(90, 150, 55), **NO)
-taxon("stalk.n.02", "stem.n.02", family="wood", form="branch", bark=(110, 140, 70), height=.3, **NO)
+taxon("stalk.n.02", "stem.n.02", family="wood", form="branch", color=(110, 140, 70), height=.3, **NO)
 
 # rule: words whose main WordNet sense is a material / jewel / landform / abstraction, but which in a prompt name a
 # natural object: pin the sense (open_vocab honours taxon(word, synset=...))
@@ -346,4 +366,4 @@ taxon("granite", color=(170, 160, 155), speckle=1, color2=(60, 55, 55))
 taxon("crag", family="rock", shape="jagged", facets=.8, height=6.0, w=1.2, setting="field", animal=False)
 taxon("geode", "nugget", family="rock", shape="pebble", rough=.05, height=.15, setting="table", animal=False)
 taxon("nugget", facets=.5, color=(225, 180, 60), gloss=.9, height=.03)
-taxon("pearl", family="crystal", form="gem", cut="cabochon", color=(245, 240, 232), height=.015, setting="table", animal=False)
+taxon("pearl", family="crystal", form="gem", cut="sphere", color=(245, 240, 232), height=.015, setting="table", animal=False)

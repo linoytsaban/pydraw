@@ -934,7 +934,7 @@ taxon("cab.n.03", color=(245, 195, 30), lightbar=(250, 250, 240))
 taxon("police_cruiser.n.01", "cruiser.n.01", "patrol_car", color=(30, 40, 70), lightbar=(40, 90, 250), stripe=(245, 245, 245))
 taxon("go-kart.n.01", "golf_cart.n.01", "dune_buggy.n.01", _p=KART, height=.8)
 taxon("van.n.05", "minibus.n.01", "delivery_truck.n.01", "panel_truck.n.01", "van", _p=VAN, height=2.2, color=(235, 235, 232))
-taxon("camper.n.01", "recreational_vehicle.n.01", "motor_home", _p=dict(VAN, length=2.6, stripe=(160, 110, 60)), color=(240, 235, 220), height=3.0)
+taxon("camper.n.02", "recreational_vehicle.n.01", "motor_home", _p=dict(VAN, length=2.6, stripe=(160, 110, 60)), color=(240, 235, 220), height=3.0)
 taxon("ambulance.n.01", _p=VAN, stripe=(220, 30, 30), lightbar=(250, 60, 60), color=(245, 245, 245))
 taxon("bus.n.01", "trolleybus.n.01", "school_bus.n.01", "coach.n.05", "minibus.n.01", _p=BUS, height=3.2, color=(240, 180, 30))
 taxon("minibus.n.01", length=2.3, axle_x=(-.3, .3))
@@ -1087,7 +1087,7 @@ taxon("ammunition.n.01", "cartridge.n.01", "round.n.13", "shell.n.08", "shot.n.1
       color=(215, 175, 80), mat="metal", height=.08, setting="table")
 taxon("shell.n.08", "artillery_shell", profile=((.0, 0), (.2, .0), (.2, .6), (.14, .88), (.0, 1.0)), color=(110, 115, 90), nose_col=(180, 140, 60),
       height=.4, band=(185, 110, 65))
-taxon("torpedo.n.06", "torpedo.n.05", family="rocket", orient="side", length=5.0, profile=((.0, 0), (.15, .05), (.16, .3), (.16, .85), (.0, 1.0)),
+taxon("torpedo.n.06", "torpedo.n.05", alias=None, family="rocket", kind="rocket", orient="side", length=5.0, profile=((.0, 0), (.15, .05), (.16, .3), (.16, .85), (.0, 1.0)),
       fins=4, fin_w=.1, fin_h=.08, color=(70, 75, 80), nose_col=None, setting="water", height=.6)
 taxon("bomb.n.01", "explosive_device.n.01", family="rocket", kind="bomb", color=(35, 35, 40), height=.4, setting="field")
 taxon("atom_bomb.n.01", "nuclear_weapon.n.01", "hydrogen_bomb.n.01", "aerial_bomb", "bomblet", family="rocket", kind="rocket", orient="side",
@@ -1154,5 +1154,5 @@ taxon("balloon", "balloon.n.02", family="lathe", profile=((.0, 0), (.04, .02), (
 for _w, _s in (("van", "van.n.05"), ("torpedo", "torpedo.n.06"), ("satellite", "artificial_satellite.n.01"), ("schooner", "schooner.n.02"),
                ("scooter", "scooter.n.02"), ("fighter", "fighter.n.02"), ("tug", "tugboat.n.01"), ("liner", "liner.n.04"),
                ("carrier", "aircraft_carrier.n.01"), ("racer", "racer.n.02"), ("sub", "submarine.n.01"), ("cruiser", "cruiser.n.02"),
-               ("tender", "tender.n.04"), ("coach", "bus.n.01"), ("jet", "jet.n.01"), ("bomber", "bomber.n.01")):
+               ("tender", "tender.n.04"), ("coach", "bus.n.01"), ("camper", "camper.n.02"), ("tram", "streetcar.n.01"), ("jet", "jet.n.01"), ("bomber", "bomber.n.01")):
     _taxon(_w, synset=_s)

@@ -75,8 +75,7 @@ def f_book(P, col, inst=None):
         parts.append(Part(pages, tuple(P.pages), spec=.1, rough=.8, pat=("bands", darker(P.pages, .9), 8)))
         if k == "closed":
             parts.append(Part(lambda p: (lambda q: slab(q, (.03, .72, -T - .002), (.26, .07, .006), .01))(fr(p)), tuple(P.band), spec=.6, rough=.3))
-            parts.append(Part(lambda p: (lambda q: slab(q, (-W - .002, H, 0), (.006, .035, T * .8), .005))(fr(p)) if False else
-                              (lambda q: np.minimum(slab(q, (-W - .004, .85, 0), (.006, .025, T - .01), .004), slab(q, (-W - .004, .15, 0), (.006, .025, T - .01), .004)))(fr(p)),
+            parts.append(Part(lambda p: (lambda q: np.minimum(slab(q, (-W - .004, .85, 0), (.006, .025, T - .01), .004), slab(q, (-W - .004, .15, 0), (.006, .025, T - .01), .004)))(fr(p)),
                               tuple(P.band), spec=.6, rough=.3))
         else:   # spiral rings along the left edge
             rings = [(-W + .03, .12 + i * .08, 0) for i in range(11)]
@@ -177,8 +176,7 @@ def f_sheet(P, col, inst=None):
         front = lambda p: slab(rot_x(p - V(0, 0, -.12), .22), (0, H, 0), (W, H, T), .006)
         back = lambda p: slab(rot_x(p - V(0, 0, .12), -.22), (0, H, 0), (W, H, T), .006)
         parts.append(Part(lambda p: np.minimum(front(p), back(p)), paper, spec=.3, rough=.5))
-        heart = lambda x, y: (np.sqrt((np.abs(x) - .11) ** 2 + (y - .6) ** 2) - .13) if False else \
-            np.minimum(np.sqrt((x + .1) ** 2 + (y - .58) ** 2) - .13, np.sqrt((x - .1) ** 2 + (y - .58) ** 2) - .13)
+        heart = lambda x, y: np.minimum(np.sqrt((x + .1) ** 2 + (y - .58) ** 2) - .13, np.sqrt((x - .1) ** 2 + (y - .58) ** 2) - .13)
         heart2 = lambda x, y: np.minimum(heart(x, y), S.polygon2d(x, y, [(-.22, .53), (.22, .53), (0, .25)]))
         parts.append(Part(lambda p: (lambda q: np.maximum(slab(q, (0, H, 0), (W, H, T), .006) - .004, heart2(q[:, 0], q[:, 1])))(rot_x(p - V(0, 0, -.12), .22)),
                           tuple(P.c2), spec=.5, rough=.3))
@@ -196,8 +194,7 @@ def f_sheet(P, col, inst=None):
             paint(lambda x, y: union([np.maximum(np.abs(y - (.7 - .15 * i)) - .014, np.abs(x + .05 * (i % 2)) - W * .65) for i in range(4)]), (60, 70, 140))
         else:
             rows = [(.85, .4)] + [(.72 - .08 * i, .9 - .25 * (i == 6)) for i in range(7)] + [(.12, .35)]
-            paint(lambda x, y: union([np.maximum(np.abs(y - yy) - .012, np.abs(x + W - .06 - W * f * .9 + W) - W * f * .9 + (0)) if False else
-                                      np.maximum(np.abs(y - yy) - .012, np.maximum(-W + .06 - x, x - (-W + .06 + (2 * W - .12) * f))) for yy, f in rows]), INK)
+            paint(lambda x, y: union([np.maximum(np.abs(y - yy) - .012, np.maximum(-W + .06 - x, x - (-W + .06 + (2 * W - .12) * f))) for yy, f in rows]), INK)
         return parts
     if k == "envelope":
         # rule: the envelope's back: the V of the flap, a stamp in the corner
@@ -217,7 +214,7 @@ def f_sheet(P, col, inst=None):
             tri = np.abs(((q[:, 0] + W + 10) % (2 * W / 3)) / (W / 3) - 1)
             q[:, 2] -= .05 * tri
             return slab(q, (0, H, 0), (W, H, T), .006) * .8
-        parts[-1] = Part(folded, (240, 232, 205), spec=.2, rough=.6, pat=("stripes", (225, 215, 185), 1.0) if False else None)
+        parts[-1] = Part(folded, (240, 232, 205), spec=.2, rough=.6)
         shade = lambda p: np.maximum(folded(p) - .003, (lambda q: -np.sin((q[:, 0] + W) / (W / 3) * math.pi) * .05)(fr(p)))
         parts.append(Part(shade, (215, 205, 178), spec=.2, rough=.6))
         sheet2 = parts[-1].fn
@@ -411,7 +408,7 @@ def f_flag(P, col, inst=None):
     c2, c3 = tuple(P.c2), tuple(P.c3)
     n = max(2, int(P.n))
     if pat == "hstripes":
-        paint(lambda x, y: np.abs((((y - y0) / H * n) % 2) - 1.5) - .5 if False else ((np.abs(((y - y0) / H * n) % 2 - 1.5) - .5) * H / n), c2)
+        paint(lambda x, y: ((np.abs(((y - y0) / H * n) % 2 - 1.5) - .5) * H / n), c2)
     elif pat == "vstripes":
         paint(lambda x, y: np.abs(x - (x0 + W / 2)) - W / 6, c2)
     elif pat in ("cross", "nordic"):
@@ -466,7 +463,7 @@ def f_box(P, col, inst=None):
             return union(corners + rims)
         parts.append(Part(planks, c, spec=.15, rough=.75, tex="wood"))
         parts.append(Part(frame, darker(c, .8), spec=.15, rough=.75, tex="wood"))
-        parts.append(Part(lambda p: np.maximum(planks(p) + .02, -(planks(p) + .0)) if False else slab(p, (0, .5, 0), (W - .06, .48, D - .06)), (60, 45, 30), rough=.9))
+        parts.append(Part(lambda p: slab(p, (0, .5, 0), (W - .06, .48, D - .06)), (60, 45, 30), rough=.9))
         return parts
     if k == "gift":
         D = .45
@@ -491,7 +488,7 @@ def f_box(P, col, inst=None):
         H = .55
         body = lambda p: slab(p, (0, H / 2, 0), (W, H / 2, D), .02)
         if k == "chest":
-            lid = lambda p: np.maximum(S.cylinder(p[:, [1, 0, 2]] if False else np.stack([p[:, 2], p[:, 0], p[:, 1] - H], -1), V(0, 0, 0), D, W, .02), -(p[:, 1] - H))
+            lid = lambda p: np.maximum(S.cylinder(np.stack([p[:, 2], p[:, 0], p[:, 1] - H], -1), V(0, 0, 0), D, W, .02), -(p[:, 1] - H))
         else:
             lid = lambda p: slab(p, (0, H + .12, 0), (W + .01, .12, D + .01), .03)
         parts.append(Part(lambda p: np.minimum(body(p), lid(p)), c, spec=.25, rough=.6, tex="wood"))
@@ -504,8 +501,7 @@ def f_box(P, col, inst=None):
         D = .2
         body = lambda p: slab(p, (0, .5, 0), (W, .44, D), .07)
         parts.append(Part(lambda p: body(p) + .004 * np.cos(p[:, 0] * 60) * (np.abs(p[:, 2]) > D - .02) * 0, c, spec=.7, rough=.25))
-        parts.append(Part(lambda p: np.maximum(body(p) - .005, np.abs(p[:, 0] - (-W * .5)) - .012) if False else
-                          np.maximum(body(p) - .004, union([np.abs(p[:, 0] - x) - .012 for x in (-W * .5, 0, W * .5)])), darker(c, .8), spec=.7, rough=.25))
+        parts.append(Part(lambda p: np.maximum(body(p) - .004, union([np.abs(p[:, 0] - x) - .012 for x in (-W * .5, 0, W * .5)])), darker(c, .8), spec=.7, rough=.25))
         parts.append(Part(lambda p: np.minimum(S.capsule(p, (-.12, 1.0, 0), (.12, 1.0, 0), .025), caps(p, [((-.12, .94, 0), (-.12, 1.0, 0)), ((.12, .94, 0), (.12, 1.0, 0))], .02)),
                           (40, 40, 45), spec=.5, rough=.4))
         parts.append(Part(lambda p: union([S.cylinder(p[:, [0, 2, 1]], V(sx * (W - .08), sz * (D - .05), .04), .04, .025) for sx in (-1, 1) for sz in (-1, 1)]), (30, 30, 32), rough=.6))
@@ -672,7 +668,7 @@ def f_cushion(P, col, inst=None):
         for i in range(n):
             y = H * (i + .5)
             w = .66 - .02 * (i % 2)
-            fn = (lambda y, w: lambda p: slab(p, (.02 * math.sin(i * 2.1) if False else 0, y, 0), (w, H / 2 - .005, .45), H / 2 - .02))(y, w)
+            fn = (lambda y, w: lambda p: slab(p, (0, y, 0), (w, H / 2 - .005, .45), H / 2 - .02))(y, w)
             pt = ("bands", lighter(cols[i], .5), 2.5) if k == "folded" and i % 2 == 0 else (("checker", c2, 2.2) if k == "quilt" else pat)
             parts.append(Part(fn, cols[i], spec=.1, rough=.85, tex="fur" if k != "quilt" else None, pat=pt))
         return scale_parts(parts, 1 / .9)
@@ -851,8 +847,7 @@ def f_gear(P, col, inst=None):
             ds = []
             for sx in (-1, 1):
                 for x, r in zip(xs, rs):
-                    ds.append(S.cylinder(p[:, [1, 0, 2]] - V(R, sx * x, 0)[[0, 1, 2]] * 0 - V(R, sx * x, 0), V(0, 0, 0), r if k == "barbell" else r * .95, .06, .02) if False else
-                              S.cylinder(np.stack([p[:, 1] - R, p[:, 0] - sx * x, p[:, 2]], -1), V(0, 0, 0), r, .065, .02))
+                    ds.append(S.cylinder(np.stack([p[:, 1] - R, p[:, 0] - sx * x, p[:, 2]], -1), V(0, 0, 0), r, .065, .02))
             return union(ds)
         parts.append(Part(plates, c, spec=.5, rough=.35))
         return parts
@@ -1174,3 +1169,4 @@ taxon("diary", synset="diary.n.02")
 taxon("rattle", synset="rattle.n.02")
 taxon("pennant", synset="pennant.n.02")
 taxon("comforter", synset="quilt.n.01")
+taxon("battle flag", family="flag", kind="flag", pattern="star", color=(150, 30, 40), c2=(240, 200, 60), height=2.0, setting="field", animal=False)

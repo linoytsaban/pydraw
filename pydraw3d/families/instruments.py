@@ -622,7 +622,7 @@ I("marimba.n.01", "marimba.n.01", "vibraphone.n.01", "glockenspiel.n.01", "celes
 I("marimba.n.01", "vibraphone.n.01", legs=1, height=.9)
 I("glockenspiel.n.01", "vibraphone.n.01", "metallophone", color=SILVER)
 I("triangle.n.05", kind="triangle", color=SILVER, height=.25, setting="table")
-I("maraca.n.01", "maracas", "rattle.n.02", "shaker", kind="maracas", color=(200, 50, 40), height=.25, setting="table")
+I("maraca.n.01", "maracas", kind="maracas", color=(200, 50, 40), height=.25, setting="table")
 I("chime.n.01", "tubular_bell", "glockenspiel", kind="bars", color=SILVER)
 I("bones.n.01", "bones.n.01", "spoons", kind="maracas", color=(120, 60, 30), height=.08)
 # keyboards

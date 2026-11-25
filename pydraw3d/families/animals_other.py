@@ -179,23 +179,24 @@ def is_flying(P, inst):
 
 
 def like(word, synset, **kw):
-    """teach a word as a kind of `synset`. A WordNet word pins that sense (its top sense may be a person / food /
-    artifact: "whale" is first a big person); a word WordNet lacks ("koi", "snowy owl") gets every taxon on the
-    synset's hypernym path merged (as the resolver would), then the overrides."""
+    """teach a word as a kind of `synset`: every taxon on the synset's hypernym path is merged (as the resolver
+    would), then the overrides. A WordNet word also pins that sense (its top sense may be a person / food / artifact:
+    "whale" is first a big person); a word WordNet lacks ("koi", "snowy owl") just gets the merged entry."""
     from . import TAXA
     try:
         from nltk.corpus import wordnet as wn
-        if wn.synsets(word.replace(" ", "_"), "n"):
-            taxon(word, synset=synset, **kw)
-            return
-        path = [x.name() for x in wn.synset(synset).hypernym_paths()[0]]
+        ps = wn.synset(synset).hypernym_paths()
+        path = [x.name() for x in max(ps, key=lambda p: sum(x.name() in TAXA for x in p))]
+        pin = bool(wn.synsets(word.replace(" ", "_"), "n"))
     except Exception:
-        path = [synset]
+        path, pin = [synset], False
     merged = {}
     for n in path:
         if n in TAXA:
             merged.update({k: v for k, v in TAXA[n].items() if k != "root"})
     merged.update(kw)
+    if pin:
+        merged["synset"] = synset
     taxon(word, **merged)
 
 
@@ -300,7 +301,7 @@ def _bird_raw(P, col, flying):
         q = rotz(p, B, tilt)
         bc = B + np.array([rx * .35, -ry * (.45 + .5 * (1 - P.belly)), 0])
         # rule: the pale belly / breast is a front-lower patch painted on the body, ending at the neck
-        sh = S.ellipsoid(q, bc, V(rx * .95, ry * .85 * P.belly, rz * 1.4 * P.belly))
+        sh = S.ellipsoid(q, bc, V(rx * .95, ry * .85 * P.belly, rz * 1.4 * P.belly ** 2.5))
         return np.maximum(body(p) - .004, sh)
 
     parts = [Part(body, col, spec=.25, rough=.55, tex="fur", pat=P.pat),
@@ -325,7 +326,7 @@ def _bird_raw(P, col, flying):
     elif P.wing > 0:
         def wings(p):
             q = rotz(mirror_z(p), B, tilt)
-            c = B + np.array([-rx * .12, ry * .12, rz * (.95 if tilt > .7 else .78)])
+            c = B + np.array([-rx * .12, ry * .12, rz * (.86 if tilt > .7 else .78)])
             d = S.ellipsoid(q, c, V(rx * .78 * P.wing, ry * .62 * P.wing, rz * .3))
             return d
         parts.append(Part(wings, wingc, k=.02, spec=.3, rough=.5, tex="fur"))
@@ -373,7 +374,7 @@ def _bird_raw(P, col, flying):
     eye_n = np.array([.42, .2, .88])
     bdir = np.array([np.cos(-.05), np.sin(-.05), 0])
     if P.face == "front":
-        bdir = np.array([.75, -.3, -.6])
+        bdir = np.array([.6, -.35, -.72])
         bdir /= np.linalg.norm(bdir)
     b0 = H + bdir * hr * .72
     bl, bw = P.beak, P.beak_w
@@ -465,7 +466,7 @@ def _bird_raw(P, col, flying):
             parts.append(Part(tuft, tuple(P.crest_col) if P.crest_col else headc if P.head_col else darker(col, .85), k=.02, spec=.3, rough=.5, tex="fur"))
     # face disc (owl)
     if P.face == "front":
-        fdir = np.array([.55, -.05, -.84])
+        fdir = np.array([.52, -.05, -.85])
         fdir /= np.linalg.norm(fdir)
         fc = H + fdir * hr * .55
         parts.append(Part(lambda p: np.maximum(S.sphere(p, H, hr + .006), S.sphere(p, fc + fdir * hr * .25, hr * .78)),
@@ -558,7 +559,7 @@ taxon("hawk.n.01", color=(130, 85, 50), color2=(235, 215, 185), tail_col=(180, 8
 taxon("osprey.n.01", color=(80, 60, 45), color2=(245, 245, 240), head_col=(245, 245, 240), mask_col=(60, 45, 35))
 taxon("owl.n.01", height=.45, body=(.38, .3, .3), tilt=1.25, neck=0.0, head=.25, face="front", leg=.06, beak=.06, beak_w=.04,
       beak_shape="hook", tail=.15, color=(150, 110, 70), color2=(215, 190, 150), beak_col=(70, 60, 50), leg_col=(200, 180, 150),
-      pat=("spots", (90, 65, 40), 1.8), eye=1.2, flying=False, setting="field", crest=.12, crest_kind="ears", wing=1.1)
+      pat=("spots", (90, 65, 40), 1.8), eye=1.2, flying=False, setting="field", crest=.12, crest_kind="ears", wing=.85)
 taxon("barn_owl.n.01", color=(215, 170, 110), color2=(250, 245, 235), crest=0.0, pat=None)
 # waterfowl
 taxon("aquatic_bird.n.01", setting="water", flying=False)

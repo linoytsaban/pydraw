@@ -430,6 +430,8 @@ def f_firearm(P, col, inst=None):
         return d
 
     def receiver(p):
+        if P.stock == "none":   # pistol slide: long and slim, with a rear sight notch
+            return S.rbox(p, V((rx0 + x1) / 2 - .02, yb + .02, 0), ((x1 - rx0) / 2 - .02, .1, hz), .035)
         return S.rbox(p, V((rx0 + rx1) / 2, yb - .02, 0), ((rx1 - rx0) / 2, .13, hz), .04)
     parts += [Part(barrel, metal, spec=.9, rough=.2), Part(receiver, metal, spec=.8, rough=.25)]
     furniture = []
@@ -446,11 +448,14 @@ def f_firearm(P, col, inst=None):
     gx = rx0 + (.18 if P.stock != "none" else .1) * (rx1 - rx0) + .05
     if P.grip:
         if P.stock == "none":   # pistol: a big raked grip under the back of the slide
-            furniture.append(lambda p: S.extrude2d(p, [(rx0 + .02, yb - .1), (rx0 + .3, yb - .1), (rx0 + .2, .03), (rx0 - .06, .05)], hz * .85) - .02)
+            furniture.append(lambda p: S.extrude2d(p, [(rx0 + .0, yb - .06), (rx0 + .26, yb - .06), (rx0 + .12, .03), (rx0 - .14, .06)], hz * .9) - .025)
+            furniture.append(lambda p: S.rbox(p, V((rx0 + x1) / 2 + .05, yb - .12, 0), ((x1 - rx0) / 2 - .12, .05, hz * .85), .02))   # frame
         else:
             furniture.append(lambda p: S.extrude2d(p, [(gx - .02, yb - .12), (gx + .14, yb - .12), (gx + .06, yb - .48), (gx - .1, yb - .46)], hz * .8) - .02)
     if furniture:
-        parts.append(Part(lambda p: np.minimum.reduce([f(p) for f in furniture]), wood, spec=.35 if P.wood else .6, rough=.45 if P.wood else .3,
+        # rule: metal furniture (pistol grips, polymer stocks) is a darker tone than the slide, so the parts read apart
+        parts.append(Part(lambda p: np.minimum.reduce([f(p) for f in furniture]), wood if P.wood else darker(metal, .55),
+                          spec=.35 if P.wood else .5, rough=.45 if P.wood else .45,
                           tex="wood" if P.wood else None))
     # trigger + guard
     tx = (rx0 + .2) if P.stock == "none" else gx + .2
@@ -459,6 +464,8 @@ def f_firearm(P, col, inst=None):
     if P.mag == "box":
         mx = tx + .2
         parts.append(Part(lambda p: S.extrude2d(p, [(mx, yb - .12), (mx + .13, yb - .12), (mx + .2, .12), (mx + .06, .1)], hz * .7) - .012, metal, spec=.7, rough=.3))
+    elif P.mag == "drum" and P.stock == "none":   # revolver cylinder, in line with the barrel
+        parts.append(Part(lambda p: xcyl(p, rx0 + .4, yb - .01, 0, P.drum_r, .13, .04), metal, spec=.8, rough=.25))
     elif P.mag == "drum":
         mx = tx + .3
         parts.append(Part(lambda p: zcyl(p, mx, yb - .12 - P.drum_r, 0, P.drum_r, hz, .02), metal, spec=.7, rough=.3))
@@ -719,7 +726,7 @@ taxon("machine_gun.n.01", "gatling_gun.n.01", "light_machine_gun", _p=MG, height
 taxon("submachine_gun.n.01", "machine_pistol.n.01", "tommy_gun.n.01", "uzi.n.01", _p=SMG, height=.3)
 taxon("tommy_gun.n.01", _p=dict(SMG, stock="rifle", wood=(140, 85, 45), mag="drum", length=3.2))
 taxon("air_gun.n.01", "airgun", "bb_gun.n.01", "pellet_gun", _p=dict(RIFLE, length=3.6, mag=None))
-taxon("water_gun", "water_pistol.n.01", "squirt_gun", "ray_gun", "toy_gun", _p=dict(PISTOL, wood=None, mag="box"), color=(40, 160, 230))
+taxon("water_gun", "water_pistol.n.01", "squirt_gun", "ray_gun", "toy_gun", _p=dict(PISTOL, wood=None, bore=.07), color=(40, 160, 230))
 taxon("flare_gun", "flare_pistol", "starting_gun", _p=dict(PISTOL, wood=None, bore=.09, metal=(230, 110, 30)))
 # cannons and artillery: the 2D side routes to the hand-made "cannon" concept; the 3D side (and words with no
 # concept) use the firearm family's cannon

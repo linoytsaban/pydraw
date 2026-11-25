@@ -22,7 +22,13 @@ META = ("root", "synset", "alias", "implied", "height", "setting", "row", "anima
 
 
 class P(dict):
-    """Parameter bag with attribute access; missing keys raise so typos are caught in testing."""
+    """Parameter bag with attribute access; missing keys raise so typos are caught in testing.
+    Parameters win over dict methods (a parameter may be called "keys" or "items")."""
+    def __getattribute__(self, k):
+        if not k.startswith("__") and dict.__contains__(self, k):
+            return dict.__getitem__(self, k)
+        return object.__getattribute__(self, k)
+
     def __getattr__(self, k):
         try:
             return self[k]
@@ -62,6 +68,22 @@ def load_all():
             importlib.import_module(__name__ + "." + m.name)
         except Exception:
             print("pydraw3d: failed to load families.%s\n%s" % (m.name, traceback.format_exc(limit=3)), file=sys.stderr)
+    # rule: synset keys written with an alias name (kettledrum.n.01 -> kettle.n.04) are moved to the canonical name
+    try:
+        from nltk.corpus import wordnet as wn
+        for k in [k for k in TAXA if ".n." in k]:
+            try:
+                c = wn.synset(k).name()
+            except Exception:
+                print("pydraw3d: taxon %r is not a WordNet synset" % k, file=sys.stderr)
+                continue
+            if c != k:
+                TAXA.setdefault(c, {})
+                merged = dict(TAXA.pop(k))
+                merged.update(TAXA[c])
+                TAXA[c] = merged
+    except Exception:
+        pass
 
 
 def build(fam, params, col, inst=None):

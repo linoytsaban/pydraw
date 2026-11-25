@@ -1151,7 +1151,7 @@ taxon("bird_of_paradise.n.02", "canna.n.01", "strelitzia.n.01", "plantain.n.02",
       trunk_col=(120, 140, 70), height=4.0, setting="field")
 taxon("cycad.n.01", "sago_palm.n.02", **RO, trunk=.35, shape="lance", serr=.7, leaves=12, leaf_len=.55, leaf_w=.09, rise=.6,
       droop=.4, color=(60, 120, 50), height=2.0)
-taxon("lettuce.n.02", "lettuce.n.03", "cabbage.n.01", "cabbage.n.03", "kale.n.03", "bok_choy.n.01", "chard.n.01", "spinach.n.01",
+taxon("greens.n.01", "salad_green.n.01", "lettuce.n.02", "lettuce.n.03", "cabbage.n.01", "cabbage.n.03", "kale.n.03", "bok_choy.n.01", "chard.n.01", "spinach.n.01",
       "spinach.n.02", **RO, color=(130, 190, 80), shape="oval", leaves=7, leaf_len=.48, leaf_w=.22, rise=1.0, droop=.25, thick=.012,
       layers=4, fold=.1, setting="table", height=.2, w=1.0)
 taxon("cabbage.n.01", "cabbage.n.03", color=(150, 195, 120), rise=1.15, droop=.05, layers=1, leaves=6, centre=(170, 210, 140), centre_r=.3,
