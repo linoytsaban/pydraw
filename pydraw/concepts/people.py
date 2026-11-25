@@ -27,6 +27,27 @@ SKIN_TONES = {"dark": [(118, 76, 52), (88, 58, 42)], "brown": [(198, 140, 98), (
 
 
 
+def _night_on(name):
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
+def _reach(sho, tgt, l1, l2):
+    """(upper, fore) bone angles (0 = down, +pi/2 = +x) so a two-bone arm from sho ends at tgt (or points at it)"""
+    dx, dy = tgt[0] - sho[0], tgt[1] - sho[1]
+    d = math.hypot(dx, dy) or 1e-6
+    base = math.atan2(dx, dy)
+    if d >= l1 + l2 * .98:
+        return base, base
+    c1 = max(-1.0, min(1.0, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))
+    t1 = math.acos(c1)
+    sg = 1 if dx >= 0 else -1
+    a1 = base - sg * t1          # the elbow drops (toward "down" = 0)
+    ex, ey = sho[0] + math.sin(a1) * l1, sho[1] + math.cos(a1) * l1
+    return a1, math.atan2(tgt[0] - ex, tgt[1] - ey)
+
+
 def _cape2():
     """night knob: PYDRAW_EXP cape2=0 restores the old cape rules"""
     import os
@@ -958,10 +979,16 @@ def draw_person(cv, ctx, inst):
     rx = h * .071 * headk
     neck_len = h * (.03 if age != "child" else .022)
     torso_len = h * (1 - legk) - 2 * ry - neck_len
+    kneel = pose == "kneeling" and _night_on("kneel")
     if pose == "sitting":
         hip_y = y if seated_on else y - h * .06
         sh_y = hip_y - torso_len
         torso_x = x - f * h * .04
+    elif kneel:
+        # rule (night): kneeling on one knee - the hips drop to about a thigh's length above the ground
+        hip_y = y - h * legk * .55
+        sh_y = hip_y - torso_len
+        torso_x = x
     else:
         hip_y = y - h * legk
         sh_y = hip_y - torso_len
@@ -1061,6 +1088,13 @@ def draw_person(cv, ctx, inst):
                 # rule: sitting on the ground = knees drawn up, feet flat in front
                 foot = (hip[0] + f * h * .32 + s * h * .02, y - h * .02)
                 knee = _knee(hip, foot, l1, l2, f)
+        elif kneel:
+            if front:   # the near knee is up: thigh forward, shin straight down to a flat foot
+                knee = (hip[0] + f * l1 * .92, hip[1] - h * .01)
+                foot = (knee[0] + f * h * .01, y - h * .03)
+            else:       # the far knee is on the ground, the shin lies back along it
+                knee = (hip[0] - f * h * .01, y - h * .035)
+                foot = (knee[0] - f * l2 * .9, y - h * .03)
         else:
             if pose == "running":
                 # rule: running = near leg reaches forward with a bent knee, far leg kicks up behind
@@ -1203,6 +1237,11 @@ def draw_person(cv, ctx, inst):
             col_skin = BLACK
         a1, a2 = arm_angles(s, front)
         sho = (scx + s * (sw - ar * 1.05), sh_y + h * .012 + ar)
+        rch = (getattr(inst, "reach", None) or {}).get("front" if front else "back")
+        if rch is not None and _night_on("inter"):
+            # rule (night): reaching for a point (handing something over, an arm round a friend): two-bone IK,
+            # elbow dropping below the line
+            a1, a2 = _reach(sho, rch, ua, fa + ar * .75)
         elb = _seg(sho, ua, a1)
         wri = _seg(elb, fa, a2)
         wide = 1.3 if dress == "robe" else 1.0
@@ -1380,6 +1419,17 @@ def draw_person(cv, ctx, inst):
     near_hand = arm(f, True)
     skin_ids(True)
     inst.hand = near_hand
+    hp = getattr(inst, "hug_hand_on", None)
+    if hp is not None and _night_on("inter"):
+        # rule (night): an arm round a friend drawn in front of this person: the hand shows on its far shoulder
+        hc_, hr_, base_ = (skin if role_name not in ("knight", "ninja") else scale(metal, .8)), ar * 1.15, cv.cur_id
+
+        def _hand(p=hp[1], hc_=hc_, hr_=hr_, base_=base_):
+            old = cv.cur_id
+            cv.cur_id = base_
+            lit_ellipse(cv, L, p[0], p[1], hr_, hr_ * 1.1, hc_)
+            cv.cur_id = old
+        hp[0].__dict__.setdefault("after_draw", []).append(_hand)
 
     if role_name == "knight":
         # rule: knight = closed steel great-helm (rounded box) with a dark visor slit and a coloured plume
@@ -1434,7 +1484,10 @@ def draw_person(cv, ctx, inst):
         face = R.get("face")
         _face(cv, L, head_cx, head_cy, rx, ry, f, skin, hair, eye_c, age == "old", fem,
               smile=face not in ("beard", "beard_long"))
-        if getattr(inst, "expression", None) and ry >= 4.6:
+        if getattr(inst, "expression", None) in ("surprised", "scared") and ry >= 6 and _night_on("pexpr"):
+            from ..character2d import person_expr   # night: eyes-first surprised / scared faces
+            person_expr(cv, head_cx, head_cy, rx, ry, f, skin, hair, inst.expression)
+        elif getattr(inst, "expression", None) and ry >= 4.6:
             _expression(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
             if inst.expression in ("sleepy", "winking"):
                 from ..character2d import expression_extra   # wave 12
@@ -1813,7 +1866,18 @@ def draw_kite(cv, ctx, inst):
             cv.poly([(px + bw, py - bw * .6), (px, py), (px + bw, py + bw * .6)], second if i % 4 else c)
         prev = (px, py)
     # string trailing down-and-sideways out of frame (rule: a line to the ground says "flying kite")
-    if inst.pose == "flying":
+    hb = getattr(inst, "bound", None)
+    if inst.pose == "flying" and hb is not None and getattr(hb, "hand", None) and _night_on("inter"):
+        # rule (night): a held kite's string runs to the flyer's hand, sagging a little (it used to run past
+        # the girl to the ground - critic C6)
+        hx_, hy_ = hb.hand
+        pts = []
+        for i in range(9):
+            t = i / 8
+            pts.append((C[0] + (hx_ - C[0]) * t, C[1] + h * .05 + (hy_ - C[1] - h * .05) * t + math.sin(t * math.pi) * h * .25))
+        for a_, b_ in zip(pts, pts[1:]):
+            cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.4, h * .005), (245, 245, 245), alpha=.6)
+    elif inst.pose == "flying":
         sx = 1 if x < cv.w / 2 else -1
         cv.capsule(C[0], C[1] + h * .05, C[0] + sx * h * 1.2, C[1] + h * 2.5, max(.4, h * .005), (245, 245, 245), alpha=.45)
 
@@ -2041,6 +2105,12 @@ def draw_tennis_racket(cv, ctx, inst):
 
 
 # ---------------------------------------------------------------- registry
+def _draw_person_then(cv, ctx, inst):
+    draw_person(cv, ctx, inst)
+    from ..character2d import run_after   # night: what a partner drawn earlier puts over this person (a hugging arm)
+    run_after(inst)
+
+
 concept("person", height=1.75, aspect=.38, row="front", setting="street", on_top=.55, default_color=None,
         synonyms=["man", "woman", "boy", "girl", "child", "kid", "guy", "lady", "pedestrian", "human", "adult",
                   "teenager", "student", "player", "tourist"] + ROLE_SYNONYMS,
@@ -2049,7 +2119,7 @@ concept("person", height=1.75, aspect=.38, row="front", setting="street", on_top
                  "fireman": "firemen", "firewoman": "firewomen", "businessman": "businessmen",
                  "businesswoman": "businesswomen", "gentleman": "gentlemen", "old man": "old men",
                  "old woman": "old women", "elderly man": "elderly men", "elderly woman": "elderly women",
-                 "baby boy": "baby boys"})(draw_person)
+                 "baby boy": "baby boys"})(_draw_person_then)
 concept("umbrella", height=1.0, aspect=1.15, row="front", setting="beach", on_top=1.0, default_color=(215, 50, 60),
         synonyms=["parasol", "beach umbrella"])(draw_umbrella)
 concept("tie", height=.42, aspect=.38, row="front", setting="table", default_color=(170, 30, 45),

@@ -107,6 +107,55 @@ NO_CHAR_POSES = {"running", "swimming", "flying", "sleeping", "lying", "jumping"
                  "howling", "walking", "perched", "coiled", "riding", "upright"}
 
 
+HUG_VERBS = {"hugging", "hugs", "hug", "cuddling", "cuddles", "embracing", "embraces", "snuggling", "snuggles"}
+GIVE_VERBS = {"handing", "hands", "giving", "gives", "passing", "passes", "offering", "offers"}
+DANCE_VERBS = {"dancing", "dances", "dance", "waltzing", "waltzes"}
+
+
+def _interactions(scene, ents, toks, pos, crea, trace):
+    """rule (night): a verb that two creatures do TOGETHER (hug, dance, hand something over) marks both with
+    attrs["inter"] = {kind, with (the partner's entity index, itself for "two X"), lead}; the layout stage puts
+    them in contact and the drawers pose arms / heads toward the partner. Animals that hug or dance stand up as
+    characters (arms to hug with) unless their partner is a person (then they sit and get hugged); hugs are happy."""
+    for i, t in enumerate(toks):
+        kind = "hug" if t in HUG_VERBS else "give" if t in GIVE_VERBS else "dance" if t in DANCE_VERBS else None
+        if kind is None:
+            continue
+        prv = [k for k in crea if pos[k] is not None and pos[k] < i]
+        nxt = [k for k in crea if pos[k] is not None and pos[k] > i]
+        if not prv:
+            continue
+        a = max(prv, key=lambda k: pos[k])
+        b = None
+        if kind == "give":
+            b = next((y for x, r, y in scene["relations"] if x == a and r == "toward" and y in crea), None)
+            if b is None:
+                b = next((k for k in nxt if "to" in toks[i:pos[k]]), None)
+        elif kind == "hug":
+            b = min(nxt, key=lambda k: pos[k]) if nxt else None
+        else:
+            # "a cat and a dog dancing" (the and-group before the verb), "a cat dancing with a dog"
+            grp = [k for k in prv if k != a and "and" in toks[pos[k]:pos[a]]]
+            b = grp[-1] if grp else next((k for k in nxt if "with" in toks[i:pos[k]]), None)
+        if b is None and ents[a].get("count", 1) >= 2:
+            b = a
+        if b is None or any((ents[k].get("attrs") or {}).get("inter") for k in (a, b)):
+            continue
+        for k, o in ((a, b), (b, a)):
+            e = ents[k]
+            at = e.setdefault("attrs", {})
+            at["inter"] = {"kind": kind, "with": o, "lead": k == a}
+            animal = e["concept"] != "person"
+            if kind in ("hug", "dance") and animal and family_of(e["concept"]) in PAW_FAMILIES:
+                if ents[o]["concept"] != "person" or kind == "dance":
+                    at["anthro"] = True
+                if kind == "hug" and not e.get("expression"):
+                    e["expression"] = "happy"
+            if kind == "hug" and not animal and not e.get("expression"):
+                e["expression"] = "happy"
+        trace.append("characters: %s %s %s (interaction)" % (ents[a]["concept"], kind, ents[b]["concept"] if b != a else "each other"))
+
+
 def cape_default(fur):
     """rule (night, cape2): a cape with no colour named is red, unless the wearer is red / orange itself - then royal
     blue, so the cape never melts into the fur (pixel palette) or reads as more fur (3D)"""
@@ -416,6 +465,9 @@ def apply(scene, trace):
         if why:
             at["anthro"] = True
             trace.append("characters: %s stands like a person (%s)" % (e["concept"], why))
+    # ---- interactions between two creatures (night): hug / dance / hand over
+    if _night_on("inter"):
+        _interactions(scene, ents, toks, pos, crea, trace)
     # ---- drawing mode
     for k, e in enumerate(ents):
         if not is_creature(e) or e["concept"] == "person":
@@ -631,12 +683,132 @@ def stage(scene, insts, W, H, trace):
             it.facing = ch.facing = "right" if it.x > ch.x else "left"
             it.face_target = None
             trace.append("characters: %s flees from %s (both head %s)" % (it.concept, ch.concept, it.facing))
+    if _night_on("inter"):
+        _stage_pairs(scene, insts, W, H, trace)
 
 
 def frame(scene, insts, W, H, trace):
+    """layout hook: characters framed big enough to read, then two-character interactions staged"""
+    h0 = {id(it): it.h for it in insts if hasattr(it, "h")}
+    _frame(scene, insts, W, H, trace)
+    if _night_on("inter"):
+        for a, b, kind in _pairs(insts):
+            # rule (night): a pair keeps its size relation when framed (a hugged rabbit stays smaller than the bear)
+            big, small = (a, b) if h0.get(id(a), a.h) >= h0.get(id(b), b.h) else (b, a)
+            k_big = big.h / max(1e-6, h0.get(id(big), big.h))
+            k_small = small.h / max(1e-6, h0.get(id(small), small.h))
+            if abs(k_small - k_big) > .02:
+                r = k_big / k_small
+                small.h *= r
+                small.w *= r
+    stage(scene, insts, W, H, trace)
+
+
+def _pairs(insts):
+    """(a, b, kind) instance pairs from attrs["inter"] (a = the lead)"""
+    by_ent = {}
+    for it in insts:
+        if hasattr(it, "x"):
+            by_ent.setdefault(it.ent, []).append(it)
+    out, seen = [], set()
+    for k, grp in by_ent.items():
+        inter = (getattr(grp[0], "attrs", None) or {}).get("inter")
+        if not inter or not inter.get("lead"):
+            continue
+        o = inter["with"]
+        if o == k:
+            if len(grp) >= 2:
+                out.append((grp[0], grp[1], inter["kind"]))
+        elif o in by_ent:
+            out.append((grp[0], by_ent[o][0], inter["kind"]))
+    return out
+
+
+def _stage_pairs(scene, insts, W, H, trace):
+    """rule (night): hug = in contact (side by side overlapping, cheek to cheek; a much smaller partner is hugged from
+    behind, in front of the bigger one); dance = side by side close enough to hold paws; hand over = facing each other
+    an arm's reach apart, the given thing between them. The second one drawn is set a hair nearer (painter order)."""
+    for a, b, kind in _pairs(insts):
+        if any(o.bound is not None and o.rel not in ("next_to", "left_of", "right_of") for o in (a, b)):
+            continue
+        ga = max(a.y, b.y)
+        cx = (a.x + b.x) / 2
+        cx = min(max(cx, W * .3), W * .7)
+        d = min(a.d, b.d)
+        big, small = (a, b) if a.h >= b.h else (b, a)
+        pa = a.concept == "person" or (a.attrs or {}).get("char") == "biped"
+        pb = b.concept == "person" or (b.attrs or {}).get("char") == "biped"
+        a.y = b.y = ga
+        a.d = b.d = d
+        left, right = (a, b) if a.x <= b.x else (b, a)
+        if kind == "hug" and (a.concept == "person") != (b.concept == "person"):
+            # a person hugs an animal: the animal sits right beside, in front; the person's near arm goes round
+            # behind it and the hand shows on its far shoulder
+            per, ani = (a, b) if a.concept == "person" else (b, a)
+            side = 1 if ani.x >= per.x else -1
+            ani.x = per.x + side * (per.h * .17 + ani.h * .22)
+            mid = (per.x + ani.x) / 2
+            shift = min(max(mid, W * .35), W * .65) - mid
+            per.x += shift
+            ani.x += shift
+            ani.d, ani.y, per.d = d * .995, ga + .5, d
+            per.facing = "right" if side > 0 else "left"
+            ani.facing = "left" if side > 0 else "right"
+            tgt = (ani.x + side * ani.h * .24, ani.y - ani.h * .5)
+            per.reach = {"front": tgt}
+            per.hug_hand_on = (ani, tgt)
+            if ani.h < per.h * .8 and per.pose in (None, "standing") and _night_on("kneel"):
+                per.pose = "kneeling"   # rule: hugging a small animal = kneel down to it
+            trace.append("characters: %s puts an arm round %s" % (per.concept, ani.concept))
+        elif kind == "hug" and a.concept == "person" and b.concept == "person":
+            sep = .17 * (a.h + b.h)
+            left.x, right.x = cx - sep / 2, cx + sep / 2
+            right.d, right.y = d * .995, ga + .5
+            left.facing, right.facing = "right", "left"
+            right.reach = {"front": (left.x - left.h * .07, left.y - left.h * .76)}
+            left.reach = {"front": (right.x + right.h * .03, right.y - right.h * .74)}
+            trace.append("characters: two people hug")
+        elif kind == "hug":
+            if small.h < big.h * .72 and small.concept != "person":
+                # hugged from behind: the small one stands in front of the big one's belly
+                big.x = small.x = cx
+                small.x = cx + (W * .0)
+                small.d, small.y = d * .995, ga + .5
+                big.hug, big.hug_role, small.hug, small.hug_role = small, "back", big, "front"
+                trace.append("characters: %s hugs %s from behind" % (big.concept, small.concept))
+            else:
+                sep = .2 * (a.h + b.h) * (1.0 if (pa and pb) else 1.1)
+                left.x, right.x = cx - sep / 2, cx + sep / 2
+                right.d, right.y = d * .995, ga + .5
+                left.hug, left.hug_role, right.hug, right.hug_role = right, "first", left, "second"
+                trace.append("characters: %s and %s hug side by side" % (left.concept, right.concept))
+            left.facing, right.facing = "right", "left"
+        elif kind == "dance":
+            sep = .26 * (a.h + b.h)
+            left.x, right.x = cx - sep / 2, cx + sep / 2
+            right.d, right.y = d * .995, ga + .5
+            left.dance, right.dance = (right, -1), (left, 1)
+            left.facing, right.facing = "right", "left"
+            trace.append("characters: %s and %s dance together" % (left.concept, right.concept))
+        elif kind == "give":
+            sep = .3 * (a.h + b.h) if (a.concept == "person" and b.concept == "person") else .36 * (a.h + b.h)
+            left.x, right.x = cx - sep / 2, cx + sep / 2
+            left.facing, right.facing = "right", "left"
+            mx = cx
+            my = ga - min(a.h, b.h) * .5
+            for it in (a, b):
+                it.reach = {"front": (mx + (-1 if it is left else 1) * min(a.h, b.h) * .03, my)}
+            for o in insts:
+                if getattr(o, "held_by", None) == a.ent or (o.bound is a and o.rel == "on"):
+                    if o.concept in ("balloon", "kite"):
+                        o.x = mx
+                        o.y = min(o.y, my - min(a.h, b.h) * .35)
+            trace.append("characters: %s hands over to %s (an arm's reach apart)" % (a.concept, b.concept))
+
+
+def _frame(scene, insts, W, H, trace):
     """layout hook: a scene that is about one or two characters shows them big enough for a face to read
     (the layout sizes animals by their real height: a mouse would be 20 px)."""
-    stage(scene, insts, W, H, trace)
     free = [it for it in insts if hasattr(it, "h") and it.bound is None and getattr(it, "pose", None) != "flying"]
     chars = [it for it in free if (getattr(it, "attrs", None) or {}).get("char")
              or (it.concept == "person" and (any(not w.get("role") for w in (getattr(it, "attrs", None) or {}).get("wear") or [])

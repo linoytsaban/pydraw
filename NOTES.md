@@ -376,3 +376,25 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - characters.stage (layout hook via frame, knob chase2=0): the chased one heads AWAY from the chaser (both face the
   same way); it used to turn and face the chaser. (Fox / rabbit drawers have no gallop yet.)
 - parse regression 612/613 (only the known book-stack change). Sheet: out/night/characters/r1/pairs_px.png
+## night characters round 2: two-character interactions (hug / dance / hand over), kneeling, scared + surprised faces
+- characters._interactions (parse post-pass, knob PYDRAW_EXP inter=0): hug / cuddle / embrace, dance / waltz, hand /
+  give / pass / offer between two creatures (or "two X") -> attrs["inter"] = {kind, with, lead}. Animals that hug or
+  dance stand up as biped characters (arms) unless the partner is a person (then they sit and get hugged); hugs are
+  happy (default expression).
+- characters.stage (via frame; frame now keeps a pair's size relation - a hugged rabbit no longer outgrows the bear):
+  hug side by side = overlap .2 x summed heights, heads lean in cheek to cheek, the first-drawn one's arm goes BEHIND the
+  partner (only its paw shows on the far shoulder, drawn by an after_draw hook on the partner), the second's arm goes
+  over the first's shoulders; a much smaller partner (< .72) is hugged from behind (big one's arms drawn after the small
+  one, round its chest; small one holds them); person + animal = animal in front, the person kneels (knob kneel=0)
+  and the hand shows on the animal's far shoulder; person + person = both near arms reach round (IK).
+  dance = held inner paws between them at shoulder height, outer arms flung up, outer foot kicks, a music note.
+  hand over = facing each other an arm's reach apart, both near hands meet at the midpoint (IK reach for people:
+  people._reach, inst.reach), a held balloon / kite flies above the meeting point.
+- concepts/people.py: "kneeling" pose (one knee up, one on the ground; it was ignored); a held balloon's / kite's
+  string ends in the holder's hand (objects2.draw_balloon, people.draw_kite; critic C6: the kite string ran to the
+  ground past the girl).
+- character2d.person_expr (knob pexpr=0): surprised / scared people read from the eyes: default brows + smile painted
+  out, whites with small pupils, brows up (surprised arcs / worried tilt), big O mouth or a tight grimace with teeth +
+  sweat drop.
+- 3D: the staging (positions, facing) carries over; no hugging arms in 3D yet.
+- parse regression 612/613 unchanged. Sheet: out/night/characters/r2/pairs_px.png

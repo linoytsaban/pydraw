@@ -791,7 +791,24 @@ def draw(cv, ctx, inst):
     else:
         _sit(cv, L, inst, R, lk, expr, chibi, wear)
     inst.head = (R.hx, R.hy, R.rx, R.ry, R.f)
+    inst.rig = R
     cv.cur_id = R.base
+    run_after(inst)
+
+
+def run_after(inst):
+    """rule (night): what a partner drawn earlier puts OVER this one (hugging arms, a paw on the far shoulder)"""
+    for fn in inst.__dict__.pop("after_draw", []) or []:
+        fn()
+
+
+def _note(cv, x, y, r, fur):
+    """a music note (dancing): head, stem, flag - dark, or light on a dark character"""
+    c = (60, 40, 90) if _lum(fur) > 70 else (240, 230, 250)
+    r = max(1.0, r)
+    cv.ellipse(x, y, r * 1.1, r * .8, c, rot=-.4)
+    cv.capsule(x + r * .9, y - r * .1, x + r * .9, y - r * 3.0, max(.5, r * .22), c)
+    cv.capsule(x + r * .9, y - r * 3.0, x + r * 2.0, y - r * 2.2, max(.5, r * .22), c)
 
 
 def _fit(inst, top_frac, half_w_frac):
@@ -994,6 +1011,62 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
         hands[f] = (x + f * (sw + U * .12), sh_y - U * .1)
         if act == "cheer":
             hands[-f] = (x - f * (sw + U * .12), sh_y - U * .1)
+    # ---- night: interactions (hug / dance / hand over), staged by characters.stage
+    inter_on = _on("inter")
+    hug = getattr(inst, "hug", None) if inter_on else None
+    role = getattr(inst, "hug_role", None)
+    dance = getattr(inst, "dance", None) if inter_on else None
+    rch = (getattr(inst, "reach", None) or {}).get("front") if inter_on else None
+    defer = False
+    kick = None
+    if hug is not None:
+        side = 1 if hug.x > x else -1 if hug.x < x else f
+        p_sh = g - (g - sh_y) * hug.h / max(1e-6, inst.h)       # partner's shoulder line (same ground)
+        if role in ("first", "second"):
+            # rule: side-by-side hug = cheek to cheek (heads lean in), the arm toward the partner goes round its
+            # shoulders: the one drawn first reaches BEHIND (only its paw shows on the far shoulder), the second over
+            R.hx += side * U * .045
+            R.hy += U * .015
+            pr = getattr(hug, "rig", None)
+            if role == "second" and pr is not None:
+                hands[side] = (pr.cx + side * pr.sh_w * .95, pr.shoulders[1] + U * .03)
+            else:
+                tgt = (hug.x + side * hug.h * .1, p_sh + U * .04)
+                hands[side] = (x + side * (sw + U * .1), sh_y + U * .07)
+                pc_ = _lt(fur, .12) if not lk.get("eye_patch") or lk.get("mask") else lk["eye_patch"]
+                ar_ = U * .045 * (1.1 if chibi else 1)
+
+                def _paw(tgt=tgt, pc_=pc_, ar_=ar_, base=R.base):
+                    old = cv.cur_id
+                    cv.cur_id = base
+                    lit_ellipse(cv, L, tgt[0], tgt[1], ar_ * 1.3, ar_ * 1.2, pc_)
+                    cv.cur_id = old
+                hug.__dict__.setdefault("after_draw", []).append(_paw)
+            hands[-side] = (x - side * (sw + U * .02), sh_y + U * torso * .8)
+        elif role == "back":
+            # rule: a big one hugs a small one from behind: both arms come round the small one's chest, drawn
+            # after it; the big head bows a little over the small one's head
+            cy_ = hug.y - hug.h * .42
+            for s_ in (-1, 1):
+                hands[s_] = (hug.x + s_ * hug.h * .07, cy_)
+            R.hy += U * .02
+            defer = True
+        elif role == "front":
+            # the hugged one holds the arms around it (paws up at the chest)
+            for s_ in (-1, 1):
+                hands[s_] = (x + s_ * tw * .45, sh_y + U * torso * .38)
+    elif dance is not None or (inter_on and act == "dance"):
+        partner = dance[0] if dance is not None else None
+        side = (1 if partner.x > x else -1) if partner is not None else f
+        if partner is not None:
+            # rule: dancing together = the inner paws held between them at shoulder height, the outer arm flung up
+            hands[side] = ((x + partner.x) / 2, sh_y + U * .02)
+        else:
+            hands[side] = (x + side * (sw + U * .14), sh_y - U * .02)
+        hands[-side] = (x - side * (sw + U * .1), sh_y - U * .2)
+        kick = -side   # the outer foot kicks out
+    if rch is not None and hug is None:
+        hands[f] = rch   # rule: handing something over = the near paw reaches out to the meeting point
     sleeve = None
     for k_ in ("jacket", "shirt", "robe", "dress"):
         if k_ in gw and not (k_ == "shirt" and (gw[k_].get("style") == "sweater" and False)):
@@ -1016,12 +1089,23 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
         R.layer(0)
         if kind != "bird":
             lit_ellipse(cv, L, hx_, hy_, arm_r * 1.25, arm_r * 1.2, pc if not front else _lt(fur, .12) if not lk.get("eye_patch") or lk.get("mask") else lk["eye_patch"])
-    arm(-f, False)
+    if not defer:
+        arm(-f, False)
     # ---- legs and feet
     lr = U * .062 * (1.15 if chibi else 1)
     for s in (-1, 1):
         lx = x + s * tw * .45
         c = leg_c if s == f else _dk(leg_c, .85)
+        if kick == s and kind not in ("frog", "bird"):
+            # rule (night): a dance kick - the outer leg swings out and up, the foot pointed
+            fx_, fy_ = lx + s * U * .16, g - U * .13
+            lc = c if not (lk.get("eye_patch") and not lk.get("mask")) or "overalls" in gw else lk["eye_patch"]
+            R.layer(SUB["clothes"] if leg_c != fur else 0)
+            lit_capsule(cv, L, lx, hip_y - U * .02, fx_, fy_, lr, lc)
+            R.layer(0)
+            fc = lk["hooves"] if lk.get("hooves") else _lt(fur, .1) if not (lk.get("eye_patch") and not lk.get("mask")) else lk["eye_patch"]
+            lit_ellipse(cv, L, fx_ + s * U * .03, fy_ + U * .01, U * .075, U * .04, fc, rot=s * .5)
+            continue
         if kind == "frog":
             lit_capsule(cv, L, lx, hip_y, lx + s * U * .03, g - U * .03, lr, c)
             cv.ellipse(lx + s * U * .06, g - U * .015, U * .09, U * .03, _dk(fur, .85))
@@ -1053,10 +1137,21 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
     # head and the near arm
     head(cv, L, R, lk, expr, chibi)
     front_items(cv, L, R, [w for w in wear if w["item"] not in ("hat",)], U)
-    arm(f, True)
-    if two:
-        arm(-f, True)
+    if defer:
+        def _arms():
+            old = cv.cur_id
+            cv.cur_id = R.base
+            arm(-f, True)
+            arm(f, True)
+            cv.cur_id = old
+        hug.__dict__.setdefault("after_draw", []).append(_arms)
+    else:
+        arm(f, True)
+        if two or (role == "front") or (dance is not None or (inter_on and act == "dance")):
+            arm(-f, True)
     front_items(cv, L, R, [w for w in wear if w["item"] == "hat"], U)
+    if (dance is not None and dance[1] > 0) or (inter_on and act == "dance" and dance is None):
+        _note(cv, R.hx - (dance[1] if dance is not None else f) * R.rx * 1.9, R.hy - R.ry * 1.3, R.ry * .5, fur)
     hx_, hy_ = hands[f]
     if two:
         hx_, hy_ = (hands[-1][0] + hands[1][0]) / 2, (hands[-1][1] + hands[1][1]) / 2
@@ -1154,3 +1249,48 @@ def expression_extra(cv, hx, hy, rx, ry, f, skin, expr):
         _arc(cv, ex_, ey + ry * .1, rx * .14, ry * .12, math.pi * 1.15, math.pi * 1.85, max(.5, ry * .05), INK, 5)
         mx, my = fx + f * rx * .08, hy + ry * .64
         cv.ellipse(mx, my + ry * .02, rx * .22, ry * .1, MOUTH)
+
+
+def person_expr(cv, hx, hy, rx, ry, f, skin, hair, expr):
+    """rule (night, pexpr): surprised / scared on a person's face read from the EYES first - the friendly default
+    brows and smile are painted out, the eyes become whites with small pupils, the brows jump up (surprised: high
+    arcs; scared: tilted up in the middle) and the mouth opens (surprised: a big O; scared: a tight grimace with
+    teeth), plus a sweat drop when scared. Same anchors as people._face (3/4 head facing f)."""
+    fx = hx + f * rx * .2
+    ey = hy + ry * .14
+    big = ry >= 9.5
+    dark = (38, 26, 24)
+    browc = scale(hair, .62) if sum(hair) < 560 else (150, 145, 145)
+    sk = scale(skin, .97)
+    my, mx = hy + ry * (.64 if big else .6), fx + f * rx * (.08 if big else .05)
+    # paint out the default brows and smile
+    for e, k in ((1, .34), (-1, .36)):
+        ex = fx + f * e * rx * k
+        cv.ellipse(ex, ey - ry * .3, rx * .2, ry * .1, sk)
+    cv.ellipse(mx, my + ry * .02, rx * .3, ry * .1, sk)
+    for e, k, sz in ((1, .34, 1.0), (-1, .36, .86)):
+        ex = fx + f * e * rx * k
+        ew, eh = rx * .15 * sz * (1.15 if big else 1.25), ry * .15 * (1.2 if big else 1.3)
+        cv.ellipse(ex, ey, ew, eh, (248, 246, 242))
+        pr = max(.55, ew * (.36 if expr == "surprised" else .28))
+        cv.ellipse(ex + f * ew * .1, ey + eh * .05, pr, pr * 1.1, dark)
+        if big:
+            _arc(cv, ex, ey, ew, eh, math.pi * 1.0, math.pi * 2.0, max(.5, ry * .03), dark, 6)
+        bw = max(.5, ry * .05)
+        if expr == "surprised":
+            _arc(cv, ex, ey - eh * 1.6, ew * 1.15, eh * .7, math.pi * 1.1, math.pi * 1.9, bw, browc, 5)
+        else:   # worried: the inner end (toward the nose, -f*e side) is raised
+            inner, outer = ex - f * e * ew * 1.1, ex + f * e * ew * 1.15
+            cv.capsule(inner, ey - eh * 2.3, outer, ey - eh * 1.5, bw, browc)
+    if expr == "surprised":
+        cv.ellipse(mx, my + ry * .06, rx * .13, ry * .16, dark)
+        if big:
+            cv.ellipse(mx, my + ry * .13, rx * .08, ry * .06, (200, 90, 100))
+    else:
+        mw = rx * .22
+        cv.ellipse(mx, my + ry * .04, mw, ry * .075, dark)
+        cv.capsule(mx - mw * .75, my + ry * .04, mx + mw * .75, my + ry * .04, max(.5, ry * .035), (245, 243, 238))
+        if ry >= 6:
+            sx, sy = hx - f * rx * .7, hy - ry * .35
+            cv.poly([(sx, sy - ry * .2), (sx - ry * .08, sy), (sx + ry * .08, sy)], TEAR)
+            cv.ellipse(sx, sy + ry * .02, ry * .09, ry * .09, TEAR)
