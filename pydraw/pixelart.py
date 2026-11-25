@@ -52,8 +52,101 @@ def nearest(c):
     return best
 
 
+LOOK = _EXP.get("look", "clean")   # "clean": flat cel bands, tight palette, no dither noise; "classic": the old finish
+
+
+def _celband(px, ids, trace, k_obj=6):
+    """rule (clean pixel-art look): inside each object, colours collapse to a few flat clusters (k-means in RGB, k<=6):
+    shading becomes 3-4 clean bands and texture noise disappears, while real markings (stripes, spots, a rug's
+    pattern) survive as their own clusters"""
+    import numpy as np
+    A = np.asarray(px, float)
+    I = np.asarray(ids)
+    out = A.copy()
+    n = 0
+    for k in np.unique(I):
+        if k == 0:
+            continue
+        m = I == k
+        if m.sum() < 30:
+            continue
+        X = A[m]
+        kk = min(k_obj, max(2, int(m.sum() ** .5 / 4)))
+        # deterministic init: spread over luminance
+        lum = X @ np.array([.3, .59, .11])
+        order = np.argsort(lum)
+        C = X[order[np.linspace(0, len(X) - 1, kk).astype(int)]].copy()
+        for _ in range(8):
+            d = ((X[:, None, :] - C[None]) ** 2).sum(-1)
+            a = d.argmin(1)
+            for j in range(kk):
+                if (a == j).any():
+                    C[j] = X[a == j].mean(0)
+        out[m] = C[a]
+        n += 1
+    trace.append("pixelart: flat cel bands inside %d objects" % n)
+    return out
+
+
+def _orphans(A, ids):
+    """rule: a lone pixel whose colour none of its 4 neighbours share, inside a run where 5+ of its 8 neighbours
+    agree, takes that colour (noise, not a feature; features are 2+ pixels or a different object)"""
+    import numpy as np
+    H, W, _ = A.shape
+    key = (A[..., 0].astype(np.int64) << 16) | (A[..., 1].astype(np.int64) << 8) | A[..., 2].astype(np.int64)
+    out = A.copy()
+    n = 0
+    for y in range(1, H - 1):
+        for x in range(1, W - 1):
+            c = key[y, x]
+            if c == key[y - 1, x] or c == key[y + 1, x] or c == key[y, x - 1] or c == key[y, x + 1]:
+                continue
+            blk = key[y - 1:y + 2, x - 1:x + 2].ravel()
+            iblk = ids[y - 1:y + 2, x - 1:x + 2].ravel()
+            same = blk[iblk == ids[y, x]]
+            same = same[same != c]
+            if len(same) < 5:
+                continue
+            v, cnt = np.unique(same, return_counts=True)
+            if cnt.max() >= 5:
+                j = int(np.nonzero(blk == v[cnt.argmax()])[0][0])
+                out[y, x] = A[y - 1 + j // 3, x - 1 + j % 3]
+                n += 1
+    return out, n
+
+
+def _tight_palette(A, colors):
+    """rule: the whole picture uses one small palette (median cut, no dithering) - every pixel is one of ~48 colours"""
+    import numpy as np
+    from PIL import Image as _I
+    im = _I.fromarray(np.clip(A, 0, 255).astype(np.uint8))
+    q = np.asarray(im.quantize(colors=colors, method=_I.Quantize.MEDIANCUT, dither=_I.Dither.NONE).convert("RGB"), float)
+    # rule: near-identical shades (a wall's faint noise) merge into one colour - otherwise they posterize into
+    # blotches; the more common colour absorbs the rarer one
+    thr = float(_EXP.get("pmerge", 13.0))
+    flat = q.reshape(-1, 3)
+    cols, inv, cnt = np.unique(flat, axis=0, return_inverse=True, return_counts=True)
+    inv = inv.ravel()
+    order = np.argsort(-cnt)
+    target = np.arange(len(cols))
+    kept = []
+    for j in order:
+        for i in kept:
+            d = cols[j] - cols[i]
+            if (2 * d[0] ** 2 + 4 * d[1] ** 2 + 3 * d[2] ** 2) ** .5 / 3 < thr:
+                target[j] = i
+                break
+        else:
+            kept.append(j)
+    return cols[target[inv]].reshape(q.shape)
+
+
 def finish(cv, outline_ids, trace, dither=6.0):
     W, H = cv.w, cv.h
+    if LOOK == "clean":
+        import numpy as np
+        cv.px = [[list(p) for p in row] for row in _celband(cv.px, cv.ids, trace)]
+        dither = float(_EXP.get("cdither", 0.0))   # rule: no screen-door dither; gradients become clean bands
     px, ids = cv.px, cv.ids
     # rule: selective outline - an object's silhouette pixels darken where it borders something behind it
     area = {}
@@ -119,6 +212,15 @@ def finish(cv, outline_ids, trace, dither=6.0):
             q = nearest((p[0] + t, p[1] + t, p[2] + t))
             p[0], p[1], p[2] = q
     trace.append("pixelart: snapped to %d-colour palette with 4x4 ordered dither" % len(PALETTE))
+    if LOOK == "clean":
+        import numpy as np
+        A = np.asarray(px, float)
+        A, n = _orphans(A, np.asarray(ids))
+        A = _tight_palette(A, int(_EXP.get("ncol", 48)))
+        for y in range(H):
+            for x in range(W):
+                px[y][x][0], px[y][x][1], px[y][x][2] = A[y, x]
+        trace.append("pixelart: %d orphan pixels cleaned; tight %d-colour palette" % (n, int(_EXP.get("ncol", 48))))
 
 
 def upscale(px, k):
