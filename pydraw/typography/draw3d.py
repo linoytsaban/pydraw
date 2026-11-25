@@ -111,7 +111,7 @@ class TextGrid:
         return v
 
 
-def decal(grid, material, ink, base_tex=None, background=None, seed=0, light=(-.6, .7)):
+def decal(grid, material, ink, base_tex=None, background=None, seed=0, light=(-.6, .7), off=False):
     """-> a Part.tex callable: base texture (or a background painting) with the writing composited on top"""
     from pydraw3d import texture as _texture
     fr = grid.frame
@@ -124,6 +124,8 @@ def decal(grid, material, ink, base_tex=None, background=None, seed=0, light=(-.
         s, t, hgt = fr.st(q)
         if background is not None:
             a = background(s, t, a)
+        if off:
+            return a
         front = (hgt > -grid.cap * 1.2) & (s > -grid.m) & (s < fr.W + grid.m) & (t > -grid.m) & (t < fr.H + grid.m)
         if isinstance(fr, PlaneFrame):
             front &= hgt > -grid.cap * .6
@@ -202,10 +204,19 @@ def _write_parts(spec, grid, board_part, surface_rgb, extra_tex=None, background
     mat = spec.get("material", "painted")
     inkc = _ink(spec, surface_rgb, mat)
     extra = []
+    import os
+    if os.environ.get("PYDRAW_TEXT", "1") == "0":
+        # (legibility bench: the same picture without its writing)
+        if background is not None:
+            board_part.tex = decal(grid, "printed", surface_rgb, base_tex=extra_tex if extra_tex is not None else board_part.tex,
+                                   background=background, off=True)
+        elif extra_tex is not None:
+            board_part.tex = extra_tex
+        return extra
     if mat in ("carved", "engraved"):
         depth = grid.cap * (.12 if mat == "carved" else .08)
         board_part.fn = grooved(board_part.fn, grid, depth)
-        groove_col = tuple(np.asarray(surface_rgb) * (.42 if mat == "carved" else .6))
+        groove_col = tuple(np.asarray(surface_rgb) * (.42 if mat == "carved" else .3))   # rule: engraving is filled dark so it reads on pale stone
         board_part.tex = decal(grid, "printed", groove_col if mat == "engraved" else _mix(groove_col, inkc, .5),
                                base_tex=extra_tex if extra_tex is not None else board_part.tex, background=background)
         _only_inside(board_part, grid)
@@ -248,9 +259,12 @@ def _col(e, default):
 def m_sign(spec, e, aspect):
     hw = aspect / 2
     wood = (176, 120, 70)
-    c = _col(e, wood)
+    # rule: the sign's own material word ("a stone plaque", "a brass plaque") colours the board
+    mat_col = {"stone": (165, 162, 155), "marble": (232, 230, 225), "concrete": (170, 170, 165), "brass": (200, 160, 80),
+               "bronze": (170, 115, 60), "metal": (180, 184, 190), "steel": (180, 184, 190), "slate": (70, 75, 80)}
+    c = _col(e, mat_col.get(str(e.get("material")), wood))
     zf = -.04
-    board = Part(lambda p: S.rbox(p, V(0, .7, 0), (hw, .29, .04), .015), c, spec=.15, rough=.7, tex="wood")
+    board = Part(lambda p: S.rbox(p, V(0, .7, 0), (hw, .29, .04), .015), c, spec=.15, rough=.7, tex="wood" if c == wood else "stone")
     post = (115, 78, 45)
     parts = [board,
              Part(lambda p: S.rbox(p, V(-hw * .62, .45, .03), (.035, .45, .03), .01), post, tex="wood"),
@@ -259,7 +273,7 @@ def m_sign(spec, e, aspect):
     grid = TextGrid(spec, fr)
     if spec.get("material") not in ("carved", "engraved"):
         board.tex = "wood" if c == wood else None
-    parts += _write_parts(spec, grid, board, c, extra_tex="wood" if c == wood else None)
+    parts += _write_parts(spec, grid, board, c, extra_tex="wood" if c == wood else "stone")
     return parts
 
 
@@ -313,7 +327,8 @@ def m_neon(spec, e, aspect):
         qx, qy = np.abs(q[:, 0] - cx) - (hx - rr), np.abs(q[:, 1] - cy) - (hy - rr)
         d2 = np.abs(np.hypot(np.maximum(qx, 0), np.maximum(qy, 0)) + np.minimum(np.maximum(qx, qy), 0) - rr)
         return d2
-    wall_tex_grid = grid
+    import os
+    letters_on = os.environ.get("PYDRAW_TEXT", "1") != "0"
 
     def wall(q):
         return _brick(q) * .22
@@ -322,7 +337,7 @@ def m_neon(spec, e, aspect):
         s, t, h = fr.st(q)
         cd = grid.sample(s, t, "cd")
         bd = border(q)
-        g1 = np.exp(-np.maximum(cd - r, 0) / .05) * .8 + np.exp(-np.maximum(cd - r, 0) / .18) * .35
+        g1 = np.exp(-np.maximum(cd - r, 0) / .05) * .8 + np.exp(-np.maximum(cd - r, 0) / .18) * .35 if letters_on else 0 * cd
         g2 = np.exp(-np.maximum(bd - r, 0) / .05) * .6 + np.exp(-np.maximum(bd - r, 0) / .18) * .25
         b = wall(q) if not getattr(glow, "board", False) else np.tile(lin((14, 12, 20)), (len(q), 1))
         return b + lin(inkc)[None, :] * g1[:, None] * .22 + lin(bcol)[None, :] * g2[:, None] * .16
@@ -345,6 +360,8 @@ def m_neon(spec, e, aspect):
         return np.sqrt(border(q) ** 2 + (q[:, 2] - (zb - lift)) ** 2) - r
     bt = Part(btube, bcol, spec=.8, rough=.1, emit=1.0)
     bt.tex = _hot_core(bcol)
+    if not letters_on:
+        return [wallp, boardp, bt]   # (legibility bench: the border tube is decoration, the letters are the writing)
     return [wallp, boardp, tubes, bt]
 
 
@@ -446,7 +463,8 @@ def m_poster(spec, e, aspect):
         s, t, h = fr_all.st(q)
         a = art(s, t, base)
         return np.where((h > -.02)[:, None], a, base)
-    paper.tex = decal(grid, sp.get("material", "printed"), inkc, base_tex=full)
+    import os
+    paper.tex = decal(grid, sp.get("material", "printed"), inkc, base_tex=full, off=os.environ.get("PYDRAW_TEXT", "1") == "0")
     return parts
 
 

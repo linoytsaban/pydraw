@@ -450,7 +450,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             if fm:
                 MODELS[c_] = fm
                 trace.append("3d: %s has no hand-made 3D model -> generator family" % c_)
-    missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS and not (e.get("attrs") or {}).get("text")})
+    missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS
+                      and (((e.get("attrs") or {}).get("text") or {}).get("kind") or "generic") == "generic"})
     if missing and KX.get("fallback", "pixel") == "pixel":
         # rule: if any object has no 3D model yet, the whole picture uses the pixel renderer (consistent style
         # beats a mix of 3D models and placeholder boxes)
@@ -518,7 +519,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         else:
             fn, aspect = interact.model_for(it, e, MODELS.get(it.concept), trace) or (None, CONCEPTS[it.concept]["aspect"])
         parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
-        if e.get("imagine") or e.get("material"):
+        if (e.get("imagine") or e.get("material")) and not (e.get("attrs") or {}).get("text"):   # (writing carriers handle their material)
             # rule: imagination (materials / skins on any model): see pydraw3d/imagine.py
             from .imagine import apply_entity
             parts = apply_entity(parts, e, col, aspect, trace)
@@ -556,6 +557,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         objs.append(Obj(parts, (X, max(0.0, Yb) if (it.bound is None or it.rel != "on") else Yb, Z), Hw, yaw, it.concept, asp_r))
         objs[-1].col = col
         objs[-1].target = COLORS[cname] if (cname in COLORS and e.get("color_explicit", True)) else None
+        if (e.get("attrs") or {}).get("text"):
+            objs[-1].target = None   # rule (wave 12): the colour check would recolour the writing; the carrier model paints the colour itself
         objs[-1].cname = cname
         objs[-1].ent, objs[-1].k, objs[-1].inst = getattr(it, "ent", None), getattr(it, "k", 0), it
         objs[-1].yaw += program.get("yaw", {}).get((objs[-1].ent, objs[-1].k), 0.0)

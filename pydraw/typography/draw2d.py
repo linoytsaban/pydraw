@@ -98,6 +98,9 @@ def _apply_case(t, case):
 
 def write(cv, ctx, surf, spec, carrier_id, surface_rgb=None, pad=.1, ink=None, material=None, face=None, seed=0):
     """lay `spec` text onto surface `surf` of canvas `cv`; records stamps for the post-finish re-apply"""
+    import os
+    if os.environ.get("PYDRAW_TEXT", "1") == "0":
+        return None   # (legibility bench: the same picture without its writing)
     text = _apply_case(spec["text"], spec.get("case"))
     material = material or spec.get("material", "painted")
     face = face or spec.get("face", "bold")
@@ -188,8 +191,12 @@ def write(cv, ctx, surf, spec, carrier_id, surface_rgb=None, pad=.1, ink=None, m
         cv.text_stamps = stamps = []
     for xx, yy, c, ch in zip(xs, ys, out, changed):
         if ch:
-            p = cv.px[int(yy)][int(xx)]
-            p[0], p[1], p[2] = c[0], c[1], c[2]
+            if cv.ss != 1:
+                # smooth renderer: no pixel finish follows, the writing goes straight in
+                p = cv.px[int(yy)][int(xx)]
+                p[0], p[1], p[2] = c[0], c[1], c[2]
+            # rule (pixel art): the writing is NOT put in yet - the cel-band / palette pass must see the carrier
+            # without it (else letters re-cluster the whole object's colours); restamp() adds it afterwards
             stamps.append((int(xx), int(yy), (float(c[0]), float(c[1]), float(c[2])), carrier_id))
     return {"cap_px": cap_px, "note": trace_note, "ink": inkc, "material": material, "face": face}
 
@@ -594,7 +601,7 @@ def auto_surface(cv, cid, bbox):
     if mine.sum() < 20:
         return None
     med = np.median(px[mine], 0)
-    m = mine & (np.abs(px - med).sum(-1) < 60)
+    m = mine & (np.abs(px - med).sum(-1) < 110)   # rule: tolerate the object's own shading
     H, W = m.shape
     hist = np.zeros(W, int)
     best = (0, None)
@@ -632,6 +639,7 @@ def draw(cv, ctx, it, concept_draw, trace=None):
             if trace is not None:
                 trace.append("typography: no flat surface on %s for %r" % (it.concept, spec["text"]))
             return
+    import os
     if kind == "neon":
         # rule: the classic neon sign has a border tube in a second colour around the writing
         ncol = INK.default_ink("neon", (0, 0, 0), spec.get("color"))
@@ -666,6 +674,7 @@ def _neon_border(cv, ctx, b, col, cid):
     if stamps is None:
         cv.text_stamps = stamps = []
     for xx, yy, c in zip(xs, ys, out):
-        p = cv.px[int(yy)][int(xx)]
-        p[0], p[1], p[2] = c
+        if cv.ss != 1:
+            p = cv.px[int(yy)][int(xx)]
+            p[0], p[1], p[2] = c
         stamps.append((int(xx), int(yy), (float(c[0]), float(c[1]), float(c[2])), cid))

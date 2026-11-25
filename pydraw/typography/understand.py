@@ -29,6 +29,8 @@ CARRIERS = {
     "storefront": "storefront", "shop": "storefront", "store": "storefront", "bakery": "storefront", "cafe": "storefront",
     "diner": "storefront", "restaurant": "storefront", "bar": "storefront", "pub": "storefront", "bookstore": "storefront",
     "gravestone": "gravestone", "tombstone": "gravestone", "headstone": "gravestone", "monument": "gravestone",
+    "pillow": "generic", "cushion": "generic", "truck": "generic", "van": "generic", "bus": "generic", "bottle": "generic",
+    "jar": "generic", "box": "generic", "door": "generic", "wall": "generic", "bag": "generic", "tote bag": "generic",
     "card": "card", "greeting card": "card", "birthday card": "card", "postcard": "card", "note": "card",
     "sticky note": "card", "letter": "card", "envelope": "card", "label": "card", "ticket": "card",
 }
@@ -55,7 +57,8 @@ LEAD = {"that", "which", "says", "say", "said", "saying", "reads", "read", "read
         "spelt", "out", "shows", "showing", "displays", "displaying", "with", "bearing", "has", "having", "titled",
         "entitled", "called", "named", "labeled", "labelled", "marked", "printed", "written", "inscribed", "engraved",
         "carved", "stamped", "lettered", "featuring", "the", "word", "words", "text", "phrase", "title", "name",
-        "letters", "number", "slogan", "message", "caption", "writing", "tagline", "and", "is"}
+        "letters", "number", "slogan", "message", "caption", "writing", "tagline", "and", "is", "embroidered", "stitched",
+        "sewn", "piped", "painted", "chalked", "etched", "scrawled", "scribbled", "handwritten", "embossed", "burned"}
 VERB_TRIG = r"(?:says|say|saying|reads|reading|read|spells|spelling|spelled out|spelling out|shows the words?|that reads|" \
             r"titled|entitled|labeled|labelled|marked|printed with|inscribed with|engraved with|carved with|stamped with|" \
             r"lettered with|bearing the words?|with the words?|with the text|with the phrase|with the slogan|with the message|" \
@@ -78,11 +81,11 @@ STYLE_ADJ = r"(?:big|large|small|tiny|bold|thick|thin|fancy|elegant|curly|cursiv
             r"lowercase|serif|sans|serif|gothic|retro|vintage|glowing|shiny|sparkly|bright|dark|light|" + "|".join(COLOR_WORDS) + r")"
 
 
-def _style_from(words, spec):
+def _style_from(words, spec, colors=True):
     """read writing-style words ("in red cursive letters", "handwritten", "in gold") into the spec"""
     w = " ".join(words).lower()
     for c in COLOR_WORDS:
-        if re.search(r"\b%s\b" % c, w) and c != "neon":
+        if colors and re.search(r"\b%s\b" % c, w) and c != "neon":
             spec["color"] = "gold" if c == "golden" else ("gray" if c == "grey" else c)
     if re.search(r"\b(cursive|script|calligraphy|fancy|elegant|curly)\b", w):
         spec["face"] = "script"
@@ -96,11 +99,13 @@ def _style_from(words, spec):
         spec["case"] = "upper"
     if re.search(r"\blowercase\b", w):
         spec["case"] = "lower"
-    for kw, mat in (("neon", "neon"), ("glowing", "neon"), ("lights", "neon"), ("chalk", "chalk"), ("chalked", "chalk"),
+    for kw, mat in ((("neon", "neon"), ("glowing", "neon")) if colors else ()) + ( ("lights", "neon"), ("chalk", "chalk"), ("chalked", "chalk"),
                     ("icing", "icing"), ("frosting", "icing"), ("piped", "icing"), ("carved", "carved"), ("etched", "engraved"),
                     ("engraved", "engraved"), ("inscribed", "engraved"), ("embroidered", "embroidered"), ("stitched", "embroidered"),
                     ("sewn", "embroidered"), ("thread", "embroidered"), ("painted", "painted"), ("embossed", "embossed"),
-                    ("gold", "gold"), ("golden", "gold"), ("burned", "carved"), ("printed", "printed")):
+                    ("gold", "gold"), ("golden", "gold"), ("burned", "carved"), ("printed", "printed"))[0 if colors else 0:]:
+        if not colors and kw in ("gold", "golden"):
+            continue
         if re.search(r"\b%s\b" % kw, w):
             spec["material"] = mat
 
@@ -256,13 +261,28 @@ def extract(text, trace=None):
                       "align": "left"})
     if not specs:
         return text, specs
+    for sp in specs:
+        if sp.get("kind") == "neon" and not sp.get("color"):
+            # rule: "a blue neon sign" - the colour of a neon sign is the colour of its tubes
+            m = re.search(r"\b(" + "|".join(sorted(COLOR_WORDS - {"neon"})) + r")\s+neon\b", text, re.I)
+            if m:
+                c = m.group(1).lower()
+                sp["color"] = "gold" if c == "golden" else ("gray" if c == "grey" else c)
+        if sp.get("noun"):
+            # rule: style words in the carrier's own noun phrase ("a handwritten note", "an embroidered pillow")
+            # describe the writing too (colour words there colour the carrier, not the ink)
+            m = re.search(r"((?:[A-Za-z]+[\s-]+){0,3})" + re.escape(sp["noun"].split()[-1]), text, re.I)
+            if m:
+                before = dict(sp)
+                _style_from(m.group(1).split(), sp, colors=False)
     out = text
     for a, b in sorted(cuts, reverse=True):
         out = out[:a] + " " + out[b:]
     out = re.sub(r"\s+", " ", out).strip()
     lowfull = text.lower()
     for sp in specs:
-        k = sp["kind"] or ("neon" if re.search(r"\bneon\b", lowfull) else "generic")
+        # rule: writing with no carrier named goes on a sign (a neon sign if the prompt says neon)
+        k = sp["kind"] or ("neon" if re.search(r"\bneon\b", lowfull) else "sign")
         sp["kind"] = k
         if re.search(r"\bwhiteboard\b", lowfull) and k == "chalkboard":
             sp["kind"] = k = "whiteboard"
