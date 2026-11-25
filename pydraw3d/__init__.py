@@ -105,6 +105,9 @@ class Obj:
 
     def part_index(self, P):
         q = self.local(P)
+        ck = self.__dict__.get("_ckref") if _COMPILE[0] else None
+        if ck is not None and ck[0].ok:
+            return ck[0].part_index(ck[1], P), q
         if ACCEL and hasattr(self, "pbox"):
             ds = np.stack(_accel.part_values(self, q, .05), -1)
         else:

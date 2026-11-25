@@ -156,12 +156,12 @@ static double scene_dist1(const Scene *S, double px, double py, double pz, const
 
 /* ---------------------------------------------------------------- exported kernels */
 void pd_eval_part(int fid, int64_t n, const double *q, double *out) {
-    #pragma omp parallel for schedule(static)
+    #pragma omp parallel for schedule(static) if(n > 20000)
     for (int64_t i = 0; i < n; i++) out[i] = eval_part(fid, q[3 * i], q[3 * i + 1], q[3 * i + 2]);
 }
 
 void pd_scene_dist(const Scene *S, int64_t n, const double *P, const double *D, double margin, double *out, int64_t *ids) {
-    #pragma omp parallel for schedule(dynamic, 256)
+    #pragma omp parallel for schedule(dynamic, 256) if(n > 2048)
     for (int64_t i = 0; i < n; i++) {
         int64_t id;
         out[i] = scene_dist1(S, P[3 * i], P[3 * i + 1], P[3 * i + 2], D ? D + 3 * i : NULL, margin, &id);
@@ -172,7 +172,7 @@ void pd_scene_dist(const Scene *S, int64_t n, const double *P, const double *D, 
 /* march(): O is one origin (o_per_ray = 0) or one per ray; tmax scalar or per ray */
 void pd_march(const Scene *S, int64_t n, const double *O, int o_per_ray, const double *D, const double *tmax, int tmax_per_ray,
               int64_t steps, double hit_eps, double step_k, double *t_out, uint8_t *hit_out) {
-    #pragma omp parallel for schedule(dynamic, 64)
+    #pragma omp parallel for schedule(dynamic, 64) if(n > 512)
     for (int64_t i = 0; i < n; i++) {
         const double *o = o_per_ray ? O + 3 * i : O;
         const double *d3 = D + 3 * i;
@@ -195,7 +195,7 @@ void pd_march(const Scene *S, int64_t n, const double *O, int o_per_ray, const d
 
 void pd_normals(const Scene *S, int64_t n, const double *P, const double *eps, double *N) {
     static const double K[4][3] = {{1, -1, -1}, {-1, -1, 1}, {-1, 1, -1}, {1, 1, 1}};
-    #pragma omp parallel for schedule(dynamic, 256)
+    #pragma omp parallel for schedule(dynamic, 256) if(n > 2048)
     for (int64_t i = 0; i < n; i++) {
         double e = eps[i], nx = 0, ny = 0, nz = 0;
         for (int k = 0; k < 4; k++) {
@@ -211,7 +211,7 @@ void pd_normals(const Scene *S, int64_t n, const double *P, const double *eps, d
 void pd_soft_shadow(const Scene *S, int64_t n, const double *P, const double *L, double tmax, double scl, double k, int64_t steps,
                     double margin, double grow, double *out) {
     int street = S->sp[SP_HAS_STREET] != 0;
-    #pragma omp parallel for schedule(dynamic, 64)
+    #pragma omp parallel for schedule(dynamic, 64) if(n > 512)
     for (int64_t i = 0; i < n; i++) {
         double px = P[3 * i], py = P[3 * i + 1], pz = P[3 * i + 2];
         double tend;
@@ -245,7 +245,7 @@ void pd_soft_shadow(const Scene *S, int64_t n, const double *P, const double *L,
 }
 
 void pd_ambient_occ(const Scene *S, int64_t n, const double *P, const double *N, double scale, double margin, double *out) {
-    #pragma omp parallel for schedule(dynamic, 256)
+    #pragma omp parallel for schedule(dynamic, 256) if(n > 1024)
     for (int64_t i = 0; i < n; i++) {
         double occ = 0, w = 1;
         for (int j = 1; j < 6; j++) {
@@ -296,7 +296,7 @@ static inline double frac(double x) { return x - floor(x); }
 void pd_gi(const Scene *S, int64_t n, const double *P, const double *N, const int64_t *seed, int64_t K, const double *L,
            const double *sun, const double *sky, const double *gnd, const double *fac, const double *palb, const double *pemit,
            double scl, double tmax, int64_t steps, int64_t shsteps, double *out) {
-    #pragma omp parallel for schedule(dynamic, 16)
+    #pragma omp parallel for schedule(dynamic, 16) if(n > 64)
     for (int64_t i = 0; i < n; i++) {
         double nx = N[3 * i], ny = N[3 * i + 1], nz = N[3 * i + 2];
         /* tangent frame */
@@ -348,5 +348,34 @@ void pd_gi(const Scene *S, int64_t n, const double *P, const double *N, const in
             for (int c = 0; c < 3; c++) acc[c] += alb[c] * (sun[c] * dif * sh + sky[c] * skl) + alb[c] * em * 2.2;
         }
         for (int c = 0; c < 3; c++) out[3 * i + c] = acc[c] / K;
+    }
+}
+
+/* Obj.part_index(P) with the accel margin .05: local points q and the index of the part with the smallest value
+   (np.argmin: first minimum wins) */
+void pd_part_index(const Scene *S, int64_t k, int64_t n, const double *P, int64_t *idx, double *Q) {
+    const double *o = S->objs + k * OS;
+    double sc = o[O_SC], margin = .05;
+    int bounded = S->sp[SP_ACCEL] != 0;
+    double thr = pd_max(margin, 2 * o[O_KMAX] + .02);
+    int64_t p0 = (int64_t)o[O_P0], p1 = (int64_t)o[O_P1];
+    #pragma omp parallel for schedule(dynamic, 256) if(n > 2048)
+    for (int64_t i = 0; i < n; i++) {
+        double lx = (P[3 * i] - o[O_BX]) / sc, ly = (P[3 * i + 1] - o[O_BY]) / sc, lz = (P[3 * i + 2] - o[O_BZ]) / sc;
+        double qx = o[O_C] * lx + o[O_S] * lz, qy = ly, qz = -o[O_S] * lx + o[O_C] * lz;
+        double best = 0; int64_t bj = 0;
+        for (int64_t j = p0; j < p1; j++) {
+            const double *pt = S->parts + j * PS;
+            double e;
+            if (bounded && pt[P_HASBOX] != 0) {
+                double bd = box_dist(qx, qy, qz, pt + P_CX, pt + P_HX);
+                e = bd < thr ? eval_part((int)pt[P_FID], qx, qy, qz) : bd;
+            } else {
+                e = eval_part((int)pt[P_FID], qx, qy, qz);
+            }
+            if (j == p0 || e < best) { best = e; bj = j - p0; }
+        }
+        idx[i] = bj;
+        Q[3 * i] = qx; Q[3 * i + 1] = qy; Q[3 * i + 2] = qz;
     }
 }
