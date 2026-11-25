@@ -246,6 +246,11 @@ def apply(scene, trace):
         except Exception as ex:   # rule: a failed simulation leaves the parse as it was
             import traceback
             trace.append("physics: %s skipped (%s)" % (h.__name__, traceback.format_exc(limit=2)[-200:]))
+    for e in scene["entities"]:
+        if e["concept"].startswith("sim ") and e.get("imagine"):
+            # rule: the simulation already IS the state the adjective asked for ("crumpled", "melting"); the
+            # imagination deformer would apply it a second time on top
+            e.pop("imagine", None)
     if len(trace) > n0 and scene.get("unknown"):
         used = DRAPE_WORDS | SPILL_VERBS | WIND | set(PILE_WORDS) | {"melting", "pouring", "covering", "crumpled",
                                                                      "rising", "splash", "frosted", "steaming", "smoking", "cracked", "dunes"}

@@ -329,16 +329,19 @@ def ground_fx(cv, ctx, scene, trace):
         # painting only what rises above everything nearer, shaded by the slope facing the sun (raking light)
         for x in range(W):
             X = (x - W / 2) * Zs / W
-            h = dune_h(X, Zs, 16.0) * 1.4 * np.clip((Zs - 2) / 8, 0, 1)
-            e = .15
-            gx = (dune_h(X + e, Zs, 16.0) - dune_h(X - e, Zs, 16.0)) / (2 * e) * 1.4
+            h = dune_h(X, Zs, 30.0) * 2.2 * np.clip((Zs - 3) / 10, 0, 1)
+            e = .2
+            gx = (dune_h(X + e, Zs, 30.0) - dune_h(X - e, Zs, 30.0)) / (2 * e) * 2.2
             ys = (y0 + (1.0 - h) * W / Zs).astype(int)
             ymax = H
             for k in range(len(Zs)):
                 if ys[k] < ymax:
-                    sh = float(np.clip(.85 + gx[k] * sun * 1.6, .45, 1.2))
-                    haze = min(1.0, Zs[k] / 90)
-                    c = sand * sh * (1 - haze * .5) + np.array([240, 212, 180]) * haze * .5
+                    # rule (pixel look): three flat bands - sunlit face, plain sand, slip-face shadow
+                    sl = gx[k] * sun
+                    band = 2 if sl > .12 else 0 if sl < -.12 else 1
+                    c = (np.array([170, 108, 78]), sand, np.array([246, 206, 140]))[band]
+                    haze = min(1.0, Zs[k] / 120)
+                    c = c * (1 - haze * .5) + np.array([240, 205, 170]) * haze * .5
                     for yy in range(max(ys[k], top_lim), min(ymax, H)):
                         p = cv.px[yy][x]
                         p[0], p[1], p[2] = c

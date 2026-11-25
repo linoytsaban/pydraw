@@ -177,6 +177,8 @@ class Ivy:
         rng = np.random.default_rng(seed)
         fc = np.argwhere(face)
         cov = spec.get("cover", .85)
+        if host != "wall":
+            cov = min(cov, .55)   # rule: on a building ivy climbs the walls; the roof stays clear
         # rule: attraction points over the face, thinning out towards the top (ivy climbs from the ground)
         pts = np.stack([xs[fc[:, 1]], ys[fc[:, 0]]], 1)
         hgt = (pts[:, 1] - lo[1]) / (hi[1] - lo[1])
@@ -278,7 +280,7 @@ class Web:
             return best or .4
         Rend = np.array([ray_frame(th) for th in angs])
         # nodes: hub, per radius nodes at the spiral crossings, frame end
-        turns = 26
+        turns = 17
         nodes = [hub]
         fixed = []
         radius_nodes = []
@@ -349,7 +351,7 @@ class Web:
         lines = [X[ids] for ids in res["radius_nodes"]] + [X[res["spiral"]]]
         for a, b in zip(res["frame"], res["frame"][1:] + res["frame"][:1]):
             lines.append(X[[a, b]])
-        rad = [.0045] * len(res["radius_nodes"]) + [.003] + [.006] * len(res["frame"])
+        rad = [.0036] * len(res["radius_nodes"]) + [.0024] + [.005] * len(res["frame"])
         silk = Part(Fd.tubes(lines, rad, k=6, max_seg=.03), silk_c, spec=.9, rough=.15, emit=.35)
         rng = np.random.default_rng(1)
         dews = X[res["dew"]][:60]
@@ -452,16 +454,16 @@ class Rods:
     @timed("rods: spaghetti")
     def sim(spec):
         rng = np.random.default_rng(spec.get("seed", 0))
-        ns, nn, seg, r = 26, 44, .006, .0024
+        ns, nn, seg, r = 34, 40, .006, .0024
         from .composites import plate_item
         pp, _ = plate_item(None, rng, "plate")
         plate = Fd.Baked(pp[0].fn, (-.16, -.03, -.16), (.16, .05, .16), 64)
         X = np.zeros((ns, nn, 3))
         for s in range(ns):
             # rule: served pasta lands as twirled coils, each strand a loose helix of its own radius and tilt
-            rc = rng.uniform(.015, .05)
+            rc = rng.uniform(.012, .032)
             ph = rng.uniform(0, 6.28)
-            c = rng.normal(0, .02, 3) * [1, 0, 1]
+            c = rng.normal(0, .01, 3) * [1, 0, 1]
             tt = np.arange(nn) * seg / rc
             X[s, :, 0] = c[0] + rc * np.cos(tt + ph)
             X[s, :, 2] = c[2] + rc * np.sin(tt + ph)
@@ -620,5 +622,9 @@ class Crumple:
         X = res["X"] / P["H"]
         X[:, 0] -= (X[:, 0].max() + X[:, 0].min()) / 2
         X[:, 2] -= (X[:, 2].max() + X[:, 2].min()) / 2
-        c = col if col is not None else (242, 240, 232)
-        return [Part(Fd.sheet(X, res["F"], .012, k=6), c, rough=.8, spec=.15)]
+        c = col if col is not None else (226, 222, 210)
+        # rule (speed): the crumpled sheet's exact distance is baked once into a voxel field (trilinear lookups
+        # while marching); the paper's thickness is about one voxel, so folds stay crisp
+        lo, hi = X.min(0) - .06, X.max(0) + .06
+        bk = cached(("crumple_bake",) + key(spec), lambda: Fd.Baked(Fd.sheet(X, res["F"], .014, k=4), lo, hi, 100, smooth=.9))
+        return [Part(bk, c, rough=.8, spec=.15)]

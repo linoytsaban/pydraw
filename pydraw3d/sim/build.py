@@ -124,7 +124,7 @@ def instanced(items):
     for j in range(nslot):
         sel = [it for it in items if len(it[0]) > j]
         fns = [it[0][j].fn for it in sel]
-        f = Fd.instances(fns, [it[1] for it in sel], [it[2] for it in sel], [it[3] for it in sel])
+        f = Fd.instances(fns, [it[1] for it in sel], [it[2] for it in sel], [it[3] for it in sel], k=5 if len(sel) < 60 else 8)
         cols = np.array([lin(it[0][j].color) for it in sel])
         tex0 = sel[0][0][j].tex
 

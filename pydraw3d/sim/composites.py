@@ -245,7 +245,7 @@ class Spill:
         rng = np.random.default_rng(seed)
         dirn = Rt @ np.array([0, 1, 0])
         inner = t + Rt @ np.array([0, .45, 0]) * Hc
-        keep = 3
+        keep = 4
 
         def src(i, g):
             if i < keep:
@@ -258,7 +258,7 @@ class Spill:
                 return np.zeros(3)
             # rule: each one leaves the mouth with its own speed and heading, so they stop at different distances
             # (a fan-shaped trail, not a heap)
-            sp, ang = g.uniform(.08, .75), g.normal(0, .45)
+            sp, ang = g.uniform(.03, .38), g.normal(0, .45)
             return np.array([sp * math.cos(ang), 0, sp * math.sin(ang)])
         radii = r * (1 + rng.normal(0, .06, n))
         X, steps = rigid.settle_spheres(radii, src, static=cs, seed=seed, interval=16, v0=v0, steps=40 * n + 900, mu=.3,

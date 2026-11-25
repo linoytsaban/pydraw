@@ -275,15 +275,8 @@ def instances(fns, Rs, ts, ss, k=4):
     def fn(p):
         if len(p) == 0:
             return np.zeros(0)
-        out, bound = evalk(p, kk)
-        if kk < n:
-            # rule: the k-th candidate's bound may undercut the exact value near crowded copies; those points are
-            # re-evaluated against every copy (using the bound there would draw phantom spheres)
-            amb = bound < np.minimum(out, .02 * rmax + 1e-9)
-            if amb.any():
-                out[amb] = evalk(p[amb], n)[0]
-            out = np.where(amb, out, np.minimum(out, np.maximum(bound, 0) + 0 * out))
-        return out
+        # rule: crowded copies (a pile, 900 ivy leaves): retry ambiguous points with 4k candidates, never all
+        return safe_min(evalk, p, kk, n, rmax)
 
     def which(p):
         return _q(tree, p, 1)[1][:, 0]
@@ -296,12 +289,15 @@ class Baked:
     rule (speed): simulators query the same static obstacle tens of thousands of times; a 64^3 bake costs one
     batched evaluation and makes every later query a few array lookups."""
 
-    def __init__(self, fn, lo, hi, n=72):
+    def __init__(self, fn, lo, hi, n=72, smooth=0.0):
         self.lo, self.hi = np.asarray(lo, float), np.asarray(hi, float)
         self.n = n
         ax = [np.linspace(self.lo[j], self.hi[j], n) for j in range(3)]
         g = np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3)
         self.D = fn(g).reshape(n, n, n)
+        if smooth:
+            from scipy import ndimage
+            self.D = ndimage.gaussian_filter(self.D, smooth)
         self.h = (self.hi - self.lo) / (n - 1)
         self.G = np.stack(np.gradient(self.D, *self.h), -1)
         self.fn = fn

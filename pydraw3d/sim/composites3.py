@@ -67,7 +67,7 @@ class Reef:
             y = np.clip((R * np.sin(a)).astype(int), 0, Hf - 1)
             x = np.clip((Wf / 2 + R * np.cos(a)).astype(int), 0, Wf - 1)
             return np.stack([y, x], 1)
-        cells, par, _ = G.dla2d(sm, 1400, walkers=2500, seed=seed + 2, spawn=spawn, max_iter=5000)
+        cells, par, _ = G.dla2d(sm, 650, walkers=2500, seed=seed + 2, spawn=spawn, max_iter=5000)
         out["fan"] = (cells, par, Hf, Wf)
         return out
 
@@ -119,7 +119,7 @@ class Reef:
         s = .9 / Hf
         # rule: a sea fan is a tall flat fan: the half-disc DLA cluster is stretched upward (fans grow into the current)
         P3 = np.stack([(cells[:, 1] - Wf / 2) * s * .55 + .35, cells[:, 0] * s * 1.25 + .05, np.full(len(cells), .45)], 1)
-        rr = np.clip(G.pipe_radii(par, s * .45, 2.6), 0, s * 2.5)
+        rr = np.clip(G.pipe_radii(par, s * .3, 2.6), 0, s * 1.3)
         lines, radii = tree_tubes(P3, par, rr)
         out.append(Part(Fd.tubes(lines, radii, k=6), CORAL_COLS[2] if col is None else jitter(col, np.random.default_rng(2), .2), spec=.2, rough=.7))
         # rocks under it all
@@ -367,7 +367,7 @@ class Fx:
                             scale=.05, grow=.035, r0=.012, life=2.2)
             col = (245, 245, 250)
         else:
-            X, r, op = rise(n=420, T=7.0, seed=spec.get("seed", 0), buoy=.9, wind=(.35, 0, .05), spread=.12, turb=.5,
+            X, r, op = rise(n=420, T=7.0, seed=spec.get("seed", 0), buoy=.55, wind=(.9, 0, .05), spread=.12, turb=.5,
                             scale=.8, grow=.35, r0=.15, life=8.0)
             col = (150, 148, 150) if spec["fx"] == "smoke" else (60, 60, 64)
         # into the host's model frame (height 1 = host height)

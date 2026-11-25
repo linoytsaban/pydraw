@@ -72,7 +72,8 @@ def puffs(img, depth, X, r, op, col, proj, f_pix, sun=(-.5, .7, -.4), dens=1.0):
         lit[y0:y1, x0:x1] += w * sh
     a = 1 - np.exp(-acc * 1.4)
     L = np.where(acc > 1e-6, lit / np.maximum(acc, 1e-6), 1)
-    c = (np.asarray(col, float) / 255.0)[None, None, :] * (.55 + .6 * L[..., None])
+    lo_ = .85 if col[0] > 200 else .55   # rule: steam is lit through (bright), smoke absorbs (dark underside)
+    c = (np.asarray(col, float) / 255.0)[None, None, :] * (lo_ + (1.15 - lo_) * L[..., None])
     return img * (1 - a[..., None]) + np.clip(c, 0, 1) * a[..., None]
 
 
@@ -123,7 +124,7 @@ def post3d(img, depth, objs, scene, cam):
         res = KINDS["fx"].prepare(spec)["res"]
         q = res["X"]
         P = o.base + S.rot_y(q * o.scale, o.yaw)
-        out = puffs(out, depth, P, res["r"] * o.scale, res["op"], res["col"], proj, f_pix, dens=.8 if spec["fx"] == "steam" else 1.8)
+        out = puffs(out, depth, P, res["r"] * o.scale, res["op"], res["col"], proj, f_pix, dens=.55 if spec["fx"] == "steam" else 1.8)
     if want_bolt:
         core, glow, glow2 = bolt_layer(n, seed=int(scene.get("seed", 0)))
         sky = ~np.isfinite(depth) | (depth > np.nanpercentile(np.where(np.isfinite(depth), depth, np.nan), 90) if np.isfinite(depth).any() else True)

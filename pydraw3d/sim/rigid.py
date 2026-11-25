@@ -39,10 +39,19 @@ def settle_spheres(radii, source, static=None, seed=0, steps=900, dt=1 / 240., i
     rmax = float(r.max())
     quiet = 0
     for step in range(steps):
+        cand = None
         if nxt < n and step % interval == 0:
+            for _try in range(6):
+                cand = source(nxt, rng)
+                if lift or not live.any() or (np.linalg.norm(x[live] - cand, axis=1) >= 2.05 * rmax).all():
+                    break
+                cand = None if _try < 5 or step < interval * (nxt + 1) * 3 else cand
+        if cand is not None:
             # rule: release the next thing from the source (a hand dropping fruit, a basket mouth) once the last
             # one has moved away, so they arrive one by one and pile up
-            x[nxt] = source(nxt, rng)
+            # rule: (spill) wait until the mouth is clear: a release into a neighbour would be flung out by
+            # the overlap correction
+            x[nxt] = cand
             if live.any() and lift:
                 # rule: things are let go just above what has already piled up below the source
                 near = np.linalg.norm((x[live] - x[nxt])[:, [0, 2]], axis=1) < 3 * rmax
@@ -93,6 +102,9 @@ def settle_spheres(radii, source, static=None, seed=0, steps=900, dt=1 / 240., i
         # which is what lets a heap keep a slope instead of spreading into a single layer
         vn[contact] *= (1 - mu * .5)
         vn *= .998
+        # rule: position corrections must not turn into launch speeds (cap at a free fall of ~10 cm)
+        sp = np.linalg.norm(vn, axis=1)
+        vn[sp > 1.4] *= (1.4 / sp[sp > 1.4])[:, None]
         x[idx], v[idx] = xp, vn
         if nxt >= n:
             ke = float((vn ** 2).sum(1).max())
