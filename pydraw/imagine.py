@@ -776,6 +776,8 @@ def _surreal_scale(scene, trace):
         from .understanding import _attrs
         if others:
             hmax = max(CONCEPTS[o["concept"]]["height"] * o.get("size", 1) for o in others)
+            if hmax >= 8:
+                continue   # rule: next to a tower / lighthouse the layout's own size compression already reads as giant
             target = max(GIANT_WORDS[gw] * .6, 2.5 * hmax if hmax < 8 else 1.2 * hmax)
             for o in others:
                 _attrs(o)["fixed_scale"] = True
