@@ -430,7 +430,13 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         objs[-1].inst = it
         trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
     camd = None
-    if KX.get("cam", "1") == "1" and objs:
+    import re as _re
+    _framing = bool(_re.search(r"close[- ]?up|portrait|macro|wide shot|establishing|aerial|from above|top view|bird'?s[- ]eye|from below|low angle|high angle|isometric|eye level", text.lower()))
+    _single = len(scene["entities"]) == 1 and scene["entities"][0].get("count", 1) == 1
+    # rule: the director takes over only where it measurably helped by eye (framing words, a single subject); plain
+    # multi-object scenes keep the layout's camera (the director could only shrink spread-out groups)
+    _cam_on = KX.get("cam", "auto") == "1" or (KX.get("cam", "auto") == "auto" and (_framing or _single))
+    if _cam_on and objs:
         # rule: a director of photography picks the shot, composes by search and places the key light (pydraw3d/camera.py)
         from . import camera as _camera
         camd = _camera.direct(text, scene, objs, place, tod, upm, R, seed, trace)
