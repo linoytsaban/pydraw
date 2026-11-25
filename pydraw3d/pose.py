@@ -146,6 +146,7 @@ class Model(list):
     aspect = None
     height = 1.0
     anchors = None
+    fit_width = False   # True: the 3D placement shrinks the model to the layout box width (its pose made it wider)
 
     @classmethod
     def of(cls, parts, aspect=None, height=1.0, anchors=None):

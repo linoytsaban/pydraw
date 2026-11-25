@@ -31,7 +31,6 @@ def prepare(insts, scene, trace):
     for it in insts:
         e = ents[it.ent] if isinstance(it.ent, int) and it.ent < len(ents) else {}
         it.entity = e
-        a = (getattr(it, "attrs", None) or {})
         if getattr(it, "riding", False):
             it.pose3d = "ride"
     # rule: an animal "holding" a thing too big for the layout's paw rule (a stick, a key in a beak) still carries it
@@ -56,6 +55,8 @@ def prepare(insts, scene, trace):
         o.held_by, o.bound, o.rel = s_, h_, "on"
         h_.holding = o.concept
         trace.append("3d: %s carries %s" % (h_.concept, o.concept))
+    for it in insts:
+        a = (getattr(it, "attrs", None) or {})
         # rule: the one being chased runs away from the chaser (same heading, both running)
         fl = a.get("flee_from")
         if fl is not None and fl in by_ent and by_ent[fl] and hasattr(it, "x") and hasattr(by_ent[fl][0], "x"):
@@ -63,6 +64,12 @@ def prepare(insts, scene, trace):
             it.facing = "right" if it.x > ch.x else "left"
             ch.facing = it.facing
             trace.append("3d: %s flees from %s (both face %s)" % (it.concept, ch.concept, it.facing))
+    # rule: a group moving together (two dogs racing, ducks swimming, a herd running) shares one heading
+    if scene.get("arrange") != "facing":
+        for k, grp in by_ent.items():
+            if len(grp) > 1 and pose_of(grp[0]) in ("run", "walk", "swim", "fly", "crawl", "jump"):
+                for o in grp[1:]:
+                    o.facing = grp[0].facing
 
 
 def model_for(it, e, entry, trace):

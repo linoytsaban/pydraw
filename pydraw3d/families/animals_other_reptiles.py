@@ -119,7 +119,11 @@ def f_snake(P, col, inst=None, _aspect_only=False):
     if _aspect_only:
         return asp
     from ..pose import Model
-    return Model.of(parts, aspect=asp) if sp else parts
+    if not sp:
+        return parts
+    m = Model.of(parts, aspect=asp)
+    m.fit_width = True   # a slithering snake is much wider than a coiled one: fit the layout box by width
+    return m
 
 
 _snake_aspect = make_aspect("snake")
