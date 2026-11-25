@@ -258,3 +258,95 @@ void pd_ambient_occ(const Scene *S, int64_t n, const double *P, const double *N,
         out[i] = pd_clip(1 - 3.0 * occ / scale / .03 / 5, 0, 1);
     }
 }
+
+/* ---------------------------------------------------------------- experimental: one-bounce diffuse global illumination
+ * For each surface point: K cosine-weighted hemisphere rays (a Fibonacci set rotated per pixel). A ray that escapes
+ * sees the sky radiance; a ray that hits a surface Q sees albedo(Q) x (sun x N.L x soft shadow + sky x (.5+.5 Ny)) plus
+ * the part's own emission. albedo(Q): the nearest part's base colour (no texture), the ground / wall / facade albedo
+ * for ids -1 / -3. Returns the average incoming radiance (= the Lambertian ambient term, replacing sky x AO + bounce). */
+static int part_argmin(const Scene *S, int64_t k, double px, double py, double pz) {
+    const double *o = S->objs + k * OS;
+    double sc = o[O_SC];
+    double lx = (px - o[O_BX]) / sc, ly = (py - o[O_BY]) / sc, lz = (pz - o[O_BZ]) / sc;
+    double qx = o[O_C] * lx + o[O_S] * lz, qy = ly, qz = -o[O_S] * lx + o[O_C] * lz;
+    int64_t p0 = (int64_t)o[O_P0], p1 = (int64_t)o[O_P1];
+    double best = 1e300; int64_t bj = p0;
+    for (int64_t j = p0; j < p1; j++) {
+        const double *pt = S->parts + j * PS;
+        if (pt[P_HASBOX] != 0 && box_dist(qx, qy, qz, pt + P_CX, pt + P_HX) > best) continue;
+        double e = eval_part((int)pt[P_FID], qx, qy, qz);
+        if (e < best) { best = e; bj = j; }
+    }
+    return (int)bj;
+}
+
+static double shadow1(const Scene *S, double px, double py, double pz, const double *L, double tmax, double scl, int64_t steps) {
+    double res = 1, t = .08 * scl;
+    for (int64_t s = 0; s < steps; s++) {
+        double d = scene_dist1(S, px + L[0] * t, py + L[1] * t, pz + L[2] * t, NULL, .4, NULL);
+        res = pd_min(res, pd_clip(6.0 * d / t, 0, 1));
+        t += pd_clip(d, .01 * scl, .3 * scl);
+        if (t > tmax || res < .003) break;
+    }
+    return pow(pd_clip(res, 0, 1), 1.5);
+}
+
+static inline double frac(double x) { return x - floor(x); }
+
+void pd_gi(const Scene *S, int64_t n, const double *P, const double *N, const int64_t *seed, int64_t K, const double *L,
+           const double *sun, const double *sky, const double *gnd, const double *fac, const double *palb, const double *pemit,
+           double scl, double tmax, int64_t steps, int64_t shsteps, double *out) {
+    #pragma omp parallel for schedule(dynamic, 16)
+    for (int64_t i = 0; i < n; i++) {
+        double nx = N[3 * i], ny = N[3 * i + 1], nz = N[3 * i + 2];
+        /* tangent frame */
+        double ax = fabs(nx) < .9 ? 1 : 0, ay = fabs(nx) < .9 ? 0 : 1, az = 0;
+        double tx = ay * nz - az * ny, ty = az * nx - ax * nz, tz = ax * ny - ay * nx;
+        double tl = sqrt(tx * tx + ty * ty + tz * tz); tx /= tl; ty /= tl; tz /= tl;
+        double bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
+        double r1 = pd_hash(seed[i], 11, 0, 0), r2 = pd_hash(seed[i], 23, 0, 0);
+        double ox = P[3 * i] + nx * 2e-3 * scl, oy = P[3 * i + 1] + ny * 2e-3 * scl, oz = P[3 * i + 2] + nz * 2e-3 * scl;
+        double acc[3] = {0, 0, 0};
+        for (int64_t s = 0; s < K; s++) {
+            double u1 = frac((s + .5) / K + r1), u2 = frac(s * 0.6180339887498949 + r2);
+            double rr = sqrt(u1), ph = 6.283185307179586 * u2;
+            double lx = rr * cos(ph), ly = rr * sin(ph), lz = sqrt(pd_max(1 - u1, 0));
+            double D[3] = {tx * lx + bx * ly + nx * lz, ty * lx + by * ly + ny * lz, tz * lx + bz * ly + nz * lz};
+            double t = .01 * scl;
+            int hit = 0;
+            int64_t id = -1;
+            for (int64_t k = 0; k < steps; k++) {
+                double d = scene_dist1(S, ox + D[0] * t, oy + D[1] * t, oz + D[2] * t, D, .05, &id);
+                if (d < 1e-3 * scl + 1e-3 * t) { hit = 1; break; }
+                t += d * .9;
+                if (t > tmax) break;
+            }
+            if (!hit) {
+                for (int c = 0; c < 3; c++) acc[c] += sky[c];
+                continue;
+            }
+            double qx = ox + D[0] * t, qy = oy + D[1] * t, qz = oz + D[2] * t;
+            const double *alb = id >= 0 ? NULL : (id == -3 ? fac : gnd);
+            double em = 0;
+            if (id >= 0) {
+                int j = part_argmin(S, id, qx, qy, qz);
+                alb = palb + 3 * j;
+                em = pemit[j];
+            }
+            /* normal at Q */
+            static const double KK[4][3] = {{1, -1, -1}, {-1, -1, 1}, {-1, 1, -1}, {1, 1, 1}};
+            double e = 1e-3 * scl, mx = 0, my = 0, mz = 0;
+            for (int k = 0; k < 4; k++) {
+                double d = scene_dist1(S, qx + KK[k][0] * e, qy + KK[k][1] * e, qz + KK[k][2] * e, NULL, .05, NULL);
+                mx += KK[k][0] * d; my += KK[k][1] * d; mz += KK[k][2] * d;
+            }
+            double ml = pd_max(sqrt(mx * mx + my * my + mz * mz), 1e-9); mx /= ml; my /= ml; mz /= ml;
+            if (mx * D[0] + my * D[1] + mz * D[2] > 0) { mx = -mx; my = -my; mz = -mz; }
+            double dif = pd_max(mx * L[0] + my * L[1] + mz * L[2], 0);
+            double sh = dif > 0 ? shadow1(S, qx + mx * 2e-3 * scl, qy + my * 2e-3 * scl, qz + mz * 2e-3 * scl, L, tmax, scl, shsteps) : 0;
+            double skl = .5 + .5 * my;
+            for (int c = 0; c < 3; c++) acc[c] += alb[c] * (sun[c] * dif * sh + sky[c] * skl) + alb[c] * em * 2.2;
+        }
+        for (int c = 0; c < 3; c++) out[3 * i + c] = acc[c] / K;
+    }
+}

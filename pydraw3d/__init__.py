@@ -33,6 +33,7 @@ STEP_K = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "").
 LIGHT = "light=0" not in _os.environ.get("PYDRAW3D_EXP", "")   # dev switch: light=0 = wave-10 materials (no glass/metal/sss)
 AO_MARGIN = 1.5 if not ACCEL else .3   # rule (speed): AO probes reach .15 x scale; parts farther than that cannot occlude
 _COMPILE = ["compile=1" in _os.environ.get("PYDRAW3D_EXP", "")]   # experimental: scene compiled to C (pydraw3d/compile/)
+_GI = [0]   # experimental (needs compile=1): gi=K one-bounce path-traced diffuse light (pydraw3d/compile/gi.py)
 
 
 def _ck(scene):
@@ -448,6 +449,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         KX.setdefault(k_, v_)
     fogk = float(KX.get("fog", 1.0))
     _COMPILE[0] = KX.get("compile", "0") == "1"
+    _GI[0] = int(KX.get("gi", 0)) if _COMPILE[0] else 0
     if _COMPILE[0]:
         from . import compile as _cmp
         _cmp.LOG.clear()
@@ -944,8 +946,16 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             shin = 2 / np.maximum(rough, .03) ** 2
             spc = spec * np.clip(N @ L, 0, 1) ** 0 * np.clip((N * H).sum(-1), 0, 1) ** shin * (shin + 8) / 60 * sha
             fres = spec * (1 - np.clip(-(N * D[hi]).sum(-1), 0, 1)) ** 5
-            light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
-                     + bounce_c * (bounce * ao)[:, None])
+            _gk = _ck(sc) if (_GI[0] and O_ is None and world is None) else None
+            if _gk is not None:
+                # experimental: path-traced one-bounce diffuse light replaces sky x AO + bounce (pydraw3d/compile/gi.py)
+                from .compile import gi as _gi
+                light = sunc * sun_i * (dif * sha)[:, None] + _gi.indirect(
+                    _gk, Ph, N, ids, t[hi], pix[hi] if pix is not None else None, xsf[hi], ysf[hi], _GI[0], L, sunc * sun_i,
+                    (zen * .6 + hor * .4) * amb, _gi.ground_albedo(place, studio, back if studio else None, GROUNDS, lin), scl, zfar * .5, R)
+            else:
+                light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
+                         + bounce_c * (bounce * ao)[:, None])
             if lights:
                 light = light + _light.point_lights(sc, lights, Ph, N, ids, scl, lgain)
             if fl is not None and fl.any:

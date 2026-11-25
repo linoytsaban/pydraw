@@ -95,6 +95,7 @@ def _build(src):
     lib.pd_normals.argtypes = [V, I, V, V, V]
     lib.pd_soft_shadow.argtypes = [V, I, V, V, D, D, D, I, D, D, V]
     lib.pd_ambient_occ.argtypes = [V, I, V, V, D, D, V]
+    lib.pd_gi.argtypes = [V, I, V, V, V, I, V, V, V, V, V, V, V, D, D, I, I, V]
     _LIBS[h] = lib
     return lib, h, dt
 
@@ -157,7 +158,7 @@ class CompiledScene:
         self.lib, self.hash, self.compile_s = _build(src)
         # ---- tables
         ot = np.zeros((len(objs), OS_))
-        prows = []
+        prows, palb, pemit = [], [], []
         for k, o in enumerate(objs):
             c, s = np.cos(-o.yaw), np.sin(-o.yaw)
             ot[k, 0:3] = o.base
@@ -186,9 +187,13 @@ class CompiledScene:
                     r[3:6] = (lo + hi) * .5
                     r[6:9] = (hi - lo) * .5
                 prows.append(r)
+                palb.append((np.asarray(pt.color, float) / 255.0) ** 2.2)
+                pemit.append(float(getattr(pt, "emit", 0) or 0))
             ot[k, 19] = len(prows)
         self.ot = _f64c(ot)
         self.pt = _f64c(np.array(prows) if prows else np.zeros((1, PS_)))
+        self.palb = _f64c(np.array(palb) if palb else np.zeros((1, 3)))
+        self.pemit = _f64c(np.array(pemit) if pemit else np.zeros(1))
         sp = np.zeros(SP_N)
         sp[0] = 1.0 if scene.ground else 0.0
         if scene.backdrop_z is not None:
@@ -291,6 +296,17 @@ class CompiledScene:
         out = np.empty(len(P))
         self.lib.pd_soft_shadow(self.Sp, len(P), _ptr(P), _ptr(_f64c(L)), float(tmax), float(scl), float(k), int(steps),
                                 float(margin), float(grow), _ptr(out))
+        return out
+
+    def gi(self, P, N, seeds, K, L, sun, sky, gnd, fac, scl, tmax, steps=96, shsteps=24):
+        """one-bounce diffuse indirect light (average incoming radiance per point, (n, 3)); see runtime.c pd_gi"""
+        self.set_skip()
+        P, N = _f64c(P), _f64c(N)
+        sd = np.ascontiguousarray(seeds, np.int64)
+        out = np.empty((len(P), 3))
+        self.lib.pd_gi(self.Sp, len(P), _ptr(P), _ptr(N), _ptr(sd), int(K), _ptr(_f64c(L)), _ptr(_f64c(sun)), _ptr(_f64c(sky)),
+                       _ptr(_f64c(gnd)), _ptr(_f64c(fac)), _ptr(self.palb), _ptr(self.pemit), float(scl), float(tmax), int(steps),
+                       int(shsteps), _ptr(out))
         return out
 
     def ambient_occ(self, P, N, scale, margin):
