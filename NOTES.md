@@ -355,3 +355,42 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   thing's wall-hung flag is cleared and a defaulted room becomes a field.
 - character2d: a held mug sits at the chest unless the action is drink (at the mouth it hid the bear's face);
   capes flare wider behind the body and show a collar + clasp in front.
+## night 2026-11-25/26 pixel round 1: light that tells the time, atmosphere (pydraw/atmos.py, pixel renderer only)
+- new pydraw/atmos.py, run from scenes.weather after all objects are drawn, before the grade (cv.ss == 1 only).
+  Knob atmos=0 turns all of it off (craft=0 too); per rule: cast, reflect, glitter, moonlit, nightwin, fog2, rain2,
+  snowcap, wind. compose.draw records cv.id_inst[id] = instance (ground_y, pose) for these passes.
+- cast: long sunset shadows (and faint moon shadows at night, clear weather): each grounded object's silhouette is
+  projected onto the ground away from the sun by inverse mapping (no holes), flattened (b=.3), violet-tinted.
+- reflect + glitter: things floating on / standing at the water are mirrored into it (ripple rows dropped every 4th
+  row, 1px sine wobble, fading); a sun / moon path of short dashes under the light (night + sunset). scenes.water /
+  beach record ctx.water_rows.
+- moonlit + nightwin: at night (outdoors, not a grim mood) buildings' windows light warm (mood.glow_find forced on)
+  with a pool of light on the ground; then every other object is cooled to moonlight. The cooling runs right after
+  the cel bands in pixelart.finish (moonlit_late): before them, a roof's low-contrast noise split into camouflage.
+- fog2 (weather fog): density in 3 flat layers with wavy edges + 2-4 drifting wisps; objects fogged by depth (from
+  their ground y) in quarter steps, near scenery (framing pines, ctx.near_bg) almost clear. Replaces the per-row band
+  that posterised into stripes. mood._fog_hint (mistfog=0): "misty / foggy" outdoors = fog weather in pixel art.
+- rain2: two depth layers of streaks, splash crowns on the ground and on object tops, 2-4 puddles holding the sky,
+  wet ground 10% darker. snowcap: 1-2 px snow on flat-ish top edges of non-organic objects in snowy scenes;
+  snowground: "snowy forest / field / mountains" get snow drifts instead of grass (no tufts / flowers on snow).
+- wind (windy breezy blustery gusty): gust lines with a curl + blowing leaves; mood lexicon: these words map to a new
+  "breezy" profile (WordNet had windy -> stormy -> rain; critic P1).
+- sky: moon2 = flat pale crescent with two maria inside one tight glow ring (the old moon was night-shaded into a
+  dark grey ring); sun2 = one glow ring in pixel art (four faint rings snapped into four big stepped discs).
+  nightpeaks: night mountain ranges are dark violet silhouettes (same-tone rock left snowcaps floating).
+  pines2: framing pines with saw-tooth tiers, lit edge (moonlit at night), snow when snowy; thunder: "thunderstorm"
+  draws its lightning. mood._night_hint (moonnight=0): a moon / stars entity or word without a named time -> night.
+  nightvig: mood vignette x.45 at night.
+- sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_r1_pairs.png (20 prompts, before = d9e8909 | after, seed 0).
+- also in round 1: flatwall (pixel interior walls drop the faint fbm paint texture that posterised into grey cloud
+  smudges, critic P3); wetrefl (rain on a street / alley / rooftop...: the pavement mirrors the facades near the
+  horizon and lit windows smear into thin warm vertical streaks at night); goldrim (sunset: the 1px sun-side rim is
+  warm orange at 1.8x strength); rays (forest by day / sunset: 3-5 flat pale sun shafts fanning from the sun over the
+  background, two alpha steps); skydither (sky band edges interlock in a one-row checker, the hand-dithered
+  gradient step; only long flat edges on background above the horizon). Parse regress 612/613 (the known book-pile change only).
+- after critic review: moonlight cools creatures more gently (owl went black on navy); moonkeep: a named moon whose
+  entity is mostly hidden gets the sky's full moon drawn (owl case is a layout bug: the moon is drawn ON the owl's
+  belly, routed to scene); nightfloor (mood.grade_px, dark moods at night): sky / ground keep a navy floor and the
+  framing pines are drawn near-black, so they read as silhouettes (critic P2 "rectangle" = black pines on black sky);
+  storm: thunderstorm / storm / stormy / tempest by day = dark slate sky + dark clouds, and the simulated DBM bolt
+  (physics2.draw_bolt) instead of the zigzag (critic P9). P10 harvest moon -> night via _night_hint.

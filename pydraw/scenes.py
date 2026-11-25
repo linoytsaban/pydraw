@@ -10,8 +10,15 @@ HORIZON = {"court": .42, "studio": .58, "space": .62, "moon": .58, "underwater":
 INDOOR = {"studio", "table", "room", "kitchen", "bathroom", "bedroom", "office"}
 
 
+def _storm(scene):
+    from .atmos import stormy
+    return stormy(scene)
+
+
 def sky_colors(scene):
     t, p, w = scene["time"], scene["place"], scene.get("weather")
+    if w == "rain" and t == "day" and _storm(scene):
+        return (56, 62, 80), (126, 132, 146)   # rule (night pixel round 3): a storm sky is dark slate, not drizzle grey
     if p == "volcanic":   # rule: volcanic skies are ash-laden: smoky orange by day, blood red at sunset, ember-lit at night
         return {"day": ((120, 108, 108), (222, 164, 112)), "sunset": ((60, 30, 52), (232, 96, 52)), "night": ((14, 8, 18), (92, 34, 26))}[t]
     if t == "night":
@@ -60,6 +67,8 @@ def glint(scene):
 def cloud_palette(scene):
     """rule: clouds are three flat tones (light rim, body, shadowed belly) tinted by the time of day."""
     t, w = scene["time"], scene.get("weather")
+    if w == "rain" and t == "day" and _storm(scene):
+        return (156, 160, 172), (112, 118, 134), (74, 80, 98)
     if w == "rain" or (scene["place"] == "snow" and t == "day") or w == "fog":
         return (205, 208, 216), (178, 183, 196), (140, 146, 162)
     if t == "sunset":
@@ -124,15 +133,30 @@ def draw_sky(cv, ctx, scene, rng, trace):
         cv.rows(y0 - H * .06, y0 + 2, lambda x, y: mix(sky_at(scene, y, y0), (90, 96, 150), .25 * (1 - (y0 - y) / (H * .06))))
         if not any(e["concept"] in ("full moon", "crescent moon", "planet") for e in scene.get("entities", [])):
             # rule: the sky's own moon is skipped when the prompt names a moon (no double moons)
-            for r, a in ((.11, .06), (.08, .1)):
-                cv.ellipse(sx, sy, H * r, H * r, (225, 232, 255), alpha=a)
-            lit_ellipse(cv, ctx.L, sx, sy, H * .045, H * .045, (248, 246, 228))
-            cv.ellipse(sx + H * .022, sy - H * .012, H * .04, H * .04, sky_at(scene, sy, y0))
+            from .atmos import on as _aon
+            if _aon("moon2"):
+                # rule (night pixel round 3): the moon is the brightest thing in the sky - a flat pale crescent
+                # with two faint maria, inside one tight glow ring (the old moon was night-shaded to a grey ring)
+                R = H * .045
+                cv.fill(lambda x, y: R * 1.05 < math.hypot(x - sx, y - sy) < R * 1.6, (sx - 2 * R, sy - 2 * R, sx + 2 * R, sy + 2 * R),
+                        (150, 165, 215), alpha=.16)
+                cv.ellipse(sx, sy, R, R, (246, 240, 212))
+                cv.ellipse(sx - R * .35, sy + R * .2, R * .26, R * .22, (226, 218, 194))
+                cv.ellipse(sx - R * .05, sy - R * .4, R * .17, R * .14, (226, 218, 194))
+                cv.ellipse(sx + R * .5, sy - R * .27, R * .9, R * .9, lambda x, y: sky_at(scene, y, y0))
+            else:
+                for r, a in ((.11, .06), (.08, .1)):
+                    cv.ellipse(sx, sy, H * r, H * r, (225, 232, 255), alpha=a)
+                lit_ellipse(cv, ctx.L, sx, sy, H * .045, H * .045, (248, 246, 228))
+                cv.ellipse(sx + H * .022, sy - H * .012, H * .04, H * .04, sky_at(scene, sy, y0))
         trace.append("scene: night sky -> stars + crescent moon")
     elif not overcast:
         sun_c = (255, 246, 205) if scene["time"] == "day" else (255, 214, 140)
         # rule: the sun's glow is several faint rings, not one hard halo
-        for r, a in ((.2, .05), (.15, .07), (.11, .1), (.085, .14)):
+        from .atmos import on as _aon
+        # rule (night pixel round 3, sun2): in pixel art the glow is one tight ring - four faint rings snapped into
+        # four big stepped discs
+        for r, a in (((.092, .2),) if cv.ss == 1 and _aon("sun2") else ((.2, .05), (.15, .07), (.11, .1), (.085, .14))):
             cv.ellipse(sx, sy, H * r, H * r, sun_c, alpha=a)
         cv.ellipse(sx, sy, H * .065, H * .065, sun_c)
         if scene["time"] == "sunset":
@@ -224,11 +248,16 @@ def field(cv, ctx, scene, rng, trace):
     hills(cv, ctx, rng, mix(g, (70, 110, 150), .3), layers=((-.08, .05, .42),))
     treeline(cv, ctx, rng, (160, 110, 50) if autumn else (45, 95, 60), y0 - H * .045, H * .03, .3)
     hills(cv, ctx, rng, g, layers=((-.022, .022, .2), (-.006, .016, .06)))
-    ground_plane(cv, ctx, (60, 112, 46) if not autumn else (120, 110, 50), (125, 180, 84) if not autumn else (175, 160, 80), grain=.25)
+    from .atmos import on as _aon, snowy as _snowy
+    if _snowy(scene) and _aon("snowground"):
+        snow_ground(cv, ctx)   # rule (night pixel round 3): a snowy field is snow, not grass
+    else:
+        ground_plane(cv, ctx, (60, 112, 46) if not autumn else (120, 110, 50), (125, 180, 84) if not autumn else (175, 160, 80), grain=.25)
     trace.append("scene: field -> sky, layered hills, distant woods, grass")
 
 
 def mountains(cv, ctx, scene, rng, trace):
+    from .atmos import on as _aon_m
     draw_sky(cv, ctx, scene, rng, trace)
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     sd = 1 if ctx.sun[0] < W / 2 else -1      # shadow side (+1 = right faces are in shade)
@@ -247,9 +276,14 @@ def mountains(cv, ctx, scene, rng, trace):
             pts.append(v)
         pts.append(peaks[-1])
         rock = L.ground(mix((105, 100, 125), ctx.haze_color, hz))
+        nk = 1.0
+        if scene["time"] == "night" and _aon_m("nightpeaks"):
+            # rule (night pixel round 3): night ranges are dark violet silhouettes, clearly darker than the horizon
+            # glow (same-tone rock merged into the sky and left the snowcaps floating as triangles)
+            rock, nk = ((26, 24, 44) if layer == 0 else (17, 15, 30)), .7
         cv.poly(pts + [(W * 1.1, y0 + 2), (-W * .1, y0 + 2)], rock)
         # rule: every peak has a lit face and a shaded face (one light source), which is what makes ranges read as 3D
-        shade = L.ground(mix((70, 68, 100), ctx.haze_color, hz))
+        shade = scale(rock, nk) if nk != 1.0 else L.ground(mix((70, 68, 100), ctx.haze_color, hz))
         for i, (px_, py_) in enumerate(peaks):
             j = i if sd > 0 else i - 1
             if 0 <= j < len(valleys):
@@ -264,8 +298,13 @@ def mountains(cv, ctx, scene, rng, trace):
             cv.poly(cap, snow_c)
             half = [(px_, py_), (px_ + sd * sh * .7, py_ + sh), (px_ + sd * sh * .3, py_ + sh * .78), (px_ + sd * sh * .05, py_ + sh * 1.0)]
             cv.poly(half, snow_s)
-    hills(cv, ctx, rng, (90, 140, 80), layers=((-.01, .02, .25),))
-    ground_plane(cv, ctx, (60, 110, 48), (120, 170, 84), grain=.25)
+    from .atmos import on as _aon, snowy as _snowy
+    if _snowy(scene) and _aon("snowground"):
+        hills(cv, ctx, rng, (225, 232, 245), layers=((-.01, .02, .25),))
+        snow_ground(cv, ctx)
+    else:
+        hills(cv, ctx, rng, (90, 140, 80), layers=((-.01, .02, .25),))
+        ground_plane(cv, ctx, (60, 110, 48), (120, 170, 84), grain=.25)
     trace.append("scene: mountains -> two shaded ranges with snowcaps")
 
 
@@ -285,19 +324,86 @@ def forest(cv, ctx, scene, rng, trace):
             cv.poly([(x, y0 - h), (x + sd * h * .22, y0 + 2), (x + sd * h * .06, y0 + 2)], lit)
             x += h * rng.uniform(.16, .26)
         cv.rows(y0 - H * .02 * (layer + 1), y0 + 2, lambda x, y, col=col: col)
-    ground_plane(cv, ctx, (50, 90, 40), (95, 140, 65), grain=.25)
+    from .atmos import on as _aon, snowy as _snowy
+    sn = _snowy(scene) and _aon("snowground")
+    if sn:
+        snow_ground(cv, ctx)
+    else:
+        ground_plane(cv, ctx, (50, 90, 40), (95, 140, 65), grain=.25)
     # rule: "in a forest" frames the scene with big dark pines at both edges (you're among the trees)
     W_, H_, y0_, L_ = cv.w, cv.h, ctx.y0, ctx.L
-    for side in (0, 1):
-        tx = W_ * (.03 if side == 0 else .97)
-        th = H_ * .9
-        base = y0_ + (H_ - y0_) * .55
-        cv.capsule(tx, H_, tx, base - th * .2, W_ * .02, L_.ground((60, 45, 32)))
-        for k in range(4):
-            yb = base - th * (.15 + .2 * k)
-            half = W_ * (.15 - .025 * k)
-            cv.poly([(tx - half, yb), (tx, yb - th * .32), (tx + half, yb)], L_.ground(scale((30, 75, 42), 1 - .06 * k)))
+    if cv.ss == 1 and _aon("pines2"):
+        framing_pines(cv, ctx, scene, sn)
+    else:
+        for side in (0, 1):
+            tx = W_ * (.03 if side == 0 else .97)
+            th = H_ * .9
+            base = y0_ + (H_ - y0_) * .55
+            cv.capsule(tx, H_, tx, base - th * .2, W_ * .02, L_.ground((60, 45, 32)))
+            for k in range(4):
+                yb = base - th * (.15 + .2 * k)
+                half = W_ * (.15 - .025 * k)
+                cv.poly([(tx - half, yb), (tx, yb - th * .32), (tx + half, yb)], L_.ground(scale((30, 75, 42), 1 - .06 * k)))
     trace.append("scene: forest -> layered treeline, framing pines")
+
+
+def snow_ground(cv, ctx):
+    """snow drifts as the ground (shared by the snow setting and snowy forests / fields)"""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    shade = (186, 198, 228)
+
+    def drift(x, y):
+        t = (y - y0) / (H - y0)
+        r = math.sin((y - y0) / (H * (.035 + .07 * t)) + 2.2 * math.sin(x / W * 5 + 1))
+        return L.ground(mix((250, 251, 255), shade, .2 + .6 * max(0, r) * (.4 + .6 * t) - .1 * t))
+    cv.poly([(0, y0 + 1), (W, y0 - 1), (W, H), (0, H)], drift)
+
+
+def framing_pines(cv, ctx, scene, snowy=False):
+    """rule (night pixel round 3, pines2): the framing pines at the edges are drawn like pixel-art trees - stacked
+    tiers with drooping saw-tooth branch tips, a lit edge toward the light, a dark trunk, snow on the tiers when the
+    scene is snowy. Their pixels are recorded in ctx.near_bg (near scenery: fog stays off them, no cast shadows)."""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    sd = 1 if ctx.sun[0] > W / 2 else -1
+    cv.cur_id = -7
+    for side in (0, 1):
+        tx = W * (.02 if side == 0 else .98)
+        base = y0 + (H - y0) * .62
+        th = H * .95
+        lit_side = (sd > 0) == (side == 0)   # the inner edge faces the light when the light is across the frame
+        cv.poly([(tx - W * .018, H), (tx - W * .014, base - th * .3), (tx + W * .014, base - th * .3), (tx + W * .018, H)],
+                L.ground((58, 42, 34)))
+        n = 5
+        for k in range(n):
+            yb = base - th * (.1 + .16 * k)
+            ytop = yb - th * .24
+            half = W * (.17 - .026 * k)
+            body = L.ground(scale((30, 72, 44), 1 - .05 * k)) if scene["time"] != "night" else (9, 12, 18)
+            teeth = 4 + (n - k) // 2
+            pts = [(tx, ytop)]
+            for j in range(teeth, -teeth - 1, -1):   # saw-tooth bottom edge, right to left; tips droop outward
+                f = j / teeth
+                pts.append((tx + half * f, yb - (u * 2.2 if j % 2 else 0) + abs(f) * u * 1.5))
+            cv.poly(pts, body)
+            # lit edge: a thin band along the upper slope on the side facing the light
+            s_ = 1 if (side == 0) == (sd > 0) else -1
+            edge = scale((62, 112, 70), 1 - .05 * k)
+            if scene["time"] == "night":
+                edge = (44, 60, 78)   # moonlight catches the edge of the tiers, so the trees read against the dark
+            cv.poly([(tx, ytop), (tx + s_ * half, yb + u), (tx + s_ * half * .82, yb + u), (tx + s_ * u * .5, ytop + u * 3)],
+                    L.ground(edge) if scene["time"] != "night" else edge)
+            if snowy:
+                cv.poly([(tx, ytop), (tx + half * .55, ytop + (yb - ytop) * .55), (tx + half * .2, ytop + (yb - ytop) * .45),
+                         (tx - half * .2, ytop + (yb - ytop) * .5), (tx - half * .55, ytop + (yb - ytop) * .55)], (236, 242, 252))
+    cv.cur_id = None
+    import numpy as _np
+    I = _np.asarray(cv.ids)
+    ctx.near_bg = cv.near_bg = I == -7
+    for row in cv.ids:
+        for x, v in enumerate(row):
+            if v == -7:
+                row[x] = 0
 
 
 def snow(cv, ctx, scene, rng, trace):
@@ -361,6 +467,7 @@ def beach(cv, ctx, scene, rng, trace, insts=()):
         # rule: things standing on the beach stand on sand, so the waterline goes above the highest foot
         shore = max(y0 + (H - y0) * .05, min(y0 + (H - y0) * .2, min(feet) - (H - y0) * .12))
     ctx.shore = shore
+    ctx.water_rows = (y0 + 2 * H / 128 + 1, shore - 3 * H / 128)   # read by atmos (reflections, sun path)
     u = H / 128
     top, hor = sky_colors(scene)
     deep = mix((30, 92, 160), top, .2)
@@ -424,6 +531,7 @@ def water(cv, ctx, scene, rng, trace, insts=()):
     if _ptex_ripple:
         pixeltex.ripples(cv, ctx, scene, rng, trace, y0 + 1 + H * .025, H, glint(scene), int(50 * W / 256))
     ctx.waterline = True
+    ctx.water_rows = (y0 + 1, H)   # read by atmos (reflections, moon path)
     # rule: things that can't float stand on a near bank, so a dog by a boat isn't wading
     landlubbers = [it for it in insts if it.info.get("setting") not in ("water", "underwater") and it.pose != "flying" and it.rel != "on"]
     if landlubbers:
@@ -432,6 +540,7 @@ def water(cv, ctx, scene, rng, trace, insts=()):
         pts = [(x, bank + u * (1.5 * math.sin(x / W * 13 + 1) + .8 * math.sin(x / W * 31))) for x in range(0, W + 4, max(1, W // 64))]
         cv.poly(pts + [(W, H), (0, H)], lambda x, y: L.ground(mix((130, 170, 80), (70, 115, 50), (y - bank) / (H - bank) + fbm(x * .1 * 128 / H, y * .1 * 128 / H, 3) * .3)))
         cv.poly(pts + [(W, bank + 2 * u), (0, bank + 2 * u)], L.ground((200, 185, 140)), alpha=.8)
+        ctx.water_rows = (y0 + 1, bank)
         trace.append("scene: water -> near bank for things that can't float")
     trace.append("scene: water -> far shore, ripples")
 
@@ -572,7 +681,7 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
     # near the window by day (or round a warm lamp pool at night) so the back plane has a light source
     def wallc(x, y):
         glow = (.06 - .1 * abs(x - wcx) / W) if not night else (.14 - .25 * abs(x - lampx) / W)
-        v = .94 + .04 * (y / y0) + max(-.03, glow) + .03 * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 13) - .5)
+        v = .94 + .04 * (y / y0) + max(-.03, glow) + .03 * _wt(cv) * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 13) - .5)
         if kind == "bedroom" and (x % stripe) < W * .02:   # wallpaper stripes
             v *= .94
         return scale(wall, k * v)
@@ -686,7 +795,7 @@ def table(cv, ctx, scene, rng, trace):
 
     # rule: the wall is flat paint lit a little from the window side, and darkens just above the table (contact shade)
     def wallc(x, y):
-        v = .93 + .05 * (y / y0) + .05 - .1 * abs(x - lsx) / W + .03 * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 13) - .5)
+        v = .93 + .05 * (y / y0) + .05 - .1 * abs(x - lsx) / W + .03 * _wt(cv) * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 13) - .5)
         v -= .08 * max(0, 1 - (y0 - y) / (H * .05))
         return scale(wall, k * v)
     cv.rows(0, y0, wallc)
@@ -993,6 +1102,16 @@ SCENES["court"] = court
 from .shading import _hash
 
 
+def _wt(cv):
+    """rule (night pixel round 3, flatwall): pixel-art walls are flat paint - the faint fbm paint texture posterised
+    into big grey cloud smudges on the back wall (critic P3)"""
+    if getattr(cv, "ss", 2) == 1:
+        from .atmos import on
+        if on("flatwall"):
+            return 0.0
+    return 1.0
+
+
 def _has(scene, *names):
     """True when the prompt names one of these things itself (then the background must not add more of them)."""
     for e in scene.get("entities", []):
@@ -1153,7 +1272,7 @@ def restaurant(cv, ctx, scene, rng, trace):
             g += q if q > 0 else 0
         return g
     cv.rows(0, y0, lambda x, y: scale(wall, k * (.84 + (.2 if night else .1) * glow(x, y) + .05 * y / y0
-                                                + .03 * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 17) - .5))))
+                                                + .03 * _wt(cv) * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 17) - .5))))
     wy0 = y0 * .62
     panel = (96, 62, 42)
     pw = W * .125
@@ -1299,7 +1418,7 @@ def classroom(cv, ctx, scene, rng, trace):
     ctx.haze_color = (210, 210, 195)
     wall = rng.choice([(236, 230, 206), (206, 222, 200), (214, 222, 232)])
     sun_r = ctx.sun[0] > W / 2
-    cv.rows(0, y0, lambda x, y: scale(wall, k * (.95 + .04 * y / y0 + .02 * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 31) - .5))))
+    cv.rows(0, y0, lambda x, y: scale(wall, k * (.95 + .04 * y / y0 + .02 * _wt(cv) * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 31) - .5))))
     cv.rows(y0 * .7, y0, lambda x, y: scale(mix(wall, (120, 150, 150), .35), k))
     # rule: classroom = a big green chalkboard (wood frame, chalk tray, faint erased smudges, never any writing),
     # tall windows on the sun side, and a row of small desks along the back wall
@@ -2327,7 +2446,14 @@ def features(cv, ctx, scene, rng, trace):
             for a in range(14):
                 ang = a * math.pi * 2 / 14
                 cv.capsule(cx, cy, cx + math.cos(ang) * 8 * u, cy + math.sin(ang) * 8 * u, .45 * u, col, alpha=.85)
-    if "lightning" in fs and "lightning" in (scene.get("sim_fx") or []):
+    from . import atmos as _atm
+    if _atm.on("thunder") and _atm.toks(scene) & {"thunderstorm", "thunder", "thunderstorms"} and "lightning" not in fs \
+            and scene["place"] not in INDOOR | {"space", "underwater"}:
+        fs = list(fs) + ["lightning"]   # rule (night pixel round 3): a thunderstorm shows its (simulated) lightning
+        from .physics2 import draw_bolt
+        draw_bolt(cv, ctx, scene, rng, W, y0, u)
+        trace.append("scene: thunderstorm -> lightning bolt")
+    elif "lightning" in fs and "lightning" in (scene.get("sim_fx") or []):
         from .physics2 import draw_bolt   # wave 12: dielectric-breakdown lightning
         draw_bolt(cv, ctx, scene, rng, W, y0, u)
     elif "lightning" in fs:
@@ -2380,17 +2506,27 @@ def features(cv, ctx, scene, rng, trace):
 def weather(cv, ctx, scene, rng, trace):
     W, H = cv.w, cv.h
     u = H / 128
+    from . import atmos   # night pixel round 3: light + atmosphere passes (pixel renderer only; knob atmos=0)
+    st = atmos.pre(cv, ctx, scene, rng, trace)
+    kinds = set()
+    if st is not None:
+        if scene.get("weather") == "rain" and atmos.on("rain2"):
+            kinds.add("rain")
+        if scene.get("weather") == "fog" and atmos.on("fog2"):
+            kinds.add("fog")
+        if atmos.toks(scene) & atmos.WINDY and scene.get("weather") is None and scene["place"] not in INDOOR and atmos.on("wind"):
+            kinds.add("wind")
     if scene["place"] == "snow" or scene.get("weather") == "snow":
         for _ in range(int(W * H / (500 * u * u))):
             r = rng.choice([.5, .6, .8, 1.0]) * u
             cv.ellipse(rng.uniform(0, W), rng.uniform(0, H), r, r, (255, 255, 255), alpha=rng.uniform(.5, .9))
         trace.append("scene: falling snow")
-    if scene.get("weather") == "rain":
+    if scene.get("weather") == "rain" and "rain" not in kinds:
         for _ in range(int(W * H / (250 * u * u))):
             x, y = rng.uniform(0, W), rng.uniform(0, H)
             cv.capsule(x, y, x - 1.2 * u, y + 4 * u, .3 * u, (200, 210, 230), alpha=.45)
         trace.append("scene: rain streaks")
-    if scene.get("weather") == "fog":
+    if scene.get("weather") == "fog" and "fog" not in kinds:
         y0 = ctx.y0
         for y in range(H):
             a = max(0, .55 - abs(y - y0) / H * 1.2)
@@ -2400,4 +2536,5 @@ def weather(cv, ctx, scene, rng, trace):
                 for i in range(3):
                     p[i] += (215 - p[i]) * a
         trace.append("scene: fog band at the horizon")
-
+    if kinds:
+        atmos.post(cv, ctx, scene, rng, trace, st, kinds)

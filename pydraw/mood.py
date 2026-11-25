@@ -106,6 +106,8 @@ P = {
     "dignified": dict(sym=.8, cam=("low", .4), con=.3, sat=-.1, warm=.15),
     "cinematic": dict(con=.45, sat=-.05, warm=.15, vig=.4, fog=.2, time={"sunset": .4}),
     "dystopian_mood": dict(warm=-.3, tint=(150, 170, 150), sat=-.45, con=.5, fog=.5, glow=-.5),
+    # rule (night pixel round 3): windy = crisp, a little brighter; it is drawn as gusts, never as rain
+    "breezy": dict(con=.15, sat=.1, bright=.05),
 }
 
 # head words -> profile (and strength). The literal word list a director would use for each profile.
@@ -162,6 +164,7 @@ for _prof, _words in {
     "dignified": "dignified humble",
     "cinematic": "cinematic",
     "dystopian_mood": "bleakest",
+    "breezy": "windy breezy blustery gusty windswept",
 }.items():
     for _w in _words.split():
         LEX[_w.replace("_", " ")] = (_prof, 1.0)
@@ -479,10 +482,42 @@ def _explicit(scene, trace, text):
     return ex_time, ex_weather, ex_cam
 
 
+def _night_hint(scene, text, trace):
+    """rule (night pixel round 3, knob moonnight=0): a moon or stars in the picture mean night, unless the prompt
+    names its time ("an owl under a full moon" was drawn at noon with no moon)"""
+    from .pixelcraft import on
+    if not on("moonnight") or scene.get("time") == "night":
+        return
+    toks = set(re.findall(r"[a-z]+", text.lower()))
+    moon = any(e.get("concept") in ("full moon", "crescent moon", "moon") for e in scene.get("entities", ())) \
+        or bool(toks & {"moonlight", "moonlit", "starlit", "starry", "moonrise"}) or "under the stars" in text.lower()
+    if not moon:
+        return
+    from .understanding import SETTINGS
+    if "time=" in " ".join(trace) or any(SETTINGS.get(t, (None,))[0] == "time" for t in toks - {"moon", "moonlight", "stars", "starry"}):
+        return
+    scene["time"] = "night"
+    trace.append("mood: a moon / stars in the prompt -> night")
+
+
+def _fog_hint(scene, text, trace, renderer):
+    """rule (night pixel round 3, knob mistfog=0): "misty / foggy" outdoors is fog weather in pixel art (the parser
+    kept it only as a mood word, so the haze was a per-row band that posterised into stripes)"""
+    from .pixelcraft import on
+    if renderer != "pixel" or not on("mistfog") or scene.get("weather") or scene.get("place") in INDOOR | {"space", "underwater"}:
+        return
+    toks = set(re.findall(r"[a-z]+", text.lower()))
+    if toks & {"misty", "foggy", "fog", "mist", "fogbound", "hazy"}:
+        scene["weather"] = "fog"
+        trace.append("mood: misty / foggy -> fog weather")
+
+
 def apply(scene, text, trace, renderer="pixel"):
     """decide the mood's scene-level choices (time, weather, camera, framing, supporting objects) before layout,
     and store the grade recipe in scene['mood'] for the renderers' finishing passes. Returns the recipe or None."""
     import os
+    _night_hint(scene, text, trace)
+    _fog_hint(scene, text, trace, renderer)
     if os.environ.get("PYDRAW_MOOD", "1") == "0":
         return None
     m = compose_mood(text, renderer)
@@ -632,6 +667,11 @@ def grade_px(cv, scene, skip=(), y0=None):
     if scene.get("time") == "night":
         hz = tuple(c * .35 for c in hz)
     yh = y0 if y0 is not None else H * .5
+    from .pixelcraft import on as _on
+    floor = scene.get("time") == "night" and br < 0 and _on("nightfloor") and _on("atmos")
+    near = getattr(cv, "near_bg", None)   # near scenery (framing pines) stays out of the haze like a subject
+    if near is not None:
+        near = near.tolist()
     for y in range(H):
         row, idr = cv.px[y], cv.ids[y]
         fy = max(0.0, 1 - abs(y - yh) / (H * .45)) if fog else 0.0   # rule (pixel): mood fog thickens toward the horizon
@@ -651,14 +691,23 @@ def grade_px(cv, scene, skip=(), y0=None):
             r, g, b = (.5 + (r - .5) * con), (.5 + (g - .5) * con), (.5 + (b - .5) * con)
             r, g, b = max(0, r) ** gam, max(0, g) ** gam, max(0, b) ** gam
             if fog:
-                a = fog * fy * (.2 if obj else 1.0)   # rule: subjects stand in front of the haze, the distance sinks into it
+                a = fog * fy * (.2 if obj or (near is not None and near[y][x]) else 1.0)   # rule: subjects stand in front of the haze, the distance sinks into it
                 r += (hz[0] / 255 - r) * a
                 g += (hz[1] / 255 - g) * a
                 b += (hz[2] / 255 - b) * a
+            if floor and not obj and not (near is not None and near[y][x]):
+                l3 = .3 * r + .59 * g + .11 * b
+                if l3 < .14:   # rule (night pixel round 3, nightfloor): a dark night keeps a navy floor in the sky
+                    f_ = .7 * (1 - l3 / .14)   # and ground, so near silhouettes (framing pines) still read against it
+                    r += (.075 - r) * f_; g += (.085 - g) * f_; b += (.16 - b) * f_
             p[0], p[1], p[2] = min(255, r * 255), min(255, g * 255), min(255, b * 255)
     if m["vig"] > .05:
         # rule (pixel): a stepped vignette (3 flat rings) - smooth falloff would band into noise after the palette snap
         k = .32 * m["vig"]
+        from .pixelcraft import on as _on
+        if scene.get("time") == "night" and _on("nightvig"):
+            k *= .45   # rule (night pixel round 3): night is already dark at the edges; a full vignette crushed the
+            # frame to black with a hard stepped rectangle in the middle
         for y in range(H):
             row = cv.px[y]
             for x in range(W):
