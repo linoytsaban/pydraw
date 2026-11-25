@@ -453,6 +453,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         col = COLORS.get(cname) if cname in COLORS else CONCEPTS[it.concept].get("default_color")
         fn, aspect = MODELS.get(it.concept, (None, CONCEPTS[it.concept]["aspect"]))
         parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
+        if LIGHT and tod == "night":
+            _light.night_dress(parts, it.concept, fn)
         mat3 = _light.apply_materials(parts, fn, it.concept, e, cname, it, col) if LIGHT else None
         if mat3:
             trace.append("3d: %s rendered as %s" % (it.concept, mat3))
@@ -489,6 +491,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         zc_ = float(np.median([o.base[2] for o in objs])) if objs else 4 * cam
         street = (zc_ + 9.0 * upm, upm, seed)
     sc = Scene3D(objs, backdrop_z=wall_z, cove=(.35 * wall_z if place == "studio" else .0), street=street)
+    lights = _light.find_lights(objs) if LIGHT and tod in ("night", "sunset") and KX.get("plights", "1") == "1" else []
+    lgain = float(KX.get("lgain", .7)) * (1.0 if tod == "night" else .35)
+    if lights:
+        trace.append("3d: %d emissive point light(s) from %s" % (len(lights), ", ".join(sorted({objs[l[3]].name for l in lights}))))
     sc.glassy = {k for k, o in enumerate(objs) if any(getattr(pt, "glass", 0) for pt in o.parts)} if LIGHT else set()
 
     # ---- camera rays: principal point on the layout's horizon (built per pass below) ----
@@ -497,6 +503,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
 
     zen, hor, sunc, sun_i, amb = SKIES[tod]
     zen, hor, sunc = lin(zen), lin(hor), lin(sunc)
+    if LIGHT and tod == "night":
+        sun_i, amb = .35, .2   # rule: moonlight is dimmer, so lamps, fires and windows carry the picture
     if KX.get("warm", "0") == "1" and tod == "day":
         # rule: warm key / cool fill: a slightly golden sun against a bluer sky ambient reads as late-morning light
         sunc = lin((255, 232, 200)); zen = zen * np.array([.9, .95, 1.1])
@@ -516,6 +524,11 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         L = np.array([sx, .7, -.5]); L /= np.linalg.norm(L)
         sunc = lin((255, 246, 235))
         sun_i, amb = 2.4, 1.1
+        if tod == "night" and LIGHT:
+            # rule: a room at night is dark: dim walls, faint cool moonlight; its lamps, candles and screens light it
+            back = back * .16
+            hor, zen = back, back * .7
+            sunc, sun_i, amb = lin((150, 170, 225)), .35, .45
 
     floor_ref = lin((150, 102, 64)) if place == "table" else (lin((160, 118, 80)) if (studio and place != "studio") else (back if studio else hor))
     def bg(D, xsf, ysf, land=True):
@@ -588,7 +601,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                     frame = win & ((np.abs(np.abs(q[:, 0] - .9 * upm * np.sign(-L[0])) - .55 * upm) < .05 * upm) |
                                    (np.abs(q[:, 1] - .9 * upm) < .05 * upm) | (np.abs(q[:, 1] - 2.0 * upm) < .05 * upm) |
                                    (np.abs(q[:, 0] - .9 * upm * np.sign(-L[0])) < .025 * upm) | (np.abs(q[:, 1] - 1.45 * upm) < .025 * upm))
-                    a_[win] = lin((200, 225, 245)) * 3.0   # bright sky through the window (emissive-ish)
+                    a_[win] = lin((200, 225, 245)) * (3.0 if tod != "night" else .12)   # bright sky through the window (emissive-ish)
                     a_[frame] = lin((245, 245, 240))
                     alb[g] = a_
                     spec[g], rough[g] = np.where(wallm, .05, .35), np.where(wallm, .9, .35)
@@ -722,6 +735,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             fres = spec * (1 - np.clip(-(N * D[hi]).sum(-1), 0, 1)) ** 5
             light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
                      + lin((120, 110, 90)) * .25 * (bounce * ao)[:, None])
+            if lights:
+                light = light + _light.point_lights(sc, lights, Ph, N, ids, scl, lgain)
             if fl is not None and fl.any:
                 light = _light.sss_light(light, fl, N, L, sha, dif, alb, sunc, sun_i, (zen * .6 + hor * .4) * amb)
             c = alb * light + sunc[None, :] * spc[:, None] + hor[None, :] * fres[:, None] * .4 * ao[:, None]
@@ -821,6 +836,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         ss_eff = ss
 
     # ---- tone map, grade, output ----
+    if LIGHT and KX.get("lens", "1") == "1":
+        col = _light.lens(col, n, tod, float(KX.get("bloom", 1.0)), float(KX.get("vig", 1.0)), float(KX.get("grain", 0)), seed)
     out = aces(col * float(KX.get("expo", 1.1))) ** (1 / 2.2)
     sat, con = float(KX.get("sat", 1.0)), float(KX.get("con", 1.0))
     if sat != 1.0 or con != 1.0:

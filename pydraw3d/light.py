@@ -286,3 +286,111 @@ def studio_env(R, back, L, floor):
     env = env + np.array([.95, .97, 1.0])[None, :] * (np.clip((s2 - .965) / .01, 0, 1) * 2.0)[:, None]
     fl = np.clip(-up * 8, 0, 1)[:, None]
     return env * (1 - fl) + floor[None, :] * .55 * fl
+
+
+# ---------------- emissive objects light their surroundings ----------------
+SCREENS = ("tv", "laptop", "cell phone", "monitor", "computer", "television", "tablet", "phone", "smartphone")
+
+
+def night_dress(parts, concept, fn):
+    """rule (night): screens are switched on (glowing a cool blue-white) and house windows glow warm, so a night
+    scene has its own light sources"""
+    fam = getattr(fn, "family", None) or ""
+    for pt in parts:
+        c = np.asarray(pt.color, float)
+        blueish = c[2] > c[0] + 30 and c[2] > 150
+        if concept in SCREENS and pt.spec >= .99 and pt.rough <= .05 and blueish:
+            pt.emit, pt.color, pt.is_light = .42, np.array([110., 165., 255.]), True
+        elif (concept in ("house", "home", "cabin", "cottage") or fam == "building") and blueish and pt.spec >= .85:
+            pt.emit, pt.color = .8, np.array([255., 196., 110.])
+def find_lights(objs, max_lights=4):
+    """rule: every strongly emissive part (lamp bulb, candle flame, fire, lantern glass) is also a point light at the
+    centre of that part, coloured like it, as strong as the object is big. Returns [(pos, colour, power, obj index,
+    radius)] strongest first."""
+    from . import accel
+    out = []
+    for k, o in enumerate(objs):
+        if not hasattr(o, "pbox"):
+            accel.compute_bounds(o)
+        for j, pt in enumerate(o.parts):
+            e = float(getattr(pt, "emit", 0) or 0)
+            if (e < .55 and not getattr(pt, "is_light", False)) or getattr(o, "name", "") in ("house",):
+                continue
+            b = o.pbox[j]
+            c = (b[0] + b[1]) * .5 if b is not None else np.array([0, .6, 0], np.float32)
+            size = float(np.max(b[1] - b[0])) if b is not None else .3
+            pos = o.base + S.rot_y(np.asarray(c, float)[None, :], o.yaw)[0] * o.scale
+            col = (np.asarray(pt.color, float) / 255) ** 2.2
+            col = col / max(col.max(), 1e-3)
+            out.append((pos, col, e * o.scale ** 2 * (.6 + 2.0 * min(size, .5)), k, max(size * o.scale * .5, .02 * o.scale)))
+    out.sort(key=lambda x: -x[2])
+    return out[:max_lights]
+
+
+def _shadow_dirs(scene, P, Ld, tmax, scl, k=8.0, steps=36):
+    """soft shadow along per-point directions (towards a point light), stopping at the light"""
+    n = len(P)
+    res = np.ones(n)
+    t = np.full(n, .03 * scl)
+    active = t < tmax
+    for _ in range(steps):
+        idx = np.nonzero(active)[0]
+        if not len(idx):
+            break
+        ti = t[idx]
+        d = scene.dist(P[idx] + Ld[idx] * ti[:, None], margin=.4)
+        r = np.minimum(res[idx], np.clip(k * d / ti, 0, 1))
+        res[idx] = r
+        ti = ti + np.clip(d, .01 * scl, .3 * scl)
+        t[idx] = ti
+        active[idx] = (ti < tmax[idx]) & (r > .003)
+    return res ** 1.5
+
+
+def point_lights(scene, lights, Ph, N, ids, scl, gain=1.0):
+    """irradiance from the emissive point lights (inverse-square with a soft core, Lambert, soft shadows; the
+    light's own object never shadows it - the bulb sits inside the lampshade)"""
+    import copy
+    add = np.zeros((len(Ph), 3))
+    for pos, col, power, k, rad in lights:
+        Lv = pos[None, :] - Ph
+        r = S.length(Lv)
+        Ld = Lv / np.maximum(r[:, None], 1e-6)
+        ndl = np.clip(((N * Ld).sum(-1) + .15) / 1.15, 0, 1)
+        att = power * gain / (r * r + rad * rad * 4)
+        lit = (ndl * att > 2e-3) & (ids != k)
+        sh = np.ones(len(Ph))
+        i = np.nonzero(lit)[0]
+        if len(i):
+            s2 = copy.copy(scene)
+            s2.objs = [o for j, o in enumerate(scene.objs) if j != k]
+            s2.glassy = set()
+            sh[i] = _shadow_dirs(s2, Ph[i] + N[i] * 2e-3 * scl, Ld[i], np.maximum(r[i] - rad, 1e-3), scl)
+        own = ids == k   # the lamp's own body glows near the bulb (lampshade, lantern frame)
+        add += col[None, :] * (att * np.where(own, np.clip(ndl + .4, 0, 1), ndl) * sh)[:, None]
+    return add
+
+
+def lens(col, n, tod, bloom=1.0, vignette=1.0, grain=0.0, seed=0):
+    """Camera effects on the linear HDR image (before tone mapping).
+    rule: bloom: light brighter than white bleeds into its surroundings (wide + tight gaussian halos), strongest
+    at night where lamps and windows glow; a gentle vignette darkens the corners like a real lens."""
+    from scipy.ndimage import gaussian_filter
+    img = col.reshape(n, n, 3)
+    if bloom > 0:
+        lum = img @ np.array([.3, .59, .11])
+        thr = .6 if tod == "night" else 1.3
+        br = img * (np.clip(lum - thr, 0, 8) / np.maximum(lum, 1e-6))[..., None]
+        if br.max() > 0:
+            b1 = np.stack([gaussian_filter(br[..., c], n / 160) for c in range(3)], -1)
+            b2 = np.stack([gaussian_filter(br[..., c], n / 35) for c in range(3)], -1)
+            k = (.35 if tod == "night" else .18) * bloom
+            img = img + k * (b1 * .6 + b2 * .9)
+    if vignette > 0:
+        yy, xx = np.mgrid[0:n, 0:n] / (n - 1) - .5
+        v = 1 - .28 * vignette * (xx * xx + yy * yy) ** 1.2 * 2.2
+        img = img * v[..., None]
+    if grain > 0:
+        rng = np.random.default_rng(seed)
+        img = img * (1 + grain * rng.standard_normal((n, n, 1)))
+    return img.reshape(-1, 3)
