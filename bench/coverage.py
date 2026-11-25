@@ -37,4 +37,4 @@ if __name__ == "__main__":
     if "--list" in sys.argv:
         want = sys.argv[sys.argv.index("--list") + 1]
         assert split == "dev", "held-out nouns are never listed"
-        print([w for w, k, c in res if k.startswith(want)])
+        print([w for w, k, c in res if k == want or (want in ('generic', 'none', 'concept', 'standin') and k.startswith(want))])

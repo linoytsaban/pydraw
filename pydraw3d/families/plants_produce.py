@@ -92,7 +92,7 @@ def f_fruit(P, col, inst=None):
             f1, f2, _ = S.worley(q * (5 / Rs))
             d = d + Rs * .08 * np.clip(f1 - .2, 0, 1)
         return d * (.75 if (ribs or skin in ("drupelets", "kernels", "wrinkled", "scales") or bend) else .95)
-    tex = {"pores": "pores", "fuzzy": "fur", "speckle": "speckle", "wrinkled": "stone", "net": "stone"}.get(skin)
+    tex = {"pores": "pores", "fuzzy": "pores", "speckle": "speckle", "wrinkled": "stone", "net": "stone"}.get(skin)
     pat = None
     c2 = P.color2 or darker(col, .6)
     if skin == "seeds":
@@ -350,15 +350,15 @@ taxon("prickly_pear.n.02", elong=1.4, color=(190, 60, 90), skin="speckle", top="
 # vegetables
 taxon("solanaceous_vegetable.n.01", "tomato.n.01", "tomato.n.02", elong=.85, tip=.55, dimple=.08, ribs=6, rib_depth=.012,
       color=(225, 45, 35), top="calyx", top_col=(70, 120, 45), gloss=.7, height=.07)
-taxon("pepper.n.04", "sweet_pepper.n.02", "bell_pepper.n.01", "capsicum.n.01", "pepper.n.02", elong=.95, widest=.62, tip=.4,
-      ribs=4, rib_depth=.07, dimple=.12, color=(215, 35, 35), top="stem", stem_col=(70, 120, 45), gloss=.8, height=.1)
+taxon("pepper.n.04", "sweet_pepper.n.02", "bell_pepper.n.01", "capsicum.n.01", "pepper.n.02", elong=.95, widest=.7, tip=.3,
+      ribs=4, rib_depth=.11, dimple=.12, color=(215, 35, 35), top="stem", stem_col=(70, 120, 45), gloss=.8, height=.1)
 taxon("hot_pepper.n.02", "chili.n.02", "jalapeno.n.02", "pimento.n.02", axis="side", elong=4.5,
       widest=.8, tip=.5, ribs=0, dimple=0, bend=.5, color=(210, 30, 25), top="stem", stem_col=(70, 120, 45), height=.025)
 taxon("eggplant.n.01", "aubergine.n.01", axis="side", elong=2.2, widest=.35, tip=.55, bend=.25, color=(70, 35, 85), top="calyx",
       top_col=(80, 120, 60), gloss=.8, height=.08)
 taxon("potato.n.01", "white_potato.n.02", axis="side", elong=1.45, tip=.45, color=(190, 150, 100), skin="speckle", top="none",
       gloss=.15)
-taxon("sweet_potato.n.02", "yam.n.04", "yam.n.03", axis="side", elong=2.6, tip=.6, bend=.2, color=(175, 90, 60), top="none",
+taxon("sweet_potato.n.02", "yam.n.04", "yam.n.03", axis="side", elong=2.6, tip=.6, widest=.5, top="none", bend=.2, color=(175, 90, 60),
       skin="speckle", gloss=.2)
 taxon("squash.n.02", "summer_squash.n.02", "zucchini.n.02", "courgette.n.01", "cucumber.n.02", "gherkin.n.02", "pickle.n.01",
       axis="side", elong=3.5, tip=.35, widest=.55, color=(60, 120, 50), top="stem", gloss=.6, skin="speckle", height=.06)
@@ -412,7 +412,7 @@ taxon("acorn.n.01", elong=1.3, widest=.4, tip=.55, color=(170, 120, 60), top="ca
 taxon("hazelnut.n.02", "filbert.n.02", "chestnut.n.03", "buckeye.n.01", "conker.n.01", elong=1.0, tip=.55,
       color=(150, 90, 50), gloss=.7, top="none")
 taxon("chestnut.n.03", "buckeye.n.01", "conker.n.01", color=(120, 60, 35), flat_side=.2)
-taxon("peanut.n.04", "peanut.n.02", "groundnut.n.01", axis="side", elong=2.2, neck=.45, widest=.3, tip=.5, color=(210, 175, 125),
+taxon("peanut.n.04", "peanut.n.02", "groundnut.n.01", axis="side", bend=0, flat_side=0, elong=2.2, neck=.45, widest=.3, tip=.5, color=(210, 175, 125),
       skin="wrinkled")
 taxon("cashew.n.02", axis="side", elong=2.0, bend=1.2, tip=.6, color=(235, 215, 175))
 taxon("pistachio.n.02", "macadamia_nut.n.02", "brazil_nut.n.02", color=(220, 200, 150))

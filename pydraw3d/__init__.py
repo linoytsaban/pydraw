@@ -18,6 +18,8 @@ from pydraw.variation import vary
 from . import sdf as S
 from .models import MODELS, fallback, load_all as _load_models
 _load_models()
+from .families import load_all as _load_families
+_load_families()
 
 __all__ = ["plot3d"]
 

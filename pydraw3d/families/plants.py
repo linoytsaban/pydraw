@@ -471,7 +471,7 @@ taxon("date_palm.n.01", fruit=(150, 80, 30))
 taxon("willow.n.01", shape="weeping", crown_w=1.1, trunk=.3, color=(120, 160, 70))
 taxon("birch.n.02", shape="oval", crown_w=.6, bark=(235, 232, 222), marks=(40, 38, 35), trunk=.4, trunk_r=.035, color=(110, 160, 60))
 taxon("aspen.n.01", shape="oval", crown_w=.6, bark=(225, 225, 210), marks=(50, 50, 45), trunk=.4, trunk_r=.035, color=(140, 170, 60))
-taxon("baobab.n.01", shape="bottle", bark=(150, 130, 110), color=(90, 140, 60), height=20.0, setting="desert")
+taxon("baobab.n.01", shape="bottle", bark=(120, 100, 82), color=(90, 140, 60), height=20.0, setting="desert")
 taxon("acacia.n.01", "mimosa.n.02", shape="umbrella", trunk=.55, color=(95, 130, 55), bark=(95, 75, 55), setting="desert")
 taxon("oak.n.02", shape="spreading", crown_w=1.2, trunk=.3, trunk_r=.06, lumps=9, color=(65, 115, 45))
 taxon("maple.n.02", shape="round", crown_w=.95, color=(80, 140, 55), natural_colors={"red": (195, 55, 35), "orange": (225, 115, 35)})
@@ -1107,13 +1107,14 @@ taxon("wild_hyacinth.n.01", "bluebell.n.01", "harebell.n.02", "campanula.n.01", 
 taxon("fuchsia.n.01", color=(210, 40, 120))
 taxon("columbine.n.01", color=(170, 120, 220))
 # leafy herbs (kitchen / aromatic): no showy bloom
-taxon("herb.n.02", **FL, bloom="none", leaves="many", stems=5, height=.25, setting="table", color=(80, 140, 60), leaf_shape="oval",
-      leaf_len=.32, leaf_w=.45)
+taxon("herb.n.02", family="rosette", animal=False, height=.3, setting="table", color=(80, 140, 60), shape="oval", leaves=7, leaf_len=.5, leaf_w=.11,
+      rise=1.15, droop=.3, layers=3, thick=.01, pot=1, w=.8)
 taxon("basil.n.01", "basil.n.03", "mint.n.02", "parsley.n.01", "parsley.n.02", "thyme.n.01", "thyme.n.02", "rosemary.n.01",
       "rosemary.n.02", "sage.n.03", "sage.n.02", "oregano.n.01", "dill.n.01", "coriander.n.01", "cilantro.n.02", "tarragon.n.01",
       "lemon_balm.n.01", "catnip.n.01", "nettle.n.01", "coleus.n.01", "tobacco.n.02", "hemp.n.01", "cannabis.n.01", "dock.n.02",
-      "plantain.n.01", **FL, bloom="none", leaves="many", stems=5, color=(80, 140, 60), height=.4, leaf_shape="oval", leaf_len=.32, leaf_w=.45)
-taxon("rosemary.n.01", "rosemary.n.02", "thyme.n.01", "thyme.n.02", "lavender.n.01", stems=6)
+      "plantain.n.01", family="rosette", animal=False, color=(80, 140, 60), height=.4, shape="oval", leaves=7, leaf_len=.6, leaf_w=.12, rise=1.15,
+      droop=.3, layers=3, thick=.01, pot=0, w=.8)
+taxon("rosemary.n.01", "rosemary.n.02", "thyme.n.01", "thyme.n.02", shape="needle", leaf_w=.03, leaves=12, color=(90, 125, 80))
 
 # ---------------------------------------------------------------- taxonomy: grasses, ferns, succulents, cacti, vines, fungi
 GR = dict(family="grass", animal=False)
@@ -1152,10 +1153,10 @@ taxon("bird_of_paradise.n.02", "canna.n.01", "strelitzia.n.01", "plantain.n.02",
 taxon("cycad.n.01", "sago_palm.n.02", **RO, trunk=.35, shape="lance", serr=.7, leaves=12, leaf_len=.55, leaf_w=.09, rise=.6,
       droop=.4, color=(60, 120, 50), height=2.0)
 taxon("greens.n.01", "salad_green.n.01", "lettuce.n.02", "lettuce.n.03", "cabbage.n.01", "cabbage.n.03", "kale.n.03", "bok_choy.n.01", "chard.n.01", "spinach.n.01",
-      "spinach.n.02", **RO, color=(130, 190, 80), shape="oval", leaves=7, leaf_len=.48, leaf_w=.22, rise=1.0, droop=.25, thick=.012,
+      "spinach.n.02", **RO, color=(130, 190, 80), shape="oval", leaves=7, leaf_len=.72, leaf_w=.3, rise=1.0, droop=.25, thick=.012,
       layers=4, fold=.1, setting="table", height=.2, w=1.0)
-taxon("cabbage.n.01", "cabbage.n.03", color=(150, 195, 120), rise=1.15, droop=.05, layers=1, leaves=6, centre=(170, 210, 140), centre_r=.3,
-      leaf_len=.42, leaf_w=.22, w=1.0, fold=.0)
+taxon("cabbage.n.01", "cabbage.n.03", color=(150, 195, 120), rise=.8, droop=.35, layers=1, leaves=6, centre=(170, 210, 140), centre_r=.3,
+      leaf_len=.5, leaf_w=.25, w=1.0, fold=.0)
 
 taxon("cactus.n.01", family="cactus", animal=False, form="saguaro", pot=0, height=3.0, color=(80, 140, 75), setting="desert")
 taxon("saguaro.n.01", form="saguaro", height=8.0, arms=2)

@@ -27,7 +27,7 @@ patch patches stripe stripes face faces icon icons system portrayal quarters qua
 diagram symbol logo emoji text word words letter letters sign mood feeling atmosphere theme concept idea design scenery setting environment place area region location spot
 """.split())
 
-PREFERRED_ROOTS = ("beverage.n.01", "organism.n.01", "artifact.n.01", "food.n.02", "food.n.01", "natural_object.n.01",
+PREFERRED_ROOTS = ("crystal.n.01", "remains.n.01", "beverage.n.01", "organism.n.01", "artifact.n.01", "food.n.02", "food.n.01", "natural_object.n.01",
                    "plant_part.n.01", "geological_formation.n.01", "imaginary_being.n.01", "solid.n.03")
 BAD_PATH = ("geological_formation.n.01", "clothing.n.01", "jewelry.n.01", "adornment.n.01", "headdress.n.01",
             "animal_product.n.01", "abstraction.n.06", "body_part.n.01", "person.n.01", "fabric.n.01",
@@ -38,7 +38,9 @@ def _bad(names):
     """rule: a path through a non-object node is rejected, except that food and drink (which WordNet files under
     substance / matter, and drinks under helping, a measure) stay drawable."""
     edible = "food.n.01" in names or "food.n.02" in names or "beverage.n.01" in names
-    return any(b in names for b in BAD_PATH if not (edible and b in ("substance.n.07", "material.n.01", "abstraction.n.06")))
+    gem = "gem.n.02" in names or "crystal.n.01" in names or "gem.n.01" in names
+    return any(b in names for b in BAD_PATH if not ((edible and b in ("substance.n.07", "material.n.01", "abstraction.n.06"))
+                                                    or (gem and b in ("jewelry.n.01", "adornment.n.01", "material.n.01", "substance.n.07"))))
 
 
 def _wn():
