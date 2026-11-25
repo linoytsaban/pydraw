@@ -491,10 +491,6 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         zc_ = float(np.median([o.base[2] for o in objs])) if objs else 4 * cam
         street = (zc_ + 9.0 * upm, upm, seed)
     sc = Scene3D(objs, backdrop_z=wall_z, cove=(.35 * wall_z if place == "studio" else .0), street=street)
-    lights = _light.find_lights(objs) if LIGHT and tod in ("night", "sunset") and KX.get("plights", "1") == "1" else []
-    lgain = float(KX.get("lgain", .7)) * (1.0 if tod == "night" else .35)
-    if lights:
-        trace.append("3d: %d emissive point light(s) from %s" % (len(lights), ", ".join(sorted({objs[l[3]].name for l in lights}))))
     sc.glassy = {k for k, o in enumerate(objs) if any(getattr(pt, "glass", 0) for pt in o.parts)} if LIGHT else set()
 
     # ---- camera rays: principal point on the layout's horizon (built per pass below) ----
@@ -530,6 +526,16 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             hor, zen = back, back * .7
             sunc, sun_i, amb = lin((150, 170, 225)), .35, .45
 
+    lights = _light.find_lights(objs) if LIGHT and tod in ("night", "sunset") and KX.get("plights", "1") == "1" else []
+    if LIGHT and studio and tod == "night" and not lights and KX.get("plights", "1") == "1":
+        # rule: a room at night with no lamp in the prompt still has one, off-screen up and to the side (warm practical)
+        zc_ = float(np.median([o.base[2] for o in objs])) if objs else 3 * cam
+        sc_ = float(np.median([o.scale for o in objs])) if objs else cam
+        lights = [(np.array([-L[0] / abs(L[0]) * 1.2 * sc_, 2.2 * sc_, zc_ - 1.0 * sc_]), lin((255, 200, 140)) / lin((255, 200, 140)).max(),
+                   2.2 * sc_ ** 2, -99, .3 * sc_)]
+    lgain = float(KX.get("lgain", .7)) * (1.0 if tod == "night" else .35)
+    if lights:
+        trace.append("3d: %d emissive point light(s) from %s" % (len(lights), ", ".join(sorted({objs[l[3]].name if l[3] >= 0 else "off-screen lamp" for l in lights}))))
     # rule (colour bleeding): the light bouncing up from the ground has the ground's colour (green under animals
     # on grass, warm wood under things on a table, white on snow) and scales with the sun
     bounce_c = lin((120, 110, 90)) * .25
