@@ -427,7 +427,13 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         objs[-1].col = col
         objs[-1].target = COLORS[cname] if (cname in COLORS and e.get("color_explicit", True)) else None
         objs[-1].cname = cname
+        objs[-1].inst = it
         trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
+    camd = None
+    if KX.get("cam", "1") == "1" and objs:
+        # rule: a director of photography picks the shot, composes by search and places the key light (pydraw3d/camera.py)
+        from . import camera as _camera
+        camd = _camera.direct(text, scene, objs, place, tod, upm, R, seed, trace)
     indoor = place in ("studio", "table", "room", "kitchen", "bedroom", "bathroom", "office") and KX.get("wall", "1") == "1"
     wall_z = None
     if indoor:
@@ -442,6 +448,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     # ---- camera rays: principal point on the layout's horizon (built per pass below) ----
     O = np.array([0, cam, 0.0])
     zfar = max([o.base[2] for o in objs] + [cam * 8]) * 6
+    zfog = zfar
+    if camd is not None:
+        O = camd.O
+        zfar = max([float(np.linalg.norm(o.base - O)) for o in objs] + [cam * 8]) * 6
 
     zen, hor, sunc, sun_i, amb = SKIES[tod]
     zen, hor, sunc = lin(zen), lin(hor), lin(sunc)
@@ -464,6 +474,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         L = np.array([sx, .7, -.5]); L /= np.linalg.norm(L)
         sunc = lin((255, 246, 235))
         sun_i, amb = 2.4, 1.1
+    rimk = float(KX.get("rim", "0"))
+    if camd is not None:
+        L, rimk = _camera.key_light(camd, tod, studio, trace)
 
     def bg(D, xsf, ysf, land=True):
         # ---- background ----
@@ -684,14 +697,15 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             if em.any():
                 # rule: emissive parts (screens, lamps, fire) glow with their own colour regardless of lighting
                 c = c * (1 - np.clip(em, 0, 1))[:, None] + alb * (em * 2.2)[:, None]
-            if KX.get("rim", "0") != "0":
+            if rimk:
                 # rule: a soft rim light on object silhouettes separates them from the background (cinematic three-point look)
                 obj = ids >= 0
                 vdn = np.clip(-(N * D[hi]).sum(-1), 0, 1)
-                rim = (1 - vdn) ** 3 * float(KX.get("rim")) * obj
+                rim = (1 - vdn) ** 3 * rimk * obj
                 c = c + (sunc * .6 + hor * .4)[None, :] * (rim * ao)[:, None]
             # rule: aerial perspective, far things fade into the horizon colour
-            fog = 1 - np.exp(-t[hi] / (zfar * (.5 if studio else .25)) * fogk * (.45 if place == "street" else 1))
+            tfog = t[hi] if camd is None else np.maximum(t[hi] - camd.fog_offset, 0)
+            fog = 1 - np.exp(-tfog / (zfog * (.5 if studio else .25)) * fogk * (.45 if place == "street" else 1))
             c = c * (1 - fog[:, None]) + hor[None, :] * fog[:, None]
             col[hi] = c
             idmap[hi] = ids
@@ -704,6 +718,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         return col, idmap, tmap, cmap
 
     def rays(xp, yp):
+        if camd is not None:
+            Dd = camd.rays(xp, yp, R)
+            return Dd.astype(np.float32) if KX.get("f32", "1") == "1" else Dd
         Dd = np.stack([(xp - R / 2) / f, (y0 - yp) / f, np.ones_like(xp)], -1)
         Dd = Dd / S.length(Dd)[:, None]
         return Dd.astype(np.float32) if KX.get("f32", "1") == "1" else Dd
@@ -750,6 +767,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = .5 + (out - .5) * con
     if KX.get("colorfix", "1") == "1":
         out = color_fix(np.clip(out, 0, 1), idm, cmp_, objs, trace)
+    if camd is not None and KX.get("finish", "1") == "1":
+        out = _camera.finish(np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), tm.reshape(n, n), camd, place, tod, hor, seed, trace).reshape(-1, 3)
     painted = None
     if scene.get("style") and KX.get("paint", "1") == "1":
         from .paint import STYLES as _PS
