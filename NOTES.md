@@ -215,3 +215,14 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - What it buys (gi_demo.py): compile=1,gi=32 = one-bounce path-traced diffuse light (32 rays/px, sun+sky at the bounce,
   part colours, emissive parts, bilateral denoise) replacing sky x AO + bounce hack, for +0-0.9 s at 512. Non-world
   scenes only. Look: fills shadows with bounced colour (warm table under apples), flatter/less contact darkening.
+- wave 12 follow-up (compiler): trace cache by closure FINGERPRINT (code + defaults + cells + read globals, hashed
+  recursively; compile/fingerprint.py), in-process + ~/.cache/pydraw/traces/<fp>.json, salted by the tracer/emitter
+  source; hits get a 64-point re-check instead of 1500. OpenMP only above a size threshold (tiny calls under load
+  paid ~17 ms fork/join each: that was most of "verify"). Setup per image 0.1-1.3 s -> 0.01-0.07 s. part_index in C.
+- Still byte-identical on all 7 bench prompts x {384,512}; knob off = byte-identical to master; parse regress unchanged.
+- Where compiled time goes now (compile/breakdown.py, 7 prompts at 512, sum 25 s before caching): natural camera post
+  5.2 s, world.build 5.2 s, trace/verify 3.1 s (now ~0.2), sky/bg noise 1.5, director .9, lens .6, ALL C kernels 2.1,
+  part_index .4, texture .3, pattern .04. So textures/patterns are not worth porting (float32 table lookups, 1.4%);
+  the next levers are world.build (pointwise noise: traceable) and the natural camera (scipy filters).
+- GI v2 (compile=1,gi=K, giao=1 default): sky at the bounce occluded by AO at Q, point/emissive lights in the bounce,
+  GI multiplied by the short-range AO (giao) to keep contact shadows. Pairs: out/compiler/gi_*.png.
