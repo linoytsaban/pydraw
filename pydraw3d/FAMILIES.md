@@ -38,6 +38,8 @@ taxon("leopard.n.02", pat=("rosettes", (40, 30, 20), 1.0), color=(215, 170, 90))
 taxon("quokka", family="quadruped", height=.45, ...)    # a plain word: for words WordNet lacks or needs special-casing
 ```
 
+- A word-level taxon can pin its WordNet sense: `taxon("skunk", synset="skunk.n.04", ...)` - the word then inherits
+  that sense's ancestors (use it when WordNet's most common sense is a person / fur / place).
 - Every parameter a family reads MUST have a default in `@family(...)`.
 - Parameters should be few and meaningful (proportions, counts, shapes as small enums), so one taxon line is enough to
   get a new kind of thing. Prefer making the family richer over adding word entries.

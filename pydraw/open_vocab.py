@@ -88,6 +88,21 @@ def _choose(wn, lemma, TAXA):
     return best and best[1:]
 
 
+def _pinned(wn, lemma, TAXA):
+    """rule: a word-level taxon may pin its WordNet sense (taxon("skunk", synset="skunk.n.04")); its path then
+    supplies the ancestors' parameters."""
+    e = TAXA.get(lemma)
+    if not e or not e.get("synset"):
+        return None
+    try:
+        s = wn.synset(e["synset"])
+    except Exception:
+        return None
+    best = max(s.hypernym_paths(), key=lambda p: sum(x.name() in TAXA for x in p))
+    names = [x.name() for x in best]
+    return s, names, [n for n in names if n in TAXA]
+
+
 def _plural(word):
     if word.endswith("y") and word[-2:-1] not in "aeiou":
         return word[:-1] + "ies"
@@ -140,9 +155,9 @@ def resolve(word, CONCEPTS, trace=None, strict=False):
         lm = wn.morphy(w_, pos)
         if lm:
             other = max(other, sum(_counts(wn, lm)[q] for q in ((pos, "s") if pos == "a" else (pos,))))
-    if other > max(2, 1.5 * n_):
+    if other > max(2, 1.5 * n_) and lemma not in TAXA:
         return None
-    ch = _choose(wn, lemma.replace(" ", "_"), TAXA)
+    ch = _pinned(wn, lemma, TAXA) or _choose(wn, lemma.replace(" ", "_"), TAXA)
     if ch is None:
         return None
     s, names, hits = ch
@@ -184,6 +199,7 @@ def _register(name, fam, merged, s, names, CONCEPTS, aspect_of, build):
 
     def model_fn(c, inst=None, _p=params, _f=fam):
         return build(_f, _p, c, inst)
+    model_fn.family = fam
 
     def draw(cv, ctx, inst, _p=params, _f=fam, _a=aspect):
         from pydraw3d.sprite import render_sprite, blit
@@ -257,4 +273,5 @@ def family_model(name):
 
     def model_fn(c, inst=None, _p=merged, _f=fam):
         return build(_f, _p, c, inst)
+    model_fn.family = fam
     return model_fn, asp

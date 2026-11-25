@@ -18,7 +18,7 @@ FAMILIES = {}   # name -> (fn, aspect) ; aspect = float or fn(P) -> float
 TAXA = {}       # synset name ("canine.n.02") or word ("corgi") -> dict of params + meta (+ "family")
 
 # keys that are facts about the concept (used by the parser / layout), not shape parameters
-META = ("root", "alias", "implied", "height", "setting", "row", "animal", "flying", "color", "on_top", "shadow", "natural_colors")
+META = ("root", "synset", "alias", "implied", "height", "setting", "row", "animal", "flying", "color", "on_top", "shadow", "natural_colors")
 
 
 class P(dict):

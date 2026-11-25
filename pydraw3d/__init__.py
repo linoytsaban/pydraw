@@ -405,6 +405,17 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         col = COLORS.get(cname) if cname in COLORS else CONCEPTS[it.concept].get("default_color")
         fn, aspect = MODELS.get(it.concept, (None, CONCEPTS[it.concept]["aspect"]))
         parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
+        box_a = CONCEPTS[it.concept]["aspect"]
+        if fn and aspect > box_a * 1.08 and KX.get("fitw", "1") == "1":
+            # rule: a model wider than its layout box (a family model borrowed for a concept, a long low animal)
+            # shrinks to the box width, so it is not cropped or pushed into its neighbours
+            Hw *= box_a * 1.08 / aspect
+        if fn is not None and getattr(fn, "family", None) and it.bound is None and KX.get("famdepth", "1") == "1":
+            # rule: the layout gives a family model's FRONT line; its body is deep, so its centre goes back by half
+            # its depth (else big things - tents, igloos, buildings - spill out of the bottom of the frame)
+            dz = .45 * Hw * min(aspect, 1.2)
+            X *= (Z + dz) / Z
+            Z += dz
         # rule: side-view things turn ~30 degrees toward the camera so they read as 3D; "facing left" flips them
         side = aspect > 1.05 and (CONCEPTS[it.concept].get("animal") or CONCEPTS[it.concept]["setting"] in ("street", "water", "sky") or it.concept in ("car", "bicycle", "motorcycle", "bus", "train", "truck", "boat", "airplane"))
         # rule: only side-view things (animals, vehicles) flip for "facing left"; front-facing models (screens, books) never show their back
