@@ -32,6 +32,16 @@ HIT_EPS = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "")
 STEP_K = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "").split(",") if "=" in kv).get("stepk", .85))
 LIGHT = "light=0" not in _os.environ.get("PYDRAW3D_EXP", "")   # dev switch: light=0 = wave-10 materials (no glass/metal/sss)
 AO_MARGIN = 1.5 if not ACCEL else .3   # rule (speed): AO probes reach .15 x scale; parts farther than that cannot occlude
+_COMPILE = ["compile=1" in _os.environ.get("PYDRAW3D_EXP", "")]   # experimental: scene compiled to C (pydraw3d/compile/)
+_GI = [0]   # experimental (needs compile=1): gi=K one-bounce path-traced diffuse light (pydraw3d/compile/gi.py)
+
+
+def _ck(scene):
+    """the compiled kernel for this scene, or None (knob off, or the scene fell back to numpy)"""
+    if not (_COMPILE[0] and ACCEL):
+        return None
+    from . import compile as _cmp
+    return _cmp.get(scene, _accel, ACCEL)
 
 BACKDROPS = [(92, 158, 168), (226, 146, 124), (222, 186, 96), (150, 182, 150), (168, 160, 212), (128, 172, 218)]
 TABLE_WALLS = [(226, 214, 196), (200, 214, 222), (230, 205, 190)]
@@ -116,6 +126,9 @@ class Scene3D:
     world = None   # pydraw3d.world.World: the terrain replaces the ground plane (shadow / AO / normal rays)
 
     def dist(self, P, want_id=False, margin=.05, D=None):
+        ck = _ck(self) if _COMPILE[0] else None
+        if ck is not None:
+            return ck.dist(P, want_id, margin, D)
         if self.world is not None and self.ground:
             d = self.world.sdf(P)
         elif D is not None and ACCEL and (self.backdrop_z is None or self.cove <= 0):
@@ -162,6 +175,9 @@ class Scene3D:
 
 def march(scene, O, D, tmax, steps=160):
     steps = _STEPS.get("march", steps)
+    ck = _ck(scene) if _COMPILE[0] else None
+    if ck is not None:
+        return ck.march(O, D, tmax, steps, HIT_EPS, STEP_K)
     n = len(D)
     t = np.full(n, 1e-3)
     hit = np.zeros(n, bool)
@@ -186,6 +202,9 @@ def march(scene, O, D, tmax, steps=160):
 
 
 def normals(scene, P, eps):
+    ck = _ck(scene) if _COMPILE[0] else None
+    if ck is not None:
+        return ck.normals(P, eps)
     k = np.array([[1, -1, -1], [-1, -1, 1], [-1, 1, -1], [1, 1, 1]], float)
     n = sum(kk[None, :] * scene.dist(P + kk * eps)[:, None] for kk in k)
     return n / np.maximum(S.length(n)[:, None], 1e-9)
@@ -196,6 +215,9 @@ def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
     if ACCEL:
         if LIGHT and getattr(scene, "glassy", None):
             return _light.glass_shadow(scene, P, L, tmax, scl, k, steps, SHADOW_MARGIN, _accel.soft_shadow)
+        ck = _ck(scene) if _COMPILE[0] else None
+        if ck is not None:
+            return ck.soft_shadow(P, L, tmax, scl, k, steps, SHADOW_MARGIN)
         return _accel.soft_shadow(scene, P, L, tmax, scl, k, steps, margin=SHADOW_MARGIN)
     # rule: shadow rays step in units of the object scale (not scene depth) so surfaces don't shadow themselves
     res = np.ones(len(P))
@@ -210,6 +232,9 @@ def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
 
 
 def ambient_occ(scene, P, N, scale):
+    ck = _ck(scene) if _COMPILE[0] else None
+    if ck is not None:
+        return ck.ambient_occ(P, N, scale, AO_MARGIN)
     occ, w = 0.0, 1.0
     for i in range(1, 6):
         h = scale * .03 * i
@@ -423,6 +448,12 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     for k_, v_ in (("fog", ".35"), ("sat", "1.25"), ("con", "1.12"), ("rim", ".5"), ("soft", ".7")):
         KX.setdefault(k_, v_)
     fogk = float(KX.get("fog", 1.0))
+    _COMPILE[0] = KX.get("compile", "0") == "1"
+    _GI[0] = int(KX.get("gi", 0)) if _COMPILE[0] else 0
+    if _COMPILE[0]:
+        from . import compile as _cmp
+        _cmp.LOG.clear()
+        _cmp.SCENES.clear()
     t0 = time.time()
     trace = []
     rng = random.Random(seed)
@@ -915,8 +946,16 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             shin = 2 / np.maximum(rough, .03) ** 2
             spc = spec * np.clip(N @ L, 0, 1) ** 0 * np.clip((N * H).sum(-1), 0, 1) ** shin * (shin + 8) / 60 * sha
             fres = spec * (1 - np.clip(-(N * D[hi]).sum(-1), 0, 1)) ** 5
-            light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
-                     + bounce_c * (bounce * ao)[:, None])
+            _gk = _ck(sc) if (_GI[0] and O_ is None and world is None) else None
+            if _gk is not None:
+                # experimental: path-traced one-bounce diffuse light replaces sky x AO + bounce (pydraw3d/compile/gi.py)
+                from .compile import gi as _gi
+                light = sunc * sun_i * (dif * sha)[:, None] + _gi.indirect(
+                    _gk, Ph, N, ids, t[hi], pix[hi] if pix is not None else None, xsf[hi], ysf[hi], _GI[0], L, sunc * sun_i,
+                    (zen * .6 + hor * .4) * amb, _gi.ground_albedo(place, studio, back if studio else None, GROUNDS, lin), scl, zfar * .5, R)
+            else:
+                light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
+                         + bounce_c * (bounce * ao)[:, None])
             if lights:
                 light = light + _light.point_lights(sc, lights, Ph, N, ids, scl, lgain)
             if fl is not None and fl.any:
@@ -1140,6 +1179,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         from PIL import ImageFilter
         im = im.filter(ImageFilter.GaussianBlur(float(KX.get("soft"))))   # rule: a touch of lens softness
     _NAT.ON = False
+    if _COMPILE[0]:
+        trace.extend(_cmp.LOG)
     trace.append("3d: rendered %dx%d (ss=%d) in %.1fs" % (R, R, ss, time.time() - t0))
     im.info["trace"] = trace
     im.info["scene"] = scene

@@ -198,3 +198,20 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   rays, bubbles. Interiors: shelf/lamp/plant along the back wall, rug under subjects, paintings, curtains, a view.
 - parser: ~35 setting nouns that were dropped (cliff, ledge, cornfield, village, lagoon, harbour, creek, mesa...);
   GenEval parses unchanged. Render time: same-process A/B ~1.0-1.3x overall (see out/wave11_world/ab_*.log).
+
+## 2026-11-25: scene compiler prototype (pydraw3d/compile/, knob PYDRAW3D_EXP=compile=1, default OFF)
+- Part.fn closures are traced with a symbolic numpy stand-in (tracer.py: __array_ufunc__/__array_function__, hash-consed
+  DAG = CSE), emitted as C (emit.py), appended to a hand port of Scene3D.dist + accel bounds, march, normals,
+  soft_shadow, AO (runtime.c); gcc -O3 -march=native -ffast-math -fno-finite-math-only -fwrapv -fopenmp, ctypes,
+  cached by source hash in ~/.cache/pydraw/kernels. Untraceable part -> whole scene falls back to numpy (trace says
+  why); every traced part is checked against numpy on 1500 points before use. Masked writes (out[m] = f(q[m])) trace
+  as where(); `if m.any():` guards are retried speculatively (any()=True) and verified.
+- Coverage (python -m pydraw3d.compile.coverage 400): 604 models/families/taxa, 2523/2525 parts traced (99.9%);
+  the 2 misses are the accordion bellows, which is broken in numpy too (rbox with a per-point half size).
+- Correctness (python -m pydraw3d.compile.bench): 7 prompts x {384, 512}: renders BYTE-IDENTICAL to numpy
+  (max pixel diff 0), field max |diff| <= 7e-14 (default/shadow margins and exact). One-time gcc 0.4-1.0 s per scene.
+- Speed (box load 4-12): whole image 2.0-4.3x faster (dog 512: 14.8 -> 4.6 s). The SDF work itself (march+shadow+AO+
+  normals) goes from ~8 s to ~0.3 s; the rest is now numpy shading/textures/post (Amdahl). Per-image trace+verify 0.1-1.2 s.
+- What it buys (gi_demo.py): compile=1,gi=32 = one-bounce path-traced diffuse light (32 rays/px, sun+sky at the bounce,
+  part colours, emissive parts, bilateral denoise) replacing sky x AO + bounce hack, for +0-0.9 s at 512. Non-world
+  scenes only. Look: fills shadows with bounced colour (warm table under apples), flatter/less contact darkening.
