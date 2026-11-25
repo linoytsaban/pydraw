@@ -1263,6 +1263,8 @@ def finalize(rec):
     except Exception:
         return
     mine = set(rec.keys)
+    snap = {k: dict(TAXA.get(k, {})) for k in rec.keys}   # rule: merge from the written entries, not injected colours
+    todo = []
     for k in rec.keys:
         if ".n." not in k:
             continue
@@ -1277,7 +1279,7 @@ def finalize(rec):
                 best = chain
         merged = {}
         for n in best or [k]:
-            merged.update(TAXA.get(n, {}))
+            merged.update(snap.get(n, {}))
         fam = merged.get("family")
         if fam not in FAMILIES:
             continue
@@ -1286,6 +1288,8 @@ def finalize(rec):
                 merged["color"] = tuple(int(v) for v in build(fam, merged, None)[0].color)
             except Exception:
                 pass
+        todo.append((k, merged))
+    for k, merged in todo:
         for kk, vv in merged.items():
             TAXA[k].setdefault(kk, vv)
 
