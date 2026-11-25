@@ -341,3 +341,17 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   surfaces), Baked voxel SDF (simulator collisions, crumpled paper).
 - sheets: out/wave12_sim/sheet_{0,6,12,18}.png (24 prompts, before/after pixel and 3D); timings out/wave12_sim/timings.txt
 - parse gate: GenEval unchanged; diverse set 612/613 ("a stack of books next to a mug" -> book pile composite, intended).
+## wave 12 integration: feature combinations (out/combos/combo.py, sheets out/combos/sheet_{base,v2}.png)
+- 16 prompts that each mix two wave-12 features (characters x sim, text x sim, mood x text...). Base: 6 broken.
+- layout size floors measure a wide flat thing by its size (sqrt(h*w)), not its height: the 11% frame floor, the
+  added-table 17% floor and the illustration-scale compression all inflated a 7 cm plate stack to a table-wide slab.
+- layout: a small thing "next to" an animal on the floor stays on the floor (no added table dwarfing the subject).
+- layout: "cake/plate/bowl ... next to X" keeps X beside it; the holder rule ("a cake with candles" -> on) needs "with".
+- physics: a neat stack of discs (plates, pancakes) goes back to the drawn stacking rule (rims, syrup); only a messy
+  pile/heap of them is simulated. Spill needs no "next to / and / says" between container and item ("a mug that
+  says COFFEE next to spilled apples" tipped the mug and lost the apples).
+- physics2 ivy: any building-sized concept with a model can host ivy (tallest wins); with no host and "wall" or
+  "covered" in the prompt, the ivy entity becomes an ivy-covered wall (size 1.7) behind what was "on" it, the
+  thing's wall-hung flag is cleared and a defaulted room becomes a field.
+- character2d: a held mug sits at the chest unless the action is drink (at the mouth it hid the bear's face);
+  capes flare wider behind the body and show a collar + clasp in front.

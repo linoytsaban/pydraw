@@ -619,7 +619,8 @@ def back_items(cv, L, R, wear, U):
             sx, sy = R.shoulders
             sw = R.sh_w
             bot = R.ground - U * .04
-            pts = [(sx - sw * 1.05, sy), (sx + sw * 1.05, sy), (sx + sw * 1.4 - f * U * .12, bot), (sx - sw * 1.5 - f * U * .18, bot + U * .01)]
+            # rule (combos): the cape flares well past the body, so seen from the front it still shows on both sides
+            pts = [(sx - sw * 1.1, sy), (sx + sw * 1.1, sy), (sx + sw * 1.9 - f * U * .12, bot), (sx - sw * 2.0 - f * U * .18, bot + U * .01)]
             cv.poly(pts, lambda px, py: L.shade(_dk(c, .85), -f * .4, 0, .85))
             for k in range(1, 4):   # fold lines
                 t = k / 4
@@ -638,10 +639,10 @@ def back_items(cv, L, R, wear, U):
 
 def front_items(cv, L, R, wear, U):
     """backpack straps, neckwear, glasses, headphones, hats, in drawing order"""
-    order = {"backpack": 0, "scarf": 1, "tie": 1, "bowtie": 2, "glasses": 3, "headphones": 4, "hat": 5}
+    order = {"backpack": 0, "cape": 0.5, "scarf": 1, "tie": 1, "bowtie": 2, "glasses": 3, "headphones": 4, "hat": 5}
     for wi in sorted(wear, key=lambda w: order.get(w["item"], 9)):
         it = wi["item"]
-        R.layer(SUB.get({"backpack": "back", "scarf": "neck", "tie": "neck", "bowtie": "neck"}.get(it, it), .45))
+        R.layer(SUB.get({"backpack": "back", "scarf": "neck", "tie": "neck", "bowtie": "neck", "cape": "neck"}.get(it, it), .45))
         if it == "backpack":
             c = tuple(wi["color"]) if wi.get("color") else (200, 80, 50)
             sx, sy = R.shoulders
@@ -650,6 +651,14 @@ def front_items(cv, L, R, wear, U):
                 cv.capsule(x, sy, x - s * R.sh_w * .1, sy + R.chest_h * .7, max(.6, U * .012), _dk(c, .8))
         elif it in ("bowtie", "tie", "scarf"):
             neckwear(cv, L, R, it, wi.get("color"))
+        elif it == "cape":
+            # rule (combos): a cape reads from the front by its collar over the shoulders and the clasp at the throat
+            c = tuple(wi["color"]) if wi.get("color") else (200, 35, 40)
+            nx, ny, nw = R.neck
+            for s_ in (-1, 1):
+                cv.poly([(nx + s_ * nw * .15, ny - nw * .05), (nx + s_ * nw * 1.15, ny - nw * .1), (nx + s_ * nw * 1.05, ny + nw * .35),
+                         (nx + s_ * nw * .2, ny + nw * .25)], L.shade(c, s_ * .4, -.2, .9))
+            cv.ellipse(nx, ny + nw * .1, max(.8, nw * .16), max(.8, nw * .16), (235, 195, 70))
         elif it == "glasses":
             glasses(cv, L, R, wi.get("style"), wi.get("color"))
         elif it == "headphones":
@@ -875,8 +884,12 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
             hands[-f] = (x - f * tw * 1.4, sh_y + U * torso * .3)
         elif hc in ("balloon", "kite", "umbrella", "flag", "torch", "sign"):
             hands[f] = (x + f * (sw + U * .1), sh_y - U * .02)
-        elif act in ("drink", "eat") or hc in ("cup", "mug", "ice cream", "donut", "microphone"):
+        elif act in ("drink", "eat") or hc in ("ice cream", "donut", "microphone"):
             hands[f] = (x + f * tw * .4, R.hy + R.ry * .9)
+        elif hc in ("cup", "mug"):
+            # rule (combos): holding a mug (not drinking) holds it at the chest - at the mouth it hides the face,
+            # and a mug with writing on it is turned to the viewer
+            hands[f] = (x + f * tw * .55, sh_y + U * torso * .5)
         else:
             hands[f] = (x + f * (tw + U * .06), sh_y + U * torso * .45)
     elif act in ("wave", "cheer"):

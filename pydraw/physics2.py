@@ -57,11 +57,35 @@ IVY_HOSTS = {"wall", "house", "building", "fence", "cottage", "castle", "tower",
 def h_ivy(scene, toks, text, trace):
     if not any(t in IVY_WORDS for t in toks):
         return
-    hi, h = _find(scene, toks, concepts=IVY_HOSTS, words=IVY_HOSTS)
-    if h is None:
-        return
     from pydraw3d.sim.build import get_model
-    if get_model(h["concept"]) is None:
+    hi, h = _find(scene, toks, concepts=IVY_HOSTS, words=IVY_HOSTS)
+    if h is None or get_model(h["concept"]) is None:
+        # rule (combos): any building-sized thing can carry ivy (cabin, hut, ruins, temple...), the tallest one wins
+        best = None
+        for i, e in enumerate(scene["entities"]):
+            c = CONCEPTS.get(e["concept"], {})
+            if e["concept"].startswith("sim ") or c.get("animal") or e["concept"] == "person" or (e.get("word") or "").rstrip("s") in IVY_WORDS:
+                continue
+            if c.get("height", 0) >= 1.5 and get_model(e["concept"]) is not None and (best is None or c["height"] > best[0]):
+                best = (c["height"], i, e)
+        hi, h = (best[1], best[2]) if best else (None, None)
+    if h is None and ("wall" in toks or "walls" in toks or any(t in ("covered", "covering", "overgrown", "covers") for t in toks)):
+        # rule (combos): ivy needs something to climb. "a sign on a wall covered in ivy" - the parse drops the wall into
+        # the place, so the ivy entity itself becomes the wall it grows on, standing behind what was "on" it
+        ii, iv = _find(scene, toks, words=IVY_WORDS)
+        if iv is not None and get_model("wall") is not None:
+            iv.update(concept="wall", word="wall", count=1, size=max(iv.get("size") or 1.0, 1.7))   # a backdrop wall, taller than the sign
+            scene["relations"] = [(b, "in_front_of", a) if (a == ii and r == "on") else (a, "in_front_of", b) if (b == ii and r == "on")
+                                  else (a, r, b) for a, r, b in scene["relations"]]
+            scene["actions"] = [x for x in scene.get("actions", []) if x.get("object") != ii]
+            hi, h = ii, iv
+            for e in scene["entities"]:
+                if e.get("wall"):   # a thing "on a wall" stands in front of the ivy wall, not on the room's back wall
+                    e["wall"] = False
+            if scene.get("place") == "room" and not any(t in ("room", "inside", "indoors", "kitchen", "bedroom", "office", "hall") for t in toks):
+                scene["place"] = "field"   # an ivy-covered wall is outdoors unless the prompt says otherwise
+            trace.append("physics: ivy with nothing to climb -> an ivy-covered wall behind the scene")
+    if h is None:
         return
     cover = .95 if any(t in ("covering", "covered", "overgrown", "covers") for t in toks) else .7
     name = composite("ivy", dict(host=h["concept"], seed=0, host_color=_col(h.get("color")), cover=cover), h["concept"], trace)

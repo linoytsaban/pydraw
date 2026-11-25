@@ -21,6 +21,7 @@ import re
 from .registry import CONCEPTS
 
 ENABLED = [os.environ.get("PYDRAW_SIM", "1") != "0"]
+RENDERER = ["pixel"]   # set to "3d" by pydraw3d around its parse (some choices differ per renderer)
 
 NUM = {"two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
        "eleven": 11, "twelve": 12, "dozen": 12, "fifteen": 15, "twenty": 20}
@@ -129,6 +130,11 @@ def h_pile(scene, toks, text, trace):
             continue
         item = e["concept"]
         from pydraw3d.sim.composites import DISCS
+        if mode == "stack" and item in DISCS and RENDERER[0] == "pixel":
+            # rule (combos): a neat stack of plates / pancakes is drawn better by the stacking rule (rims, top-down
+            # ellipses, syrup); only a messy pile or heap of them needs the rigid-body drop. 3D has no stacking
+            # rule (layout boxes become tilted discs), so there the simulated stack stays
+            continue
         if n is None:
             n = 7 if item in ("book", "notebook") else 7 if item in DISCS else 6 if mode == "stack" else 13
         spec = dict(item=item, n=n, mode=mode, seed=0)
@@ -160,6 +166,9 @@ def h_spill(scene, toks, text, trace):
                 continue
             between = toks[min(ij, cj):max(ij, cj)]
             if not any(t in SPILL_VERBS for t in between) or abs(cj - ij) > 7:
+                continue
+            if any(t in ("next", "beside", "near", "by", "and", "behind", "says", "reads", "saying") for t in between):
+                # rule (combos): "a mug next to spilled apples" - the two are side by side, nothing spills out of the mug
                 continue
             spec = dict(item=it["concept"], container=c["concept"], n=12, seed=0)
             name = composite("spill", spec, c["concept"], trace)

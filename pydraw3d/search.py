@@ -530,7 +530,12 @@ class Searcher:
         from pydraw.understanding import parse
         tr = []
         self.text, self.seed, self.variation, self.res, self.preview = text, seed, variation, res, preview
-        self.parsed = (parse(text, tr), tr)
+        from pydraw import physics as _phys
+        _phys.RENDERER[0] = "3d"
+        try:
+            self.parsed = (parse(text, tr), tr)
+        finally:
+            _phys.RENDERER[0] = "pixel"
         self.evals = []
         self.timing = []
 

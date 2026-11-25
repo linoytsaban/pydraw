@@ -466,7 +466,12 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         scene = copy.deepcopy(program["_parsed"][0])
         trace += list(program["_parsed"][1])
     else:
-        scene = parse(text, trace)
+        from pydraw import physics as _phys
+        _phys.RENDERER[0] = "3d"
+        try:
+            scene = parse(text, trace)
+        finally:
+            _phys.RENDERER[0] = "pixel"
     scene["prompt_relations"] = list(scene["relations"])   # what the prompt asked for (layout appends implicit ones)
     # rule (3d): real golden-hour light and autumn ground tint every surface (an orange zebra), so the 3D renderer
     # varies time of day and season only when asked (knob vt=1 re-enables)
@@ -582,7 +587,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             X *= (Z + dz) / Z
             Z += dz
         # rule: side-view things turn ~30 degrees toward the camera so they read as 3D; "facing left" flips them
-        side = aspect > 1.05 and (CONCEPTS[it.concept].get("animal") or CONCEPTS[it.concept]["setting"] in ("street", "water", "sky") or it.concept in ("car", "bicycle", "motorcycle", "bus", "train", "truck", "boat", "airplane"))
+        # (combos: a carrier of writing - a wide sign - always faces the camera, or "facing left" shows its back, text mirrored)
+        # (and a surface something grew on - ivy, frost, a web - shows that face)
+        side = aspect > 1.05 and not (e.get("attrs") or {}).get("text") \
+            and (CONCEPTS[it.concept].get("sim") or {}).get("kind") not in ("ivy", "frost", "web") and (CONCEPTS[it.concept].get("animal") or CONCEPTS[it.concept]["setting"] in ("street", "water", "sky") or it.concept in ("car", "bicycle", "motorcycle", "bus", "train", "truck", "boat", "airplane"))
         # rule: only side-view things (animals, vehicles) flip for "facing left"; front-facing models (screens, books) never show their back
         yaw = (math.pi if side and getattr(it, "facing", None) == "left" else 0.0) + (-.55 if getattr(it, "facing", None) == "left" else .55) * (1 if side else 0)
         yaw += rng.uniform(-.15, .15)

@@ -1,4 +1,5 @@
 """Layout rules: scene graph -> placed instances (x, ground y, pixel height) via a pinhole camera."""
+import re
 import math, random
 from .registry import CONCEPTS
 from .scenes import HORIZON
@@ -103,6 +104,14 @@ def layout(scene, W, H, rng, trace):
         loose = [i for i, e in enumerate(scene["entities"]) if CONCEPTS[e["concept"]]["setting"] == "table" and i not in supported
                  and e["concept"] not in ("clock", "window", "mirror") and not e.get("wall")
                  and not (e.get("attrs") or {}).get("fixed_scale")]   # (a giant apple in a room stands on the floor)
+        # rule (combos): a small thing "next to" an animal on the floor stays on the floor beside it - an added table
+        # would make the table the scene and leave the animal (the subject) tiny underneath
+        floor_pets = {i for i, e in enumerate(scene["entities"]) if CONCEPTS[e["concept"]].get("animal") and CONCEPTS[e["concept"]]["setting"] != "table"}
+        beside = {o for s, rel, o in scene["relations"] if rel == "next_to" and s in floor_pets} | \
+                 {s for s, rel, o in scene["relations"] if rel == "next_to" and o in floor_pets}
+        if beside & set(loose):
+            trace.append("layout: %s stays on the floor beside the animal" % ", ".join(scene["entities"][i]["concept"] for i in beside & set(loose)))
+            loose = [i for i in loose if i not in beside]
         existing = [i for i, e in enumerate(scene["entities"]) if e["concept"] == "dining table"]
         if loose and existing:
             # rule: if the prompt already has a table, loose tabletop things go on it instead of a new one
@@ -166,7 +175,9 @@ def layout(scene, W, H, rng, trace):
         oc = scene["entities"][o]["concept"]
         HOLDERS = {"cake", "plate", "bowl", "basket", "dining table", "bed", "couch", "bench", "boat", "tray", "frying pan", "truck", "chair"}
         sc_ = scene["entities"][s]["concept"]
-        if rel == "next_to" and sc_ in HOLDERS and oc not in HOLDERS and CONCEPTS[oc]["height"] < CONCEPTS[sc_]["height"] * 3:
+        _side = re.search(r"\b(next to|beside|near|alongside|by)\b", scene.get("text", "")) and not re.search(r"\bwith\b", scene.get("text", ""))
+        if rel == "next_to" and sc_ in HOLDERS and oc not in HOLDERS and CONCEPTS[oc]["height"] < CONCEPTS[sc_]["height"] * 3 \
+                and not _side and not oc.startswith("sim "):   # (combos: "a cake next to a stack of books" stays side by side)
             # rule: "a plate with apples" / "a bed with a cat" = the second thing sits on/in the holder
             rels.append((o, "on", s))
             trace.append("layout: '%s with %s' -> %s on %s" % (sc_, oc, oc, sc_))
@@ -310,7 +321,10 @@ def layout(scene, W, H, rng, trace):
         for it in insts:
             if it.concept == ref.concept and not imp:
                 continue
-            ratio = it.world_h / href
+            # rule (combos): a wide flat thing is compared by its size, not its height - a 7 cm stack of plates is
+            # 27 cm across; compressing its height alone turns it into a table-wide slab
+            _wf = max(1.0, float(it.info.get("aspect", 1.0) or 1.0) / 1.5) ** .5
+            ratio = it.world_h * _wf / href
             if getattr(it, "riding", False) or any(getattr(o, "riding", False) and o.bound is it for o in insts):
                 continue   # rule: riders and their mounts keep real proportions
             if it.implicit:
@@ -318,7 +332,7 @@ def layout(scene, W, H, rng, trace):
             if (getattr(it, "attrs", None) or {}).get("fixed_scale"):
                 continue   # rule: surreal scale (a tiny dragon on a teacup, a giant snail) is the point; keep it
             keep = .6 if it.rel in ("on", "under") or (it.bound is None and any(o.bound is it and o.rel in ("on", "under") for o in insts)) else .42
-            new = href * ratio ** keep
+            new = href * ratio ** keep / _wf
             if abs(math.log(ratio)) > .4:
                 it.world_h = new
         trace.append("layout: size compression across %d concepts (illustration scale)" % len(concepts))
@@ -419,12 +433,15 @@ def layout(scene, W, H, rng, trace):
     # rule: every named thing gets at least ~11% of the frame height (prompt following beats strict scale)
     min_px = H * .11
     for it in ground:
-        if it.h < min_px and getattr(it, "at_sea", False):   # rule: things out at sea grow in place
-            it.w *= min_px / it.h
-            it.h = min_px
+        # rule (combos): a wide flat thing (a stack of plates, a skateboard) is visible by its width - the floor is on
+        # its size (sqrt of height x width), or a 7 cm plate stack is blown up to a table-wide slab
+        mp = min_px / max(1.0, float(it.info.get("aspect", 1.0) or 1.0) / 1.5) ** .5
+        if it.h < mp and getattr(it, "at_sea", False):   # rule: things out at sea grow in place
+            it.w *= mp / it.h
+            it.h = mp
             continue
-        if it.h < min_px and it.rel != "on":
-            it.d *= it.h / min_px
+        if it.h < mp and it.rel != "on":
+            it.d *= it.h / mp
             it.d = max(it.d, d_near(it) * .55)
             project(it, focal, cam, y0)
     for it in ground:   # keep ground contact inside the frame
@@ -629,15 +646,16 @@ def layout(scene, W, H, rng, trace):
                 if b.concept in ("tree", "pine"):
                     it.x = b.x + b.w * .22 * (1 if j % 2 == 0 else -1)
                 it.y = b.y - b.h * (1.0 if getattr(it, "stack_top", False) else b.info["on_top"])   # rule: "above" rests on the very top
-                if it.h < H * .17 and getattr(b, "implicit", False):
+                _mt = H * .17 / max(1.0, float(it.info.get("aspect", 1.0) or 1.0) / 1.5) ** .5   # (combos: wide flat things by size)
+                if it.h < _mt and getattr(b, "implicit", False):
                     # rule: things on an added table are what the prompt asked for: keep them big enough to read
-                    k = H * .17 / it.h
+                    k = _mt / it.h
                     it.h *= k
                     it.w *= k
                     if len(sibs) > 1 or it.w > b.w * .9:
                         it.x = b.x - b.w * .35 + (j + .5) * b.w * .7 / len(sibs)
-                if it.h < H * .16 and getattr(it, "stack_top", False):   # rule: a stacked thing stays big enough to see
-                    k = H * .16 / it.h
+                if it.h < _mt * .94 and getattr(it, "stack_top", False):   # rule: a stacked thing stays big enough to see
+                    k = _mt * .94 / it.h
                     it.h *= k
                     it.w *= k
                 if it.h > b.h * 1.2 and not getattr(it, "riding", False):   # rule: a rider can't dwarf what it sits on (except real riders)
