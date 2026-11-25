@@ -729,6 +729,15 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = .5 + (out - .5) * con
     if KX.get("colorfix", "1") == "1":
         out = color_fix(np.clip(out, 0, 1), idm, cmp_, objs, trace)
+    painted = None
+    if scene.get("style") and KX.get("paint", "1") == "1":
+        from .paint import STYLES as _PS
+        if scene["style"] in _PS:
+            # rule: a style word re-paints the render with a painting algorithm (oil strokes, watercolour washes,
+            # pencil hatching, comic cel + ink) using the render's object ids and depth
+            out = _PS[scene["style"]](np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), tm.reshape(n, n), seed)
+            painted = scene["style"]
+            trace.append("3d: painted as %s" % painted)
     img = (np.clip(out, 0, 1).reshape(n, n, 3) * 255 + .5).astype(np.uint8)
     im = Image.fromarray(img)
     dof = float(KX.get("dof", 0))
@@ -750,7 +759,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     if ss_eff > 1:
         im = im.resize((R, R), Image.LANCZOS)
     im = im.resize((size, size), Image.BICUBIC)
-    if float(KX.get("soft", 0)) > 0:
+    if float(KX.get("soft", 0)) > 0 and not painted:
         from PIL import ImageFilter
         im = im.filter(ImageFilter.GaussianBlur(float(KX.get("soft"))))   # rule: a touch of lens softness
     trace.append("3d: rendered %dx%d (ss=%d) in %.1fs" % (R, R, ss, time.time() - t0))
