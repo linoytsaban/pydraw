@@ -26,6 +26,13 @@ SKIN_TONES = {"dark": [(118, 76, 52), (88, 58, 42)], "brown": [(198, 140, 98), (
               "light": [(255, 219, 186), (241, 194, 160)]}
 
 
+
+def _cape2():
+    """night knob: PYDRAW_EXP cape2=0 restores the old cape rules"""
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get("cape2", "1") != "0"
+
 def _named(col):
     """Colour name from the parser -> rgb (None stays None)."""
     if not col:
@@ -102,6 +109,8 @@ ROLES = {
     "dancer": dict(top=(245, 160, 195), bottom=(250, 205, 215), sleeves=False, dress="tutu", hair="bun",
                    arms="up", shoes=(245, 160, 195), main="top", gender="f"),
 }
+# rule (night): a generic "superhero" wears the superman suit + flowing cape (it used to be a plain red outfit)
+ROLES["superhero"] = {k: v for k, v in ROLES["superman"].items() if k not in ("gender", "hair_col")}
 
 WORD_ROLE = {
     "chef": "chef", "cook": "chef", "baker": "chef",
@@ -120,7 +129,7 @@ WORD_ROLE = {
     "athlete": "athlete", "runner": "athlete", "jogger": "athlete", "sprinter": "athlete",
     "dancer": "dancer", "ballerina": "dancer", "ballet dancer": "dancer",
     "politician": "business", "senator": "business", "mayor": "business",
-    "superman": "superman", "spiderman": "spiderman", "spider man": "spiderman", "batman": "batman",
+    "superman": "superman", "superhero": "superhero", "superheroine": "superhero", "spiderman": "spiderman", "spider man": "spiderman", "batman": "batman",
 }
 # word -> (age, gender)
 WORD_AGE = {
@@ -177,6 +186,8 @@ def _singular(word):
 def _role_age(word):
     w = _singular(word)
     role = WORD_ROLE.get(w)
+    if role == "superhero" and not _cape2():
+        role = None
     age, gender = WORD_AGE.get(w, ("adult", None))
     return w, role, age, gender
 
@@ -796,10 +807,15 @@ def draw_person(cv, ctx, inst):
             R = dict(R, top=gc or WHITE, bottom=gc or WHITE, sleeves=True, boots=True, shoes=(200, 200, 205), main="top")
         elif k in ("shirt", "sweater") and gc:
             R = dict(R, top=gc, main="top", sleeves=(k == "sweater") or R.get("sleeves"))
+        elif k == "cape" and _cape2():
+            # rule (night): "a man in a cape" / "a girl in a red cape" wears the cape (it used to be dropped)
+            R = dict(R, cape=gc or R.get("cape") or (200, 35, 40))
+            if gc:
+                R["main"] = "cape"
     first_col = next((g.get("kind") for g in outfit if g.get("color") and g.get("slot") != "bottom"), None)
     if first_col and R:
         # rule: the prompt colour (= the first coloured garment) goes on that garment, not on a later coat or vest
-        R["main"] = "coat" if first_col in ("jacket", "coat", "labcoat") and R.get("coat") else "dress" if R.get("dress") and first_col in ("dress", "gown", "robe") else "top"
+        R["main"] = "cape" if first_col == "cape" and R.get("cape") and _cape2() else "coat" if first_col in ("jacket", "coat", "labcoat") and R.get("coat") else "dress" if R.get("dress") and first_col in ("dress", "gown", "robe") else "top"
     if A.get("face") == "eyepatch":
         R = dict(R, face="eyepatch")              # rule: "with an eye patch" = the pirate eyepatch
 
@@ -979,8 +995,32 @@ def draw_person(cv, ctx, inst):
         cb = (hip_y + h * .02) if pose == "sitting" else y - h * (.02 if dress else .12)
         cw0, cw1 = sw * 1.0, h * (.2 if dress else .16)
         cx0 = scx - f * h * .02
-        cv.poly([(cx0 - cw0, sh_y + h * .01), (cx0 + cw0, sh_y + h * .01), (cx0 + cw1, cb), (cx0 - cw1, cb)],
-                lambda px, py: L.shade(cape, (px - cx0) / (cw1 * 2), .1, .85))
+        if _cape2() and pose != "sitting":
+            # rule (night, cape2): the cape flows - the trailing side (away from the facing) lifts and flares out,
+            # the hem is scalloped, folds run down from the shoulders and the lifted hem shows the darker lining
+            import math as _m
+            top_, H_ = sh_y + h * .01, cb - sh_y
+            lb, tb = (cx0 + f * cw1 * 1.05, cb), (cx0 - f * (cw1 * 1.55 + h * .05), cb - H_ * .16)
+            hem = []
+            for i in range(1, 15):
+                t = i / 15
+                hem.append((lb[0] + (tb[0] - lb[0]) * t, lb[1] + (tb[1] - lb[1]) * t ** 1.6 - abs(_m.sin(t * _m.pi * 3)) * h * .012))
+            tm = (cx0 - f * (cw1 * 1.3 + h * .03), top_ + H_ * .5)
+            cpx, cpy = 2 * tm[0] - (tb[0] + cx0 - f * cw0) / 2, 2 * tm[1] - (tb[1] + top_) / 2
+            trail = [((1 - t) ** 2 * tb[0] + 2 * (1 - t) * t * cpx + t * t * (cx0 - f * cw0), (1 - t) ** 2 * tb[1] + 2 * (1 - t) * t * cpy + t * t * top_)
+                     for t in [i / 8 for i in range(9)]]
+            cv.poly([(cx0 + f * cw0, top_), lb] + hem + trail, lambda px, py: L.shade(cape, (px - cx0) / (cw1 * 2.4), .05, .9))
+            far_ = [q for q in hem if (q[0] - cx0) * -f > cw1 * .5]
+            if len(far_) >= 2:
+                up = [(q[0], q[1] - h * .02) for q in far_]
+                cv.poly(far_ + [tb] + up[::-1], _tone(cape, .55))
+            for k in (1, 2, 3):
+                t = k / 3.0 - 1 / 6.0
+                cv.capsule(cx0 + f * cw0 * (.6 - 1.2 * t), top_ + H_ * .2, lb[0] + (tb[0] - lb[0]) * t,
+                           lb[1] + (tb[1] - lb[1]) * t ** 1.6 - h * .01, max(.5, h * .004), _tone(cape, .72))
+        else:
+            cv.poly([(cx0 - cw0, sh_y + h * .01), (cx0 + cw0, sh_y + h * .01), (cx0 + cw1, cb), (cx0 - cw1, cb)],
+                    lambda px, py: L.shade(cape, (px - cx0) / (cw1 * 2), .1, .85))
         if role_name in ("king", "queen"):
             # rule: royal robe = red cape with a white fur (ermine) hem with black flecks
             cv.capsule(cx0 - cw1, cb - h * .015, cx0 + cw1, cb - h * .015, h * .022, (245, 245, 240))

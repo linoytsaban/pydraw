@@ -457,6 +457,8 @@ def m_person(col, inst=None):
             return float(zs[ins[0]] if front else zs[ins[-1]]) if len(ins) else (-.07 if front else .07)
         B = dict(neck=np.array([0, sv(.79), _surf(sv(.74))]), neck_r=.035 if not look else .05, chest_z=_surf(sv(.66)),
                  back_z=_surf(sv(.66), False), sh_y=shy, sw=sw, hip_y=hipy, ground=-dy, torso=torso_l, skirt_z=_surf(hipy + .02) - .02)
+        if look:
+            B["fur"] = tuple(look["fur"])   # night: a cape with no colour picks a colour that is not the fur's
         bw_ = body_wear(wear, B, -1 if getattr(inst, "facing", None) == "left" else 1)
         for pt in bw_:
             pt.fn = posed(pt.fn, Tt)

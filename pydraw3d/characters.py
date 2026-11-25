@@ -577,6 +577,12 @@ def head_wear(wear, H, f=1, person=False):
 
 
 # ---------------------------------------------------------------- wearables on body anchors
+def _cape2():
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get("cape2", "1") != "0"
+
+
 def body_wear(wear, B, f=1):
     """neckwear / cape / backpack / apron with body anchors B: neck (front point), neck_r, chest_z (front surface z
     at mid chest), back_z, sh_y (shoulder y), sw (shoulder half width), hip_y, ground (y), torso (SDF or None)"""
@@ -607,7 +613,8 @@ def body_wear(wear, B, f=1):
             P.append(Part(lambda p: np.minimum(S.torus(p, nc, Rn, nr * .38) if True else 0,
                                                flat_rcone(tail[0], tail[1], nr * .35, nr * .4, .35)(p)), c, k=nr * .2, spec=.15, rough=.8, tex="fur"))
         elif it == "cape":
-            c = col or (200, 35, 40)
+            from pydraw.characters import cape_default
+            c = col or cape_default(B.get("fur"))
             y1, y0 = B["sh_y"], B["ground"] + (B["sh_y"] - B["ground"]) * .06
             zb, sw = B["back_z"], B["sw"]
 
@@ -618,6 +625,21 @@ def body_wear(wear, B, f=1):
                 d = np.maximum(np.abs(p[:, 2] - zc) - sw * .05, np.abs(p[:, 0]) - w)
                 d = np.maximum(d, np.maximum(p[:, 1] - y1, y0 - p[:, 1]))
                 return d * .8
+
+            if _cape2():
+                # rule (night, cape2): the cape flares well past the body (seen from the front it frames both sides),
+                # billows back, ripples in vertical folds and its hem is scalloped and lifts at the far corners
+                H_ = max(y1 - y0, 1e-3)
+                fw = max(sw, B.get("body_w", sw))
+
+                def cape(p, y1=y1, y0=y0, zb=zb, sw=sw, H_=H_, fw=fw):
+                    t = np.clip((y1 - p[:, 1]) / H_, 0, 1)
+                    zc = zb + sw * .12 + t * t * fw * .9 + np.sin(p[:, 0] / max(fw, 1e-3) * 4.2) * fw * .09 * t
+                    w = sw * 1.0 + t * (fw * 1.6 - sw * .3)
+                    hem = y0 + H_ * (.04 * np.abs(np.sin(p[:, 0] / max(fw, 1e-3) * 2.4)) + .1 * (np.abs(p[:, 0]) / max(fw * 1.9, 1e-3)) ** 2)
+                    d = np.maximum(np.abs(p[:, 2] - zc) - sw * .05, np.abs(p[:, 0]) - w)
+                    d = np.maximum(d, np.maximum(p[:, 1] - y1, hem - p[:, 1]))
+                    return d * .55
             P.append(Part(cape, c, spec=.25, rough=.55))
             P.append(Part(lambda p: S.torus(p, np.array([N[0], B["sh_y"] + nr * .1, (N[2] + zb) * .5]), abs(zb - N[2]) * .5 + nr * .2, nr * .2), _dk(c, .8),
                           spec=.25, rough=.55))
@@ -762,7 +784,7 @@ def sit_model(lk, expr, chibi, wear, f=1, wing_up=False):
         if expr in ("sad", "crying", "sleepy"):
             hc = hc + np.array([0, -.03, -.01])
         B = dict(neck=hc + np.array([0, -hrr * .92, -hrr * .5]), neck_r=hrr * .5, chest_z=-.25, back_z=.25, sh_y=bh * .9, sw=.2, hip_y=.15,
-                 ground=0.0, torso=body)
+                 ground=0.0, torso=body, body_w=.3, fur=fur)
     hp, H = head3d(lk, hc, hrr, expr, chibi)
     P += hp
     # clothes on a sitting body: a coat over the chest and back

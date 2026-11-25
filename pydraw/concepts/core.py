@@ -104,6 +104,13 @@ CAT_BREEDS = [
 ]
 
 
+def _night_on(name):
+    """night-wave knob (PYDRAW_EXP name=0 turns the rule off)"""
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
 def quad(cv, ctx, inst, P):
     """Side-view dog/cat: one soft body blob (haunch, barrel, chest, neck, head, snout) on two-segment legs."""
     cat = P.get("cat", False)
@@ -127,10 +134,17 @@ def quad(cv, ctx, inst, P):
     top = max(hv + hr + (eh if P["ears"] in ("up", "cat") else .02), tv + (.42 if cat else .3))
     front = hu + max(sn + snr, hr)
     back = -tu + (.22 if P["tail"] in ("wag", "plume", "thin") else .12 if cat else .08)
+    run = inst.pose == "running" and _night_on("run2")
+    if run:
+        # rule (night, run2): a running dog / cat is drawn in the flying gallop - front legs reaching forward, hind
+        # legs stretched back, all four off the ground - so its box must hold the longer silhouette
+        front, back = front + .16, back + .2
     half = inst.w / inst.h / 2 * .97
     fit = min(1.0, 1.0 / top, half * 2 / (front + back))
     F.s = inst.h * P["sc"] * fit
     F.x = inst.x - F.f * (front - back) / 2 * F.s     # rule: centre the measured silhouette in the box
+    if run:
+        F.y -= lg * .22 * F.s   # airborne: the shadow stays on the ground below
     fz = .14 if marks != "poodle" else .3
 
     def furp(px, py, b):
@@ -226,6 +240,8 @@ def quad(cv, ctx, inst, P):
         F.ell(tu + .02, tv + .02, .04, .035, base, pattern=pattern)
     elif tail == "stub_up":
         F.taper([(tu + .02, tv), (tu - .01, tv + .1), (tu - .02, tv + .15)], .035, .025, base, pattern)
+    elif tail == "cat" and run:
+        F.taper([(tu + .02, tv - .02), (tu - .1, tv + .04), (tu - .2, tv + .1), (tu - .29, tv + .17)], .032, .026, base, pattern)
     elif tail == "cat":
         # rule: a cat holds its tail high with a question-mark hook at the tip
         k = 1.0 if not P.get("puppy") else .75
@@ -236,6 +252,16 @@ def quad(cv, ctx, inst, P):
     # --- legs: (hip, knee, foot_u) far pair first (darker), near pair after the body
     def legs(du, col, near):
         r = lr * (1 if near else .95)
+        if run:
+            ph = 0 if near else .05   # the far pair a beat behind
+            hind = [(-bl + .02 + du, vb - .02), (-bl - .1 + du - ph, lg * .62), (-bl - .3 + du + ph, lg * .3)]
+            fore = [(bl - .01 + du, vb - .03), (bl + .14 + du - ph, lg * .58), (bl + .3 + du - ph * 2, lg * .45)]
+            for (h_, k_, f_), r0 in ((hind, r * 1.35), (fore, r * 1.15)):
+                F.cap(h_[0], h_[1], k_[0], k_[1], r0, col, legpat if near else None)
+                F.cap(k_[0], k_[1], f_[0], f_[1], r * .9, col, legpat if near else None)
+                pc = WHITE if (near and sock_h > 0) else col
+                F.ell(f_[0] + (.012 if f_ is fore[2] else -.012), f_[1], r * 1.25, r * 1.0, pc if near else scale(pc, .9))
+            return
         # hind leg: thigh back-down to the hock, then down to the paw
         F.leg((-bl + .02 + du, vb - .02), (-bl - .05 + du, lg * .45), -bl - .01 + du, r * 1.35, r * .9, col,
               pattern=legpat if near else None)
@@ -343,6 +369,16 @@ def quad(cv, ctx, inst, P):
         F.dot(mx + qx * .9 + .01, my + qy * .9 - .025, .016, (235, 195, 60))
     # --- near legs
     legs(0, base, True)
+    if run:
+        # rule (night, run2): speed lines streak behind a runner and dust puffs where its feet left the ground
+        sl = mix(ctx.sky_col if hasattr(ctx, "sky_col") else (240, 240, 235), WHITE, .5)
+        for k, dv in enumerate((bt * .6, 0, -bt * .55)):
+            u0 = -bl - bt - .06 - .03 * k
+            F.cap(u0, vb + dv, u0 - .22 + .05 * (k % 2), vb + dv, max(.008, .55 * F.px / F.s), sl, lit=False, alpha=.75)
+        dust = (214, 200, 172)
+        for k, (du_, r_) in enumerate(((-.42, .05), (-.55, .04), (-.66, .028))):
+            X, Y = F.P(-bl + du_, 0)
+            cv.ellipse(X, Y + lg * .22 * F.s - r_ * F.s * .5, r_ * F.s * 1.3, r_ * F.s, dust, 0, .8)
 
 
 def draw_dog(cv, ctx, inst):

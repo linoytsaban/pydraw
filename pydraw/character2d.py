@@ -24,6 +24,13 @@ TONGUE = (235, 110, 120)
 GOLD2 = (225, 180, 60)
 
 
+def _on(name):
+    """night-wave knobs (PYDRAW_EXP name=0 turns a rule off), read at call time"""
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
 def _dk(c, k=.62):
     return (c[0] * k, c[1] * k, c[2] * k * 1.05 + 3)
 
@@ -609,13 +616,96 @@ def headphones(cv, L, R, col):
         lit_ellipse(cv, L, R.hx + s * R.rx * 1.0, R.hy + R.ry * .05, R.rx * .22, R.ry * .32, c)
 
 
+def _cape_col(wi, R):
+    if wi.get("color"):
+        return tuple(wi["color"])
+    from .characters import cape_default
+    return cape_default(getattr(R, "fur", None))
+
+
+def _qcurve(a, m, b, n=8):
+    """quadratic curve through a, m (passed at t=.5), b"""
+    cx, cy = 2 * m[0] - (a[0] + b[0]) / 2, 2 * m[1] - (a[1] + b[1]) / 2
+    return [((1 - t) ** 2 * a[0] + 2 * (1 - t) * t * cx + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * cy + t * t * b[1])
+            for t in [i / n for i in range(n + 1)]]
+
+
+def cape_back(cv, L, R, c, U):
+    """rule (night, cape2): a full cape seen from the front - it hangs from the shoulders BEHIND the body, reaches
+    past the silhouette on both sides, and flows: the trailing side (away from the facing) lifts and billows out,
+    the hem is scalloped, folds run from the shoulders to the hem crests, and where the hem lifts the darker lining
+    shows. Stays saturated (lit from the key side like a cylinder) so it reads as cloth, not shadow."""
+    f = R.f
+    sx, sy = R.shoulders
+    sw = R.sh_w
+    bx, by, bw, bh = R.body
+    W = max(sw * 1.05, bw)
+    top = sy - U * .01
+    bot = R.ground - U * .025
+    H = bot - top
+    lead_t, trail_t = (sx + f * sw * .95, top), (sx - f * sw * .95, top)
+    lead_b = (sx + f * (W * 1.5 + U * .03), bot)
+    trail_b = (sx - f * (W * 1.65 + U * .2), bot - H * .2)
+    lead = _qcurve(lead_t, (sx + f * (W * 1.2 + U * .015), top + H * .5), lead_b)
+    trail = _qcurve(trail_b, (sx - f * (W * 1.45 + U * .13), top + H * .5), trail_t)
+    n = 18
+    hem = []
+    for i in range(1, n):
+        t = i / n
+        x_ = lead_b[0] + (trail_b[0] - lead_b[0]) * t
+        y_ = lead_b[1] + (trail_b[1] - lead_b[1]) * t ** 1.6
+        y_ -= abs(math.sin(t * math.pi * 3)) * U * .03   # scallops: the hem rises between the fold crests
+        hem.append((x_, y_))
+    pts = [trail_t] + lead[:] + hem + trail
+    lining = mix(_dk(c, .55), (40, 20, 60), .25)
+    cv.poly(pts, lambda px, py: L.shade(c, max(-1, min(1, (px - sx) / (W * 2.6))), -.1, .92))
+    # lining: the inside of the lifted trailing hem (a band along the hem's far third)
+    lin = [(x_, y_) for (x_, y_) in hem if (x_ - sx) * -f > W * .55]
+    if len(lin) >= 2:
+        up = [(x_ + f * U * .015, y_ - U * .045 - (abs(x_ - sx) - W * .55) * .12) for (x_, y_) in lin]
+        cv.poly(lin + [trail_b] + [(trail_b[0] + f * U * .03, trail_b[1] - U * .06)] + up[::-1], lining)
+    # folds: from under the shoulders to the hem crests (where the scallops hang lowest)
+    for k in (1, 2, 3):
+        t = k / 3.0 - 1 / 6.0
+        hx_ = lead_b[0] + (trail_b[0] - lead_b[0]) * t
+        hy_ = lead_b[1] + (trail_b[1] - lead_b[1]) * t ** 1.6
+        x0_ = sx + f * sw * (.6 - 1.2 * t)
+        cv.capsule(x0_, top + H * .18, hx_, hy_ - U * .02, max(.5, U * .007), _dk(c, .7), alpha=.85)
+    R.cape_col = c
+
+
+def cape_front(cv, L, R, wear, U):
+    """rule (night, cape2): the cape's front edges drape over the shoulders and fall down both sides of the chest,
+    so a front-facing character shows cloth inside its silhouette too (drawn before the head)"""
+    if not _on("cape2") or not getattr(R, "body", None):
+        return
+    for wi in wear:
+        if wi["item"] != "cape":
+            continue
+        c = getattr(R, "cape_col", None) or _cape_col(wi, R)
+        nx, ny, nw = R.neck
+        sx, sy = R.shoulders
+        sw = R.sh_w
+        bx, by, bw, bh = R.body
+        R.layer(SUB["back"])
+        for s in (-1, 1):
+            pts = [(nx + s * nw * .28, ny - nw * .08), (sx + s * sw * 1.12, sy - U * .005), (bx + s * bw * 1.08, by + bh * .3),
+                   (bx + s * bw * .94, by + bh * .55), (bx + s * bw * .72, by + bh * .15), (nx + s * nw * .32, ny + nw * .35)]
+            cv.poly(pts, L.shade(c, s * .3, -.2, .92))
+            cv.capsule(nx + s * nw * .32, ny + nw * .3, bx + s * bw * .68, by + bh * .12, max(.5, U * .007), _dk(c, .72))
+        R.layer(0)
+
+
 def back_items(cv, L, R, wear, U):
     """things worn behind the body: cape, backpack (drawn before the body)"""
     f = R.f
     R.layer(SUB["back"])
     for wi in wear:
         if wi["item"] == "cape":
-            c = tuple(wi["color"]) if wi.get("color") else (200, 35, 40)
+            c = _cape_col(wi, R)
+            if _on("cape2") and getattr(R, "body", None):
+                cape_back(cv, L, R, c, U)
+                continue
             sx, sy = R.shoulders
             sw = R.sh_w
             bot = R.ground - U * .04
@@ -653,9 +743,9 @@ def front_items(cv, L, R, wear, U):
             neckwear(cv, L, R, it, wi.get("color"))
         elif it == "cape":
             # rule (combos): a cape reads from the front by its collar over the shoulders and the clasp at the throat
-            c = tuple(wi["color"]) if wi.get("color") else (200, 35, 40)
+            c = getattr(R, "cape_col", None) or _cape_col(wi, R)
             nx, ny, nw = R.neck
-            for s_ in (-1, 1):
+            for s_ in ((-1, 1) if not (_on("cape2") and getattr(R, "body", None)) else ()):
                 cv.poly([(nx + s_ * nw * .15, ny - nw * .05), (nx + s_ * nw * 1.15, ny - nw * .1), (nx + s_ * nw * 1.05, ny + nw * .35),
                          (nx + s_ * nw * .2, ny + nw * .25)], L.shade(c, s_ * .4, -.2, .9))
             cv.ellipse(nx, ny + nw * .1, max(.8, nw * .16), max(.8, nw * .16), (235, 195, 70))
@@ -695,6 +785,7 @@ def draw(cv, ctx, inst):
     R = Rig()
     R.cv, R.base = cv, cv.cur_id
     R.f = -1 if inst.facing == "left" else 1
+    R.fur = lk["fur"]
     if mode == "biped":
         _biped(cv, L, inst, R, lk, expr, chibi, wear)
     else:
@@ -737,6 +828,11 @@ def _sit(cv, L, inst, R, lk, expr, chibi, wear):
     R.sh_w = bw * .8
     R.chest_h = U * body_h * .5
     R.neck = (R.hx, R.hy + R.ry * .95, R.rx * .95)
+    R.body = (bcx, bcy, bw, bh)
+    if kind == "bird":
+        R.shoulders, R.sh_w, R.body = (x, g - U * .62), U * .2, (bcx, g - U * .42, U * .3, U * .42)
+    elif kind == "frog":
+        R.shoulders, R.body = (x, g - U * .3), (bcx, g - U * .17, U * .3, U * .17)
     back_items(cv, L, R, wear, U)
     if kind in ("mammal", "primate", "reptile"):
         tail(cv, L, R, lk, expr, x - f * bw * .55, g - U * .06, U)
@@ -798,6 +894,7 @@ def _sit(cv, L, inst, R, lk, expr, chibi, wear):
             pc = lk["hooves"] if lk.get("hooves") else _lt(lc, .15)
             lit_ellipse(cv, L, lx + s * U * .005, g - U * .03, U * .07, U * .04, pc)
     _clothes_sit(cv, L, R, wear, U, bcx, bcy, bw, bh, kind)
+    cape_front(cv, L, R, wear, U)
     R.layer(0)
     head(cv, L, R, lk, expr, chibi)
     front_items(cv, L, R, wear, U)
@@ -855,6 +952,7 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
     R.ry = U * hr
     R.rx = R.ry * (1.08 if kind != "frog" else 1.4)
     R.neck = (R.hx, sh_y + U * .01, sw * 1.05)
+    R.body = (x, (sh_y + hip_y) / 2 + U * .01, U * (.15 if kind != "frog" else .16) * (1.1 if chibi else 1.0), U * torso * .6)
     gw = _garments(wear)
     act = at.get("action")
     holding = getattr(inst, "holding", None)
@@ -950,6 +1048,7 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
         lit_ellipse(cv, L, tcx + f * tw * .05, tcy + U * .02, tw * .62, U * torso * .45, belly)
     # garments over the torso
     _clothes_biped(cv, L, R, gw, U, tcx, tcy, tw, torso, hip_y, g, f)
+    cape_front(cv, L, R, wear, U)
     R.layer(0)
     # head and the near arm
     head(cv, L, R, lk, expr, chibi)

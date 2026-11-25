@@ -107,6 +107,19 @@ NO_CHAR_POSES = {"running", "swimming", "flying", "sleeping", "lying", "jumping"
                  "howling", "walking", "perched", "coiled", "riding", "upright"}
 
 
+def cape_default(fur):
+    """rule (night, cape2): a cape with no colour named is red, unless the wearer is red / orange itself - then royal
+    blue, so the cape never melts into the fur (pixel palette) or reads as more fur (3D)"""
+    import os
+    import colorsys
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    if fur and ev.get("cape2", "1") != "0":
+        h, s_, v = colorsys.rgb_to_hsv(*[q / 255 for q in fur])
+        if s_ > .35 and (h < .11 or h > .94) and v > .3:
+            return (55, 80, 185)
+    return (200, 35, 40)
+
+
 def _rgb(name):
     if not name:
         return None
@@ -351,6 +364,14 @@ def apply(scene, trace):
                 if item == "hat" and "hat" not in have:
                     wear.append({"item": "hat", "style": style, "color": col, "role": True})
                     have.add("hat")
+            # rule (night, cape2): a caped role (superhero, king, vampire, magician) wears its cape in 3D too
+            if role in ROLE_KIT and "cape" not in have:
+                import os as _os
+                if dict(kv.split("=") for kv in _os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv).get("cape2", "1") != "0":
+                    for item, style, col in ROLE_KIT[role]:
+                        if item == "cape":
+                            wear.append({"item": "cape", "style": None, "color": col, "role": True})
+                            have.add("cape")
             # rule: a person's cape (an "outer" garment) is drawn as a cape, not as a jacket
             for g in at.get("outfit") or []:
                 if g.get("kind") == "cape" and "cape" not in have:
@@ -587,9 +608,35 @@ def char_info(e, info):
     return dict(info, height=hh, aspect=.8 if not at.get("chibi") else .86, on_top=.8)
 
 
+def _night_on(name):
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
+def stage(scene, insts, W, H, trace):
+    """layout hook (night): two characters doing something TOGETHER are staged so the action reads -
+    chase: the chased runs ahead, heading away from the chaser (both face the same way)"""
+    by_ent = {}
+    for it in insts:
+        by_ent.setdefault(it.ent, []).append(it)
+    if _night_on("chase2"):
+        for it in insts:
+            fl = (getattr(it, "attrs", None) or {}).get("flee_from")
+            if fl is None or fl not in by_ent or not hasattr(it, "x") or not hasattr(by_ent[fl][0], "x"):
+                continue
+            ch = by_ent[fl][0]
+            if abs(it.x - ch.x) < 1:
+                continue
+            it.facing = ch.facing = "right" if it.x > ch.x else "left"
+            it.face_target = None
+            trace.append("characters: %s flees from %s (both head %s)" % (it.concept, ch.concept, it.facing))
+
+
 def frame(scene, insts, W, H, trace):
     """layout hook: a scene that is about one or two characters shows them big enough for a face to read
     (the layout sizes animals by their real height: a mouse would be 20 px)."""
+    stage(scene, insts, W, H, trace)
     free = [it for it in insts if hasattr(it, "h") and it.bound is None and getattr(it, "pose", None) != "flying"]
     chars = [it for it in free if (getattr(it, "attrs", None) or {}).get("char")
              or (it.concept == "person" and (any(not w.get("role") for w in (getattr(it, "attrs", None) or {}).get("wear") or [])

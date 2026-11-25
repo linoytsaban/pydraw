@@ -355,3 +355,24 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   thing's wall-hung flag is cleared and a defaulted room becomes a field.
 - character2d: a held mug sits at the chest unless the action is drink (at the mouth it hid the bear's face);
   capes flare wider behind the body and show a collar + clasp in front.
+## night (2026-11-25/26) characters round 1: full flowing cape, running gallop, chase heading
+- character2d.cape_back / cape_front (knob PYDRAW_EXP cape2=0): a cape is a full cloth shape hung from the shoulders
+  BEHIND the body, wider than the silhouette on both sides (sit plan: past the haunches), the trailing side (away from
+  the facing) lifts and billows, scalloped hem, folds from the shoulders to the hem crests, darker lining where the
+  hem lifts; in front the two cape edges drape over the shoulders and down both sides of the chest (drawn before the
+  head), gold clasp at the throat. Shaded like a cylinder, saturated (it used to be one dark brown triangle mostly hidden
+  behind a sitting fox: only the collar + clasp read). Birds / frogs get their own shoulder + body anchors (R.body).
+- characters.cape_default: a cape with no colour named is red unless the wearer is red/orange (fox) -> royal blue.
+  Shared by both renderers.
+- people.py: "a man in a cape" / "a girl in a red cape" dropped the cape (outfit kind cape had no rule) -> R["cape"];
+  a coloured cape is the prompt colour's "main" mass. The person cape now flows too (same rules). "superhero" is a role
+  (suit + cape) - it used to be a plain red outfit; 3D persons in caped roles (superhero, king, vampire, magician) wear
+  the role's cape (ROLE_KIT) - all under cape2.
+- 3D (pydraw3d/characters.body_wear, cape2): cape flares to ~1.6x the body width at the hem, billows back, vertical
+  ripples, scalloped hem lifting at the corners; the sit model reports body_w + fur for the flare and the colour rule.
+- concepts/core.quad (knob run2=0): a running dog / cat is drawn in the flying gallop (front legs reaching, hind legs
+  stretched back, airborne over its shadow, cat tail streaming), with speed lines and dust puffs behind. It used to
+  stand still: "a dog chasing a cat" showed two standing dogs.
+- characters.stage (layout hook via frame, knob chase2=0): the chased one heads AWAY from the chaser (both face the
+  same way); it used to turn and face the chaser. (Fox / rabbit drawers have no gallop yet.)
+- parse regression 612/613 (only the known book-stack change). Sheet: out/night/characters/r1/pairs_px.png
