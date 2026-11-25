@@ -101,7 +101,8 @@ def layout(scene, W, H, rng, trace):
         supported = {s for s, rel, o in scene["relations"] if rel in ("on", "under", "above", "below")}
         supported |= {o for s, rel, o in scene["relations"] if rel in ("wearing", "holding", "uses")}
         loose = [i for i, e in enumerate(scene["entities"]) if CONCEPTS[e["concept"]]["setting"] == "table" and i not in supported
-                 and e["concept"] not in ("clock", "window", "mirror") and not e.get("wall")]
+                 and e["concept"] not in ("clock", "window", "mirror") and not e.get("wall")
+                 and not (e.get("attrs") or {}).get("fixed_scale")]   # (a giant apple in a room stands on the floor)
         existing = [i for i, e in enumerate(scene["entities"]) if e["concept"] == "dining table"]
         if loose and existing:
             # rule: if the prompt already has a table, loose tabletop things go on it instead of a new one
@@ -300,6 +301,8 @@ def layout(scene, W, H, rng, trace):
                 continue   # rule: riders and their mounts keep real proportions
             if it.implicit:
                 continue   # rule: an added table keeps furniture scale
+            if (getattr(it, "attrs", None) or {}).get("fixed_scale"):
+                continue   # rule: surreal scale (a tiny dragon on a teacup, a giant snail) is the point; keep it
             keep = .6 if it.rel in ("on", "under") or (it.bound is None and any(o.bound is it and o.rel in ("on", "under") for o in insts)) else .42
             new = href * ratio ** keep
             if abs(math.log(ratio)) > .4:

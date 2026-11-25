@@ -11,7 +11,7 @@ from .models_animals import chain, rcone
 
 
 # ------------------------------------------------------------------ normalisation
-def bbox(parts, R=2.2, n=44):
+def bbox(parts, R=2.2, n=60):
     st = analyze(parts, 1.0, n=n, bounds=((-R, R), (-1.2, 2.6), (-R, R)))
     return st["lo"], st["hi"]
 
@@ -138,16 +138,50 @@ def morph_parts(x, y, col):
         if stp["n"] == 0 or stp["vol"] > .15:
             continue   # rule: big structural parts (a house's roof) give way to Y's form; small function parts stay
         a = np.asarray(stp["c"], float)
-        sX = surface_toward(body_x.fn, cX, a)
-        sY = surface_toward(ybody, cY, cY + (a - cX))
-        if sX is None or sY is None:
+        # rule: a function part keeps its place RELATIVE to the outline (a door low on the front, wheels at the
+        # bottom corners, a chimney on top): the point where it touches X maps to the same relative position in
+        # Y's box, then onto Y's surface along X's surface normal there
+        n = _grad(body_x.fn, a)
+        sX = probe(body_x.fn, a + n * 2.5, -n, 5.0)
+        if sX is None:
+            sX = surface_toward(body_x.fn, cX, a)
+        if sX is None:
+            continue
+        u = (sX - sx["lo"]) / np.maximum(sx["hi"] - sx["lo"], 1e-3)
+        tgt_ = lo2 + u * (hi2 - lo2)
+        sY = probe(ybody, tgt_ + n * 2.5, -n, 5.0)
+        if sY is None:
+            sY = surface_toward(ybody, cY, tgt_)
+        if sY is None:
             continue
         off = sY - sX
+        # rule: then the part settles onto Y's surface (no floating chimneys, no buried doors)
+        pts = _inside_pts(pt.fn, stp)
+        if len(pts):
+            for _ in range(3):
+                gap = float(np.min(ybody((pts + off).astype(np.float32))))
+                if abs(gap) < .006:
+                    break
+                off = off - n * (gap - .004)
         c = pt.color
         if np.abs(np.asarray(pt.color, float) - xcol).sum() < 30:
             c = tuple(newc)   # rule: parts in the body's own material take the new body's colour (spout, lid)
         out += [clone(q, color=c) for q in moved([pt], offset=tuple(off))]
     return out
+
+
+def _grad(fn, a, e=2e-3):
+    a = np.asarray(a, np.float32)
+    k = np.eye(3, dtype=np.float32) * e
+    g = np.array([float(fn((a + k[i])[None])[0] - fn((a - k[i])[None])[0]) for i in range(3)])
+    n = np.linalg.norm(g)
+    return g / n if n > 1e-9 else np.array([0, 0, -1.0])
+
+
+def _inside_pts(fn, stp, n=8):
+    lo, hi = np.asarray(stp["lo"]), np.asarray(stp["hi"])
+    g = np.stack(np.meshgrid(*[np.linspace(lo[i], hi[i], n) for i in range(3)], indexing="ij"), -1).reshape(-1, 3).astype(np.float32)
+    return g[fn(g) < .004]
 
 
 # ------------------------------------------------------------------ creature parts kit
@@ -174,6 +208,10 @@ def wings(root, span, kind="feather", color=(245, 245, 245), color2=None, tilt=1
     """Two wings (mirrored in z) rooted at `root` on the back. kind: feather (birds, angels, pegasus), membrane
     (bats, dragons), butterfly (insects), fairy (glassy insect wings). facing_: the way the body looks (+1 = +x)."""
     root = np.asarray(root, np.float32)
+    if facing_ == 0:
+        # rule: a body facing the camera wears its wings on its back (+z), spread left and right
+        side = wings(root, span, kind, color, color2, tilt, sweep, z0, 1)
+        return place_piece(side, root, root, 1.0, math.pi / 2)
     th = .012 * span
     sw = sweep * (1 if facing_ >= 0 else -1)
     sgn = 1 if facing_ >= 0 else -1
@@ -367,17 +405,26 @@ def fish_tail(start, rel_pts, length, r0, color=(40, 160, 150), fluke=(70, 200, 
             Part(fl, fluke, k=.03, spec=.5, rough=.3)]
 
 
-def head_swap(px, stx, donor_parts, std, scale_k=1.0, yaw=None, keep_r=1.25):
+def head_swap(px, stx, donor_parts, std, scale_k=1.0, yaw=None, keep_r=1.45):
     """Remove X's head (a sphere around its eyes) and put the donor's head there, turned to look where X looked."""
     hx, hd = head_of(stx), head_of(std)
-    if hx is None or hd is None:
+    if hx is None:
         return px
-    (cx, rx), (cd, rd) = hx, hd
+    whole = hd is None
+    if whole:
+        # rule (Magritte): a donor without eyes (an apple, a lamp, a fish bowl) becomes the whole head
+        lo, hi = std["lo"], std["hi"]
+        cd, rd = (lo + hi) / 2, .5 * float(max(hi[1] - lo[1], .5 * (hi[0] - lo[0])))
+        keep_r = 9.0
+    else:
+        cd, rd = hd
+    cx, rx = hx
     # rule: small parts that belonged to the old head (eyes, ears, mane ruff, horns) go with it
     keep = [pt for j, pt in enumerate(px) if j == stx["body"] or stx["parts"][j]["n"] == 0 or
             np.linalg.norm(np.asarray(stx["parts"][j]["c"]) - cx) > rx * 1.6 or stx["parts"][j]["vol"] > .35]
     body = clipped(keep, sphere_region(cx, rx * 1.05), keep="out")
-    fx, fd = facing(stx), facing(std)
+    fx = facing(stx)
+    fd = facing(std) if not whole else fx
     ang = {1: 0.0, -1: math.pi, 0: -math.pi / 2}
     yw = (ang[fx] - ang[fd]) if yaw is None else yaw
     head = clipped(donor_parts, sphere_region(cd, rd * keep_r), keep="in")
@@ -516,7 +563,7 @@ def graft_onto(px, ax, grafts):
                 n_ = int(cnt or 2)
                 for k in range(n_ - 1):
                     side = (k // 2 + 1) * (1 if k % 2 == 0 else -1)
-                    out += place_piece(head, hc, hc + np.array([-.05 * (f or 0) * abs(side), .06 * abs(side) * hgt, side * hr * 1.6]), .95, -side * .4)
+                    out += place_piece(head, hc, hc + np.array([-.08 * (f or 0) * abs(side) * hgt, .05 * abs(side) * hgt, side * hr * 2.3]), .95, -side * .5)
         elif part == "trunk":
             hd = head_of(st)
             if hd:

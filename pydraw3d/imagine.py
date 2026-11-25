@@ -335,8 +335,8 @@ def tex_lava():
 def tex_fire():
     def t(q, base, seed):
         n = S.fbm(q * np.array([5, 2.5, 5], np.float32) - np.array([0, 1, 0], np.float32), 3, seed)
-        h = np.clip(q[:, 1] + .35 * (n - .5), 0, 1)
-        c0, c1, c2 = np.array([1.1, .75, .12]), np.array([1.0, .25, .02]), np.array([.55, .05, .02])
+        h = np.clip(q[:, 1] * 1.15 - .1 + .5 * (n - .5), 0, 1)
+        c0, c1, c2 = np.array([1.0, .6, .08]), np.array([.9, .18, .02]), np.array([.45, .03, .02])
         a = np.clip(h * 2, 0, 1)[:, None]
         b = np.clip(h * 2 - 1, 0, 1)[:, None]
         return (c0 * (1 - a) + c1 * a) * (1 - b) + c2 * b
@@ -576,7 +576,7 @@ SKINS = {
     "leaves": _skin((70, 135, 55), spec=.08, rough=.9, eyes="keep", tex=lambda c, st: tex_leaves(), geo=lambda fn, st, k: geo_puffs(fn, .03, k)),
     "moss": _skin((95, 140, 50), spec=.05, rough=.95, tex=lambda c, st: tex_leaves(), geo=lambda fn, st, k: geo_bumps(fn, .012, 25, k)),
     "flowers": _skin((70, 130, 55), spec=.08, rough=.85, eyes="keep", tex=lambda c, st: tex_flowers(), geo=lambda fn, st, k: geo_puffs(fn, .03, k), tint=False),
-    "fire": _skin((255, 150, 40), spec=.0, rough=1.0, emit=.75, tex=lambda c, st: tex_fire(), tint=False,
+    "fire": _skin((255, 150, 40), spec=.0, rough=1.0, emit=.6, tex=lambda c, st: tex_fire(), tint=False,
                   geo=lambda fn, st, k: geo_bumps(fn, .03, 7, k)),
     "lava": _skin((40, 30, 30), spec=.3, rough=.6, emit=.7, tex=lambda c, st: tex_lava(), tint=False,
                   geo=lambda fn, st, k: geo_bumps(fn, .008, 10, k)),

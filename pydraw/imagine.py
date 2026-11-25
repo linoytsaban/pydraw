@@ -109,7 +109,7 @@ CREATURES = {   # word -> (recipe, stand-in noun for the parser)
     "pegasus": "pegasus", "unicorn": "unicorn", "unicorns": "unicorn", "alicorn": "alicorn", "minotaur": "minotaur",
     "sphinx": "sphinx", "dragon": "dragon", "dragons": "dragon", "wyvern": "dragon", "fairy": "fairy", "fairies": "fairy",
     "angel": "angel", "angels": "angel", "faun": "faun", "satyr": "faun", "manticore": "manticore", "chimera": "chimera",
-    "jackalope": "jackalope", "cerberus": "cerberus", "hydra": "hydra", "werewolf": "werewolf", "harpy": "harpy",
+    "jackalope": "jackalope", "cerberus": "cerberus", "werewolf": "werewolf", "harpy": "harpy",
     "kraken": "kraken", "phoenix": "phoenix", "mercat": "mercat", "winged horse": "pegasus", "sea serpent": "seaserpent",
     "selkie": "mermaid", "naga": "naga",
 }
@@ -769,7 +769,7 @@ def _surreal_scale(scene, trace):
         from .understanding import _attrs
         if others:
             hmax = max(CONCEPTS[o["concept"]]["height"] * o.get("size", 1) for o in others)
-            target = max(GIANT_WORDS[gw] * .6, 2.5 * hmax)
+            target = max(GIANT_WORDS[gw] * .6, 2.5 * hmax if hmax < 8 else 1.2 * hmax)
             for o in others:
                 _attrs(o)["fixed_scale"] = True
         else:
@@ -779,6 +779,8 @@ def _surreal_scale(scene, trace):
                              "pose": None, "facing": None, "color_explicit": False, "attrs": {"fixed_scale": True}})
                 scene["relations"].append((len(ents) - 1, "next_to", k))
                 trace.append("imagine: giant %s alone -> a person next to it for scale" % e["concept"])
+        if scene.get("place") in ("room", "kitchen", "bedroom", "bathroom", "office") or " room " in text:
+            target = 2.2   # rule (Magritte): a giant thing in a room fills the room
         e["size"] = target / h
         _attrs(e)["fixed_scale"] = True
         if CONCEPTS[e["concept"]].get("setting") == "table" and not scene.get("place"):

@@ -45,24 +45,52 @@ def recolor(parts, idx, col):
     return out
 
 
+def eagle_head(c, r, f=1, col=(250, 250, 245), beak=(245, 190, 40)):
+    """A feathered raptor head at c (radius r) looking along +x (f=1) / -x: round crown, hooked yellow beak, eyes
+    under a brow."""
+    from .models_animals import rcone
+    c = np.asarray(c, float)
+    fx = np.array([f, 0, 0.0])
+    b0 = c + fx * r * .75 + np.array([0, -.05 * r, 0])
+    b1 = c + fx * r * 1.55 + np.array([0, -.25 * r, 0])
+    b2 = c + fx * r * 1.45 + np.array([0, -.6 * r, 0])
+    ec = c + fx * r * .45 + np.array([0, .2 * r, .62 * r])
+
+    def head(p):
+        d = S.ellipsoid(p, c.astype(np.float32), np.array([r * 1.05, r * .92, r * .85], np.float32))
+        d = S.smin(d, S.ellipsoid(p, (c - fx * r * .55 - np.array([0, r * .5, 0])).astype(np.float32), np.array([r * .9, r * .9, r * .8], np.float32)), r * .3)
+        return d * .9 - .006 * S.noise3(p * 40, 2)
+    return [Part(head, col, spec=.15, rough=.8, tex="fur"),
+            Part(lambda p: np.minimum(rcone(p, b0, b1, r * .32, r * .12), rcone(p, b1, b2, r * .12, r * .03)), beak, k=r * .1, spec=.6, rough=.25),
+            Part(lambda p: S.sphere(_mirror_z(p), ec.astype(np.float32), r * .16), (25, 20, 15), spec=1.0, rough=.05),
+            Part(lambda p: S.capsule(_mirror_z(p), ec + np.array([-f * r * .2, r * .2, .02 * r]), ec + np.array([f * r * .25, r * .14, .02 * r]), r * .07),
+                 col, k=.0, spec=.15, rough=.8)]
+
+
+def _raptor_front(body_parts, ba, scale=1.0):
+    st = analyze(body_parts, ba)
+    hc, hr = head_of(st)
+    f = facing(st) or 1
+    keep = [pt for j, pt in enumerate(body_parts) if j == st["body"] or st["parts"][j]["n"] == 0 or
+            np.linalg.norm(np.asarray(st["parts"][j]["c"]) - hc) > hr * 1.6 or st["parts"][j]["vol"] > .35]
+    body = clipped(keep, sphere_region(hc, hr * 1.0), keep="out")
+    return body + eagle_head(hc + np.array([0, .02, 0]), hr * scale, f), st
+
+
 # ---------------------------------------------------------------- recipes
 def r_griffin(c, inst=None):
+    # rule: griffin = lion body + eagle head + eagle wings
     lion, la = _m("lion", c or (205, 160, 90))
-    eagle, ea = _m("bald eagle")
-    st = analyze(lion, la)
-    body = head_swap(lion, st, eagle, analyze(eagle, ea), scale_k=1.15, keep_r=1.5)
-    fn = union(lion)
-    root = back_point(fn, st, .45) - np.array([0, .03, 0])
-    return body + wings(root, .75, "feather", (120, 82, 50), (235, 230, 220), tilt=1.05, sweep=.55, z0=.08)
+    out, st = _raptor_front(lion, la, 1.0)
+    root = back_point(union(lion), st, .15) - np.array([0, .03, 0])
+    return out + wings(root, .75, "feather", (120, 82, 50), (70, 50, 35), tilt=1.05, sweep=.55, z0=.08)
 
 
 def r_hippogriff(c, inst=None):
     horse, ha = _m("horse", c or (150, 110, 75))
-    eagle, ea = _m("bald eagle")
-    st = analyze(horse, ha)
-    body = head_swap(horse, st, eagle, analyze(eagle, ea), scale_k=1.1, keep_r=1.5)
-    root = back_point(union(horse), st, .35) - np.array([0, .03, 0])
-    return body + wings(root, .7, "feather", (120, 82, 50), (235, 230, 220), z0=.08)
+    out, st = _raptor_front(horse, ha, .95)
+    root = back_point(union(horse), st, .2) - np.array([0, .03, 0])
+    return out + wings(root, .75, "feather", (120, 82, 50), (70, 50, 35), z0=.08)
 
 
 def _unicorn(c, horn_on=True, wing_on=False):
@@ -132,7 +160,9 @@ def r_sphinx(c, inst=None):
     out = head_swap(lion, analyze(lion, la), pp, analyze(pp, pa), scale_k=1.15, keep_r=1.6)
     # rule: the sphinx is a monument: one sandstone material over the whole body, and the striped nemes headdress
     # (a cap over the head with two lappets down the sides of the face) is what makes it read as the sphinx
-    out = apply_skin(out, "sand", c or (215, 180, 120), la)
+    from .imagine import SKINS
+    sk = dict(SKINS["sand"], eyes="keep")
+    out = apply_skin(out, sk, c or (215, 180, 120), la)
     st = analyze(lion, la)
     hc, hr = head_of(st)
     f = facing(st) or 1
@@ -140,7 +170,7 @@ def r_sphinx(c, inst=None):
     cap_c = hc + np.array([-f * r * .15, r * .15, 0])
 
     def nemes(p):
-        cap = S.ellipsoid(p, cap_c.astype(np.float32), np.array([r * 1.0, r * .95, r * 1.08], np.float32))
+        cap = S.ellipsoid(p, cap_c.astype(np.float32), np.array([r * 1.2, r * 1.15, r * 1.25], np.float32))
         cap = np.maximum(cap, -(f * (p[:, 0] - (hc[0] + f * r * .35))))   # open at the face
         q = _mirror_z(p)
         lap = S.rbox(q, np.array([hc[0] - f * r * .1, hc[1] - r * .9, r * .95], np.float32), np.array([r * .35, r * 1.0, r * .12], np.float32), r * .06)
@@ -150,28 +180,26 @@ def r_sphinx(c, inst=None):
 
 
 def r_dragon(c, inst=None):
-    lz, la = _m("komodo dragon", c or (70, 150, 62))
-    st = analyze(lz, la)
-    body = lz
-    g = [("wings", "bat", None), ("horns", None, None)]
-    out = graft_onto(body, la, [("horns", None, None)])
-    root = back_point(union(lz), st, .2)
-    col = tuple(int(v) for v in lz[st["body"]].color)
+    # rule: a western dragon = an upright dinosaur body + bat-like membrane wings + horns
+    dn, da = _m("dinosaur", c or (70, 150, 62))
+    st = analyze(dn, da)
+    out = graft_onto(dn, da, [("horns", None, None)])
+    root = back_point(union(dn), st, .1) - np.array([0, .04, 0])
+    col = tuple(int(v) for v in dn[st["body"]].color)
     hgt = float(st["hi"][1] - st["lo"][1])
-    w = float(st["hi"][0] - st["lo"][0])
-    return out + wings(root, max(.9 * hgt, .38 * w), "membrane", tuple(np.clip(np.asarray(col) * .7, 0, 255)),
-                       tuple(np.clip(np.asarray(col) * 1.3 + 20, 0, 255)), tilt=1.0, sweep=.5, z0=.06, facing_=facing(st) or 1)
+    return out + wings(root, .95 * hgt, "membrane", tuple(np.clip(np.asarray(col) * .6, 0, 255)),
+                       tuple(np.clip(np.asarray(col) * 1.25 + 25, 0, 255)), tilt=1.1, sweep=.6, z0=.05, facing_=facing(st) or 1)
 
 
 def r_fairy(c, inst=None):
     pp, pa = person(c or (235, 140, 190), "girl", 1)
-    return pp + wings(np.array([0, .7, .05]), .42, "fairy", (205, 235, 250), tilt=.75, sweep=-1.35, z0=.03, facing_=1)
+    return pp + wings(np.array([0, .7, .07]), .42, "fairy", (205, 235, 250), tilt=.6, sweep=.35, z0=.02, facing_=0)
 
 
 def r_angel(c, inst=None):
     pp, pa = person(c or (248, 248, 250), "woman", 1)
     halo = Part(lambda p: S.torus(p, np.array([0, 1.03, 0], np.float32), .06, .009), (255, 215, 90), spec=.6, rough=.2, emit=.7)
-    return pp + [halo] + wings(np.array([0, .72, .05]), .55, "feather", (250, 250, 252), (230, 232, 240), tilt=.85, sweep=-1.3, z0=.03)
+    return pp + [halo] + wings(np.array([0, .72, .07]), .6, "feather", (250, 250, 252), (220, 225, 240), tilt=.8, sweep=.3, z0=.02, facing_=0)
 
 
 def r_faun(c, inst=None):
@@ -180,7 +208,7 @@ def r_faun(c, inst=None):
     fur = (120, 85, 55)
     out = [clone(pt, color=fur, tex="fur") if (st["parts"][j]["c"][1] < .5 and st["parts"][j]["n"]) else pt for j, pt in enumerate(pp)]
     hc, hr = head_of(st)
-    return out + curved_horns(hc + np.array([0, hr * .8, .0]), .08, .015, (200, 185, 150))
+    return out + curved_horns(hc + np.array([0, hr * .6, 0]), .13, .02, (215, 200, 165), f=0)
 
 
 def r_manticore(c, inst=None):
@@ -217,13 +245,13 @@ def r_werewolf(c, inst=None):
     pp, pa = person((90, 80, 75), "man", 2)
     wolf, wa = _m("wolf", c)
     fur = apply_skin(pp, "fur", tuple(int(v) for v in wolf[analyze(wolf, wa)["body"]].color), pa)
-    return head_swap(fur, analyze(pp, pa), wolf, analyze(wolf, wa), scale_k=1.6, keep_r=1.5)
+    return head_swap(fur, analyze(pp, pa), wolf, analyze(wolf, wa), scale_k=1.3, keep_r=1.2)
 
 
 def r_harpy(c, inst=None):
     eg, ea = _m("eagle", c)
     pp, pa = person(None, "woman", 1)
-    return head_swap(eg, analyze(eg, ea), pp, analyze(pp, pa), scale_k=1.0, keep_r=1.6)
+    return head_swap(eg, analyze(eg, ea), pp, analyze(pp, pa), scale_k=1.25, keep_r=1.7)
 
 
 def r_phoenix(c, inst=None):
@@ -291,7 +319,6 @@ RECIPES = {
     "chimera": _r(r_chimera, "lion", height=1.6, default_color=None),
     "jackalope": _r(r_jackalope, "rabbit", height=.5, default_color=None),
     "cerberus": _r(r_cerberus, "dog", height=1.4, default_color=None),
-    "hydra": _r(r_hydra, "dragon", height=3.0, default_color=None),
     "werewolf": _r(r_werewolf, "person", height=2.0, default_color=None),
     "harpy": _r(r_harpy, "bird", height=1.4, default_color=None),
     "phoenix": _r(r_phoenix, "bird", height=1.2, flying=True, default_color=None),

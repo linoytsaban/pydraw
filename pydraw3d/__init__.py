@@ -394,6 +394,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             Z = f * cam / (it.y - y0)
             scales.append((it.h * Z / f) / max(.01, it.world_h))
     upm = float(np.median(scales)) if scales else cam / 1.6     # world units per metre
+    tops = {}
     for it in order:
         if it.bound is not None and it.rel == "on" and id(it.bound) in placed:
             Z = placed[id(it.bound)]
@@ -432,6 +433,14 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         # rule: only side-view things (animals, vehicles) flip for "facing left"; front-facing models (screens, books) never show their back
         yaw = (math.pi if side and getattr(it, "facing", None) == "left" else 0.0) + (-.55 if getattr(it, "facing", None) == "left" else .55) * (1 if side else 0)
         yaw += rng.uniform(-.15, .15)
+        if it.bound is not None and it.rel == "on" and id(it.bound) in tops and (getattr(it, "attrs", None) or {}).get("fixed_scale"):
+            # rule (surreal scale): a tiny thing on a support stands exactly on the support's drawn top
+            bX, bY, bZ, bH, bparts = tops[id(it.bound)]
+            from .imagine import union, top_at
+            ty = top_at(union(bparts), 0.0, 0.0, 2.0)
+            ty = CONCEPTS[it.bound.concept].get("on_top", 1.0) if ty is None else ty
+            X, Yb, Z = bX, bY + bH * ty - .01 * bH, bZ
+        tops[id(it)] = (X, max(0.0, Yb), Z, Hw, parts)
         objs.append(Obj(parts, (X, max(0.0, Yb) if (it.bound is None or it.rel != "on") else Yb, Z), Hw, yaw, it.concept, aspect))
         objs[-1].col = col
         objs[-1].target = COLORS[cname] if (cname in COLORS and e.get("color_explicit", True)) else None
