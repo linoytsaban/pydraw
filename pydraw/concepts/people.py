@@ -886,6 +886,7 @@ def draw_person(cv, ctx, inst):
 
     # age: proportions inside the same box
     bodyk, headk, legk = 1.0, 1.0, .47
+    chibi = bool((getattr(inst, "attrs", None) or {}).get("chibi"))
     if age == "child":
         # rule: children = ~0.65 of adult height with a bigger head ratio (head ~1/4.5 of height instead of 1/6)
         bodyk, headk, legk = .64, 1.32, .4
@@ -903,6 +904,9 @@ def draw_person(cv, ctx, inst):
             style = "short"
         if not hand_item and not holding and inst.pose != "sitting":
             hand_item = "cane"
+    if chibi:
+        # rule (wave 12): chibi / cute = a head about a third of the height on a short body
+        bodyk, headk, legk = bodyk * .95, 2.05 if age != "child" else 1.7, .3
     if hair_named:
         hair = hair_named                         # rule: a hair colour named in the prompt beats role/age/rng hair
         if style == "bald":
@@ -1392,6 +1396,10 @@ def draw_person(cv, ctx, inst):
               smile=face not in ("beard", "beard_long"))
         if getattr(inst, "expression", None) and ry >= 4.6:
             _expression(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
+            if inst.expression in ("sleepy", "winking"):
+                from ..character2d import expression_extra   # wave 12
+                expression_extra(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
+        inst.head = (head_cx, head_cy, rx, ry, f)   # wave 12: anchor for worn hats / glasses / neckwear
         if not bald:
             hs = style if style != "cap" else "cap_hair"
             _hair_front(cv, L, hs, head_cx, head_cy, rx, ry, f, hair, age, fem)

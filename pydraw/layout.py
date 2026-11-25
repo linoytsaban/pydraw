@@ -121,6 +121,9 @@ def layout(scene, W, H, rng, trace):
     insts = []
     for ei, e in enumerate(scene["entities"]):
         info = CONCEPTS[e["concept"]]
+        if e.get("attrs"):
+            from .characters import char_info   # wave 12: character boxes (anthro animals stand, chibi people are short)
+            info = char_info(e, info)
         for k in range(e["count"]):
             # rule: repeated instances vary a little in size so a group doesn't look cloned
             jitter = rng.uniform(.92, 1.06) if e["count"] > 1 else 1.0
@@ -220,7 +223,8 @@ def layout(scene, W, H, rng, trace):
                 continue
             rel = "on" if oc in CONTAIN else "next_to"
         if rel == "holding":
-            if scene["entities"][s]["concept"] in ("person",) or (CONCEPTS[scene["entities"][s]["concept"]]["animal"] and CONCEPTS[oc]["height"] < .8):
+            if scene["entities"][s]["concept"] in ("person",) or (CONCEPTS[scene["entities"][s]["concept"]]["animal"] and CONCEPTS[oc]["height"] < .8) \
+                    or (scene["entities"][s].get("attrs") or {}).get("anthro"):   # wave 12: anthro animals hold like people
                 for it in insts:
                     if it.ent == o:
                         it.held_by = s
@@ -844,6 +848,8 @@ def layout(scene, W, H, rng, trace):
             it.h *= s2
             it.w *= s2
         trace.append("layout: close-up framing (subject h=%.0f)" % it.h)
+    from .characters import frame as _char_frame   # wave 12: a lone character is the subject (big enough for its face)
+    _char_frame(scene, insts, W, H, trace)
     for it in ground:
         it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in tuple(_INDOOR) + ("space", "underwater") else 0
     for it in insts:   # rule: absolute sides ("a dog on the left")

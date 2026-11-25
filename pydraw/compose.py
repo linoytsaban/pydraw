@@ -144,7 +144,14 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             sink = it.h * (.3 if it.pose != "sitting" else .2)
             cv.clip_y = it.y
             it.y += sink
-        CONCEPTS[it.concept]["draw"](cv, ctx, it)
+        if (getattr(it, "attrs", None) or {}).get("char"):
+            from .character2d import draw as draw_char   # wave 12: animals drawn as characters (face, clothes, anthro)
+            draw_char(cv, ctx, it)
+        else:
+            CONCEPTS[it.concept]["draw"](cv, ctx, it)
+            if (getattr(it, "attrs", None) or {}).get("wear") and getattr(it, "head", None):
+                from .character2d import wear_person   # wave 12: hats / glasses / neckwear a person wears
+                wear_person(cv, ctx, it)
         if sink:
             it.y -= sink
             cv.clip_y = None
