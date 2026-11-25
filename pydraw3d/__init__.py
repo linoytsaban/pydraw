@@ -18,6 +18,7 @@ from pydraw.variation import vary
 from . import sdf as S
 from .models import MODELS, fallback, load_all as _load_models
 from . import accel as _accel
+from . import light as _light
 _load_models()
 from .families import load_all as _load_families
 _load_families()
@@ -28,6 +29,7 @@ ACCEL = "accel=0" not in _os.environ.get("PYDRAW3D_EXP", "")   # dev switch: acc
 SHADOW_MARGIN = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "").split(",") if "=" in kv).get("shm", .4))
 HIT_EPS = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "").split(",") if "=" in kv).get("hit", 4e-4))
 STEP_K = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "").split(",") if "=" in kv).get("stepk", .85))
+LIGHT = "light=0" not in _os.environ.get("PYDRAW3D_EXP", "")   # dev switch: light=0 = wave-10 materials (no glass/metal/sss)
 AO_MARGIN = 1.5 if not ACCEL else .3   # rule (speed): AO probes reach .15 x scale; parts farther than that cannot occlude
 
 SKIES = {   # zenith, horizon, sun colour, sun intensity, ambient
@@ -176,6 +178,8 @@ def normals(scene, P, eps):
 
 def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
     if ACCEL:
+        if LIGHT and getattr(scene, "glassy", None):
+            return _light.glass_shadow(scene, P, L, tmax, scl, k, steps, SHADOW_MARGIN, _accel.soft_shadow)
         return _accel.soft_shadow(scene, P, L, tmax, scl, k, steps, margin=SHADOW_MARGIN)
     # rule: shadow rays step in units of the object scale (not scene depth) so surfaces don't shadow themselves
     res = np.ones(len(P))
@@ -449,6 +453,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         col = COLORS.get(cname) if cname in COLORS else CONCEPTS[it.concept].get("default_color")
         fn, aspect = MODELS.get(it.concept, (None, CONCEPTS[it.concept]["aspect"]))
         parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
+        mat3 = _light.apply_materials(parts, fn, it.concept, e, cname, it, col) if LIGHT else None
+        if mat3:
+            trace.append("3d: %s rendered as %s" % (it.concept, mat3))
         box_a = CONCEPTS[it.concept]["aspect"]
         if fn and aspect > box_a * 1.08 and KX.get("fitw", "1") == "1":
             # rule: a model wider than its layout box (a family model borrowed for a concept, a long low animal)
@@ -469,6 +476,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         objs[-1].col = col
         objs[-1].target = COLORS[cname] if (cname in COLORS and e.get("color_explicit", True)) else None
         objs[-1].cname = cname
+        if mat3 in ("metal", "gold", "bronze"):
+            objs[-1].target = None   # rule: a metal's colour lives in its reflections; the colour check would flatten them
         trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
     indoor = place in ("studio", "table", "room", "kitchen", "bedroom", "bathroom", "office") and KX.get("wall", "1") == "1"
     wall_z = None
@@ -480,6 +489,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         zc_ = float(np.median([o.base[2] for o in objs])) if objs else 4 * cam
         street = (zc_ + 9.0 * upm, upm, seed)
     sc = Scene3D(objs, backdrop_z=wall_z, cove=(.35 * wall_z if place == "studio" else .0), street=street)
+    sc.glassy = {k for k, o in enumerate(objs) if any(getattr(pt, "glass", 0) for pt in o.parts)} if LIGHT else set()
 
     # ---- camera rays: principal point on the layout's horizon (built per pass below) ----
     O = np.array([0, cam, 0.0])
@@ -507,6 +517,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         sunc = lin((255, 246, 235))
         sun_i, amb = 2.4, 1.1
 
+    floor_ref = lin((150, 102, 64)) if place == "table" else (lin((160, 118, 80)) if (studio and place != "studio") else (back if studio else hor))
     def bg(D, xsf, ysf, land=True):
         # ---- background ----
         up = np.clip(D[:, 1], -1, 1)
@@ -531,11 +542,12 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             sky = back * (1.05 - .9 * r2)[:, None]
         return sky
 
-    def shade(D, xsf, ysf, lcache=None, pix=None):
-        t, hit = march(sc, O, D, zfar)
-        P = O + D * t[:, None]
+    def shade(D, xsf, ysf, lcache=None, pix=None, O_=None, depth=0):
+        Oc = O if O_ is None else O_   # secondary rays (refraction / reflection) start on a surface
+        t, hit = march(sc, Oc, D, zfar)
+        P = Oc + D * t[:, None]
 
-        sky = bg(D, xsf, ysf)
+        sky = bg(D, xsf, ysf) if not (depth and studio and LIGHT) else _light.studio_env(D, back, L, floor_ref)
         col = sky.copy()
         idmap = np.full(len(D), -2)
         cmap = np.zeros(len(D), bool)
@@ -665,6 +677,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                         alb[g] = gg
             em = np.zeros(len(hi)) if fac_em is None else fac_em
             cpart = np.zeros(len(hi), bool)
+            fl = _light.Flags(len(hi)) if LIGHT else None
             for k, o in enumerate(objs):
                 sel = ids == k
                 if not sel.any():
@@ -680,6 +693,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                         if getattr(pt, "pat", None):
                             a[m] = pattern(pt.pat, q[m], a[m], seed + k)
                         sp[m], ro[m] = pt.spec, pt.rough
+                        if fl is not None:
+                            fl.collect(pt, np.nonzero(sel)[0][m])
                         if getattr(pt, "emit", 0):
                             em[np.nonzero(sel)[0][m]] = pt.emit
                         if o.target is not None and o.col is not None and np.allclose(pt.color, o.col):
@@ -707,6 +722,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             fres = spec * (1 - np.clip(-(N * D[hi]).sum(-1), 0, 1)) ** 5
             light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
                      + lin((120, 110, 90)) * .25 * (bounce * ao)[:, None])
+            if fl is not None and fl.any:
+                light = _light.sss_light(light, fl, N, L, sha, dif, alb, sunc, sun_i, (zen * .6 + hor * .4) * amb)
             c = alb * light + sunc[None, :] * spc[:, None] + hor[None, :] * fres[:, None] * .4 * ao[:, None]
             if water_mask is not None and water_mask.any():
                 # rule: water reflects the sky (and the landscape) along the mirrored ray, stronger at grazing angles,
@@ -732,6 +749,12 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 refl = bg(Rv.astype(np.float32), xsf[hi][si], ysf[hi][si], land=False)
                 fr = .15 + .55 * (1 - np.clip(-(Dv * Ns).sum(-1), 0, 1)) ** 3
                 c[si] = c[si] * (1 - fr[:, None] * .6) + refl * (fr * ao[si])[:, None]
+            if fl is not None and fl.any and ((fl.glass > 0).any() or (fl.metal > 0).any()):
+                c = _light.secondary(c, fl, ids, Ph, N, D[hi], alb, rough, sha, ao, objs,
+                                     lambda D2, O2, xs2, ys2, dep: shade(D2, xs2, ys2, O_=O2, depth=dep)[0],
+                                     (lambda D2, xs2, ys2: bg(D2, xs2, ys2, land=False)) if not studio else
+                                     (lambda D2, xs2, ys2: _light.studio_env(D2, back, L, floor_ref)), xsf[hi], ysf[hi], depth, sunc, sun_i, L,
+                                     (zen * .5 + hor * .5) if not studio else back)
             if em.any():
                 # rule: emissive parts (screens, lamps, fire) glow with their own colour regardless of lighting
                 c = c * (1 - np.clip(em, 0, 1))[:, None] + alb * (em * 2.2)[:, None]
