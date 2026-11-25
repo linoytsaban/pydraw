@@ -121,3 +121,35 @@ def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48, margin=1.5, grow=1.3):
         t[idx] = ti
         active[idx] = (ti < tend[idx]) & (r > .003)
     return np.clip(res, 0, 1) ** 1.5
+
+
+class LightCache:
+    """rule (speed): anti-aliasing sub-samples reuse the shadow and AO of the primary pass: bilinear interpolation
+    between the four nearest pixel centres that show the SAME surface (object id); a sub-sample with no such
+    neighbour is shaded exactly. Shadows and AO are smooth across a pixel, the edges AA cares about are silhouettes."""
+
+    def __init__(self, n):
+        self.n = n
+        self.sha = np.full(n * n, np.nan, np.float32)
+        self.ao = np.full(n * n, np.nan, np.float32)
+        self.ids = np.full(n * n, -9, np.int64)
+
+    def store(self, pix, ids, sha, ao):
+        self.sha[pix], self.ao[pix], self.ids[pix] = sha, ao, ids
+
+    def lookup(self, x, y, ids):
+        n = self.n
+        fx, fy = x - .5, y - .5
+        x0, y0 = np.floor(fx).astype(np.int64), np.floor(fy).astype(np.int64)
+        tx, ty = fx - x0, fy - y0
+        ws = np.zeros(len(x)); s = np.zeros(len(x)); a = np.zeros(len(x))
+        for dx, dy, w in ((0, 0, (1 - tx) * (1 - ty)), (1, 0, tx * (1 - ty)), (0, 1, (1 - tx) * ty), (1, 1, tx * ty)):
+            xi, yi = np.clip(x0 + dx, 0, n - 1), np.clip(y0 + dy, 0, n - 1)
+            k = yi * n + xi
+            ok = (self.ids[k] == ids) & np.isfinite(self.sha[k])
+            w = np.where(ok, w, 0)
+            ws += w
+            s += w * np.nan_to_num(self.sha[k])
+            a += w * np.nan_to_num(self.ao[k])
+        good = ws > .2
+        return np.where(good, s / np.maximum(ws, 1e-9), 0), np.where(good, a / np.maximum(ws, 1e-9), 0), good

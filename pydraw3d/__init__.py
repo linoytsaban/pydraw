@@ -26,6 +26,8 @@ __all__ = ["plot3d"]
 import os as _os
 ACCEL = "accel=0" not in _os.environ.get("PYDRAW3D_EXP", "")   # dev switch: accel=0 = original brute-force SDF evaluation
 SHADOW_MARGIN = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "").split(",") if "=" in kv).get("shm", .4))
+HIT_EPS = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "").split(",") if "=" in kv).get("hit", 4e-4))
+STEP_K = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "").split(",") if "=" in kv).get("stepk", .85))
 AO_MARGIN = 1.5 if not ACCEL else .3   # rule (speed): AO probes reach .15 x scale; parts farther than that cannot occlude
 
 SKIES = {   # zenith, horizon, sun colour, sun intensity, ambient
@@ -102,10 +104,19 @@ class Scene3D:
         z0 = np.zeros(len(x), np.int64)
         return (7 + 16 * S._hash(cell, z0 + 3, z0 + sd)) * m, cell
 
-    def dist(self, P, want_id=False, margin=.05):
-        d = P[:, 1].copy() if self.ground else np.full(len(P), 1e9)
-        if self.backdrop_z is not None:
+    def dist(self, P, want_id=False, margin=.05, D=None):
+        if D is not None and ACCEL and (self.backdrop_z is None or self.cove <= 0):
+            # rule (speed): a camera ray steps to the floor / back wall by its distance ALONG THE RAY to the plane,
+            # not the perpendicular distance (rays grazing the ground towards the horizon used to crawl 160 steps)
+            d = np.where(D[:, 1] < -1e-6, P[:, 1] / np.maximum(-D[:, 1], 1e-6), 1e9) if self.ground else np.full(len(P), 1e9)
+            if self.backdrop_z is not None:
+                d = np.minimum(d, np.where(D[:, 2] > 1e-6, (self.backdrop_z - P[:, 2]) / np.maximum(D[:, 2], 1e-6), 1e9))
+        else:
+            d = P[:, 1].copy() if self.ground else np.full(len(P), 1e9)
+        if D is None and self.backdrop_z is not None:
             # rule: indoor/studio scenes have a real back wall; a smooth cove joins it to the floor (seamless paper)
+            d = S.smin(d, self.backdrop_z - P[:, 2], self.cove)
+        elif self.backdrop_z is not None and not (ACCEL and self.cove <= 0):
             d = S.smin(d, self.backdrop_z - P[:, 2], self.cove)
         ids = np.full(len(P), -1)
         if self.street is not None:
@@ -143,10 +154,10 @@ def march(scene, O, D, tmax, steps=160):
         if not len(idx):
             break
         P = (O[idx] if O.ndim == 2 else O) + D[idx] * t[idx, None]   # O: one origin, or one per ray (orthographic)
-        d = scene.dist(P)
-        h = d < 4e-4 * t[idx] + 1e-5
+        d = scene.dist(P, D=D[idx] if D.ndim == 2 else D)
+        h = d < HIT_EPS * t[idx] + 1e-5
         hit[idx[h]] = True
-        t[idx] += np.where(h, 0, d * .85)
+        t[idx] += np.where(h, 0, d * STEP_K)
         alive[idx[h | (t[idx] > tmax)]] = False
     # rule: polish the hit points onto the surface (uneven stopping distances show up as contour bands in AO/shadows)
     hi = np.nonzero(hit)[0]
@@ -520,7 +531,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             sky = back * (1.05 - .9 * r2)[:, None]
         return sky
 
-    def shade(D, xsf, ysf):
+    def shade(D, xsf, ysf, lcache=None, pix=None):
         t, hit = march(sc, O, D, zfar)
         P = O + D * t[:, None]
 
@@ -675,8 +686,17 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                             cpart[np.nonzero(sel)[0][m]] = True
                 alb[sel], spec[sel], rough[sel] = a, sp, ro
             scl = np.maximum(np.array([o.scale for o in objs]).mean() if objs else cam, .05)
-            sha = soft_shadow(sc, Ph + N * 2e-3 * scl, L, zfar * .5, scl)
-            ao = ambient_occ(sc, Ph, N, scl)
+            if lcache is not None and pix is None:
+                sha, ao, good = lcache.lookup(xsf[hi], ysf[hi], ids)
+                need = np.nonzero(~good)[0]
+                if len(need):
+                    sha[need] = soft_shadow(sc, Ph[need] + N[need] * 2e-3 * scl, L, zfar * .5, scl)
+                    ao[need] = ambient_occ(sc, Ph[need], N[need], scl)
+            else:
+                sha = soft_shadow(sc, Ph + N * 2e-3 * scl, L, zfar * .5, scl)
+                ao = ambient_occ(sc, Ph, N, scl)
+                if lcache is not None:
+                    lcache.store(pix[hi], ids, sha, ao)
             dif = np.clip(N @ L, 0, 1)
             skyl = np.clip(.5 + .5 * N[:, 1], 0, 1)
             bounce = np.clip(.5 - .5 * N[:, 1], 0, 1)
@@ -745,7 +765,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         n = R
         ys, xs = np.mgrid[0:n, 0:n].astype(float)
         xsf, ysf = xs.reshape(-1) + .5, ys.reshape(-1) + .5
-        col, idm, tm, cmp_ = shade(rays(xsf, ysf), xsf, ysf)
+        lc = _accel.LightCache(n) if (ACCEL and KX.get("lcache", "1") == "1") else None
+        col, idm, tm, cmp_ = shade(rays(xsf, ysf), xsf, ysf, lc, np.arange(n * n))
         idg = idm.reshape(n, n)
         lum = (col * np.array([.3, .59, .11])).sum(-1).reshape(n, n) ** (1 / 2.2)
         thr = float(KX.get("aathr", .06))
@@ -757,9 +778,14 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         ei = np.nonzero(edge.reshape(-1))[0]
         if len(ei):
             acc = np.zeros((len(ei), 3))
-            for ox, oy in ((-.375, -.125), (.125, -.375), (.375, .125), (-.125, .375)):
+            pat = ((-.375, -.125), (.125, -.375), (.375, .125), (-.125, .375))
+            if KX.get("aan", "3") == "3":
+                # rule (speed): the centre sample is already shaded; three more on a triangle make the 4-sample average
+                pat = ((-.36, -.2), (.36, -.2), (0, .4))
+                acc += col[ei]
+            for ox, oy in pat:
                 cx, cy = xsf[ei] + ox, ysf[ei] + oy
-                c_, _, _, _ = shade(rays(cx, cy), cx, cy)
+                c_, _, _, _ = shade(rays(cx, cy), cx, cy, lc)
                 acc += c_
             col[ei] = acc / 4
         trace.append("3d: adaptive AA re-shaded %d edge pixels (%.0f%%)" % (len(ei), 100 * len(ei) / (n * n)))
