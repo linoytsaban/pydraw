@@ -14,14 +14,23 @@ import numpy as np
 
 from . import tracer as _T
 from .emit import emit_function
+from .fingerprint import fingerprint
+import json
 
 CACHE = os.environ.get("PYDRAW3D_KCACHE", os.path.expanduser("~/.cache/pydraw/kernels"))
 CFLAGS = ["-O3", "-march=native", "-ffast-math", "-fno-finite-math-only", "-fwrapv", "-fopenmp", "-shared", "-fPIC"]
 TOL = 1e-4
 _RUNTIME = open(os.path.join(os.path.dirname(__file__), "runtime.c")).read()
+_HERE = os.path.dirname(__file__)
+# compiler version: a change to the tracer or the emitter invalidates every cached trace
+SALT = hashlib.sha1(b"".join(open(os.path.join(_HERE, f), "rb").read() for f in ("tracer.py", "emit.py", "fingerprint.py"))).hexdigest()[:12]
+TCACHE = os.path.join(os.path.dirname(CACHE), "traces")
+_FP_CACHE = {}    # fingerprint -> (body, err, nodes, speculative)   (in-process; disk copy under TCACHE)
+VERIFIED = set()  # fingerprints whose kernel passed the full check in this process (or on disk)
+VERIFY_LIGHT = 64  # points checked for a part whose trace came from the cache (full check: 1500)
 
 FALLBACKS = []    # (object name, part index, reason) for every part that could not be compiled
-STATS = {"compile_s": 0.0, "trace_s": 0.0, "verify_s": 0.0, "kernels": 0, "cache_hits": 0}
+STATS = {"compile_s": 0.0, "trace_s": 0.0, "verify_s": 0.0, "kernels": 0, "cache_hits": 0, "trace_hits": 0, "traced": 0, "unfingerprinted": 0}
 _LIBS = {}        # source hash -> ctypes lib
 _PART_CACHE = {}  # id(fn) -> (fn, body or None, err, node count, speculative)
 
@@ -38,12 +47,54 @@ def _ptr(a):
     return a.ctypes.data_as(ctypes.c_void_p) if a is not None else None
 
 
+def _disk_get(fp):
+    try:
+        with open(os.path.join(TCACHE, fp + ".json")) as f:
+            d = json.load(f)
+        if d.get("verified"):
+            VERIFIED.add(fp)
+        return (d["body"], None, d["nodes"], d["spec"])
+    except Exception:
+        return None
+
+
+def _disk_put(fp, res, verified=False):
+    try:
+        os.makedirs(TCACHE, exist_ok=True)
+        tmp = os.path.join(TCACHE, ".%s.%d" % (fp, os.getpid()))
+        with open(tmp, "w") as f:
+            json.dump(dict(body=res[0], nodes=res[2], spec=res[3], verified=verified), f)
+        os.replace(tmp, os.path.join(TCACHE, fp + ".json"))
+    except OSError:
+        pass
+
+
+def part_meta(fn):
+    """(fingerprint or None, came from the cache) for a traced fn"""
+    hit = _PART_CACHE.get(id(fn))
+    return (hit[5], hit[6]) if hit is not None and hit[0] is fn else (None, False)
+
+
 def trace_part(fn):
-    """-> (C body with placeholder name, error or None, node count, speculative)"""
+    """-> (C body with placeholder name, error or None, node count, speculative)
+    rule (speed): a closure with the same fingerprint (same code, same captured parameters) as one traced before - in
+    this process or an earlier one - reuses that trace instead of re-tracing (0.1-1 s per image)."""
     hit = _PART_CACHE.get(id(fn))
     if hit is not None and hit[0] is fn:
-        return hit[1:]
+        return hit[1:5]
     t0 = time.time()
+    fp = fingerprint(fn, SALT)
+    if fp is None:
+        STATS["unfingerprinted"] += 1
+    else:
+        res = _FP_CACHE.get(fp) or _disk_get(fp)
+        if res is not None:
+            _FP_CACHE[fp] = res
+            STATS["trace_hits"] += 1
+            STATS["trace_s"] += time.time() - t0
+            _PART_CACHE[id(fn)] = (fn,) + res + (fp, True)
+            return res
+    STATS["traced"] += 1
     res = None
     for spec in (False, True):
         try:
@@ -59,7 +110,10 @@ def trace_part(fn):
             res = (None, "%s: %s" % (type(e).__name__, e), 0, False)
             break
     STATS["trace_s"] += time.time() - t0
-    _PART_CACHE[id(fn)] = (fn,) + res
+    _PART_CACHE[id(fn)] = (fn,) + res + (fp, False)
+    if fp is not None and res[0] is not None:
+        _FP_CACHE[fp] = res
+        _disk_put(fp, res)
     return res
 
 
@@ -95,7 +149,8 @@ def _build(src):
     lib.pd_normals.argtypes = [V, I, V, V, V]
     lib.pd_soft_shadow.argtypes = [V, I, V, V, D, D, D, I, D, D, V]
     lib.pd_ambient_occ.argtypes = [V, I, V, V, D, D, V]
-    lib.pd_gi.argtypes = [V, I, V, V, V, I, V, V, V, V, V, V, V, D, D, I, I, V]
+    lib.pd_part_index.argtypes = [V, I, I, V, V, V]
+    lib.pd_gi.argtypes = [V, I, V, V, V, I, V, V, V, V, V, V, V, D, D, I, I, V, I, V]
     _LIBS[h] = lib
     return lib, h, dt
 
@@ -218,6 +273,9 @@ class CompiledScene:
             FALLBACKS.append(self.verify_err)
             self.fallbacks = [self.verify_err]
             self.ok = False
+        if self.ok:
+            for k, o in enumerate(objs):
+                o.__dict__["_ckref"] = (self, k)   # Obj.part_index hook
         self.setup_s = time.time() - t0
 
     def _verify(self, objs, per_obj):
@@ -226,12 +284,15 @@ class CompiledScene:
         done = set()
         worst = 0.0
         for k, o in enumerate(objs):
-            q = _sample_points(o)
+            qfull = _sample_points(o)
             for j, pt in enumerate(o.parts):
                 key = (id(pt.fn), per_obj[k][j])
                 if key in done:
                     continue
                 done.add(key)
+                fp, cached = part_meta(pt.fn)
+                light = cached and fp in VERIFIED
+                q = qfull[:VERIFY_LIGHT] if light else qfull
                 with np.errstate(all="ignore"):
                     ref = np.asarray(pt.fn(q), float).reshape(-1)
                 if ref.shape[0] != len(q):
@@ -246,6 +307,10 @@ class CompiledScene:
                 worst = max(worst, e)
                 if e > TOL:
                     return (o.name, j, "verify: max rel err %.2e" % e)
+                if fp is not None and not light:
+                    if fp not in VERIFIED:
+                        VERIFIED.add(fp)
+                        _disk_put(fp, _FP_CACHE[fp], verified=True)
         STATS["verify_s"] += time.time() - t0
         self.verify_max = worst
         return None
@@ -298,15 +363,25 @@ class CompiledScene:
                                 float(margin), float(grow), _ptr(out))
         return out
 
-    def gi(self, P, N, seeds, K, L, sun, sky, gnd, fac, scl, tmax, steps=96, shsteps=24):
+    def part_index(self, k, P):
+        """Obj.part_index's argmin (margin .05 bounds), object k; the local points stay numpy's (exact)"""
+        P = _f64c(P).reshape(-1, 3)
+        idx = np.empty(len(P), np.int64)
+        Q = np.empty((len(P), 3))
+        self.lib.pd_part_index(self.Sp, int(k), len(P), _ptr(P), _ptr(idx), _ptr(Q))
+        return idx
+
+    def gi(self, P, N, seeds, K, L, sun, sky, gnd, fac, scl, tmax, steps=96, shsteps=24, lights=None):
         """one-bounce diffuse indirect light (average incoming radiance per point, (n, 3)); see runtime.c pd_gi"""
         self.set_skip()
         P, N = _f64c(P), _f64c(N)
         sd = np.ascontiguousarray(seeds, np.int64)
         out = np.empty((len(P), 3))
+        lt = _f64c(np.array(lights, float).reshape(-1, 9)) if lights is not None and len(lights) else _f64c(np.zeros((1, 9)))
+        nl = len(lights) if lights is not None else 0
         self.lib.pd_gi(self.Sp, len(P), _ptr(P), _ptr(N), _ptr(sd), int(K), _ptr(_f64c(L)), _ptr(_f64c(sun)), _ptr(_f64c(sky)),
                        _ptr(_f64c(gnd)), _ptr(_f64c(fac)), _ptr(self.palb), _ptr(self.pemit), float(scl), float(tmax), int(steps),
-                       int(shsteps), _ptr(out))
+                       int(shsteps), _ptr(lt), int(nl), _ptr(out))
         return out
 
     def ambient_occ(self, P, N, scale, margin):

@@ -115,7 +115,13 @@ static double world_lookup(const Scene *S, double x, double z) {
 }
 
 /* Scene3D.dist for one point; D == NULL means no ray direction */
-static double scene_dist1(const Scene *S, double px, double py, double pz, const double *D, double margin, int64_t *idp) {
+static double scene_dist1x(const Scene *S, double px, double py, double pz, const double *D, double margin, int64_t *idp,
+                           int64_t skipk);
+static inline double scene_dist1(const Scene *S, double px, double py, double pz, const double *D, double margin, int64_t *idp) {
+    return scene_dist1x(S, px, py, pz, D, margin, idp, -1);
+}
+static double scene_dist1x(const Scene *S, double px, double py, double pz, const double *D, double margin, int64_t *idp,
+                           int64_t skipk) {
     const double *sp = S->sp;
     int accel = sp[SP_ACCEL] != 0, hasb = sp[SP_HAS_BACK] != 0;
     double bz = sp[SP_BACK_Z], cove = sp[SP_COVE];
@@ -143,7 +149,7 @@ static double scene_dist1(const Scene *S, double px, double py, double pz, const
         if (df < d) { d = df; id = -3; }
     }
     for (int64_t k = 0; k < S->nobj; k++) {
-        if (S->skip[k]) continue;
+        if (S->skip[k] || k == skipk) continue;
         const double *o = S->objs + k * OS;
         double ex = px - o[O_CX], ey = py - o[O_CY], ez = pz - o[O_CZ];
         double db = sqrt(ex * ex + ey * ey + ez * ez) - o[O_RAD];
@@ -156,12 +162,12 @@ static double scene_dist1(const Scene *S, double px, double py, double pz, const
 
 /* ---------------------------------------------------------------- exported kernels */
 void pd_eval_part(int fid, int64_t n, const double *q, double *out) {
-    #pragma omp parallel for schedule(static)
+    #pragma omp parallel for schedule(static) if(n > 20000)
     for (int64_t i = 0; i < n; i++) out[i] = eval_part(fid, q[3 * i], q[3 * i + 1], q[3 * i + 2]);
 }
 
 void pd_scene_dist(const Scene *S, int64_t n, const double *P, const double *D, double margin, double *out, int64_t *ids) {
-    #pragma omp parallel for schedule(dynamic, 256)
+    #pragma omp parallel for schedule(dynamic, 256) if(n > 2048)
     for (int64_t i = 0; i < n; i++) {
         int64_t id;
         out[i] = scene_dist1(S, P[3 * i], P[3 * i + 1], P[3 * i + 2], D ? D + 3 * i : NULL, margin, &id);
@@ -172,7 +178,7 @@ void pd_scene_dist(const Scene *S, int64_t n, const double *P, const double *D, 
 /* march(): O is one origin (o_per_ray = 0) or one per ray; tmax scalar or per ray */
 void pd_march(const Scene *S, int64_t n, const double *O, int o_per_ray, const double *D, const double *tmax, int tmax_per_ray,
               int64_t steps, double hit_eps, double step_k, double *t_out, uint8_t *hit_out) {
-    #pragma omp parallel for schedule(dynamic, 64)
+    #pragma omp parallel for schedule(dynamic, 64) if(n > 512)
     for (int64_t i = 0; i < n; i++) {
         const double *o = o_per_ray ? O + 3 * i : O;
         const double *d3 = D + 3 * i;
@@ -195,7 +201,7 @@ void pd_march(const Scene *S, int64_t n, const double *O, int o_per_ray, const d
 
 void pd_normals(const Scene *S, int64_t n, const double *P, const double *eps, double *N) {
     static const double K[4][3] = {{1, -1, -1}, {-1, -1, 1}, {-1, 1, -1}, {1, 1, 1}};
-    #pragma omp parallel for schedule(dynamic, 256)
+    #pragma omp parallel for schedule(dynamic, 256) if(n > 2048)
     for (int64_t i = 0; i < n; i++) {
         double e = eps[i], nx = 0, ny = 0, nz = 0;
         for (int k = 0; k < 4; k++) {
@@ -211,7 +217,7 @@ void pd_normals(const Scene *S, int64_t n, const double *P, const double *eps, d
 void pd_soft_shadow(const Scene *S, int64_t n, const double *P, const double *L, double tmax, double scl, double k, int64_t steps,
                     double margin, double grow, double *out) {
     int street = S->sp[SP_HAS_STREET] != 0;
-    #pragma omp parallel for schedule(dynamic, 64)
+    #pragma omp parallel for schedule(dynamic, 64) if(n > 512)
     for (int64_t i = 0; i < n; i++) {
         double px = P[3 * i], py = P[3 * i + 1], pz = P[3 * i + 2];
         double tend;
@@ -245,7 +251,7 @@ void pd_soft_shadow(const Scene *S, int64_t n, const double *P, const double *L,
 }
 
 void pd_ambient_occ(const Scene *S, int64_t n, const double *P, const double *N, double scale, double margin, double *out) {
-    #pragma omp parallel for schedule(dynamic, 256)
+    #pragma omp parallel for schedule(dynamic, 256) if(n > 1024)
     for (int64_t i = 0; i < n; i++) {
         double occ = 0, w = 1;
         for (int j = 1; j < 6; j++) {
@@ -295,8 +301,8 @@ static inline double frac(double x) { return x - floor(x); }
 
 void pd_gi(const Scene *S, int64_t n, const double *P, const double *N, const int64_t *seed, int64_t K, const double *L,
            const double *sun, const double *sky, const double *gnd, const double *fac, const double *palb, const double *pemit,
-           double scl, double tmax, int64_t steps, int64_t shsteps, double *out) {
-    #pragma omp parallel for schedule(dynamic, 16)
+           double scl, double tmax, int64_t steps, int64_t shsteps, const double *lights, int64_t nl, double *out) {
+    #pragma omp parallel for schedule(dynamic, 16) if(n > 64)
     for (int64_t i = 0; i < n; i++) {
         double nx = N[3 * i], ny = N[3 * i + 1], nz = N[3 * i + 2];
         /* tangent frame */
@@ -344,9 +350,72 @@ void pd_gi(const Scene *S, int64_t n, const double *P, const double *N, const in
             if (mx * D[0] + my * D[1] + mz * D[2] > 0) { mx = -mx; my = -my; mz = -mz; }
             double dif = pd_max(mx * L[0] + my * L[1] + mz * L[2], 0);
             double sh = dif > 0 ? shadow1(S, qx + mx * 2e-3 * scl, qy + my * 2e-3 * scl, qz + mz * 2e-3 * scl, L, tmax, scl, shsteps) : 0;
-            double skl = .5 + .5 * my;
-            for (int c = 0; c < 3; c++) acc[c] += alb[c] * (sun[c] * dif * sh + sky[c] * skl) + alb[c] * em * 2.2;
+            /* sky light at the bounce, occluded by a short-range AO at Q (as ambient_occ, margin .3) */
+            double occ = 0, w = 1;
+            for (int j = 1; j < 6; j++) {
+                double h = scl * .03 * j;
+                double d = scene_dist1(S, qx + mx * h, qy + my * h, qz + mz * h, NULL, .3, NULL);
+                occ += w * pd_max(h - d, 0);
+                w *= .7;
+            }
+            double aoq = pd_clip(1 - 3.0 * occ / scl / .03 / 5, 0, 1);
+            double skl = (.5 + .5 * my) * aoq;
+            double irr[3];
+            for (int c = 0; c < 3; c++) irr[c] = sun[c] * dif * sh + sky[c] * skl;
+            /* point lights (light.find_lights / point_lights model: inverse square with a soft core, Lambert with
+               wrap .15, soft shadow that ignores the lamp's own object) */
+            for (int64_t l = 0; l < nl; l++) {
+                const double *li = lights + 9 * l;
+                double vx = li[0] - qx, vy = li[1] - qy, vz = li[2] - qz;
+                double r = sqrt(vx * vx + vy * vy + vz * vz);
+                double rr_ = pd_max(r, 1e-6);
+                double dx = vx / rr_, dy = vy / rr_, dz = vz / rr_;
+                double ndl = pd_clip((mx * dx + my * dy + mz * dz + .15) / 1.15, 0, 1);
+                double att = li[6] / (r * r + li[8] * li[8] * 4);
+                int64_t lk = (int64_t)li[7];
+                if (ndl * att <= 2e-3 || id == lk) continue;
+                double res = 1, tt = .03 * scl, tend = pd_max(r - li[8], 1e-3);
+                double sx = qx + mx * 2e-3 * scl, sy = qy + my * 2e-3 * scl, sz = qz + mz * 2e-3 * scl;
+                for (int64_t s2 = 0; s2 < shsteps && tt < tend; s2++) {
+                    double d = scene_dist1x(S, sx + dx * tt, sy + dy * tt, sz + dz * tt, NULL, .4, NULL, lk);
+                    res = pd_min(res, pd_clip(8.0 * d / tt, 0, 1));
+                    tt += pd_clip(d, .01 * scl, .3 * scl);
+                    if (res < .003) break;
+                }
+                double shl = pow(pd_clip(res, 0, 1), 1.5);
+                for (int c = 0; c < 3; c++) irr[c] += li[3 + c] * att * ndl * shl;
+            }
+            for (int c = 0; c < 3; c++) acc[c] += alb[c] * irr[c] + alb[c] * em * 2.2;
         }
         for (int c = 0; c < 3; c++) out[3 * i + c] = acc[c] / K;
+    }
+}
+
+/* Obj.part_index(P) with the accel margin .05: local points q and the index of the part with the smallest value
+   (np.argmin: first minimum wins) */
+void pd_part_index(const Scene *S, int64_t k, int64_t n, const double *P, int64_t *idx, double *Q) {
+    const double *o = S->objs + k * OS;
+    double sc = o[O_SC], margin = .05;
+    int bounded = S->sp[SP_ACCEL] != 0;
+    double thr = pd_max(margin, 2 * o[O_KMAX] + .02);
+    int64_t p0 = (int64_t)o[O_P0], p1 = (int64_t)o[O_P1];
+    #pragma omp parallel for schedule(dynamic, 256) if(n > 2048)
+    for (int64_t i = 0; i < n; i++) {
+        double lx = (P[3 * i] - o[O_BX]) / sc, ly = (P[3 * i + 1] - o[O_BY]) / sc, lz = (P[3 * i + 2] - o[O_BZ]) / sc;
+        double qx = o[O_C] * lx + o[O_S] * lz, qy = ly, qz = -o[O_S] * lx + o[O_C] * lz;
+        double best = 0; int64_t bj = 0;
+        for (int64_t j = p0; j < p1; j++) {
+            const double *pt = S->parts + j * PS;
+            double e;
+            if (bounded && pt[P_HASBOX] != 0) {
+                double bd = box_dist(qx, qy, qz, pt + P_CX, pt + P_HX);
+                e = bd < thr ? eval_part((int)pt[P_FID], qx, qy, qz) : bd;
+            } else {
+                e = eval_part((int)pt[P_FID], qx, qy, qz);
+            }
+            if (j == p0 || e < best) { best = e; bj = j - p0; }
+        }
+        idx[i] = bj;
+        Q[3 * i] = qx; Q[3 * i + 1] = qy; Q[3 * i + 2] = qz;
     }
 }
