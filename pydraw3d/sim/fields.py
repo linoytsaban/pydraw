@@ -37,14 +37,26 @@ def spheres(C, R, k=8):
     def fn(p):
         if len(p) == 0:
             return np.zeros(0)
-        return safe_min(ev, p, k, len(C), rmax)
+        return safe_min(ev, p, k, len(C), rmax, tree)
     return fn
 
 
-def safe_min(ev, p, k, n, rmax):
+def safe_min(ev, p, k, n, rmax, tree=None):
     """exact over the k nearest candidates; where the k-th candidate's lower bound undercuts that (crowded
     elements, mixed sizes) retry with 4k, then all. rule: never return a bound that is <= 0 as a distance, that
-    would draw phantom surfaces."""
+    would draw phantom surfaces.
+    rule (speed): with the tree given, points whose NEAREST element is still more than one element extent away
+    get that lower bound at once (most marching samples are in empty air) and skip the exact evaluation."""
+    if tree is not None and len(p) > 256:
+        d1, _ = tree.query(p, k=1, workers=WORKERS if len(p) > 40000 else 1)
+        lb = d1 - rmax
+        far = lb > .5 * rmax
+        if far.any():
+            out = lb.copy()
+            nr = ~far
+            if nr.any():
+                out[nr] = safe_min(ev, p[nr], k, n, rmax)
+            return out
     out, bound = ev(p, min(k, n))
     if k >= n:
         return out
@@ -110,7 +122,7 @@ def tubes(lines, radii, k=6, max_seg=None):
     def fn(p):
         if len(p) == 0:
             return np.zeros(0)
-        return safe_min(ev, p, k, len(M), ext)
+        return safe_min(ev, p, k, len(M), ext, tree)
     fn.segments = (A, B, RA, RB)
     return fn
 
@@ -151,7 +163,7 @@ def sheet(V, F, thick, k=8):
     def fn(p):
         if len(p) == 0:
             return np.zeros(0)
-        return safe_min(ev, p, k, len(F), ext)
+        return safe_min(ev, p, k, len(F), ext, tree)
     return fn
 
 
@@ -276,7 +288,7 @@ def instances(fns, Rs, ts, ss, k=4):
         if len(p) == 0:
             return np.zeros(0)
         # rule: crowded copies (a pile, 900 ivy leaves): retry ambiguous points with 4k candidates, never all
-        return safe_min(evalk, p, kk, n, rmax)
+        return safe_min(evalk, p, kk, n, rmax, tree)
 
     def which(p):
         return _q(tree, p, 1)[1][:, 0]

@@ -198,3 +198,21 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   rays, bubbles. Interiors: shelf/lamp/plant along the back wall, rug under subjects, paintings, curtains, a view.
 - parser: ~35 setting nouns that were dropped (cliff, ledge, cornfield, village, lagoon, harbour, creek, mesa...);
   GenEval parses unchanged. Render time: same-process A/B ~1.0-1.3x overall (see out/wave11_world/ab_*.log).
+## wave 12: physics and growth do the drawing (pydraw3d/sim/, pydraw/physics.py + physics2.py)
+- parser post-pass (end of parse(), PYDRAW_SIM=0 turns it off) turns simulable states into SIMULATED COMPOSITES:
+  a concept registered on the fly (layout facts from the host, real size from the sim) + a 3D model + a pixel draw
+  (toon sprite of the same parts), so both renderers show one simulated geometry. Non-solid effects go to
+  scene["sim_fx"] / composite specs and are drawn by post passes (pydraw3d/sim/post.py hook after world.post;
+  scenes.features hook for pixel ground/lightning; world.py hooks for dunes + cracks).
+- simulators (all pure numpy/scipy, 0.0-5 s cold): rigid.py (PBD spheres with position friction -> heaps, spills
+  from a tipped baked container; height-map box drop with topple + plate nesting -> piles / stacks), cloth.py
+  (PBD mass-spring, bincount Jacobi, baked-SDF collisions: drape, flag in gusty pressure-drag wind, crumple by a
+  shrinking sphere + self-collision), rods (spaghetti Verlet chains), web (pre-tensioned spring net + dew),
+  candle drips (cooling flow), growth.py (DLA frost / sea fan, DBM lightning, space colonisation ivy / coral,
+  Gray-Scott brain coral, relaxed-Voronoi mud cracks, Werner dunes), fluids (ballistic thinning pour, splash crown
+  + 2D wave-equation ripples), curl-noise smoke / steam particles.
+- SDF bridge (sim/fields.py): k-d tree fields (spheres, tubes, triangle sheet, MLS sheet, instance field with
+  batched copies + per-copy colour via texture callback), safe_min (never returns a non-positive bound: phantom
+  surfaces), Baked voxel SDF (simulator collisions, crumpled paper).
+- sheets: out/wave12_sim/sheet_{0,6,12,18}.png (24 prompts, before/after pixel and 3D); timings out/wave12_sim/timings.txt
+- parse gate: GenEval unchanged; diverse set 612/613 ("a stack of books next to a mug" -> book pile composite, intended).

@@ -81,7 +81,12 @@ def plate_item(col, rng, kind="plate"):
         prof = [(0, 0), (R * .55, 0), (R * .62, t * .35), (R * .97, t * .85), (R, t), (R * .95, t), (R * .6, t * .55), (0, t * .5)]
     else:
         prof = [(0, 0), (R * .96, 0), (R, t * .5), (R * .96, t), (0, t)]
-    fn = lambda p: S.lathe(p, prof) * .9
+    fn = lambda p: S.cylinder(p, V(0, t / 2, 0), R, t / 2, t * .45)   # rounded disc (pancake, cookie, coin)
+    if kind in ("plate", "saucer", "dish"):
+        # rule (speed): a disc with a shallow well carved in its top (rim left standing) - same look as the lathe
+        # profile at a fraction of its cost
+        fn = lambda p: np.maximum(S.cylinder(p, V(0, t / 2, 0), R, t / 2, t * .35),
+                                  -S.ellipsoid(p, V(0, t * 1.25, 0), V(R * .78, t * .8, R * .78)))
     col = col or {"plate": (244, 244, 240), "saucer": (244, 244, 240), "dish": (240, 238, 232), "pancake": (215, 160, 80),
                   "cookie": (190, 130, 70), "coin": (220, 180, 60), "tortilla": (230, 205, 150)}.get(kind, (240, 240, 240))
     spec = .7 if kind in ("plate", "saucer", "dish", "coin") else .15
@@ -190,8 +195,9 @@ class Pile:
                 bp = [Part(fns[0], bc, spec=.3, rough=.55), Part(fns[1], (246, 240, 222), rough=.9)]
                 out.append((bp, R, c, 1.0))
         elif res["kind"] == "owndisc":
+            base, d = plate_item(col, rng, spec["item"])   # one shape shared by all copies (batched field)
             for i, (R, c, _) in enumerate(res["poses"]):
-                ip, d = plate_item(jitter(col, rng, .05) if col is not None else None, rng, spec["item"])
+                ip = recolor(base, col, rng) if col is not None else base
                 out.append((ip, R, c - R @ np.array([0, d[1] / 2, 0]), 1.0))
         elif res["kind"] in ("flat", "disc"):
             item = spec["item"]
@@ -213,6 +219,13 @@ class Pile:
                 t = x - Rr @ (res["cen"] * s)
                 out.append((ip, Rr, t, s))
         lo, hi = Pile.extent(res)
+        if res["kind"] == "book":
+            # rule (speed): a few books of different sizes are cheaper as plain parts than as an instance field
+            from .build import normalise
+            flat = []
+            for bp, R, c, s_ in out:
+                flat += moved(bp, R, c, s_)
+            return normalise(flat, lo, hi)[0]
         return finish(out, lo, hi)
 
 

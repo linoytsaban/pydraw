@@ -206,6 +206,11 @@ class Ivy:
             # rule: leaves stand off the wall on short stalks, overlapping like shingles
             t = P3[i] + np.array([rng.normal(0, s * .3), -s * .2, -.006 * sc - rng.uniform(0, .02) * sc])
             L.append((Rl, t, s))
+        if len(L) > 520:
+            # rule (speed): at most ~520 leaves; fewer, proportionally larger leaves cover the same area
+            keep = rng.choice(len(L), 520, replace=False)
+            g = (len(L) / 520) ** .5
+            L = [(L[i][0], L[i][1], L[i][2] * g) for i in sorted(keep)]
         return dict(P3=P3, parent=parent, r=r, leaves=L, sc=sc)
 
     @staticmethod
