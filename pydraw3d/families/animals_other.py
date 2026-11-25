@@ -327,7 +327,7 @@ def _bird_raw(P, col, flying):
         def wings(p):
             q = rotz(mirror_z(p), B, tilt)
             c = B + np.array([-rx * .12, ry * .12, rz * (.86 if tilt > .7 else .78)])
-            d = S.ellipsoid(q, c, V(rx * .78 * P.wing, ry * .62 * P.wing, rz * .3))
+            d = S.ellipsoid(q, c, V(rx * .78 * P.wing, ry * .62 * min(P.wing, 1.0), rz * (.3 if P.wing <= 1 else .42)))
             return d
         parts.append(Part(wings, wingc, k=.02, spec=.3, rough=.5, tex="fur"))
     # tail
@@ -671,3 +671,5 @@ for w_, s_ in (("heron", "heron.n.02"), ("cardinal", "cardinal.n.04"), ("crow", 
                ("canary", "canary.n.04"), ("warbler", "warbler.n.02"), ("wren", "wren.n.02"), ("ostrich", "ostrich.n.02"),
                ("penguin", "penguin.n.01"), ("owl", "owl.n.01"), ("eagle", "eagle.n.01"), ("parrot", "parrot.n.01")):
     like(w_, s_)
+taxon("kookaburra.n.01", color=(150, 120, 90), color2=(240, 235, 220), wing_col=(90, 110, 140), mask_col=(90, 70, 50), beak_col=(60, 55, 50),
+      height=.4)
