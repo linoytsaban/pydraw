@@ -31,6 +31,8 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     import os as _os
     _ev = dict(kv.split("=") for kv in _os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
     vary(scene, trace, random.Random(seed * 7919 + 13), float(_ev.get("vary", variation)))
+    from . import mood as _mood
+    _mood.apply(scene, text, trace)   # wave 12: visual rhetoric (mood words -> time, weather, camera, framing, grade)
     pstyle = scene.get("style")
     if pstyle == "abstract":
         import re as _re

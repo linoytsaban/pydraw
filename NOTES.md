@@ -198,3 +198,27 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   rays, bubbles. Interiors: shelf/lamp/plant along the back wall, rug under subjects, paintings, curtains, a view.
 - parser: ~35 setting nouns that were dropped (cliff, ledge, cornfield, village, lagoon, harbour, creek, mesa...);
   GenEval parses unchanged. Render time: same-process A/B ~1.0-1.3x overall (see out/wave11_world/ab_*.log).
+## wave 12: visual rhetoric (pydraw/mood.py) - HOW a picture should feel
+- mood / emotion / atmosphere / narrative words were dropped (scene["unknown"]: lonely, cozy, eerie, majestic,
+  chaotic, triumphant...). Now: hand lexicon (~380 words -> 50 art-direction profiles) + WordNet expansion (~900:
+  synonyms in the head's 3 main senses, similar_to satellites of head synsets, derived quality/state/feeling nouns,
+  mirrored antonyms; a relative must share one of ITS OWN 2 main senses; eyeballed DROP list).
+- a profile = cinematographer knobs: warm, sat, tint, con (key/fill), bright, glow (lit windows), fog, vig, cam
+  low/high, tilt (dutch), scale (subject size), space (subject on a third, facing the empty side), sym, crowd
+  (supporting objects of the setting, a couple flung mid-air for chaos), time / weather votes. Moods add + clamp,
+  votes add (opposite camera votes cancel), intensifiers scale, negation drops, expression words count x.8.
+  Contextual words (cold, warm, dark, quiet, empty, remote...) count only before a setting noun ("a cold morning",
+  not "a cold drink"). "a tiny X in a huge <place>" = scale contrast (small subject, low camera, pixel only).
+- prompt wins: explicit time (a "morning" may still take a golden dawn), weather, camera / framing, named colours
+  (pixel grade skips colour-named objects; 3D grade runs before the colour check), style words.
+- hooks: plot() / plot3d() call mood.apply() after vary(); compose.finish -> grade_px (palette, contrast, gamma
+  exposure, horizon haze, stepped vignette, lit-window pass, nearest-neighbour dutch rotate of px+ids before the
+  palette snap); plot3d -> grade_np before colour check (depth-buffer haze), post_image (bicubic dutch angle),
+  night_dress at cozy dusk / not for abandoned, world.overcast from scene["overcast"] (light mood fog in 3D: the
+  world's fog weather is a whiteout). compose records cv.id_concept for the window pass.
+- layout fix: camera "low" now really puts the camera near the ground (cam <= .25 subject height, no "camera raised"
+  pass) - before, "from below" shrank the subject to a speck on a low horizon. Changes renders of low-angle prompts.
+- coverage (bench/mood_coverage.py): own list of 229 common mood words 99% (hand lexicon written knowing it: not
+  independent); held-out list of 165 rarer words written after the lexicon: 58% (28% hand, 30% WordNet only).
+  GenEval prompts with a detected mood: 0/553 ("tv remote" was a false hit; "remote" is contextual now).
+- sheets: out/wave12_mood/sheet_px.png, sheet_3d.png (28 prompts, before | after, same seed).

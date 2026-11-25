@@ -436,6 +436,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     # rule (3d): real golden-hour light and autumn ground tint every surface (an orange zebra), so the 3D renderer
     # varies time of day and season only when asked (knob vt=1 re-enables)
     vary(scene, trace, random.Random(program.get("vseed", seed * 7919 + 13)), variation, off=() if KX.get("vt", "1") == "1" else {"t", "s"})
+    from pydraw import mood as _mood
+    _md = _mood.apply(scene, text, trace, "3d")   # wave 12: visual rhetoric (time, weather, camera, framing, grade)
+    if _md and scene.get("sparse"):
+        KX.setdefault("hero", "0")   # rule (mood): a lonely / minimal frame gets no hero trees beside the subject
     for ei, cn in program.get("colors", {}).items():   # search: colour of a thing the prompt leaves uncoloured
         e_ = scene["entities"][ei] if ei < len(scene["entities"]) else None
         if e_ is not None and not (e_.get("color") and e_.get("color_explicit", True)) and not e_.get("material"):
@@ -516,8 +520,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             # rule: imagination (materials / skins on any model): see pydraw3d/imagine.py
             from .imagine import apply_entity
             parts = apply_entity(parts, e, col, aspect, trace)
-        if LIGHT and tod == "night":
-            _light.night_dress(parts, it.concept, fn)
+        _glow = (scene.get("mood") or {}).get("glow", 0)
+        if LIGHT and ((tod == "night" and _glow > -.3) or (tod == "sunset" and _glow > .3)):
+            _light.night_dress(parts, it.concept, fn)   # wave 12: cozy / festive dusk lights the windows too
         mat3 = _light.apply_materials(parts, fn, it.concept, e, cname, it, col) if LIGHT else None
         if mat3:
             trace.append("3d: %s rendered as %s" % (it.concept, mat3))
@@ -1085,6 +1090,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = lum + (out - lum) * sat
         out = .5 + (out - .5) * con
     raw = np.clip(out, 0, 1)
+    if scene.get("mood"):
+        out = _mood.grade_np(out, n, tm.reshape(-1), idm.reshape(-1), scene, tod)   # wave 12: mood grade + depth haze
     if KX.get("colorfix", "1") == "1":
         out = color_fix(np.clip(out, 0, 1), idm, cmp_, objs, trace)
     if camd is not None and KX.get("finish", "1") == "1":
@@ -1139,6 +1146,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     if float(KX.get("soft", 0)) > 0 and not painted and not (_NAT.ON and KX.get("ncam", "1") == "1"):   # the camera MTF replaces it
         from PIL import ImageFilter
         im = im.filter(ImageFilter.GaussianBlur(float(KX.get("soft"))))   # rule: a touch of lens softness
+    if scene.get("mood"):
+        im = _mood.post_image(im, scene)   # wave 12: dutch angle
     _NAT.ON = False
     trace.append("3d: rendered %dx%d (ss=%d) in %.1fs" % (R, R, ss, time.time() - t0))
     im.info["trace"] = trace
