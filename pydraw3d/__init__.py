@@ -111,7 +111,7 @@ def march(scene, O, D, tmax, steps=160):
         idx = np.nonzero(alive)[0]
         if not len(idx):
             break
-        P = O + D[idx] * t[idx, None]
+        P = (O[idx] if O.ndim == 2 else O) + D[idx] * t[idx, None]   # O: one origin, or one per ray (orthographic)
         d = scene.dist(P)
         h = d < 4e-4 * t[idx] + 1e-5
         hit[idx[h]] = True
@@ -122,7 +122,7 @@ def march(scene, O, D, tmax, steps=160):
     for _ in range(4):
         if not len(hi):
             break
-        t[hi] += scene.dist(O + D[hi] * t[hi, None])
+        t[hi] += scene.dist((O[hi] if O.ndim == 2 else O) + D[hi] * t[hi, None])
     return t, hit
 
 
@@ -179,6 +179,37 @@ def texture(kind, q, base, seed=0):
     if kind in ("stone", "plaster"):
         return base * (0.85 + .25 * S.fbm(q * 9, 3, seed)[:, None])
     return base
+
+
+def pattern(pat, q, base, seed=0):
+    """rule: coat and surface patterns from cellular / warped noise (zebra stripes, leopard rosettes, giraffe patches,
+    dalmatian spots, snake scales, painted bands). pat = (kind, colour2 sRGB, scale); q = local model coordinates."""
+    kind, c2, sc = (tuple(pat) + (None, 1.0))[:3] if not isinstance(pat, str) else (pat, None, 1.0)
+    c2 = lin(c2 if c2 is not None else (25, 20, 18))
+    sc = float(sc or 1.0)
+    m = None
+    if kind == "stripes":
+        # vertical-ish stripes that bend with the body (warped by noise), zebra / tiger
+        w = q[:, 0] * 9 * sc + 1.6 * S.fbm(q * 3 * sc, 3, seed) + .6 * q[:, 1] * 9 * sc * .25
+        m = (np.sin(w * math.pi) > .15).astype(float)
+    elif kind == "bands":
+        m = (np.sin(q[:, 1] * 14 * sc * math.pi) > .3).astype(float)
+    elif kind in ("spots", "rosettes", "patches"):
+        f1, f2, cid = S.worley(q * 7 * sc + .3 * S.noise3(q * 12 * sc, seed)[:, None], seed)
+        if kind == "spots":
+            m = ((f1 < .32) & (cid > .25)).astype(float)
+        elif kind == "rosettes":
+            m = (((f1 > .2) & (f1 < .34)) & (cid > .15)).astype(float)
+        else:   # giraffe: big patches separated by pale lines -> colour 2 is the patch, base the lines
+            m = ((f2 - f1) > .12).astype(float)
+    elif kind == "checker":
+        m = ((np.floor(q[:, 0] * 8 * sc) + np.floor(q[:, 1] * 8 * sc) + np.floor(q[:, 2] * 8 * sc)) % 2).astype(float)
+    elif kind == "scales":
+        f1, f2, cid = S.worley(q * 22 * sc, seed)
+        return base * (0.7 + .45 * np.clip((f2 - f1) * 3, 0, 1))[:, None]
+    if m is None:
+        return base
+    return base * (1 - m[:, None]) + c2 * m[:, None]
 
 
 def _ridge(az, f, seed, octaves=4):
@@ -583,6 +614,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                     m = pi == j
                     if m.any():
                         a[m] = texture(pt.tex, q[m], lin(pt.color), seed + k)
+                        if getattr(pt, "pat", None):
+                            a[m] = pattern(pt.pat, q[m], a[m], seed + k)
                         sp[m], ro[m] = pt.spec, pt.rough
                         if getattr(pt, "emit", 0):
                             em[np.nonzero(sel)[0][m]] = pt.emit

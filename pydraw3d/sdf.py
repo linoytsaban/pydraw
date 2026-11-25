@@ -101,3 +101,64 @@ def fbm(p, octaves=4, seed=0):
         a *= .5
         s *= 2.03
     return tot
+
+
+def worley(p, seed=0):
+    """Cellular noise: (F1, F2 distances to the nearest two feature points, id of the nearest cell in 0..1)."""
+    f = np.floor(p)
+    i = f.astype(np.int64)
+    best1 = np.full(len(p), 9.0)
+    best2 = np.full(len(p), 9.0)
+    cid = np.zeros(len(p))
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                ix, iy, iz = i[:, 0] + dx, i[:, 1] + dy, i[:, 2] + dz
+                fp = np.stack([ix + _hash(ix, iy, iz, seed), iy + _hash(ix, iy, iz, seed + 7), iz + _hash(ix, iy, iz, seed + 13)], -1)
+                d = length(p - fp)
+                closer = d < best1
+                best2 = np.where(closer, best1, np.minimum(best2, d))
+                cid = np.where(closer, _hash(ix, iy, iz, seed + 29), cid)
+                best1 = np.minimum(best1, d)
+    return best1, best2, cid
+
+
+def polygon2d(px, py, verts):
+    """Signed distance from 2D points (px, py) to a closed polygon verts [(x, y), ...] (Inigo Quilez's formula)."""
+    v = np.asarray(verts, float)
+    d = (px - v[0, 0]) ** 2 + (py - v[0, 1]) ** 2
+    s = np.ones_like(px)
+    n = len(v)
+    j = n - 1
+    for i in range(n):
+        ex, ey = v[j, 0] - v[i, 0], v[j, 1] - v[i, 1]
+        wx, wy = px - v[i, 0], py - v[i, 1]
+        h = np.clip((wx * ex + wy * ey) / max(ex * ex + ey * ey, 1e-12), 0, 1)
+        bx, by = wx - ex * h, wy - ey * h
+        d = np.minimum(d, bx * bx + by * by)
+        c1 = py >= v[i, 1]
+        c2 = py < v[j, 1]
+        c3 = ex * wy > ey * wx
+        flip = (c1 & c2 & c3) | (~c1 & ~c2 & ~c3)
+        s = np.where(flip, -s, s)
+        j = i
+    return s * np.sqrt(d)
+
+
+def lathe(p, profile, c=(0.0, 0.0, 0.0)):
+    """Solid of revolution around the vertical axis through c. profile: [(r, y), ...] from the bottom to the top
+    (r >= 0); the axis closes it. Exact SDF."""
+    q = p - np.asarray(c, float)
+    r = np.sqrt(q[:, 0] ** 2 + q[:, 2] ** 2)
+    prof = list(profile)
+    # rule: mirror the profile across the axis so the axis is inside the shape, not a boundary
+    verts = [(float(a), float(b)) for a, b in prof] + [(-float(a), float(b)) for a, b in reversed(prof)]
+    return polygon2d(r, q[:, 1], verts)
+
+
+def extrude2d(p, verts, half_depth, c=(0.0, 0.0, 0.0)):
+    """A flat 2D polygon (in x, y) extruded along z by +-half_depth (signs, cut-outs, gears, leaves)."""
+    q = p - np.asarray(c, float)
+    d2 = polygon2d(q[:, 0], q[:, 1], verts)
+    w = np.stack([d2, np.abs(q[:, 2]) - half_depth], -1)
+    return np.minimum(np.maximum(w[:, 0], w[:, 1]), 0) + length(np.maximum(w, 0))

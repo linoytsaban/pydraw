@@ -328,6 +328,19 @@ def index():
     return idx
 
 
+def _open_ok(toks, i, ln, idx):
+    """rule: guards for open-vocabulary nouns: not "black cat" (colour + known noun as a WordNet compound), not
+    "horned owl" when the head noun is a concept, not "a glass of wine" / "a set of" (quantity and container
+    phrases), not things being worn, not a possessive's owner."""
+    if ln == 2 and (toks[i] in COLORS or (toks[i + 1],) in idx):
+        return False
+    if i + ln < len(toks) and toks[i + ln] == "of":
+        return False
+    if any(t in ("wearing", "wears", "wear", "dressed") for t in toks[max(0, i - 4):i]):
+        return False
+    return True
+
+
 def match_noun(toks, i, fallback=True):
     idx = index()
     for ln in (3, 2, 1):
@@ -337,12 +350,18 @@ def match_noun(toks, i, fallback=True):
     if fallback:
         # rule: unknown nouns borrow the nearest drawable concept from the fallback lexicon
         from .lexicon import lookup
-        for ln in (2, 1):
-            key = " ".join(toks[i:i + ln])
-            if len(toks[i:i + ln]) == ln and key not in SETTINGS and key not in COLORS:
-                hit = lookup(key, CONCEPTS)
-                if hit:
-                    return hit, ln
+        from .open_vocab import resolve
+        # rule: a noun without a concept: a specific generator family (WordNet taxon near the word) first, then the
+        # stand-in lexicon, then any family that knows an ancestor of the word
+        for strict in (True, None, False):
+            for ln in (2, 1):
+                key = " ".join(toks[i:i + ln])
+                if len(toks[i:i + ln]) == ln and key not in SETTINGS and key not in COLORS:
+                    if strict is not None and not _open_ok(toks, i, ln, idx):
+                        continue
+                    hit = lookup(key, CONCEPTS) if strict is None else resolve(key, CONCEPTS, strict=strict)
+                    if hit:
+                        return hit, ln
     return None, 0
 
 
