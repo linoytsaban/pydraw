@@ -16,6 +16,7 @@ from pydraw.understanding import parse, COLORS
 from pydraw.layout import layout
 from pydraw.variation import vary
 from . import sdf as S
+from . import natural as _NAT
 from .models import MODELS, fallback, load_all as _load_models
 _load_models()
 from .families import load_all as _load_families
@@ -158,6 +159,13 @@ def ambient_occ(scene, P, N, scale):
 
 def texture(kind, q, base, seed=0):
     """rule: every surface gets a little material variation (fur, bark, leaves...) so nothing looks like flat plastic"""
+    if _NAT.ON:
+        # rule (natural): photographic renders use solid textures synthesised to hand-written natural statistics
+        return _NAT.surface(kind, q, base, seed, _texture_legacy)
+    return _texture_legacy(kind, q, base, seed)
+
+
+def _texture_legacy(kind, q, base, seed=0):
     if kind is None:
         return base * (0.96 + .08 * S.noise3(q * 12, seed)[:, None])
     if kind == "fur":
@@ -228,15 +236,15 @@ def landscape(sky, D, up, place, tod, scene, hor, sunc, L, seed):
     sun_side = .85 + .3 * np.clip(np.sign(L[0]) * np.sin(az) * 4, -1, 1) * .5
     layers = []
     if place in ("mountains", "snow"):
-        layers.append((.10 + .14 * _ridge(az, 2.5, seed), lin((112, 126, 150)), .55, True))
-        layers.append((.04 + .05 * _ridge(az, 5, seed + 1), lin((80, 110, 90)) if place == "mountains" else lin((200, 210, 225)), .3, False))
+        layers.append((.10 + .14 * _ridge(az, 2.5, seed), lin((112, 126, 150)), .55, True, "rock"))
+        layers.append((.04 + .05 * _ridge(az, 5, seed + 1), lin((80, 110, 90)) if place == "mountains" else lin((200, 210, 225)), .3, False, "hills" if place == "mountains" else None))
     elif place in ("field", "park", "farm", "forest", "savanna"):
         layers.append((.05 + .06 * _ridge(az, 2, seed), lin((120, 140, 165)), .6, False))
-        layers.append((.025 + .03 * _ridge(az, 4, seed + 1), lin((95, 135, 80)) if place != "savanna" else lin((170, 150, 90)), .35, False))
+        layers.append((.025 + .03 * _ridge(az, 4, seed + 1), lin((95, 135, 80)) if place != "savanna" else lin((170, 150, 90)), .35, False, "hills"))
         if place != "savanna":
             # tree line: bumpy dark band right on the horizon
             bump = np.abs(np.sin(az * 90 + 3 * _ridge(az, 30, seed + 2))) ** .6
-            layers.append((.006 + .016 * bump * _ridge(az, 8, seed + 3), lin((45, 80, 50)), .2, False))
+            layers.append((.006 + .016 * bump * _ridge(az, 8, seed + 3), lin((45, 80, 50)), .2, False, "trees"))
     elif place in ("desert", "beach"):
         layers.append((.03 + .04 * _ridge(az, 2, seed), lin((205, 165, 120)) if place == "desert" else lin((120, 150, 170)), .5, False))
     elif place == "street":
@@ -244,7 +252,7 @@ def landscape(sky, D, up, place, tod, scene, hor, sunc, L, seed):
         z0 = np.zeros(len(az), np.int64)
         cell = np.floor(az * 40).astype(np.int64)
         h = .06 + .12 * S._hash(cell, z0, z0 + seed)
-        layers.append((h, lin((150, 160, 180)), .55, False))
+        layers.append((h, lin((150, 160, 180)), .55, False, "city"))
         cell2 = np.floor(az * 14).astype(np.int64)
         h2 = .04 + .1 * S._hash(cell2, z0 + 1, z0 + seed)
         pal = np.array([lin((170, 90, 70)), lin((215, 195, 160)), lin((120, 140, 170)), lin((200, 160, 120)), lin((160, 160, 150))])
@@ -255,12 +263,17 @@ def landscape(sky, D, up, place, tod, scene, hor, sunc, L, seed):
         lit = S._hash(np.floor(az * 126).astype(np.int64), np.floor(up * 160).astype(np.int64), z0 + seed) > (.4 if tod == "night" else .85)
         bcol = np.where(win[:, None], np.where(lit[:, None], lin((255, 220, 150)) * (3 if tod == "night" else 1.2), bcol * .45), bcol)
         layers.append((h2, bcol, .18, False))
-    for h, c, haze, snowcap in layers:   # far to near: nearer bands paint over farther ones
+    for lay in layers:   # far to near: nearer bands paint over farther ones
+        h, c, haze, snowcap = lay[:4]
         inside = (up < h) & (up > -.02)
         if not inside.any():
             continue
         v = np.clip((h - up) / np.maximum(h, 1e-3), 0, 1)   # 0 at the crest, 1 at the base
         cc = (c if c.ndim == 2 else c[None, :]) * (1.05 - .25 * v[:, None]) * sun_side[:, None] * lightk
+        if _NAT.ON and len(lay) > 4 and lay[4]:
+            # rule (natural): far bands are dead-leaves crowns / 1/f rock, not flat silhouettes
+            ii = np.nonzero(inside)[0]
+            cc[ii] = cc[ii] * _NAT.band(lay[4], az[ii], up[ii], seed)
         if snowcap:
             cap = (v < .25) & (h > .14)
             cc[cap] = lin((235, 240, 248)) * sun_side[cap, None] * lightk
@@ -375,6 +388,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         scene["place"] = "table"
         trace.append("3d: things on a table -> tabletop close-up")
     insts, y0 = layout(scene, R, R, rng, trace)
+    _NAT.ON = _NAT.wanted(scene, KX)
+    _NAT.RES = R
     place, tod = scene["place"], scene["time"] if scene["time"] in SKIES else "day"
     f = float(R)
     cam = 1.0
@@ -621,6 +636,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                         gg = alb[g]
                         gg[dot] = pal[pick[dot]]
                         alb[g] = gg
+            if _NAT.ON and g.any():
+                # rule (natural): ground / walls / facades get dead-leaves and synthesised-statistics detail
+                alb[g] = _NAT.ground(place, Ph[g], alb[g], D[hi][g], t[hi][g], f, upm, cam, wallm, ids[g], studio, seed)
             em = np.zeros(len(hi)) if fac_em is None else fac_em
             cpart = np.zeros(len(hi), bool)
             for k, o in enumerate(objs):
@@ -628,6 +646,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 if not sel.any():
                     continue
                 pi, q = o.part_index(Ph[sel])
+                if _NAT.ON:
+                    _NAT.FP = float(np.median(t[hi][sel])) / (f * o.scale)   # model units per pixel (texture AA)
                 a = np.zeros((sel.sum(), 3))
                 sp = np.zeros(sel.sum())
                 ro = np.zeros(sel.sum())
@@ -741,6 +761,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         ss_eff = ss
 
     # ---- tone map, grade, output ----
+    if _NAT.ON and KX.get("cam", "1") == "1":
+        # rule (natural): a physically modelled camera (lens, Bayer sensor noise, demosaic, colour matrix) before the tone curve
+        col, idm, tm, cmp_ = _NAT.camera_linear(col, idm, tm, cmp_, n, tod, place, seed, trace, KX)
     out = aces(col * float(KX.get("expo", 1.1))) ** (1 / 2.2)
     sat, con = float(KX.get("sat", 1.0)), float(KX.get("con", 1.0))
     if sat != 1.0 or con != 1.0:
@@ -750,6 +773,12 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = .5 + (out - .5) * con
     if KX.get("colorfix", "1") == "1":
         out = color_fix(np.clip(out, 0, 1), idm, cmp_, objs, trace)
+    if _NAT.ON and KX.get("cam", "1") == "1" and KX.get("sharp", "1.5") != "0":
+        # rule (natural): in-camera sharpening sized by the measured gap to the 1/f^2 spectrum
+        out, dfc = _NAT.spectral_sharpen(out, n, kx=KX)
+        trace.append("3d: spectrum deficit %.2f log10 (mid/high band) -> spectral sharpening" % dfc)
+    if _NAT.ON and KX.get("cam", "1") == "1" and KX.get("jpeg", "1") == "1":
+        out = _NAT.jpeg(out, n, int(KX.get("jq", 88)))
     painted = None
     if scene.get("style") and KX.get("paint", "1") == "1":
         from .paint import STYLES as _PS
@@ -780,9 +809,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     if ss_eff > 1:
         im = im.resize((R, R), Image.LANCZOS)
     im = im.resize((size, size), Image.BICUBIC)
-    if float(KX.get("soft", 0)) > 0 and not painted:
+    if float(KX.get("soft", 0)) > 0 and not painted and not (_NAT.ON and KX.get("cam", "1") == "1"):   # the camera MTF replaces it
         from PIL import ImageFilter
         im = im.filter(ImageFilter.GaussianBlur(float(KX.get("soft"))))   # rule: a touch of lens softness
+    _NAT.ON = False
     trace.append("3d: rendered %dx%d (ss=%d) in %.1fs" % (R, R, ss, time.time() - t0))
     im.info["trace"] = trace
     im.info["scene"] = scene
