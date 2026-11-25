@@ -279,17 +279,15 @@ def _taxa():
     return TAXA
 
 
-def family_model(name):
-    """(model_fn, aspect) from the generator families for an existing hand-made concept that has no 3D model,
-    or None. rule: the 3D renderer borrows a family model instead of falling back to pixel art."""
+def family_params(name):
+    """(family name, merged taxon parameters) for a concept / word, or None (the WordNet is-a merge family_model uses)."""
     if not ENABLED[0]:
         return None
     wn = _wn()
     if wn is None:
         return None
-    from pydraw3d.families import TAXA, FAMILIES, load_all, aspect_of, build
+    from pydraw3d.families import TAXA, FAMILIES, load_all
     load_all()
-    merged, fam = None, None
     if name in TAXA and TAXA[name].get("family") in FAMILIES:
         merged = dict(TAXA[name])
     else:
@@ -311,6 +309,17 @@ def family_model(name):
     fam = merged.get("family")
     if fam not in FAMILIES:
         return None
+    return fam, merged
+
+
+def family_model(name):
+    """(model_fn, aspect) from the generator families for an existing hand-made concept that has no 3D model,
+    or None. rule: the 3D renderer borrows a family model instead of falling back to pixel art."""
+    fp = family_params(name)
+    if fp is None:
+        return None
+    from pydraw3d.families import aspect_of, build
+    fam, merged = fp
     asp = aspect_of(fam, merged)
 
     def model_fn(c, inst=None, _p=merged, _f=fam):

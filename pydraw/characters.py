@@ -1,0 +1,641 @@
+"""Characters (wave 12): expressions, wearables, anthropomorphic animals and cute / chibi proportions.
+
+A parser post-pass (apply, hooked at the end of understanding.parse) turns the scene's creature entities into
+CHARACTER specs that both renderers read:
+
+  entity["expression"]        happy sad angry surprised sleepy scared laughing winking crying (+ the parser's shouting)
+  entity["attrs"]["wear"]     [{"item": hat | glasses | bowtie | tie | scarf | cape | apron | jacket | shirt | dress |
+                                robe | vest | overalls | backpack | headphones, "style": ..., "color": rgb or None}]
+                              worn ENTITIES (a hat, a bow tie, the parser's "t shirt" stand-in for a suit / costume /
+                              apron) are absorbed into their wearer (entity["worn_on"] = wearer), so a wearer draws its
+                              own clothes on its own anchors (head top, eyes, neck, torso, back)
+  entity["attrs"]["anthro"]   True: the animal stands on its hind legs, has arms and hands (clothes, roles, playing an
+                              instrument, reading, holding with paws, "mascot", "anthropomorphic")
+  entity["attrs"]["chibi"]    True: big head, short body, big eyes (cute / kawaii / chibi / mascot / adorable)
+  entity["attrs"]["char"]     the drawing mode: "biped" (anthro), "sit" (an animal shown as a character, facing
+                              the viewer: it has a face to read or clothes to wear), or None (the normal model)
+
+look(concept, color) describes a species for the character drawers (fur, ears, snout, markings, tail ...), read from
+the 3D generator families' taxon parameters (WordNet is-a), so every mammal / bird / frog gets a character.
+Rules only; no learned anything.
+"""
+import re
+
+EXPR_WORDS = {
+    "happy": "happy", "smiling": "happy", "smile": "happy", "grinning": "happy", "joyful": "happy", "cheerful": "happy",
+    "glad": "happy", "delighted": "happy", "excited": "happy", "friendly": "happy",
+    "sad": "sad", "unhappy": "sad", "gloomy": "sad", "lonely": "sad", "sorrowful": "sad", "depressed": "sad", "melancholy": "sad",
+    "angry": "angry", "furious": "angry", "mad": "angry", "grumpy": "angry", "annoyed": "angry", "fierce": "angry", "cranky": "angry",
+    "surprised": "surprised", "shocked": "surprised", "astonished": "surprised", "amazed": "surprised", "startled": "surprised",
+    "sleepy": "sleepy", "tired": "sleepy", "drowsy": "sleepy", "yawning": "sleepy", "exhausted": "sleepy",
+    "scared": "scared", "frightened": "scared", "afraid": "scared", "terrified": "scared", "nervous": "scared", "fearful": "scared",
+    "laughing": "laughing", "giggling": "laughing",
+    "winking": "winking", "wink": "winking", "winks": "winking",
+    "crying": "crying", "sobbing": "crying", "weeping": "crying", "tearful": "crying",
+}
+CUTE_WORDS = {"cute", "kawaii", "chibi", "mascot", "adorable", "cuddly", "cutesy"}
+ANTHRO_WORDS = {"anthropomorphic", "humanoid", "bipedal", "mascot", "anthro"}
+# role word -> the kit an animal wears for it (people draw their own roles)
+ROLE_KIT = {
+    "chef": [("hat", "chef", (250, 250, 248)), ("apron", None, (250, 250, 248))],
+    "baker": [("hat", "chef", (250, 250, 248)), ("apron", None, (250, 250, 248))],
+    "cook": [("hat", "chef", (250, 250, 248)), ("apron", None, (250, 250, 248))],
+    "wizard": [("hat", "wizard", (70, 60, 170)), ("robe", None, (70, 60, 170))],
+    "witch": [("hat", "witch", (40, 34, 50)), ("robe", None, (40, 34, 50))],
+    "king": [("hat", "crown", (240, 195, 60)), ("cape", None, (175, 30, 45))],
+    "queen": [("hat", "crown", (240, 195, 60)), ("cape", None, (120, 50, 150))],
+    "prince": [("hat", "crown", (240, 195, 60)), ("jacket", None, (50, 90, 175))],
+    "princess": [("hat", "tiara", (240, 195, 60)), ("dress", None, (242, 140, 190))],
+    "pirate": [("hat", "pirate", (35, 30, 34)), ("scarf", None, (200, 40, 45))],
+    "cowboy": [("hat", "cowboy", (140, 90, 50)), ("scarf", None, (200, 45, 45))],
+    "sheriff": [("hat", "cowboy", (140, 90, 50)), ("vest", None, (120, 80, 45))],
+    "detective": [("hat", "fedora", (120, 95, 70)), ("jacket", "coat", (170, 140, 100))],
+    "superman": [("cape", None, (210, 35, 40)), ("shirt", None, (50, 90, 200))],
+    "superhero": [("cape", None, (210, 35, 40)), ("shirt", None, (50, 90, 200))],
+    "batman": [("cape", None, (35, 35, 40)), ("shirt", None, (60, 60, 66))],
+    "business": [("jacket", "suit", (45, 48, 58)), ("tie", None, (190, 35, 45))],
+    "businessman": [("jacket", "suit", (45, 48, 58)), ("tie", None, (190, 35, 45))],
+    "doctor": [("jacket", "labcoat", (248, 248, 246))],
+    "scientist": [("jacket", "labcoat", (248, 248, 246)), ("glasses", None, None)],
+    "police": [("hat", "cap", (35, 45, 90)), ("jacket", None, (45, 70, 140))],
+    "firefighter": [("hat", "helmet", (210, 40, 35)), ("jacket", None, (225, 180, 40))],
+    "astronaut": [("shirt", "spacesuit", (240, 240, 240))],
+    "sailor": [("hat", "sailor", (250, 250, 250)), ("shirt", None, (250, 250, 250)), ("scarf", None, (40, 50, 110))],
+    "farmer": [("hat", "straw", (225, 195, 120)), ("overalls", None, (60, 95, 160))],
+    "student": [("backpack", None, (200, 60, 50))],
+    "explorer": [("hat", "straw", (200, 175, 120)), ("backpack", None, (120, 95, 60))],
+    "santa": [("hat", "santa", (210, 35, 40)), ("jacket", None, (210, 35, 40))],
+    "clown": [("hat", "party", (240, 200, 40)), ("bowtie", None, (220, 40, 50))],
+    "ninja": [("hat", "headband", (35, 32, 36)), ("shirt", None, (35, 32, 36))],
+    "knight": [("hat", "helmet", (190, 192, 200)), ("shirt", "armor", (190, 192, 200))],
+    "graduate": [("hat", "grad", (30, 30, 36))],
+    "dancer": [("dress", "tutu", (242, 160, 200))],
+    "ballerina": [("dress", "tutu", (242, 160, 200))],
+    "rockstar": [("jacket", None, (35, 32, 36)), ("glasses", "sun", None)],
+    "gentleman": [("hat", "top", (30, 28, 32)), ("bowtie", None, (30, 28, 32)), ("jacket", "suit", (45, 48, 58))],
+    "painter": [("hat", "beret", (180, 40, 50)), ("apron", None, (240, 235, 220))],
+    "artist": [("hat", "beret", (180, 40, 50)), ("apron", None, (240, 235, 220))],
+    "musician": [("hat", "fedora", (40, 38, 44))],
+    "magician": [("hat", "top", (30, 28, 32)), ("cape", None, (35, 30, 40)), ("bowtie", None, (200, 40, 45))],
+    "vampire": [("cape", None, (30, 26, 32))],
+    "nurse": [("hat", "nurse", (250, 250, 250)), ("shirt", None, (120, 200, 205))],
+    "soldier": [("hat", "helmet", (100, 112, 62)), ("shirt", None, (100, 112, 62))],
+}
+HAT_STYLE = {"top": "top", "tophat": "top", "wizard": "wizard", "wizards": "wizard", "witch": "witch", "witches": "witch",
+             "party": "party", "birthday": "party", "chef": "chef", "chefs": "chef", "toque": "chef", "baseball": "cap",
+             "cap": "cap", "caps": "cap", "trucker": "cap", "cowboy": "cowboy", "stetson": "cowboy", "straw": "straw", "sun": "straw",
+             "santa": "santa", "christmas": "santa", "beanie": "beanie", "woolly": "beanie", "wool": "beanie", "winter": "beanie",
+             "knit": "beanie", "knitted": "beanie", "bobble": "beanie", "pirate": "pirate", "tricorn": "pirate", "bowler": "bowler",
+             "derby": "bowler", "fedora": "fedora", "trilby": "fedora", "detective": "fedora", "graduation": "grad", "mortarboard": "grad",
+             "beret": "beret", "sombrero": "sombrero", "helmet": "helmet", "crown": "crown", "tiara": "tiara", "sailor": "sailor",
+             "nurse": "nurse", "headband": "headband", "jester": "party", "propeller": "cap"}
+# garment kind (parser GARMENTS) -> wearable item for a character that is not a person
+GARMENT_ITEM = {"suit": ("jacket", "suit"), "jacket": ("jacket", None), "coat": ("jacket", "coat"), "labcoat": ("jacket", "labcoat"),
+                "vest": ("vest", None), "cape": ("cape", None), "apron": ("apron", None), "shirt": ("shirt", None),
+                "sweater": ("shirt", "sweater"), "dress": ("dress", None), "tutu": ("dress", "tutu"), "robe": ("robe", None),
+                "overalls": ("overalls", None), "spacesuit": ("shirt", "spacesuit"), "armor": ("shirt", "armor"),
+                "uniform": ("jacket", None), "outfit": ("shirt", None), "costume": ("shirt", None), "jeans": ("overalls", None),
+                "pants": ("overalls", None)}
+# garments that make an animal stand up like a person (a cape or a scarf alone does not)
+ANTHRO_GARMENTS = {"jacket", "shirt", "dress", "robe", "vest", "overalls", "apron"}
+HOLD_VERBS = {"holding", "holds", "hold", "playing", "plays", "strumming", "reading", "reads", "waving", "waves", "cheering",
+              "drinking", "sipping", "dancing", "dances", "painting", "juggling", "cooking", "typing", "pointing", "hugging", "carrying"}
+INSTRUMENTS = {"guitar", "violin", "cello", "drum", "drums", "flute", "trumpet", "saxophone", "piano", "ukulele", "banjo",
+               "harp", "accordion", "clarinet", "trombone", "harmonica", "microphone", "keyboard", "tuba", "bass"}
+PAW_FAMILIES = {"quadruped", "primate", "frog", "bird", "lizard", "turtle", "dinosaur", "pinniped"}
+NO_CHAR_POSES = {"running", "swimming", "flying", "sleeping", "lying", "jumping", "crawling", "grazing", "hanging", "rearing",
+                 "howling", "walking", "perched", "coiled", "riding", "upright"}
+
+
+def _rgb(name):
+    if not name:
+        return None
+    if isinstance(name, (tuple, list)):
+        return tuple(name)
+    from .understanding import COLORS
+    return tuple(COLORS[name]) if name in COLORS else None
+
+
+def family_of(concept):
+    from .actions import family_of as _f
+    return _f(concept)
+
+
+def is_creature(e):
+    from .registry import CONCEPTS
+    c = CONCEPTS.get(e["concept"], {})
+    return e["concept"] == "person" or (bool(c.get("animal")) and family_of(e["concept"]) in PAW_FAMILIES | {"fish", "snake"})
+
+
+def _hat_style(word, toks, at):
+    """style of a worn hat from its own word and the words right before it in the prompt"""
+    ws = (word or "").split()
+    for w in ws:
+        if w in HAT_STYLE and w not in ("cap", "caps"):
+            return HAT_STYLE[w]
+    if at is not None:
+        for j in range(max(0, at - 3), at):
+            if toks[j] in HAT_STYLE:
+                return HAT_STYLE[toks[j]]
+    if ws and ws[-1] in ("cap", "caps"):
+        return "cap"
+    if ws and ws[-1] in ("crown", "tiara", "helmet", "beanie", "beret", "sombrero", "fedora", "bowler"):
+        return HAT_STYLE.get(ws[-1], ws[-1])
+    return "fedora"
+
+
+def _worn_item(e, toks, at):
+    """worn entity -> wearable item dict, or None (keep it as an object)"""
+    c, w = e["concept"], (e.get("word") or e["concept"]).lower()
+    col = _rgb(e.get("color")) if e.get("color_explicit", True) else None
+    if c in ("hat", "crown", "helmet", "graduation cap"):
+        st = "crown" if c == "crown" else "helmet" if c == "helmet" else "grad" if c == "graduation cap" else _hat_style(w, toks, at)
+        if "tiara" in w:
+            st = "tiara"
+        return {"item": "hat", "style": st, "color": col}
+    if "monocle" in w:
+        return {"item": "glasses", "style": "monocle", "color": col}
+    if c == "sunglasses":
+        return {"item": "glasses", "style": "sun" if "sun" in w or "shades" in w else "clear", "color": col}
+    if c == "tie":
+        if "bow" in w:
+            return {"item": "bowtie", "style": None, "color": col}
+        if "scarf" in w or "bandana" in w:
+            return {"item": "scarf", "style": None, "color": col}
+        return {"item": "tie", "style": None, "color": col}
+    if c == "scarf":
+        return {"item": "scarf", "style": None, "color": col}
+    if c == "backpack":
+        return {"item": "backpack", "style": None, "color": col}
+    if c == "headphones":
+        return {"item": "headphones", "style": None, "color": col}
+    if c == "t shirt":
+        return {"item": "_garment", "style": None, "color": col}
+    return None
+
+
+def apply(scene, trace):
+    """the character post-pass (see the module doc)"""
+    from .registry import CONCEPTS
+    from .actions import _toks, _locate
+    ents = scene["entities"]
+    if not ents:
+        return scene
+    toks = _toks(scene.get("text", ""))
+    tset = set(toks)
+    pos = _locate(toks, ents)
+    crea = [k for k, e in enumerate(ents) if is_creature(e)]
+    if not crea:
+        return scene
+
+    def owner(i):
+        nxt = [k for k in crea if pos[k] is not None and i < pos[k] <= i + 4]
+        prv = [k for k in crea if pos[k] is not None and pos[k] < i]
+        if nxt:
+            return min(nxt, key=lambda k: pos[k])
+        return max(prv, key=lambda k: pos[k]) if prv else None
+
+    def near(i):
+        """the creature an adjective at token i describes: the next one within 3 words, else the one just before"""
+        nxt = [k for k in crea if pos[k] is not None and i < pos[k] <= i + 3]
+        if nxt:
+            return min(nxt, key=lambda k: pos[k])
+        prv = [k for k in crea if pos[k] is not None and i - 4 <= pos[k] < i]
+        return max(prv, key=lambda k: pos[k]) if prv else None
+
+    # ---- expressions the main parser does not know (sleepy, winking ...) and its own ones on animals
+    for i, t in enumerate(toks):
+        if t in EXPR_WORDS:
+            k = near(i)
+            if k is not None and (not ents[k].get("expression") or t in ("winking", "wink", "sleepy", "tired", "drowsy", "yawning")):
+                if ents[k].get("expression") != EXPR_WORDS[t]:
+                    ents[k]["expression"] = EXPR_WORDS[t]
+                    trace.append("characters: '%s' -> %s expression %s" % (t, ents[k]["concept"], EXPR_WORDS[t]))
+    # ---- cute / chibi / mascot (adjective: the next creature, else every creature)
+    for i, t in enumerate(toks):
+        if t in CUTE_WORDS:
+            k = owner(i)
+            ks = [k] if k is not None else crea
+            for k in ks:
+                at = ents[k].setdefault("attrs", {})
+                at["chibi"] = True
+                if t == "mascot" and ents[k]["concept"] != "person":
+                    at["anthro"] = True
+                trace.append("characters: '%s' -> %s drawn chibi%s" % (t, ents[k]["concept"], " + anthro" if t == "mascot" else ""))
+    for i, t in enumerate(toks):
+        if t in ANTHRO_WORDS - {"mascot"}:
+            k = owner(i)
+            if k is not None and ents[k]["concept"] != "person":
+                ents[k].setdefault("attrs", {})["anthro"] = True
+    # ---- a role word right before an animal ("a chef cat", "a pirate parrot", "a wizard frog")
+    for k in crea:
+        e = ents[k]
+        if e["concept"] == "person" or pos[k] is None:
+            continue
+        at = e.setdefault("attrs", {})
+        j = pos[k] - len((e.get("word") or e["concept"]).split())
+        for jj in range(j, max(-1, j - 3), -1):
+            if 0 <= jj < len(toks) and toks[jj] in ROLE_KIT:
+                if not at.get("role"):
+                    at["role"] = toks[jj]
+                    trace.append("characters: role '%s' on %s" % (toks[jj], e["concept"]))
+                break
+            if 0 <= jj < len(toks) and toks[jj] in ("a", "an", "the", "and", "with", "of"):
+                break
+    # ---- absorb worn things into their wearer
+    rels = scene["relations"]
+    absorbed = []
+    owner_of = {}
+    for a, r, b in list(rels):
+        if r not in ("wearing", "in_a") or a not in crea or b in crea:
+            continue
+        item = _worn_item(ents[b], toks, pos[b])
+        if item is None:
+            continue
+        at = ents[a].setdefault("attrs", {})
+        if item["item"] != "_garment":
+            at.setdefault("wear", []).append(item)
+            trace.append("characters: %s wears %s (%s)" % (ents[a]["concept"], item["item"], item["style"] or "-"))
+        absorbed.append(b)
+        owner_of[b] = a
+    # rule: a wearable the parser left unrelated ("a man in a top hat and a bow tie") belongs to the creature named
+    # before it when a wearing word ("wearing", "in", "with", "dressed") stands between them
+    WEAR_C = {"hat", "crown", "helmet", "graduation cap", "sunglasses", "tie", "scarf", "backpack", "headphones"}
+    related = {x for a_, r_, b_ in rels for x in (a_, b_)}
+    for b_, e_ in enumerate(ents):
+        if b_ in absorbed or b_ in related or b_ in crea or pos[b_] is None:
+            continue
+        if e_["concept"] not in WEAR_C and "monocle" not in (e_.get("word") or ""):
+            continue
+        prev = [k for k in crea if pos[k] is not None and pos[k] < pos[b_]]
+        if not prev:
+            continue
+        a_ = max(prev, key=lambda k: pos[k])
+        if not set(toks[pos[a_]:pos[b_]]) & {"wearing", "wears", "in", "with", "dressed", "has", "sporting"}:
+            continue
+        item = _worn_item(e_, toks, pos[b_])
+        if item:
+            ents[a_].setdefault("attrs", {}).setdefault("wear", []).append(item)
+            absorbed.append(b_)
+            owner_of[b_] = a_
+            trace.append("characters: %s also wears %s" % (ents[a_]["concept"], item["item"]))
+    # rule: wearables the dictionary has no object for (beanie, beret, monocle, bandana, scarves) after a wearing word
+    DROPPED = {"beanie": ("hat", "beanie"), "beanies": ("hat", "beanie"), "beret": ("hat", "beret"), "berets": ("hat", "beret"),
+               "sombrero": ("hat", "sombrero"), "fedora": ("hat", "fedora"), "bowler": ("hat", "bowler"), "toque": ("hat", "chef"),
+               "tiara": ("hat", "tiara"), "monocle": ("glasses", "monocle"), "bandana": ("scarf", None), "scarves": ("scarf", None),
+               "scarf": ("scarf", None), "bowtie": ("bowtie", None), "bowties": ("bowtie", None), "earmuffs": ("headphones", None),
+               "goggles": ("glasses", "clear"), "spectacles": ("glasses", "clear"), "eyeglasses": ("glasses", "clear")}
+    from .understanding import COLORS
+    for i, t in enumerate(toks):
+        if t not in DROPPED:
+            continue
+        prev = [k for k in crea if pos[k] is not None and pos[k] < i]
+        if not prev:
+            continue
+        a_ = max(prev, key=lambda k: pos[k])
+        if not set(toks[pos[a_]:i]) & {"wearing", "wears", "in", "with", "dressed", "has", "sporting"}:
+            continue
+        item, style = DROPPED[t]
+        at_ = ents[a_].setdefault("attrs", {})
+        if any(w["item"] == item for w in at_.get("wear") or []):
+            continue
+        col = next((tuple(COLORS[w]) for w in toks[max(0, i - 2):i] if w in COLORS), None)
+        if t in ("monocle",):
+            style = "monocle"
+        at_.setdefault("wear", []).append({"item": item, "style": style, "color": col})
+        for k in [k for k, e_ in enumerate(ents) if k not in absorbed and (e_.get("word") or "").split()[-1:] == [t]]:
+            absorbed.append(k)
+            owner_of[k] = a_
+        trace.append("characters: %s wears %s (%s, a word with no object)" % (ents[a_]["concept"], item, t))
+    # rule: an absorbed thing stays in the scene (it is in the picture, on its wearer) but is drawn by the wearer:
+    # entity["worn_on"] = the wearer's index; the renderers make no separate object for it
+    for b in set(absorbed):
+        ents[b]["worn_on"] = owner_of.get(b)
+        if owner_of.get(b) is not None and not any(r_ in ("wearing", "in_a") and b_ == b for a_, r_, b_ in scene["relations"]):
+            scene["relations"].append((owner_of[b], "wearing", b))
+    # ---- clothes (parser outfits) and roles -> items; anthro triggers
+    for k, e in enumerate(ents):
+        if not is_creature(e):
+            continue
+        at = e.setdefault("attrs", {})
+        person = e["concept"] == "person"
+        fam = None if person else family_of(e["concept"])
+        wear = at.setdefault("wear", [])
+        have = {w["item"] for w in wear}
+        if not person:
+            for g in at.get("outfit") or []:
+                it = GARMENT_ITEM.get(g.get("kind"))
+                if g.get("kind") in ("costume", "uniform", "outfit") and (at.get("role") or g.get("role")) in ROLE_KIT:
+                    continue   # rule: a role's costume is its kit (a chef = toque + apron), not a plain shirt
+                if it and it[0] not in have:
+                    col = _rgb(g.get("color"))
+                    if it[1] == "suit" and col is None:
+                        col = (45, 48, 58)
+                    wear.append({"item": it[0], "style": it[1], "color": col})
+                    have.add(it[0])
+                    if it[1] == "suit" and "tie" not in have and "bowtie" not in have:
+                        wear.append({"item": "tie", "style": None, "color": (190, 35, 45)})
+                        have.add("tie")
+            role = at.get("role")
+            for item, style, col in ROLE_KIT.get(role, []):
+                if item not in have and not (item == "shirt" and have & {"jacket", "robe", "dress"}):
+                    wear.append({"item": item, "style": style, "color": col})
+                    have.add(item)
+            if role:
+                trace.append("characters: %s dressed as %s (%s)" % (e["concept"], role, ", ".join(w["item"] for w in wear)))
+        else:
+            # rule: a person named by a role ("a wizard", "a chef") wears the role's hat (3D; people.py draws its own)
+            role = (e.get("word") or "").split()[-1] if e.get("word") else None
+            role = role if role in ROLE_KIT else at.get("role")
+            for item, style, col in ROLE_KIT.get(role, []):
+                if item == "hat" and "hat" not in have:
+                    wear.append({"item": "hat", "style": style, "color": col, "role": True})
+                    have.add("hat")
+            # rule: a person's cape (an "outer" garment) is drawn as a cape, not as a jacket
+            for g in at.get("outfit") or []:
+                if g.get("kind") == "cape" and "cape" not in have:
+                    wear.append({"item": "cape", "style": None, "color": _rgb(g.get("color")) or (200, 35, 40)})
+                    have.add("cape")
+        if not wear:
+            at.pop("wear", None)
+        if person or fam not in PAW_FAMILIES:
+            continue
+        why = None
+        if at.get("anthro"):
+            why = "asked"
+        elif have & ANTHRO_GARMENTS or "backpack" in have:
+            why = "clothes"
+        elif at.get("role"):
+            why = "role"
+        else:
+            # rule: hands at work (playing an instrument, reading, holding up something with paws) = stands like a person
+            held = [b for a, r, b in scene["relations"] if a == k and r in ("holding", "uses", "toward")]
+            verbs = {t for t in toks[(pos[k] or 0):] if t in HOLD_VERBS}
+            act = at.get("action")
+            for b in held:
+                oc = ents[b]["concept"]
+                if act == "play" and (oc in INSTRUMENTS or family_of(oc) == "instrument"):
+                    why = "plays %s" % oc
+                elif act == "read" and oc in ("book", "newspaper", "map", "magazine", "letter", "notebook") or family_of(oc) in ("book", "sheet"):
+                    why = "reads %s" % oc
+                elif verbs & {"holding", "holds", "hold"} and fam != "bird" and (CONCEPTS.get(oc, {}).get("height", 9) < 1.2
+                                                                               or oc in ("balloon", "umbrella", "kite", "flag", "sign")):
+                    why = "holds %s" % oc
+                elif act in ("drink", "eat") and oc in ("cup", "mug", "coffee", "tea", "wine glass", "ice cream", "donut",
+                                                       "pizza", "sandwich", "hot dog", "cake", "popcorn", "bottle", "burger"):
+                    why = "%ss %s" % (act, oc)
+            if act in ("wave", "cheer", "dance", "point"):
+                why = why or act
+        if why or at.get("anthro"):
+            # rule: an anthro character holds what it plays / reads / uses in its paws, like a person
+            for j, (a_, r_, b_) in enumerate(scene["relations"]):
+                if a_ == k and r_ in ("uses", "toward") and at.get("action") in ("play", "read", "carry", "hold", "drink", "eat") \
+                        and not CONCEPTS.get(ents[b_]["concept"], {}).get("animal") and CONCEPTS.get(ents[b_]["concept"], {}).get("height", 9) < 2.2:
+                    scene["relations"][j] = (a_, "holding", b_)
+        if why:
+            at["anthro"] = True
+            trace.append("characters: %s stands like a person (%s)" % (e["concept"], why))
+    # ---- drawing mode
+    for k, e in enumerate(ents):
+        if not is_creature(e) or e["concept"] == "person":
+            continue
+        fam = family_of(e["concept"])
+        if fam not in PAW_FAMILIES:
+            continue
+        at = e.setdefault("attrs", {})
+        if at.get("anthro"):
+            at["char"] = "biped"
+        elif (e.get("expression") or at.get("wear") or at.get("chibi")) and e.get("pose") in (None, "standing", "sitting") \
+                and not at.get("action") and e.get("count", 1) <= 3:
+            at["char"] = "sit"
+        else:
+            continue
+        if e.get("pose") in NO_CHAR_POSES and at["char"] == "biped" and e.get("pose") not in ("walking", "upright", "dancing"):
+            pass
+        e["pose"] = None if at["char"] == "sit" or e.get("pose") in ("upright", "rearing") else e.get("pose")
+        if fam == "bird" and e["pose"] in (None, "flying"):
+            e["pose"] = "standing"   # rule: a bird character stands on the ground (it is not a speck in the sky)
+        trace.append("characters: %s drawn as a %s character" % (e["concept"], at["char"]))
+    # rule: only a wearer that draws its own clothes keeps them absorbed: a posed animal drawn by its normal model
+    # (a dog running in a hat) keeps the hat as a thing on its head (the layout's worn-thing anchors); a person's
+    # backpack stays the backpack object the person renderers already carry on the back
+    for b_, e_ in enumerate(ents):
+        a_ = e_.get("worn_on")
+        if a_ is None:
+            continue
+        w8 = ents[a_]
+        keep = (w8.get("attrs") or {}).get("char") or (w8["concept"] == "person" and e_["concept"] != "backpack")
+        if not keep:
+            del e_["worn_on"]
+            it_ = _worn_item(e_, toks, None)
+            wl = (w8.get("attrs") or {}).get("wear") or []
+            if it_ and w8["concept"] == "person":
+                for j, w in enumerate(wl):
+                    if w["item"] == it_["item"]:
+                        del wl[j]
+                        break
+            trace.append("characters: %s stays a separate %s (its wearer has no character drawing)" % (e_["concept"], e_["concept"]))
+    shown = [e for e in ents if e.get("worn_on") is None]
+    if len(shown) == 1 and shown[0]["concept"] == "person" and shown[0]["count"] == 1 and shown[0].get("expression") \
+            and not scene.get("framing") and not scene.get("place") \
+            and not [r_ for r_ in scene["relations"] if ents[r_[2]].get("worn_on") is None]:
+        # rule: a lone person whose point is a face (an expression, now that worn things are absorbed) is a close-up
+        scene["framing"] = "close"
+        trace.append("characters: lone %s person -> close-up" % ents[0]["expression"])
+    return scene
+
+
+# ---------------------------------------------------------------- species look (shared by 2D and 3D)
+_LOOK = {}
+
+
+def _shade(c, k):
+    return tuple(max(0, min(255, int(v * k))) for v in c)
+
+
+def _light(c, k=.55):
+    return tuple(int(v + (250 - v) * k) for v in c)
+
+
+def look(concept, color=None, word=None):
+    """species description for the character drawers: dict with kind (mammal / primate / bird / frog / reptile),
+    colours and the parts that make the species readable (ears, snout, markings, tail, beak, mane, horns ...)."""
+    key = (concept, tuple(color) if color else None)
+    if key in _LOOK:
+        return dict(_LOOK[key])
+    fam, P = None, {}
+    try:
+        from .open_vocab import family_params
+        from pydraw3d.families import _params
+        fp = family_params(concept)
+        if fp:
+            fam, merged = fp
+            P = dict(_params(fam, merged))
+            P["color"] = merged.get("color", P.get("color"))
+            P["natural_colors"] = merged.get("natural_colors") or {}
+    except Exception:
+        fam, P = None, {}
+    base = tuple(P.get("color") or (160, 120, 85))
+    fur = tuple(color) if color else base
+
+    def cc(v, default=None):
+        if v is None:
+            return default
+        if v == "light":
+            return _light(fur, .6)
+        if v == "dark":
+            return _shade(fur, .55)
+        if v == "coat":
+            return fur
+        if isinstance(v, (tuple, list)) and len(v) == 3:
+            return tuple(v)
+        return default
+    L = dict(kind="mammal", fam=fam, fur=fur, belly=None, muzzle=None, ears="pointed", ear_size=1.0, ear_col=fur,
+             inner_ear=(236, 160, 160), snout=.08, nose_col=(40, 32, 32), eye_patch=None, mask=None, stripes=None, spots=None,
+             tail="thin", tail_len=.4, tail_col=fur, tail_tip=None, tail_rings=None, mane=None, horns=False, trunk=False,
+             tusks=False, spikes=None, beak=None, beak_shape=None, crest=None, face_disc=None, wing_col=None, iris=(40, 30, 26),
+             feet="paws", whiskers=False, fluffy=False, hooves=None)
+    if fam == "quadruped":
+        L.update(ears=P.get("ears", "pointed"), ear_size=float(P.get("ear_size", 1.0) or 1.0), snout=float(P.get("snout", .08)),
+                 belly=cc(P.get("belly")), muzzle=cc(P.get("muzzle")), ear_col=cc(P.get("ear_col"), fur),
+                 nose_col=cc(P.get("nose_col"), (40, 32, 32)), eye_patch=cc(P.get("eye_patch")), mask=cc(P.get("mask")),
+                 tail=P.get("tail_kind", "thin"), tail_len=float(P.get("tail", .3) or 0), tail_col=cc(P.get("tail_col"), fur),
+                 tail_tip=cc(P.get("tip_col")), tail_rings=cc(P.get("tail_rings")), horns=P.get("horns", "none") != "none",
+                 trunk=float(P.get("trunk", 0) or 0) > 0, tusks=float(P.get("tusks", 0) or 0) > 0,
+                 spikes=(cc(P.get("spike_col"), _shade(fur, .6)) if float(P.get("spikes", 0) or 0) > 0 else None),
+                 fluffy=float(P.get("fluffy", 0) or 0) > .5, hooves=cc(P.get("hoof_col")) if P.get("feet") == "hooves" else None,
+                 bib=cc(P.get("bib")), neck=float(P.get("neck_len", .14) or 0))
+        if P.get("mane"):
+            L["mane"] = cc(P.get("mane_col") if P.get("mane_col") != "dark" else None, _shade(fur, .62))
+        pat = P.get("pat")
+        if pat and isinstance(pat, (tuple, list)) and pat[0] == "stripes":
+            L["stripes"] = tuple(pat[1])
+        elif pat and isinstance(pat, (tuple, list)) and pat[0] in ("spots", "rosettes", "patches"):
+            L["spots"] = tuple(pat[1])
+        L["whiskers"] = concept in ("cat", "kitten", "tiger", "lion", "mouse", "field mouse", "rat", "rabbit", "leopard", "otter", "seal")
+        if L["snout"] < .055 and L["ears"] == "pointed":
+            L["whiskers"] = True
+    elif fam == "primate":
+        L.update(kind="primate", ears=P.get("ears", "round"), ear_size=float(P.get("ear_size", 1.0) or 1.0), snout=float(P.get("snout", .03)),
+                 muzzle=cc(P.get("muzzle"), _light(fur, .55)), belly=cc(P.get("belly")), tail=P.get("tail_kind", "thin"),
+                 tail_len=float(P.get("tail", .3) or 0), nose_col=cc(P.get("nose_col"), (50, 38, 34)), eye_patch=cc(P.get("eye_patch")),
+                 ear_col=cc(P.get("ear_col"), fur))
+        if L["muzzle"] == fur:
+            L["muzzle"] = _light(fur, .45)
+    elif fam == "bird":
+        bc = cc(P.get("beak_col"), (240, 170, 50)) if P.get("beak_col") else (240, 170, 50)
+        L.update(kind="bird", ears="none", beak=bc, beak_shape=P.get("beak_shape", "cone"), tail="none", feet="bird",
+                 belly=(_light(fur, .8) if float(P.get("belly", 0) or 0) > .5 else None), wing_col=cc(P.get("wing_col"), _shade(fur, .85)),
+                 crest=("ears" if P.get("crest_kind") == "ears" and float(P.get("crest", 0) or 0) > 0 else
+                        "tuft" if float(P.get("crest", 0) or 0) > .05 else None),
+                 face_disc=(_light(fur, .45) if P.get("face") == "front" else None))
+        if P.get("crest_kind") == "comb" or concept in ("chicken", "hen", "rooster", "cock"):
+            L["comb"] = (215, 40, 40)
+        if float(P.get("neck", 0) or 0) > .4:
+            L["neck"] = float(P.get("neck"))
+        if concept == "penguin" or (word or "").endswith("penguin"):
+            L.update(belly=(246, 244, 238), beak=(240, 150, 50))
+        if L["beak_shape"] == "flat":
+            L["beak"] = (240, 160, 45)
+    elif fam == "frog":
+        L.update(kind="frog", ears="none", snout=0, tail="none", belly=_light(fur, .55), feet="webbed", nose_col=_shade(fur, .5))
+    elif fam in ("lizard", "turtle", "dinosaur"):
+        L.update(kind="reptile", ears="none", snout=.1, tail="thick", tail_len=.5, belly=_light(fur, .5), nose_col=_shade(fur, .5))
+        if fam == "turtle":
+            L.update(tail="stub", shell=_shade(fur, .7))
+    elif fam == "pinniped":
+        L.update(ears="none", tail="none", snout=.06, whiskers=True)
+    # small fixes that make a species read in a front view
+    if concept in ("field mouse", "mouse", "rat", "hamster"):
+        L.update(ears="round", ear_size=1.6, inner_ear=(240, 170, 175))
+    if concept in ("bear", "teddy bear", "brown bear", "polar bear", "giant panda", "panda", "koala"):
+        L["ears"] = "round"
+    if concept == "pig":
+        L.update(snout=.02, nose_col=(236, 150, 160), ears="pointed", tail="curly", pig=True)
+    if concept in ("cat", "kitten", "tiger", "lion", "leopard", "cheetah"):
+        L["iris"] = (120, 170, 60) if concept in ("cat", "kitten") else (200, 150, 40)
+    if concept == "tiger" and not L.get("belly"):
+        L["belly"] = (246, 244, 238)
+    if concept == "rabbit":
+        L.update(ears="long", ear_size=1.2)
+    if concept == "fox":
+        L.update(tail_tip=(246, 244, 238))
+    if concept in ("dog", "puppy"):
+        L.update(ears="floppy", ear_col=_shade(fur, .7))
+    nat = P.get("natural_colors") or {}
+    _LOOK[key] = L
+    return dict(L)
+
+
+def char_info(e, info):
+    """layout hook: a character's box (height in metres, aspect) differs from the animal's side-view box"""
+    at = e.get("attrs") or {}
+    mode = at.get("char")
+    if e["concept"] == "person":
+        if at.get("chibi"):
+            return dict(info, height=info["height"] * .8)
+        return info
+    if not mode:
+        return info
+    h = info["height"]
+    if mode == "biped":
+        # rule: an anthropomorphic animal is a small person: tall enough for its props (a guitar, a book) to read
+        hh = max(.85, min(1.5, h * 1.6)) * (.85 if at.get("chibi") else 1.0)
+        return dict(info, height=hh, aspect=.62 if not at.get("chibi") else .72, on_top=.5)
+    # sitting front view: as tall as the animal's head when sitting; small animals are drawn bigger so the face reads
+    hh = max(.3, min(1.6, h * 1.05))
+    return dict(info, height=hh, aspect=.8 if not at.get("chibi") else .86, on_top=.8)
+
+
+def frame(scene, insts, W, H, trace):
+    """layout hook: a scene that is about one or two characters shows them big enough for a face to read
+    (the layout sizes animals by their real height: a mouse would be 20 px)."""
+    free = [it for it in insts if hasattr(it, "h") and it.bound is None and getattr(it, "pose", None) != "flying"]
+    chars = [it for it in free if (getattr(it, "attrs", None) or {}).get("char")
+             or (it.concept == "person" and (any(not w.get("role") for w in (getattr(it, "attrs", None) or {}).get("wear") or [])
+                                             or (getattr(it, "attrs", None) or {}).get("chibi")))]
+    if not chars or len(free) > 2 or len(chars) < len(free) and len(free) > 1 and len(chars) < 1:
+        return
+    close = scene.get("framing") == "close"
+    for it in chars:
+        at = it.attrs
+        if close and it.concept == "person":
+            # rule: a portrait with a hat leaves room above the head for the hat
+            tall = any(w["item"] == "hat" and w.get("style") in ("wizard", "witch", "chef", "top", "party", "santa", "crown")
+                       for w in at.get("wear") or [])
+            if any(w["item"] == "hat" for w in at.get("wear") or []):
+                k = .74 if tall else .88
+                it.h *= k
+                it.w *= k
+                it.y = H + it.h * .55
+                trace.append("characters: portrait lowered for the hat")
+            continue
+        mode = at.get("char") or "person"
+        for o in insts:
+            if getattr(o, "held_by", None) == it.ent and (o.concept in INSTRUMENTS or family_of(o.concept) == "instrument") \
+                    and mode == "biped" and o.h < it.h * .5:
+                # rule: an instrument played by a character is about half its height (a guitar, not a toy)
+                k2 = it.h * .5 / o.h
+                o.h *= k2
+                o.w *= k2
+        for o in insts:
+            if getattr(o, "held_by", None) == it.ent and mode == "biped" and not (o.concept in INSTRUMENTS or family_of(o.concept) == "instrument") \
+                    and o.concept not in ("balloon", "kite", "umbrella", "flag") and o.h > it.h * .32:
+                # rule: what a character holds in a paw is at most about a third of its height (a strawberry, not a beach ball)
+                k2 = it.h * .32 / o.h
+                o.h *= k2
+                o.w *= k2
+        tgt = H * {"sit": .5, "biped": .6, "person": .62}[mode] * (1.0 if len(free) == 1 else .78)
+        if it.h >= tgt:
+            continue
+        k = min(tgt / it.h, W * .8 / max(it.w, 1))
+        if k <= 1.02:
+            continue
+        held = [o for o in insts if getattr(o, "held_by", None) == it.ent or (o.bound is it and o.rel == "on")]
+        it.h *= k
+        it.w *= k
+        it.y = max(it.y, min(H * .92, it.y + it.h * .25))
+        for o in held:
+            o.h *= k
+            o.w *= k
+        trace.append("characters: %s framed as the subject (x%.2f)" % (it.concept, k))

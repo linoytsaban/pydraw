@@ -121,7 +121,10 @@ def layout(scene, W, H, rng, trace):
     insts = []
     for ei, e in enumerate(scene["entities"]):
         info = CONCEPTS[e["concept"]]
-        for k in range(e["count"]):
+        if e.get("attrs"):
+            from .characters import char_info   # wave 12: character boxes (anthro animals stand, chibi people are short)
+            info = char_info(e, info)
+        for k in range(e["count"] if e.get("worn_on") is None else 0):   # wave 12: a worn thing is drawn by its wearer
             # rule: repeated instances vary a little in size so a group doesn't look cloned
             jitter = rng.uniform(.92, 1.06) if e["count"] > 1 else 1.0
             insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], shade=e.get("shade", 1.0),
@@ -220,7 +223,8 @@ def layout(scene, W, H, rng, trace):
                 continue
             rel = "on" if oc in CONTAIN else "next_to"
         if rel == "holding":
-            if scene["entities"][s]["concept"] in ("person",) or (CONCEPTS[scene["entities"][s]["concept"]]["animal"] and CONCEPTS[oc]["height"] < .8):
+            if scene["entities"][s]["concept"] in ("person",) or (CONCEPTS[scene["entities"][s]["concept"]]["animal"] and CONCEPTS[oc]["height"] < .8) \
+                    or (scene["entities"][s].get("attrs") or {}).get("anthro"):   # wave 12: anthro animals hold like people
                 for it in insts:
                     if it.ent == o:
                         it.held_by = s
@@ -686,7 +690,7 @@ def layout(scene, W, H, rng, trace):
         elif getattr(it, "wall_hung", False):
             riders_ = [o for o in insts if o.bound is it and o.rel == "on"]
             it.h = min(it.h, y0 * .45) if not riders_ else min(H * .55, y0 * .95)   # rule: a sill someone sits on is big
-            if it is subj and len(scene["entities"]) == 1 + sum(1 for e in scene["entities"] if e.get("implicit")):
+            if it is subj and len(scene["entities"]) == 1 + sum(1 for e in scene["entities"] if e.get("implicit") or e.get("worn_on") is not None):
                 it.h = max(it.h, min(H * .45, y0 * .9))   # rule: a wall-hung thing that is the whole prompt is drawn large
             if riders_:
                 it.wall_y = y0 * .05 + it.h
@@ -833,7 +837,7 @@ def layout(scene, W, H, rng, trace):
         if hasattr(it, "x"):
             half = min(it.w / 2, W * .47)
             it.x = max(half, min(W - half, it.x))
-    if scene.get("framing") == "close" and len(scene["entities"]) == 1 and len(insts) == 1 and ground:
+    if scene.get("framing") == "close" and len([e for e in scene["entities"] if e.get("worn_on") is None]) == 1 and len(insts) == 1 and ground:
         # rule: close-up / portrait framing fills the frame with the subject; people are cropped to head and shoulders
         it = ground[0]
         k = (H * (2.1 if it.concept == "person" else .9)) / it.h
@@ -846,6 +850,8 @@ def layout(scene, W, H, rng, trace):
             it.h *= s2
             it.w *= s2
         trace.append("layout: close-up framing (subject h=%.0f)" % it.h)
+    from .characters import frame as _char_frame   # wave 12: a lone character is the subject (big enough for its face)
+    _char_frame(scene, insts, W, H, trace)
     for it in ground:
         it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in tuple(_INDOOR) + ("space", "underwater") else 0
     for it in insts:   # rule: absolute sides ("a dog on the left")

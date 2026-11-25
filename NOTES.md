@@ -266,3 +266,21 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   the next levers are world.build (pointwise noise: traceable) and the natural camera (scipy filters).
 - GI v2 (compile=1,gi=K, giao=1 default): sky at the bounce occluded by AO at Q, point/emissive lights in the bounce,
   GI multiplied by the short-range AO (giao) to keep contact shadows. Pairs: out/compiler/gi_*.png.
+## wave 12: characters (pydraw/characters.py, pydraw/character2d.py, pydraw3d/characters.py)
+- parser post-pass (end of parse): expressions incl. sleepy / winking on people AND animals; cute/kawaii/chibi/mascot ->
+  attrs chibi; role before an animal ("a chef cat"); worn things (hat styles from the words before "hat", glasses,
+  monocle, bow tie / tie / scarf, backpack, headphones, dropped words beanie/beret/bandana/scarves) -> wearer's
+  attrs["wear"]; the worn entity STAYS in the scene with entity["worn_on"] = wearer (parse lists unchanged; layout
+  makes no inst for it; 3D missing-model check ignores it). Garments / role kits -> wear items. Anthro triggers:
+  clothes, roles, playing an instrument, reading, holding with paws, wave/cheer/dance, mascot/anthropomorphic.
+  attrs["char"] = "biped" | "sit" (animals with a face / clothes / chibi and no strong pose). Posed animals keep their
+  model and the old floating worn object; person backpacks stay objects.
+- species look from the 3D taxon params (ears, snout, muzzle, masks, stripes/spots, tail, mane, spikes, trunk, horns,
+  beak, comb, owl disc, long neck) -> every mammal / bird / frog gets a character.
+- pixel: front-facing sit / biped plans, faces per expression (^ arcs, lids, wide eyes, brows, mouths, blush, tears,
+  anger mark, sweat drop; ears/tail follow mood), hats (top party cap beanie santa bowler fedora grad beret sombrero
+  sailor + people.py's chef/wizard/crown/...), clothes, cape/backpack. Each accessory gets its own sub pixel id
+  (base+0.1..0.5) - the clean finish clusters colours per id and merged hats into the fur otherwise.
+- 3D: biped = models_person skeleton with the species head, fur skin, plump limbs, tail, (chibi head .17); sit =
+  own SDF body; birds keep an egg body (raised wing = wave). Wearables on head / body anchors, also for people.
+- layout hook frame(): a lone character is >= 50-60% of frame height. Sheets: out/wave12_chars/sheet_*.png
