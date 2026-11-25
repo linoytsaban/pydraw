@@ -34,6 +34,11 @@ A model is a list of `Part(fn, color, k=0, spec=.2, rough=.5, tex=None)`:
 - `k` > 0 blends this part smoothly into the union of the previous parts (smooth-min radius, in local units).
 - `spec` 0-1 specular strength, `rough` 0-1 (0.05 = glossy paint/glass, 0.9 = matte fur/leaves).
 - `emit` 0-1: the part glows with its own colour, ignoring light (screens, lamps, fire, neon).
+- light flags (optional keywords, read by `pydraw3d/light.py`): `glass=1` (refracts, IOR `ior=1.5`, tinted by `color`,
+  `frost` 0-1 for milky ice), `metal=1` (mirrors the scene in its own colour; `rough` blurs it), `sss` 0-1
+  (subsurface glow: skin, fruit, wax, jade). Mirror-glossy shells of vessels/gems/bottles, chrome-grey trims, gold-coloured
+  glossy parts, skin and fruit get these automatically; material words in the prompt (glass, ice, metal, gold, jade)
+  re-skin a model. Parts with `emit` >= .55 become point lights at night (bulbs, flames, screens).
 - `tex`: None (subtle noise), "fur", "leaves", "bark", "wood", "speckle", "tiles", "pores", "stone", "plaster".
 - `inst` (may be None) has `.word` (exact noun used, e.g. "puppy"), `.pose`, `.facing`, `.count`, `.k` (copy index).
 
