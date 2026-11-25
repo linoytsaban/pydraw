@@ -250,6 +250,18 @@ SETTINGS = {
     "volcanic": ("place", "volcanic"), "lava": ("place", "volcanic"),
     "rain": ("weather", "rain"), "rainy": ("weather", "rain"), "raining": ("weather", "rain"), "foggy": ("weather", "fog"), "fog": ("weather", "fog"),
 }
+# wave 11 (worlds): setting nouns that used to be dropped; the coarse place here, the 3D world (pydraw3d/world.py)
+# reads the word itself for the fine biome (cliff, cornfield, lagoon, village, harbour...)
+for _k, _v in {"cliff": "mountains", "cliffs": "mountains", "clifftop": "mountains", "ledge": "mountains",
+               "precipice": "mountains", "summit": "mountains", "mountaintop": "mountains", "gorge": "mountains",
+               "fjord": "mountains", "cornfield": "farm", "cornfields": "farm", "wheatfield": "farm", "farmland": "farm",
+               "pasture": "field", "grassland": "field", "village": "field", "hamlet": "field", "woodland": "forest",
+               "grove": "forest", "lagoon": "beach", "atoll": "beach", "harbour": "water", "dock": "water", "docks": "water",
+               "pier": "water", "quay": "water", "wharf": "water", "stream": "water", "creek": "water", "brook": "water",
+               "riverbank": "water", "mesa": "desert", "badlands": "desert", "icefield": "arctic", "seafloor": "underwater",
+               "aurora": None, "underwater": "underwater"}.items():
+    if _k not in SETTINGS:
+        SETTINGS[_k] = ("place", _v) if _v else ("time", "night")
 SETTINGS = {k: v for k, v in SETTINGS.items() if v}
 SETTINGS.pop("golden", None)
 

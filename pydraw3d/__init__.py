@@ -56,6 +56,7 @@ def lin(c):
 class Obj:
     def __init__(self, parts, base, scale, yaw, name, aspect=1.0):
         self.parts, self.base, self.scale, self.yaw, self.name = parts, np.asarray(base, float), scale, yaw, name
+        self.ent, self.k, self.inst = None, 0, None   # set for prompted subjects; dressing keeps None
         self.center = self.base + np.array([0, .5 * scale, 0])
         # rule: the bounding sphere encloses the model's box (width = aspect, height 1, depth <= aspect) with slack
         self.radius = scale * (.15 + .5 * math.sqrt(1 + 2 * max(1.0, aspect) ** 2))
@@ -112,8 +113,12 @@ class Scene3D:
         z0 = np.zeros(len(x), np.int64)
         return (7 + 16 * S._hash(cell, z0 + 3, z0 + sd)) * m, cell
 
+    world = None   # pydraw3d.world.World: the terrain replaces the ground plane (shadow / AO / normal rays)
+
     def dist(self, P, want_id=False, margin=.05, D=None):
-        if D is not None and ACCEL and (self.backdrop_z is None or self.cove <= 0):
+        if self.world is not None and self.ground:
+            d = self.world.sdf(P)
+        elif D is not None and ACCEL and (self.backdrop_z is None or self.cove <= 0):
             # rule (speed): a camera ray steps to the floor / back wall by its distance ALONG THE RAY to the plane,
             # not the perpendicular distance (rays grazing the ground towards the horizon used to crawl 160 steps)
             d = np.where(D[:, 1] < -1e-6, P[:, 1] / np.maximum(-D[:, 1], 1e-6), 1e9) if self.ground else np.full(len(P), 1e9)
@@ -170,7 +175,7 @@ def march(scene, O, D, tmax, steps=160):
         h = d < HIT_EPS * t[idx] + 1e-5
         hit[idx[h]] = True
         t[idx] += np.where(h, 0, d * STEP_K)
-        alive[idx[h | (t[idx] > tmax)]] = False
+        alive[idx[h | (t[idx] > (tmax[idx] if np.ndim(tmax) else tmax))]] = False
     # rule: polish the hit points onto the surface (uneven stopping distances show up as contour bands in AO/shadows)
     hi = np.nonzero(hit)[0]
     for _ in range(4):
@@ -558,7 +563,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     _single = len(scene["entities"]) == 1 and scene["entities"][0].get("count", 1) == 1
     # rule: the director takes over only where it measurably helped by eye (framing words, a single subject); plain
     # multi-object scenes keep the layout's camera (the director could only shrink spread-out groups)
-    _cam_on = KX.get("cam", "auto") == "1" or (KX.get("cam", "auto") == "auto" and (_framing or _single))
+    _outdoor = place not in ("studio", "table", "room", "kitchen", "bedroom", "bathroom", "office", "street", "space", "sky")
+    # rule (merge): the procedural world needs the layout camera (its terrain caster assumes it), so a single outdoor
+    # subject keeps the world unless the prompt asks for a framing
+    _cam_on = KX.get("cam", "auto") == "1" or (KX.get("cam", "auto") == "auto" and (_framing or (_single and not (_outdoor and KX.get("world", "1") == "1"))))
     if _cam_on and objs:
         # rule: a director of photography picks the shot, composes by search and places the key light (pydraw3d/camera.py)
         from . import camera as _camera
@@ -616,6 +624,23 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     rimk = float(KX.get("rim", "0"))
     if camd is not None:
         L, rimk = _camera.key_light(camd, tod, studio, trace)
+    world = interior = None
+    if wall_z is not None and place not in ("studio", "table") and KX.get("interior", "1") == "1":
+        # rule (interior): rooms are furnished: furniture along the back wall, rug, paintings, curtains, a window view
+        from .interior import make_interior
+        interior = make_interior(scene, objs, wall_z, upm, cam, seed, L, trace, Obj, MODELS)
+        objs.extend(interior.objs)
+    if not studio and camd is None and KX.get("world", "1") == "1":
+        # rule (world): outdoor scenes get a procedurally generated world around the subjects (pydraw3d/world.py)
+        from .world import make_world
+        world = make_world(scene, text, objs, upm, cam, seed, tod, L, trace, KX)
+        if world is not None:
+            world.build()
+            zen, hor, sunc, sun_i, amb = world.light(zen, hor, sunc, sun_i, amb)
+            objs.extend(world.hero_objects(Obj, objs))
+            sc.world = world
+            sc_obj = Scene3D(objs, ground=False)
+            tobj = max([float(S.length(o.center[None, :] - O[None, :])[0]) + o.radius for o in objs] or [cam]) * 1.2
 
     lights = _light.find_lights(objs) if LIGHT and tod in ("night", "sunset") and KX.get("plights", "1") == "1" else []
     if LIGHT and studio and tod == "night" and not lights and KX.get("plights", "1") == "1":
@@ -637,6 +662,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     floor_ref = lin((150, 102, 64)) if place == "table" else (lin((160, 118, 80)) if (studio and place != "studio") else (back if studio else hor))
     def bg(D, xsf, ysf, land=True):
         # ---- background ----
+        if world is not None:
+            return world.sky(D)
         up = np.clip(D[:, 1], -1, 1)
         sky = hor + (zen - hor) * np.clip(up * 2.2, 0, 1)[:, None] ** .8
         if not studio:
@@ -661,7 +688,14 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
 
     def shade(D, xsf, ysf, lcache=None, pix=None, O_=None, depth=0):
         Oc = O if O_ is None else O_   # secondary rays (refraction / reflection) start on a surface
-        t, hit = march(sc, Oc, D, zfar)
+        if world is not None and O_ is None:
+            # rule (world): terrain hits come from the column heightfield caster, objects from the SDF march
+            tw, hw = world.cast(D)
+            t_o, h_o = march(sc_obj, O, D, np.minimum(np.where(hw, tw * 1.001, tobj), tobj))
+            useo = h_o & (~hw | (t_o < tw))
+            t, hit = np.where(useo, t_o, tw), useo | hw
+        else:
+            t, hit = march(sc, Oc, D, zfar)
         P = Oc + D * t[:, None]
         O0 = Oc
 
@@ -676,7 +710,13 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         if len(hi):
             Ph = P[hi]
             d, ids = sc.dist(Ph, want_id=True)
-            N = normals(sc, Ph, 1e-3 * np.maximum(t[hi], .1)[:, None] * .5)
+            if world is not None:
+                N = np.zeros((len(hi), 3))
+                ob_ = ids >= 0
+                if ob_.any():
+                    N[ob_] = normals(sc, Ph[ob_], 1e-3 * np.maximum(t[hi][ob_], .1)[:, None] * .5)
+            else:
+                N = normals(sc, Ph, 1e-3 * np.maximum(t[hi], .1)[:, None] * .5)
             alb = np.zeros((len(hi), 3))
             spec = np.zeros(len(hi))
             rough = np.ones(len(hi)) * .8
@@ -686,7 +726,14 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             if g.any():
                 q = Ph[g]
                 wallm = (N[g][:, 2] < -.5) if wall_z is not None else np.zeros(len(q), bool)
-                if studio and place == "table":
+                if world is not None:
+                    Nw, a_, sp_, ro_, wmk, w_sh, w_ao, w_em = world.surface(q, D[hi][g], t[hi][g])
+                    N[g], alb[g], spec[g], rough[g] = Nw, a_, sp_, ro_
+                    water_mask = np.zeros(len(hi), bool)
+                    water_mask[np.nonzero(g)[0][wmk]] = True
+                    fac_em = np.zeros(len(hi))
+                    fac_em[g] = w_em
+                elif studio and place == "table":
                     wood = lin((150, 102, 64))
                     grain = S.noise3(q * np.array([3, 1, 60]) / max(upm, 1e-3) * 2, seed)
                     a_ = wood * (0.8 + .35 * grain)[:, None]
@@ -708,6 +755,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                                    (np.abs(q[:, 0] - .9 * upm * np.sign(-L[0])) < .025 * upm) | (np.abs(q[:, 1] - 1.45 * upm) < .025 * upm))
                     a_[win] = lin((200, 225, 245)) * (3.0 if tod != "night" else .12)   # bright sky through the window (emissive-ish)
                     a_[frame] = lin((245, 245, 240))
+                    if interior is not None:
+                        a_ = interior.surfaces(q, wallm, a_, win, frame)
                     alb[g] = a_
                     spec[g], rough[g] = np.where(wallm, .05, .35), np.where(wallm, .9, .35)
                 elif studio:
@@ -834,8 +883,20 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 # the imagination engine's simpler see-through / tinted-mirror passes stand down
                 metal[:] = 0
                 glass[:] = 0
-            scl = np.maximum(np.array([o.scale for o in objs]).mean() if objs else cam, .05)
-            if lcache is not None and pix is None:
+            subj_ = [o for o in objs if not getattr(o, "dressing", False)]
+            scl = np.maximum(np.array([o.scale for o in subj_]).mean() if subj_ else cam, .05)
+            if world is not None:
+                # rule (world): soft shadows / AO are traced only near the subjects; the far world uses its baked maps
+                sha, ao = np.ones(len(hi)), np.ones(len(hi))
+                nr = (ids >= 0) | (t[hi] < world.zb * 2.5)
+                if nr.any():
+                    sha[nr] = soft_shadow(sc, Ph[nr] + N[nr] * 2e-3 * scl, L, zfar * .5, scl)
+                    ao[nr] = ambient_occ(sc, Ph[nr], N[nr], scl)
+                if g.any():
+                    sha[g] *= w_sh
+                    ao[g] *= w_ao
+                sha = sha * world.light_mod(Ph)
+            elif lcache is not None and pix is None:
                 sha, ao, good = lcache.lookup(xsf[hi], ysf[hi], ids)
                 need = np.nonzero(~good)[0]
                 if len(need):
@@ -872,8 +933,14 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 Dv = D[hi][wi]
                 Rv = Dv - 2 * (Dv * wn).sum(-1)[:, None] * wn
                 Rv[:, 1] = np.abs(Rv[:, 1])
-                refl = bg(Rv.astype(np.float32), xsf[hi][wi], ysf[hi][wi])
+                if world is not None:
+                    c[wi] = world.water_color(Ph[wi], light[wi])
+                    refl = world.reflect(Ph[wi], Rv, lambda R_: bg(R_, None, None))
+                else:
+                    refl = bg(Rv.astype(np.float32), xsf[hi][wi], ysf[hi][wi])
                 fr = .25 + .7 * (1 - np.clip(-(Dv * wn).sum(-1), 0, 1)) ** 4
+                if world is not None:
+                    fr = fr * world.refl_k
                 c[wi] = c[wi] * (1 - fr[:, None]) + refl * fr[:, None] * sha[wi][:, None] ** .3
             shiny = (spec > .7) & (rough < .2) & ((ids >= 0) | (ids == -3))
             if shiny.any() and KX.get("envrefl", "1") == "1":
@@ -928,9 +995,12 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 see = behind * (.35 + .65 * tint) * (1 - fres[:, None])
                 c[gi] = c[gi] * (1 - g_) + (see + c[gi] * (fres[:, None] * .7 + .05)) * g_
             # rule: aerial perspective, far things fade into the horizon colour
-            tfog = t[hi] if camd is None else np.maximum(t[hi] - camd.fog_offset, 0)
-            fog = 1 - np.exp(-tfog / (zfog * (.5 if studio else .25)) * fogk * (.45 if place == "street" else 1))
-            c = c * (1 - fog[:, None]) + hor[None, :] * fog[:, None]
+            if world is not None:
+                c = world.fog(c, t[hi], D[hi], Ph)
+            else:
+                tfog = t[hi] if camd is None else np.maximum(t[hi] - camd.fog_offset, 0)
+                fog = 1 - np.exp(-tfog / (zfog * (.5 if studio else .25)) * fogk * (.45 if place == "street" else 1))
+                c = c * (1 - fog[:, None]) + hor[None, :] * fog[:, None]
             col[hi] = c
             idmap[hi] = ids
             cmap[hi] = cpart
@@ -938,6 +1008,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             dbg = os.environ.get("PYDRAW3D_DBG")
             if dbg:
                 col[hi] = {"sha": sha, "ao": ao, "dif": dif}[dbg][:, None] * np.ones(3)
+        if world is not None and world.uw:
+            col = col + (sunc * .55 + zen * .3)[None, :] * world.godrays(D, tmap)[:, None] * 1.6
 
         return col, idmap, tmap, cmap
 
@@ -1017,6 +1089,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = color_fix(np.clip(out, 0, 1), idm, cmp_, objs, trace)
     if camd is not None and KX.get("finish", "1") == "1":
         out = _camera.finish(np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), tm.reshape(n, n), camd, place, tod, hor, seed, trace).reshape(-1, 3)
+    if world is not None:
+        out = world.post(np.clip(out, 0, 1).reshape(n, n, 3), tm.reshape(n, n), idm.reshape(n, n), None).reshape(-1, 3)
     if _NAT.ON and KX.get("ncam", "1") == "1" and KX.get("sharp", "1.5") != "0":
         # rule (natural): in-camera sharpening sized by the measured gap to the 1/f^2 spectrum
         out, dfc = _NAT.spectral_sharpen(out, n, kx=KX)

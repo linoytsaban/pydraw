@@ -176,3 +176,25 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   (three dogs facing each other become a row; candle-behind-vase vase gets big). Critic blind to floating models.
 - found: parse() is not idempotent in-process ("a cow in front of a barn" -> barn first, "red barn" on a 2nd parse,
   which has no 3D model -> pixel fallback). Pre-existing open-vocab state bug, not fixed here.
+## wave 11: living worlds (pydraw3d/world.py, pydraw3d/interior.py)
+- outdoor 3D scenes get a procedural WORLD; 25 biomes (meadow park farm cornfield village forest jungle mountains
+  valley cliff ledge canyon desert savanna snow glacier arctic beach lagoon lake river harbour swamp volcanic
+  underwater), picked from the prompt's own setting words first (cliff, lagoon, harbour...), else the coarse place.
+- terrain = eroded macro heightmap (IQ derivative-damped fbm + stream-power incision with D8 flow + thermal) +
+  biome shaping (flat stage under the subjects, cliff drop, lake basin, river channel, dunes, terraced strata) +
+  impostor bumps (cones, lumpy crowns, corn plants in rows, houses with gable roofs, rocks, coral, kelp).
+- rendering trick: camera at origin -> x/z constant along a ray -> world stored on a warped grid (u=x/z, v=log z);
+  primary terrain hit = searchsorted in the column's running max of elevation angle (exact per column). Water
+  reflections = per-column row scan with block maxima (exact, no stride aliasing). Shadows/AO of the world baked;
+  subjects still SDF-marched (per-ray tmax = terrain hit), soft shadows/AO only near the subjects.
+- traps found: an impostor smaller than ~2.5 grid rows becomes a one-row pillar (rows lengthen with distance) ->
+  per-kind distance limit + canopy LOD; heightfield crowns near the camera read as green walls -> round crowns only
+  far, near trees are real family-model "hero" trees at the frame edges (never conifers: needle SDF ~12 s);
+  vertical-wall hits must look materials up inside the wall; world metres scale with the subject (frog = 10 units/m).
+- dressing never duplicates a prompted concept (name + WordNet is-a check per dressing kind) and never stands in
+  front of / right behind a subject (screen-u corridor).
+- sky: lit cloud layer (self-shadowed), cirrus, sunset band, stars + milky way + moon, aurora curtains, volcano
+  plume; weather: overcast/rain (wet ground, streaks), snowfall, fog; underwater: absorption fog, caustics, god
+  rays, bubbles. Interiors: shelf/lamp/plant along the back wall, rug under subjects, paintings, curtains, a view.
+- parser: ~35 setting nouns that were dropped (cliff, ledge, cornfield, village, lagoon, harbour, creek, mesa...);
+  GenEval parses unchanged. Render time: same-process A/B ~1.0-1.3x overall (see out/wave11_world/ab_*.log).
