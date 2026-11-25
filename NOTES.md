@@ -106,3 +106,20 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - GenEval parses unchanged (553/553); 26/26 parse tests.
 - 3D painting algorithms (pydraw3d/paint.py): Hertzmann oil strokes, watercolour, pencil hatching, comic.
 - bench/creative_frozen.txt: 119 creative prompts written before the families existed (never tune on them).
+
+## wave 11: generation as search (pydraw3d/search.py)
+- plot3d(text, search=True | seconds) (default OFF): previews (72 px grid of the full-res camera, 1 ray/px, 90 march /
+  12 shadow steps; ~0.1-0.8 s incl. critic) -> hand-written critic -> Metropolis search with restarts over the scene
+  program (vseed, lseed, per-instance dx/dy/dd/ds nudges that carry what rests on them, yaw, sun, backdrop, colours of
+  uncoloured VARY_COLOR things) -> full render of the best. Default renders bit-identical (hooks only fire with program=).
+- critic terms (register more with @term(name, weight)): presence (px, occlusion vs object re-marched alone, frame cut),
+  count (readable instances; copies merged with no visible edge), relation (left/right/above/on/under/behind/in front/next
+  to in image space, graded), colour (named colour dominance before color_fix; ambiguous bindings), figure_ground,
+  overlap (clipping / tangents / frame-edge grazing), prominence, aesthetic (size, balance). Hard finding = +4.
+- proposals: 30% relation repair (move one side to where the relation holds), 30% critic-targeted nudges, rest random.
+- bench/search_ab.py (38 own prompts x 2 seeds, 24 previews): hard flags 15/74 -> 0/74, mean score 2.03 -> 0.24.
+  By eye: real fixes on hidden subjects (cat/sheep/dog behind X), ball under chair, lamp left of sofa, merged penguins,
+  car in front of house, mug in front of laptop; partial on kites above lighthouse; neutral-to-worse taste in places
+  (three dogs facing each other become a row; candle-behind-vase vase gets big). Critic blind to floating models.
+- found: parse() is not idempotent in-process ("a cow in front of a barn" -> barn first, "red barn" on a 2nd parse,
+  which has no 3D model -> pixel fallback). Pre-existing open-vocab state bug, not fixed here.

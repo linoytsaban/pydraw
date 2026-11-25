@@ -203,6 +203,11 @@ def t_presence(c):
             if cut > .12:
                 yield Finding("presence", min(1, cut / .5), "%s#%d %.0f%% outside the frame" % (name, c.objs[k].k, 100 * cut),
                               hard=cut > .45, ent=ei, insts=[k])
+            seen = v / max(s_all, 1)
+            if cut > .05 and seen < .4 and not small:
+                # hidden AND cropped: what is left (a head poking in at the edge) no longer reads as the thing
+                yield Finding("presence", .5 + (.4 - seen), "%s#%d only %.0f%% shows (occluded + cropped)" % (name, c.objs[k].k, 100 * seen),
+                              hard=seen < .25, ent=ei, insts=[k])
 
 
 @term("count", 3.0)
@@ -219,10 +224,26 @@ def t_count(c):
             yield Finding("count", 1, "%s: %d of %d instances readable" % (e["concept"], len(ok), want), hard=True, ent=ei,
                           insts=[k for k in ks if k not in ok])
         # merged silhouettes: the entity's visible union splits into fewer blobs than instances
-        blobs = _components(c.ent_mask(ei))
+        m = c.ent_mask(ei)
+        blobs = _components(m)
         if blobs < want and len(ok) >= want:
-            yield Finding("count", .35 * (want - blobs) / want, "%s: %d instances merge into %d blobs" % (e["concept"], want, blobs),
-                          ent=ei, insts=ks)
+            # a viewer still counts overlapping copies if a visible edge separates them (a shading / colour step
+            # where one instance meets the other); copies of one flat colour melt into a single shape
+            lum = _lum(c.rgb)
+            cut = np.zeros_like(m)
+            for ax in (0, 1):
+                a_ = np.take(c.ids, range(c.n - 1), ax); b_ = np.take(c.ids, range(1, c.n), ax)
+                la = np.take(lum, range(c.n - 1), ax); lb = np.take(lum, range(1, c.n), ax)
+                e_ = (a_ != b_) & np.isin(a_, ks) & np.isin(b_, ks) & (np.abs(la - lb) > .06)
+                if ax == 0:
+                    cut[:-1] |= e_; cut[1:] |= e_
+                else:
+                    cut[:, :-1] |= e_; cut[:, 1:] |= e_
+            seen = _components(m & ~cut)
+            hard = seen < want and seen <= want - 1 and (want - seen) / want >= .5
+            yield Finding("count", (.35 if not hard else .8) * (want - min(seen, want - 1)) / want,
+                          "%s: %d instances merge into %d blobs (%d with visible edges)" % (e["concept"], want, blobs, seen),
+                          hard=hard, ent=ei, insts=ks)
 
 
 def _stats(c, ei):
