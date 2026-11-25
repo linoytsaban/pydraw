@@ -55,7 +55,7 @@ def nearest(c):
 LOOK = _EXP.get("look", "clean")   # "clean": flat cel bands, tight palette, no dither noise; "classic": the old finish
 
 
-def _celband(px, ids, trace, k_obj=6):
+def _celband(px, ids, trace, k_obj=6, organic=None):
     """rule (clean pixel-art look): inside each object, colours collapse to a few flat clusters (k-means in RGB, k<=6):
     shading becomes 3-4 clean bands and texture noise disappears, while real markings (stripes, spots, a rug's
     pattern) survive as their own clusters"""
@@ -84,7 +84,9 @@ def _celband(px, ids, trace, k_obj=6):
                     C[j] = X[a == j].mean(0)
         if _EXP.get("craft", "1") != "0":
             from .pixelcraft import ramp
-            C = ramp(C)   # rule: the object's bands become a hue-shifted ramp (pixelcraft.ramp)
+            # rule: the object's bands become a hue-shifted ramp (pixelcraft.ramp); the shadow keeps the local
+            # colour only on organic one-material bodies (a house's grey roof must not turn wall-brown)
+            C = ramp(C, np.bincount(a, minlength=kk) if (organic is None or int(k) in organic) else None)   # rule: the object's bands become a hue-shifted ramp (pixelcraft.ramp)
         out[m] = C[a]
         n += 1
     trace.append("pixelart: flat cel bands inside %d objects" % n)
@@ -148,7 +150,11 @@ def finish(cv, outline_ids, trace, dither=6.0):
     W, H = cv.w, cv.h
     if LOOK == "clean":
         import numpy as np
-        cv.px = [[list(p) for p in row] for row in _celband(cv.px, cv.ids, trace)]
+        if _EXP.get("craft", "1") != "0":
+            from . import pixelcraft as _pc
+            cv.px = _pc.form_shadow(np.asarray(cv.px, float), np.asarray(cv.ids), getattr(cv, "light_dx", 0), trace,
+                                     only=getattr(cv, "organic_ids", None)).tolist()
+        cv.px = [[list(p) for p in row] for row in _celband(cv.px, cv.ids, trace, organic=getattr(cv, "organic_ids", None))]
         dither = float(_EXP.get("cdither", 0.0))   # rule: no screen-door dither; gradients become clean bands
     craft = LOOK == "clean" and _EXP.get("craft", "1") != "0"
     if craft:
@@ -163,6 +169,7 @@ def finish(cv, outline_ids, trace, dither=6.0):
         O = pc.outline_mask(I, outline_ids)
         A, I, O = pc.thin_lines(A, I, O, trace)
         A = pc.selout_colors(A, I, O, getattr(cv, "light_dx", 0), getattr(cv, "time", "day") == "night")
+        A = pc.dark_rim(A, I, O, getattr(cv, "light_dx", 0), getattr(cv, "time", "day") == "night", trace)
         cv.px = A.tolist()   # nested lists of [r, g, b] lists, as the canvas expects
         cv.ids = I.tolist()
         ys, xs = np.nonzero(O)
@@ -238,7 +245,13 @@ def finish(cv, outline_ids, trace, dither=6.0):
     if LOOK == "clean":
         import numpy as np
         A = np.asarray(px, float)
+        keep = getattr(cv, "tex_keep", None)
+        if keep:
+            A0 = A.copy()
         A, n = _orphans(A, np.asarray(ids))
+        if keep:
+            ky, kx = np.array(list(keep)).T
+            A[ky, kx] = A0[ky, kx]   # drawn texture marks (pydraw/pixeltex.py) are not noise
         if craft and _EXP.get("split", "1") != "0":
             A = pc.split_palette(A, np.asarray(ids, np.int64), int(_EXP.get("ncol", 48)), float(_EXP.get("pmerge", 13.0)), trace)
         else:
@@ -246,7 +259,7 @@ def finish(cv, outline_ids, trace, dither=6.0):
         if craft:
             # rules: cluster cleanup on the final colours, then hand anti-aliasing snapped back into the palette
             I = np.asarray(ids, np.int64)
-            A = pc.clusters(A, I, trace)
+            A = pc.clusters(A, I, trace, keep=keep)
             Ai = A.reshape(-1, 3).astype(np.int64)
             pk = np.unique((Ai[:, 0] << 16) | (Ai[:, 1] << 8) | Ai[:, 2])
             pal = np.stack([(pk >> 16) & 255, (pk >> 8) & 255, pk & 255], -1).astype(float)

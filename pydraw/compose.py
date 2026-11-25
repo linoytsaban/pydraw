@@ -134,11 +134,14 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     oid = [0]
     outline_ids = set()
     ctx.colored_ids = set()
+    ctx.organic_ids = set()
 
     def draw(it):
         oid[0] += 1
         cv.cur_id = oid[0]
         outline_ids.add(oid[0])
+        if it.info.get("animal") or it.concept in ("person", "fruit", "apple", "pear", "orange", "banana"):
+            ctx.organic_ids.add(oid[0])   # read by pixelcraft.form_shadow (organic forms only)
         sink = 0
         if it.info.get("animal") and it.concept not in ("person", "bird", "butterfly", "fish", "snake", "duck", "owl", "penguin") \
                 and it.pose in ("lying", "sleeping", "sitting", "resting") and getattr(it, "worn_by", None) is None:
@@ -197,7 +200,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         if it.bound is not None and scene["place"] not in INDOOR:
             draw(it)
     trace.append("compose: drew %d objects far-to-near" % len(insts))
-    cv.light_dx, cv.time, cv.place = ctx.L.d[0], ctx.time, ctx.place   # read by pixelart.finish (rim pixels, bloom)
+    cv.light_dx, cv.time, cv.place = ctx.L.d[0], ctx.time, ctx.place
+    cv.organic_ids = ctx.organic_ids   # read by pixelart.finish (rim pixels, bloom)
     finish(cv, ctx, scene, rng, insts, trace)
     return cv, outline_ids
 
@@ -206,8 +210,12 @@ def finish(cv, ctx, scene, rng, insts, trace):
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     u = H / 128.0
     animals = [it for it in insts if it.pose != "flying"]
+    from . import pixeltex
+    _tuft = pixeltex.active(cv, "tuft")
     if scene["place"] in ("field", "mountains", "forest") and scene.get("season") != "autumn":
-        for _ in range(int(W * H / (60 * u * u) * float(EXP.get("grass", .4)))):
+        if _tuft:
+            pixeltex.grass(cv, ctx, scene, rng, trace)
+        for _ in range(0 if _tuft else int(W * H / (60 * u * u) * float(EXP.get("grass", .4)))):
             gx, gy = rng.uniform(0, W), rng.uniform(y0 + (H - y0) * .1, H)
             t = (gy - y0) / (H - y0)
             hgt = (1 + 4 * t) * u
@@ -235,6 +243,8 @@ def finish(cv, ctx, scene, rng, insts, trace):
                 cv.capsule(fx, fy, fx, fy + r * 1.6, max(.4, r * .25), L.ground((60, 130, 50)))
                 cv.ellipse(fx, fy, r, r * 1.2, L.ground(rng.choice(pal)))
             trace.append("compose: flower field (%s)" % fc)
+        elif ctx.deco_flowers and pixeltex.active(cv, "bloom"):
+            pixeltex.flowers(cv, ctx, scene, rng, trace, [(250, 245, 250), (252, 216, 70), (238, 120, 165)], int(14 * W / 384 * 2))
         elif ctx.deco_flowers:
             for _ in range(int(14 * W / 384 * 2)):
                 fx, fy = rng.uniform(0, W), rng.uniform(y0 + (H - y0) * .3, H - 2 * u)
