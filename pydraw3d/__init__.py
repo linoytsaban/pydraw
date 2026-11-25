@@ -1152,6 +1152,11 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = _camera.finish(np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), tm.reshape(n, n), camd, place, tod, hor, seed, trace).reshape(-1, 3)
     if world is not None:
         out = world.post(np.clip(out, 0, 1).reshape(n, n, 3), tm.reshape(n, n), idm.reshape(n, n), None).reshape(-1, 3)
+    if KX.get("simfx", "1") == "1":
+        # wave 12: smoke / steam puffs and lightning from the simulators (pydraw3d/sim/post.py)
+        from .sim.post import post3d as _simpost
+        out = _simpost(np.clip(out, 0, 1).reshape(n, n, 3), tm.reshape(n, n), objs, scene,
+                       dict(camd=camd, O=O, R=R, f=f, y0=y0, n=n)).reshape(-1, 3)
     if _NAT.ON and KX.get("ncam", "1") == "1" and KX.get("sharp", "1.5") != "0":
         # rule (natural): in-camera sharpening sized by the measured gap to the 1/f^2 spectrum
         out, dfc = _NAT.spectral_sharpen(out, n, kx=KX)

@@ -342,6 +342,7 @@ class World:
         self.KX = KX
         self.skip = conflicts(scene)
         self.season = scene.get("season")
+        self.simfx = scene.get("sim_fx") or []   # wave 12: simulated dunes / cracks (pydraw3d/sim/worldfx.py)
         w = scene.get("weather")
         t = self.text
         self.snowing = any(k in t for k in ("snowing", "snowfall", "blizzard", "snowstorm", "falling snow", "snowflakes"))
@@ -508,7 +509,12 @@ class World:
         if B.get("dunes"):
             # rule: dunes are asymmetric ridges (gentle windward side, steep slip face) that grow with distance
             d1 = ridged((xm * .85 + zm * .35) / 130, (zm - .3 * xm) / 75, 3, sd + 8)
-            H += B["dunes"] * d1 ** 1.6 * smooth(3, 60, zs)
+            if "dunes" in self.simfx:
+                # wave 12: the dune relief comes from the Werner slab simulation, and starts close to the camera
+                from .sim.worldfx import dunes as _wdunes
+                H += B["dunes"] * .75 * _wdunes(xm, zm, 70.0) * smooth(4, 45, zs)
+            else:
+                H += B["dunes"] * d1 ** 1.6 * smooth(3, 60, zs)
         if B.get("canyon"):
             # rule: a canyon floor between stepped red rock walls (horizontal strata) that close in with distance
             xr = 25 * np.sin(zm / 230 + sd)
@@ -1062,7 +1068,12 @@ class World:
                 a = alb[near]
                 a[dot] = pal[pick[dot]]
                 alb[near] = a
-            if g in ("sand", "seabed", "redsand") or self.b.get("dunes"):
+            if "cracks" in self.simfx:
+                from .sim.worldfx import cracks as _wcracks
+                a_, n_ = _wcracks(alb[near], N[near], xn, zn, k)
+                alb[near], N[near] = a_, n_
+            elif g in ("sand", "seabed", "redsand") or self.b.get("dunes"):
+
                 # rule: wind / wave ripples in sand: a sine ridge pattern bent by noise, as a normal perturbation
                 ph = xn * 5.5 + zn * 2.2 + 3 * vnoise(xn / 2, zn / 2, sd + 126)
                 amp = .22 * k[:, 0]

@@ -2288,6 +2288,9 @@ def features(cv, ctx, scene, rng, trace):
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     u = H / 128.0
     fs = scene.get("features", [])
+    if "cracks" in fs or "dunes" in fs:
+        from .physics2 import ground_fx   # wave 12: simulated ground (drying cracks, Werner dunes)
+        ground_fx(cv, ctx, scene, trace)
     if "waterfall" in fs and scene["place"] not in INDOOR | {"space"}:
         # rule: a waterfall = a dark cliff with a white-blue cascade falling into a foaming pool
         wx = W * (.7 if ctx.sun[0] < W / 2 else .3)
@@ -2324,8 +2327,12 @@ def features(cv, ctx, scene, rng, trace):
             for a in range(14):
                 ang = a * math.pi * 2 / 14
                 cv.capsule(cx, cy, cx + math.cos(ang) * 8 * u, cy + math.sin(ang) * 8 * u, .45 * u, col, alpha=.85)
-    if "lightning" in fs:
+    if "lightning" in fs and "lightning" in (scene.get("sim_fx") or []):
+        from .physics2 import draw_bolt   # wave 12: dielectric-breakdown lightning
+        draw_bolt(cv, ctx, scene, rng, W, y0, u)
+    elif "lightning" in fs:
         x, y = rng.uniform(.3, .7) * W, 0
+
         while y < y0 * .9:
             nx, ny = x + rng.uniform(-4, 4) * u, y + rng.uniform(4, 8) * u
             cv.capsule(x, y, nx, ny, .6 * u, (255, 255, 230))

@@ -1622,4 +1622,6 @@ def parse(text, trace):
         trace.append("understand: not drawn, unknown words: %s" % ", ".join(scene["unknown"]))
     _imagine.post(scene, _iplan, trace)
     _tx_attach(scene, _texts, trace)
+    from .physics import apply as _physics   # wave 12: piles, spills, drapes, flags... as simulated composites
+    _physics(scene, trace)
     return scene
