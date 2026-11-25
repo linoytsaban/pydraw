@@ -33,6 +33,8 @@ STEP_K = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "").
 LIGHT = "light=0" not in _os.environ.get("PYDRAW3D_EXP", "")   # dev switch: light=0 = wave-10 materials (no glass/metal/sss)
 AO_MARGIN = 1.5 if not ACCEL else .3   # rule (speed): AO probes reach .15 x scale; parts farther than that cannot occlude
 
+BACKDROPS = [(92, 158, 168), (226, 146, 124), (222, 186, 96), (150, 182, 150), (168, 160, 212), (128, 172, 218)]
+TABLE_WALLS = [(226, 214, 196), (200, 214, 222), (230, 205, 190)]
 SKIES = {   # zenith, horizon, sun colour, sun intensity, ambient
     "day": ((70, 130, 215), (190, 215, 235), (255, 244, 225), 3.0, .9),
     "sunset": ((70, 80, 150), (250, 170, 110), (255, 170, 100), 2.4, .7),
@@ -42,6 +44,9 @@ GROUNDS = {"field": ((95, 150, 60), (70, 120, 45)), "park": ((95, 150, 60), (70,
            "mountains": ((100, 140, 70), (80, 110, 60)), "beach": ((225, 205, 160), (205, 185, 140)),
            "desert": ((225, 180, 120), (200, 150, 100)), "snow": ((240, 245, 252), (215, 225, 240)),
            "street": ((95, 95, 100), (80, 80, 86)), "savanna": ((200, 170, 90), (170, 140, 70))}
+
+
+_STEPS = {}   # preview knobs (pydraw3d/search.py): fewer march / shadow steps
 
 
 def lin(c):
@@ -151,6 +156,7 @@ class Scene3D:
 
 
 def march(scene, O, D, tmax, steps=160):
+    steps = _STEPS.get("march", steps)
     n = len(D)
     t = np.full(n, 1e-3)
     hit = np.zeros(n, bool)
@@ -181,6 +187,7 @@ def normals(scene, P, eps):
 
 
 def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
+    steps = _STEPS.get("shadow", steps)
     if ACCEL:
         if LIGHT and getattr(scene, "glassy", None):
             return _light.glass_shadow(scene, P, L, tmax, scl, k, steps, SHADOW_MARGIN, _accel.soft_shadow)
@@ -392,9 +399,18 @@ def aces(x):
     return np.clip((x * (a * x + b)) / (x * (c * x + d) + e), 0, 1)
 
 
-def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trace=False):
+def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trace=False, search=False, program=None, exp=None):
+    """search=True (or a time budget in seconds): generate-and-test over the scene program with a hand-written
+    critic on cheap previews, then render the best candidate (pydraw3d/search.py). program: a scene program from
+    that search (open choices: variation seed, layout seed, per-instance nudges, sun, backdrop, colours)."""
     import os
+    if search:
+        from .search import search_plot3d
+        return search_plot3d(text, seed=seed, size=size, res=res, variation=variation, ss=ss, return_trace=return_trace,
+                             budget=8.0 if search is True else float(search))
+    program = program or {}
     KX = dict(kv.split("=") for kv in os.environ.get("PYDRAW3D_EXP", "").split(",") if "=" in kv)   # dev A/B knobs
+    KX.update(exp or {})
     res = res or int(KX.get("res", 512))
     ss = ss or int(KX.get("ss", 1))
     # defaults chosen by judge A/B on bench/r3_ab.py (see NOTES.md): light haze, +25% saturation, +12% contrast,
@@ -405,10 +421,20 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     t0 = time.time()
     trace = []
     rng = random.Random(seed)
-    scene = parse(text, trace)
+    if "_parsed" in program:   # search: parse once (~0.7 s), reuse per candidate
+        import copy
+        scene = copy.deepcopy(program["_parsed"][0])
+        trace += list(program["_parsed"][1])
+    else:
+        scene = parse(text, trace)
+    scene["prompt_relations"] = list(scene["relations"])   # what the prompt asked for (layout appends implicit ones)
     # rule (3d): real golden-hour light and autumn ground tint every surface (an orange zebra), so the 3D renderer
     # varies time of day and season only when asked (knob vt=1 re-enables)
-    vary(scene, trace, random.Random(seed * 7919 + 13), variation, off=() if KX.get("vt", "1") == "1" else {"t", "s"})
+    vary(scene, trace, random.Random(program.get("vseed", seed * 7919 + 13)), variation, off=() if KX.get("vt", "1") == "1" else {"t", "s"})
+    for ei, cn in program.get("colors", {}).items():   # search: colour of a thing the prompt leaves uncoloured
+        e_ = scene["entities"][ei] if ei < len(scene["entities"]) else None
+        if e_ is not None and not (e_.get("color") and e_.get("color_explicit", True)) and not e_.get("material"):
+            e_["color"], e_["color_explicit"] = cn, False
     R = res
     ents = scene["entities"]
     if KX.get("famfill", "1") == "1":
@@ -438,10 +464,15 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         scene["relations"] = []
         scene["place"] = "table"
         trace.append("3d: things on a table -> tabletop close-up")
+    if "lseed" in program:
+        rng = random.Random(program["lseed"])
     insts, y0 = layout(scene, R, R, rng, trace)
+    if program.get("inst"):
+        from .search import apply_nudges
+        apply_nudges(insts, y0, R, program["inst"], trace)
     from . import interact
     interact.prepare(insts, scene, trace)   # wave 11: poses implied by interactions (riding, fleeing)
-    _NAT.ON = _NAT.wanted(scene, KX)
+    _NAT.ON = _NAT.wanted(scene, KX) and not KX.get("preview")   # search previews skip the camera simulation
     _NAT.RES = R
     place, tod = scene["place"], scene["time"] if scene["time"] in SKIES else "day"
     f = float(R)
@@ -515,7 +546,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         objs[-1].col = col
         objs[-1].target = COLORS[cname] if (cname in COLORS and e.get("color_explicit", True)) else None
         objs[-1].cname = cname
-        objs[-1].inst = it
+        objs[-1].ent, objs[-1].k, objs[-1].inst = getattr(it, "ent", None), getattr(it, "k", 0), it
+        objs[-1].yaw += program.get("yaw", {}).get((objs[-1].ent, objs[-1].k), 0.0)
         if mat3 in ("metal", "gold", "bronze"):
             objs[-1].target = None   # rule: a metal's colour lives in its reflections; the colour check would flatten them
         interact.place(it, objs[-1], trace)   # wave 11: held things in hand / mouth / beak, riders on the saddle
@@ -562,13 +594,15 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         # rule: snow stays white at golden hour (only a hint of warmth), otherwise it reads as desert sand
         sunc = sunc * .35 + lin((255, 240, 225)) * .65
     sx = -.55 if rng.random() < .5 else .55
-    L = np.array([sx, .55 if tod == "day" else .18, -.45])
+    sx = program.get("sun_x", sx)
+    L = np.array([sx, program.get("sun_y", .55) if tod == "day" else .18, -.45])
     L /= np.linalg.norm(L)
     studio = place in ("studio", "table") or place in ("room", "kitchen", "bedroom", "bathroom", "office")
     if studio:
-        back = lin(rng.choice([(92, 158, 168), (226, 146, 124), (222, 186, 96), (150, 182, 150), (168, 160, 212), (128, 172, 218)]))
+        back = rng.choice(BACKDROPS)
         if place == "table":
-            back = lin(rng.choice([(226, 214, 196), (200, 214, 222), (230, 205, 190)]))
+            back = rng.choice(TABLE_WALLS)
+        back = lin(program.get("backdrop", back))
         hor = back
         zen = back * .7
         L = np.array([sx, .7, -.5]); L /= np.linalg.norm(L)
@@ -915,7 +949,18 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         Dd = Dd / S.length(Dd)[:, None]
         return Dd.astype(np.float32) if KX.get("f32", "1") == "1" else Dd
 
-    if KX.get("aa", "adaptive") == "adaptive" and ss == 1:
+    if KX.get("preview"):
+        # search preview: the full-resolution camera sampled on a coarse n x n grid, one ray per pixel, no AA
+        n = int(KX["preview"])
+        ys, xs = np.mgrid[0:n, 0:n].astype(float)
+        xsf, ysf = (xs.reshape(-1) + .5) * R / n, (ys.reshape(-1) + .5) * R / n
+        _STEPS.update(march=int(KX.get("msteps", 90)), shadow=int(KX.get("shsteps", 12)))
+        try:
+            col, idm, tm, cmp_ = shade(rays(xsf, ysf), xsf, ysf)
+        finally:
+            _STEPS.clear()
+        ss_eff = 1
+    elif KX.get("aa", "adaptive") == "adaptive" and ss == 1:
         # rule: anti-alias adaptively: shade one ray per pixel, find edges (object id changes or strong contrast),
         # then re-shade only those pixels with a 4-ray rotated grid (most of the 2x2 supersampling gain, ~1/3 the cost)
         n = R
@@ -967,6 +1012,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         lum = (out * np.array([.299, .587, .114])).sum(-1, keepdims=True)
         out = lum + (out - lum) * sat
         out = .5 + (out - .5) * con
+    raw = np.clip(out, 0, 1)
     if KX.get("colorfix", "1") == "1":
         out = color_fix(np.clip(out, 0, 1), idm, cmp_, objs, trace)
     if camd is not None and KX.get("finish", "1") == "1":
@@ -978,6 +1024,14 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     if _NAT.ON and KX.get("ncam", "1") == "1" and KX.get("jpeg", "1") == "1":
         out = _NAT.jpeg(out, n, int(KX.get("jq", 88)))
     painted = None
+    if KX.get("preview"):
+        # rule (search): previews hand back the buffers the critic reads (colour before/after the colour check,
+        # object ids, depth) plus what it needs to re-march single objects
+        im = Image.fromarray((np.clip(out, 0, 1).reshape(n, n, 3) * 255 + .5).astype(np.uint8))
+        im.info.update(trace=trace, scene=scene, buffers=dict(
+            rgb=np.clip(out, 0, 1).reshape(n, n, 3), raw=raw.reshape(n, n, 3), ids=idm.reshape(n, n), depth=tm.reshape(n, n),
+            objs=objs, insts=insts, R=R, n=n, f=f, y0=y0, O=O, zfar=zfar, place=place, tod=tod, studio=studio))
+        return (im, trace) if return_trace else im
     pst = scene.get("art") or scene.get("style")
     if pst and KX.get("paint", "1") == "1":
         from .paint import STYLES as _PS
