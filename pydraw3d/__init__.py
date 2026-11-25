@@ -79,6 +79,7 @@ class Scene3D:
             # rule: indoor/studio scenes have a real back wall; a smooth cove joins it to the floor (seamless paper)
             d = S.smin(d, self.backdrop_z - P[:, 2], self.cove)
         ids = np.full(len(P), -1)
+        skip = getattr(self, "skip", ())
         if self.street is not None:
             # rule: a street has a row of buildings behind the far pavement (stepped heights, flat facades)
             hh, _ = self.facade_h(P[:, 0])
@@ -91,6 +92,8 @@ class Scene3D:
             d = np.where(better, df, d)
             ids[better] = -3
         for k, o in enumerate(self.objs):
+            if k in skip:
+                continue   # (see-through pass behind glass objects)
             db = S.length(P - o.center) - o.radius
             near = db < margin * o.scale
             # rule: outside the bound the true distance is at least db; add the bound radius minus the object's real
@@ -158,6 +161,8 @@ def ambient_occ(scene, P, N, scale):
 
 def texture(kind, q, base, seed=0):
     """rule: every surface gets a little material variation (fur, bark, leaves...) so nothing looks like flat plastic"""
+    if callable(kind):   # imagination skins (pydraw3d/imagine.py) bring their own texture functions
+        return kind(q, base, seed)
     if kind is None:
         return base * (0.96 + .08 * S.noise3(q * 12, seed)[:, None])
     if kind == "fur":
@@ -407,6 +412,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         col = COLORS.get(cname) if cname in COLORS else CONCEPTS[it.concept].get("default_color")
         fn, aspect = MODELS.get(it.concept, (None, CONCEPTS[it.concept]["aspect"]))
         parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
+        if e.get("imagine") or e.get("material"):
+            # rule: imagination (materials / skins on any model): see pydraw3d/imagine.py
+            from .imagine import apply_entity
+            parts = apply_entity(parts, e, col, aspect, trace)
         box_a = CONCEPTS[it.concept]["aspect"]
         if fn and aspect > box_a * 1.08 and KX.get("fitw", "1") == "1":
             # rule: a model wider than its layout box (a family model borrowed for a concept, a long low animal)
@@ -489,9 +498,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             sky = back * (1.05 - .9 * r2)[:, None]
         return sky
 
-    def shade(D, xsf, ysf):
-        t, hit = march(sc, O, D, zfar)
-        P = O + D * t[:, None]
+    def shade(D, xsf, ysf, O_=None):
+        O0 = O if O_ is None else O_
+        t, hit = march(sc, O0, D, zfar)
+        P = O0 + D * t[:, None]
 
         sky = bg(D, xsf, ysf)
         col = sky.copy()
@@ -622,6 +632,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                         gg[dot] = pal[pick[dot]]
                         alb[g] = gg
             em = np.zeros(len(hi)) if fac_em is None else fac_em
+            metal = np.zeros(len(hi))   # imagination skins: metals tint their reflections with their own colour
+            glass = np.zeros(len(hi))   # imagination skins: glass / ice / jelly let the scene behind show through
             cpart = np.zeros(len(hi), bool)
             for k, o in enumerate(objs):
                 sel = ids == k
@@ -640,6 +652,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                         sp[m], ro[m] = pt.spec, pt.rough
                         if getattr(pt, "emit", 0):
                             em[np.nonzero(sel)[0][m]] = pt.emit
+                        if getattr(pt, "metal", 0):
+                            metal[np.nonzero(sel)[0][m]] = pt.metal
+                        if getattr(pt, "glass", 0):
+                            glass[np.nonzero(sel)[0][m]] = pt.glass
                         if o.target is not None and o.col is not None and np.allclose(pt.color, o.col):
                             cpart[np.nonzero(sel)[0][m]] = True
                 alb[sel], spec[sel], rough[sel] = a, sp, ro
@@ -680,6 +696,15 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 Rv = Dv - 2 * (Dv * Ns).sum(-1)[:, None] * Ns
                 refl = bg(Rv.astype(np.float32), xsf[hi][si], ysf[hi][si], land=False)
                 fr = .15 + .55 * (1 - np.clip(-(Dv * Ns).sum(-1), 0, 1)) ** 3
+                mt = metal[si][:, None]
+                if mt.any():
+                    # rule (metal): a metal has almost no diffuse colour; it mirrors its surroundings (dark ground below,
+                    # bright sky above) at every angle, tinted by its own colour
+                    fr = fr * (1 - mt[:, 0]) + .9 * mt[:, 0]
+                    down = np.clip(-Rv[:, 1] * 3, 0, 1)[:, None]
+                    rm = refl * (1 - .8 * down) * alb[si] * 2.6
+                    refl = refl * (1 - mt) + rm * mt
+                    c[si] = c[si] * (1 - .75 * mt)
                 c[si] = c[si] * (1 - fr[:, None] * .6) + refl * (fr * ao[si])[:, None]
             if em.any():
                 # rule: emissive parts (screens, lamps, fire) glow with their own colour regardless of lighting
@@ -690,6 +715,24 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 vdn = np.clip(-(N * D[hi]).sum(-1), 0, 1)
                 rim = (1 - vdn) ** 3 * float(KX.get("rim")) * obj
                 c = c + (sunc * .6 + hor * .4)[None, :] * (rim * ao)[:, None]
+            if glass.any() and O_ is None and KX.get("glass", "1") == "1":
+                # rule (glass): the ray goes on through the object, bent a little toward the inside (refraction), and the
+                # scene behind is shaded with the glass objects skipped; the glass tints it and keeps its own
+                # reflections at grazing angles (Fresnel)
+                gi = np.nonzero(glass > 0)[0]
+                Dg, Ng = D[hi][gi], N[gi]
+                D2 = Dg - .35 * Ng
+                D2 = (D2 / S.length(D2)[:, None]).astype(D.dtype)
+                sc.skip = {k for k, o in enumerate(objs) if any(getattr(pt, "glass", 0) for pt in o.parts)}
+                try:
+                    behind, _, _, _ = shade(D2, xsf[hi][gi], ysf[hi][gi], O_=(Ph[gi] + D2 * 1e-3).astype(D.dtype))
+                finally:
+                    sc.skip = ()
+                tint = alb[gi] / np.maximum(alb[gi].max(-1, keepdims=True), 1e-3)
+                fres = .08 + .8 * (1 - np.clip(-(Dg * Ng).sum(-1), 0, 1)) ** 3
+                g_ = glass[gi][:, None]
+                see = behind * (.35 + .65 * tint) * (1 - fres[:, None])
+                c[gi] = c[gi] * (1 - g_) + (see + c[gi] * (fres[:, None] * .7 + .05)) * g_
             # rule: aerial perspective, far things fade into the horizon colour
             fog = 1 - np.exp(-t[hi] / (zfar * (.5 if studio else .25)) * fogk * (.45 if place == "street" else 1))
             c = c * (1 - fog[:, None]) + hor[None, :] * fog[:, None]
