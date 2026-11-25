@@ -88,18 +88,55 @@ def load_all():
         pass
 
 
-def build(fam, params, col, inst=None):
-    """Model parts for family `fam` with merged parameters."""
+def _kind(v):
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return "num"
+    if isinstance(v, str):
+        return "str"
+    if isinstance(v, (tuple, list)):
+        return "seq"
+    return None
+
+
+def _params(fam, params):
+    """rule: merged parameters keep only keys whose type matches the family default (a parameter inherited from
+    another family's ancestor with the same name - fish snout="round" vs pinniped snout=.3 - is dropped)."""
     fn, aspect, defaults = FAMILIES[fam]
     p = P(defaults)
-    p.update({k: v for k, v in params.items() if k not in META and k != "family"})
-    return fn(p, col, inst)
+    for k, v in params.items():
+        if k in META or k == "family":
+            continue
+        if k in defaults:
+            kd, kv = _kind(defaults[k]), _kind(v)
+            if kd and kv and kd != kv:
+                continue
+        p[k] = v
+    return p
+
+
+def build(fam, params, col, inst=None):
+    """Model parts for family `fam` with merged parameters; a family error falls back to its defaults, then a blob."""
+    fn, aspect, defaults = FAMILIES[fam]
+    try:
+        return fn(_params(fam, params), col, inst)
+    except Exception:
+        print("pydraw3d: family %s failed for %s\n%s" % (fam, params.get("_word", "?"), traceback.format_exc(limit=2)), file=sys.stderr)
+        try:
+            return fn(P(defaults), col, inst)
+        except Exception:
+            return FAMILIES["blob"][0](P(FAMILIES["blob"][2]), col, inst)
 
 
 def aspect_of(fam, params):
     fn, aspect, defaults = FAMILIES[fam]
     if callable(aspect):
-        p = P(defaults)
-        p.update({k: v for k, v in params.items() if k not in META and k != "family"})
-        return float(aspect(p))
+        try:
+            return float(aspect(_params(fam, params)))
+        except Exception:
+            try:
+                return float(aspect(P(defaults)))
+            except Exception:
+                return 1.0
     return float(aspect)

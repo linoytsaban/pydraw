@@ -6,6 +6,15 @@ from multiprocessing import Pool
 
 
 def job(a):
+    try:
+        return _job(a)
+    except Exception as e:
+        import traceback
+        return dict(k=a[0], prompt=a[1], error=traceback.format_exc(limit=3)[-400:], ents=[], families={}, unknown="",
+                    fallback3d=None, borrowed=[], t3=0)
+
+
+def _job(a):
     k, p, out = a
     import io, contextlib
     with contextlib.redirect_stderr(io.StringIO()):
@@ -37,4 +46,4 @@ if __name__ == "__main__":
     with Pool(procs) as pool:
         res = sorted(pool.map(job, [(k, p, out) for k, p in enumerate(P)], chunksize=1), key=lambda r: r["k"])
     json.dump(res, open(os.path.join(out, "index.json"), "w"), indent=1)
-    print("done", len(res), "3d fallbacks:", sum(r["fallback3d"] for r in res), "with unknown words:", sum(bool(r["unknown"]) for r in res))
+    print("done", len(res), "errors:", sum("error" in r for r in res), "3d fallbacks:", sum(bool(r["fallback3d"]) for r in res), "with unknown words:", sum(bool(r["unknown"]) for r in res))
