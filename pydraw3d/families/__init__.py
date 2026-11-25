@@ -10,6 +10,7 @@ Pure code: the parameters and the taxonomy entries are hand-written; WordNet is 
 "is-a" links. See FAMILIES.md for the contract.
 """
 import importlib
+import os
 import pkgutil
 import sys
 import traceback
@@ -75,7 +76,8 @@ def load_all():
             try:
                 c = wn.synset(k).name()
             except Exception:
-                print("pydraw3d: taxon %r is not a WordNet synset" % k, file=sys.stderr)
+                if os.environ.get("PYDRAW_TAXA_WARN"):
+                    print("pydraw3d: taxon %r is not a WordNet synset" % k, file=sys.stderr)
                 continue
             if c != k:
                 TAXA.setdefault(c, {})

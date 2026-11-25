@@ -858,6 +858,17 @@ def parse(text, trace):
             (h2, l2) = match_noun(toks, j)
             word2 = " ".join(toks[j:j + l2]) if h2 else (toks[j] if j < n else "")
             prev = scene["entities"][-1]
+            ovf = CONCEPTS.get(h2[0], {}).get("open_vocab", {}).get("family") if h2 else None
+            if ovf in ("dish", "drink") and prev["concept"] in ("bowl", "plate", "cup", "mug", "teacup", "coffee cup", "pot", "cooking pot", "dish", "tray"):
+                # rule: "a bowl of soup" / "a cup of espresso": a dish / drink family model already includes its vessel,
+                # so the contents become the object
+                trace.append("understand: '%s of %s' -> the %s (dish family, vessel included)" % (prev["word"], word2, h2[0]))
+                prev["concept"], prev["word"] = h2[0], word2
+                if col and prev.get("color") is None:
+                    prev["color"] = col
+                i = j + max(1, l2)
+                last_noun_end = i
+                continue
             if prev["concept"] not in ("person",) and (h2 or word2 in FLAVOR_COLORS or word2 in ("wine", "water", "coffee", "tea", "milk", "juice", "soup", "flowers", "fruit")):
                 if prev.get("color") is None:
                     prev["color"] = col or FLAVOR_COLORS.get(word2) or ({"wine": "red"}.get(word2) if not col else col)
