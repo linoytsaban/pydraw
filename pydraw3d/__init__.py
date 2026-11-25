@@ -345,6 +345,14 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     vary(scene, trace, random.Random(seed * 7919 + 13), variation, off=() if KX.get("vt", "1") == "1" else {"t", "s"})
     R = res
     ents = scene["entities"]
+    if KX.get("famfill", "1") == "1":
+        # rule: a hand-made concept without a 3D model borrows its generator family's model (WordNet is-a links)
+        from pydraw.open_vocab import family_model
+        for c_ in sorted({e["concept"] for e in ents if e["concept"] not in MODELS}):
+            fm = family_model(c_)
+            if fm:
+                MODELS[c_] = fm
+                trace.append("3d: %s has no hand-made 3D model -> generator family" % c_)
     missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS})
     if missing and KX.get("fallback", "pixel") == "pixel":
         # rule: if any object has no 3D model yet, the whole picture uses the pixel renderer (consistent style

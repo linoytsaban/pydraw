@@ -219,3 +219,42 @@ def _register_word(name, entry, CONCEPTS):
 def _taxa():
     from pydraw3d.families import TAXA
     return TAXA
+
+
+def family_model(name):
+    """(model_fn, aspect) from the generator families for an existing hand-made concept that has no 3D model,
+    or None. rule: the 3D renderer borrows a family model instead of falling back to pixel art."""
+    if not ENABLED[0]:
+        return None
+    wn = _wn()
+    if wn is None:
+        return None
+    from pydraw3d.families import TAXA, FAMILIES, load_all, aspect_of, build
+    load_all()
+    merged, fam = None, None
+    if name in TAXA and TAXA[name].get("family") in FAMILIES:
+        merged = dict(TAXA[name])
+    else:
+        lemma = name.replace(" ", "_")
+        if not wn.synsets(lemma, "n"):
+            return None
+        ch = _choose(wn, lemma, TAXA)
+        if ch is None:
+            return None
+        s, names, hits = ch
+        if not any(n in TAXA and not TAXA[n].get("root") for n in names[-4:]) and name not in TAXA:
+            return None   # rule: only a family that really knows this kind of thing (no root blobs for named concepts)
+        merged = {}
+        for n in names:
+            if n in TAXA:
+                merged.update(TAXA[n])
+        if name in TAXA:
+            merged.update(TAXA[name])
+    fam = merged.get("family")
+    if fam not in FAMILIES:
+        return None
+    asp = aspect_of(fam, merged)
+
+    def model_fn(c, inst=None, _p=merged, _f=fam):
+        return build(_f, _p, c, inst)
+    return model_fn, asp
