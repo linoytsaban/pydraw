@@ -233,7 +233,7 @@ def layout(scene, W, H, rng, trace):
     pinned = {s for s, rel, o in rels if rel in ("on", "next_to", "under", "in_front_of", "behind")}
     pinned |= {o for s, rel, o in rels if rel == "above" and not CONCEPTS[scene["entities"][o]["concept"]]["flying"]}   # rule: the thing below stays grounded (unless it lives in the sky, like the moon)
     for it in insts:
-        if it.info["flying"] and it.ent not in pinned and it.pose not in ("perched", "sitting", "standing"):
+        if it.info["flying"] and it.ent not in pinned and it.pose not in ("perched", "sitting", "standing", "sleeping", "one_leg", "swimming", "grazing", "walking", "lying"):
             it.pose = "flying"
     for it in insts:
         if it.pose in ("running", "sleeping", "lying", "jumping", "walking"):

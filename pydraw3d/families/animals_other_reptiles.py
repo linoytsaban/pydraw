@@ -10,6 +10,8 @@ from . import family, taxon
 from ..models import Part, V, darker
 from .. import sdf as S
 from .animals_other import (rcone, chain, mirror_z, eyes, lighter, rotz, rotx, flat_fin, fit, hashable, make_aspect, like, mix)
+from . import P as _PB
+from ..pose import pose_of, pitch_parts
 
 
 def _tongue(tip, d=(1, 0, 0), L=.08, r=.008):
@@ -106,8 +108,22 @@ def _snake_raw(P, col):
 
 @family("snake", aspect=lambda Pm: _snake_aspect(Pm), **SNAKE_DEFAULTS)
 def f_snake(P, col, inst=None, _aspect_only=False):
+    pz = pose_of(inst)
+    # rule: a snake's poses are its body plans: crawling / swimming = slithering S, coiled / sleeping = coil,
+    # rearing up / striking / "standing" = raised front (cobra)
+    sp = {"crawl": "slither", "swim": "slither", "walk": "slither", "run": "slither", "coil": "coil", "sleep": "coil",
+          "lie": "coil", "upright": "raised", "rear": "raised", "howl": "raised", "balance": "raised", "jump": "raised"}.get(pz)
+    if sp and sp != P.pose:
+        P = _PB(dict(P, pose=sp))
     parts, asp = fit(_snake_raw(P, col), key=("snake", hashable(dict(P))))
-    return asp if _aspect_only else parts
+    if _aspect_only:
+        return asp
+    from ..pose import Model
+    if not sp:
+        return parts
+    m = Model.of(parts, aspect=asp)
+    m.fit_width = True   # a slithering snake is much wider than a coiled one: fit the layout box by width
+    return m
 
 
 _snake_aspect = make_aspect("snake")
@@ -249,7 +265,10 @@ def _lizard_raw(P, col):
 
 @family("lizard", aspect=lambda Pm: _lizard_aspect(Pm), **LIZ_DEFAULTS)
 def f_lizard(P, col, inst=None, _aspect_only=False):
-    parts, asp = fit(_lizard_raw(P, col), key=("lizard", hashable(dict(P))))
+    pz = pose_of(inst)
+    deg = {"jump": 22, "upright": 55, "rear": 40, "howl": 25, "graze": -12}.get(pz, 0)
+    parts = pitch_parts(_lizard_raw(P, col), deg)
+    parts, asp = fit(parts, key=("lizard", hashable(dict(P)), deg))
     return asp if _aspect_only else parts
 
 
@@ -325,6 +344,10 @@ def _turtle_raw(P, col):
 
 @family("turtle", aspect=lambda Pm: _turtle_aspect(Pm), **TURTLE_DEFAULTS)
 def f_turtle(P, col, inst=None, _aspect_only=False):
+    pz = pose_of(inst)
+    if pz == "swim" and not P.flippers:
+        P = _PB(dict(P, flippers=1))   # rule: a swimming turtle paddles with flippers
+    floor = None
     parts, asp = fit(_turtle_raw(P, col), key=("turtle", hashable(dict(P))))
     return asp if _aspect_only else parts
 
@@ -398,7 +421,8 @@ def _frog_raw(P, col):
 
 @family("frog", aspect=lambda Pm: _frog_aspect(Pm), **FROG_DEFAULTS)
 def f_frog(P, col, inst=None, _aspect_only=False):
-    parts, asp = fit(_frog_raw(P, col), key=("frog", hashable(dict(P))))
+    deg = {"jump": 32, "swim": -8}.get(pose_of(inst), 0)
+    parts, asp = fit(pitch_parts(_frog_raw(P, col), deg), key=("frog", hashable(dict(P)), deg))
     return asp if _aspect_only else parts
 
 

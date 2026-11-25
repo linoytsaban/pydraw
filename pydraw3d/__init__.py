@@ -421,6 +421,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         scene["place"] = "table"
         trace.append("3d: things on a table -> tabletop close-up")
     insts, y0 = layout(scene, R, R, rng, trace)
+    from . import interact
+    interact.prepare(insts, scene, trace)   # wave 11: poses implied by interactions (riding, fleeing)
     place, tod = scene["place"], scene["time"] if scene["time"] in SKIES else "day"
     f = float(R)
     cam = 1.0
@@ -451,18 +453,20 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         e = scene["entities"][it.ent] if isinstance(getattr(it, "ent", None), int) and it.ent < len(scene["entities"]) else {}
         cname = e.get("color")
         col = COLORS.get(cname) if cname in COLORS else CONCEPTS[it.concept].get("default_color")
-        fn, aspect = MODELS.get(it.concept, (None, CONCEPTS[it.concept]["aspect"]))
+        fn, aspect = interact.model_for(it, e, MODELS.get(it.concept), trace) or (None, CONCEPTS[it.concept]["aspect"])
         parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
         if LIGHT and tod == "night":
             _light.night_dress(parts, it.concept, fn)
         mat3 = _light.apply_materials(parts, fn, it.concept, e, cname, it, col) if LIGHT else None
         if mat3:
             trace.append("3d: %s rendered as %s" % (it.concept, mat3))
+        asp_r = max(aspect, getattr(parts, "aspect", None) or 0, getattr(parts, "height", 1.0) or 1.0)   # a posed model's real extent
         box_a = CONCEPTS[it.concept]["aspect"]
-        if fn and aspect > box_a * 1.08 and KX.get("fitw", "1") == "1":
+        aw = max(aspect, getattr(parts, "aspect", None) or 0) if getattr(parts, "fit_width", False) else aspect
+        if fn and aw > box_a * 1.08 and KX.get("fitw", "1") == "1":
             # rule: a model wider than its layout box (a family model borrowed for a concept, a long low animal)
             # shrinks to the box width, so it is not cropped or pushed into its neighbours
-            Hw *= box_a * 1.08 / aspect
+            Hw *= box_a * 1.08 / aw
         if fn is not None and getattr(fn, "family", None) and it.bound is None and KX.get("famdepth", "1") == "1":
             # rule: the layout gives a family model's FRONT line; its body is deep, so its centre goes back by half
             # its depth (else big things - tents, igloos, buildings - spill out of the bottom of the frame)
@@ -474,13 +478,14 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         # rule: only side-view things (animals, vehicles) flip for "facing left"; front-facing models (screens, books) never show their back
         yaw = (math.pi if side and getattr(it, "facing", None) == "left" else 0.0) + (-.55 if getattr(it, "facing", None) == "left" else .55) * (1 if side else 0)
         yaw += rng.uniform(-.15, .15)
-        objs.append(Obj(parts, (X, max(0.0, Yb) if (it.bound is None or it.rel != "on") else Yb, Z), Hw, yaw, it.concept, aspect))
+        objs.append(Obj(parts, (X, max(0.0, Yb) if (it.bound is None or it.rel != "on") else Yb, Z), Hw, yaw, it.concept, asp_r))
         objs[-1].col = col
         objs[-1].target = COLORS[cname] if (cname in COLORS and e.get("color_explicit", True)) else None
         objs[-1].cname = cname
         objs[-1].inst = it
         if mat3 in ("metal", "gold", "bronze"):
             objs[-1].target = None   # rule: a metal's colour lives in its reflections; the colour check would flatten them
+        interact.place(it, objs[-1], trace)   # wave 11: held things in hand / mouth / beak, riders on the saddle
         trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
     camd = None
     import re as _re

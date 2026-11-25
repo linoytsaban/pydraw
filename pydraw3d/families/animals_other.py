@@ -12,6 +12,7 @@ from . import family, taxon, P as _PB
 from ..models import Part, V, darker
 from .. import sdf as S
 from ..models_animals import rcone, chain, mirror_z, eyes
+from ..pose import pose_of, eyelids, Model
 
 EYE = (22, 18, 18)
 
@@ -156,6 +157,7 @@ def fit(parts, key=None, floor=None, max_aspect=3.0):
     sh = np.array([(lo[0] + hi[0]) / 2, y0, (lo[2] + hi[2]) / 2])
     for pt in parts:
         pt.fn = (lambda f: (lambda p: f(p * h + sh) / h))(pt.fn)
+    fit.last = (h, sh)   # raw -> model frame: (raw - sh) / h (families map their anchors with it)
     return parts, (hi[0] - lo[0]) / h
 
 
@@ -245,7 +247,7 @@ BIRD_DEFAULTS = dict(
 )
 
 
-def _bird_raw(P, col, flying):
+def _bird_raw(P, col, flying, pose=None, anchors=None):
     col = tuple(col or (120, 110, 100))
     belly = tuple(P.color2) if P.color2 else lighter(col, .45)
     headc = tuple(P.head_col) if P.head_col else col
@@ -256,8 +258,12 @@ def _bird_raw(P, col, flying):
     rx, ry, rz = P.body
     fly = flying and P.can_fly
     tilt = 0.08 if fly else P.tilt
-    leg = 0.0 if fly else P.leg
-    feet = "none" if fly else P.feet
+    if pose == "graze" and not fly:
+        tilt = min(tilt, .1) - .3          # rule: a bird pecking / drinking tips its body forward
+    if pose == "swim":
+        tilt = min(tilt, .12)
+    leg = 0.0 if (fly or pose == "swim") else P.leg
+    feet = "none" if (fly or pose == "swim") else P.feet
     # body centre: the legs leave the belly at ~ -0.75 ry (in the tilted frame)
     by = leg + ry * .82 * (1 + .25 * np.sin(abs(tilt)))
     B = np.array([0.0, by, 0.0])
@@ -275,6 +281,16 @@ def _bird_raw(P, col, flying):
         H = loc(rx * .25, ry * .95) + np.array([0, hr * .55 + L * .5, 0])
     else:
         H = N0 + np.array([hr * .45 + L * .25, L + hr * .35, 0])
+    if pose == "sleep" and not fly:
+        # rule: a sleeping bird pulls its head down into its shoulders (no neck shows)
+        if tilt > .7:
+            H = H - np.array([0, L * .6 + hr * .1, 0])   # upright birds (owl, penguin) just sink the head a little
+        else:
+            H = N0 + (H - N0) * .25 + np.array([hr * .1, -hr * .1, 0])
+            L = 0.0
+    elif pose == "graze" and not fly:
+        # rule: pecking / drinking: the head goes down in front of the body until the beak touches the ground
+        H = np.array([B[0] + rx * 1.0 + hr * .4 + L * .3, hr * .85 + P.beak * .55, 0.0])
     if P.neck_s > 0 and L > .15:
         # rule: an S-neck goes back over the body first, then forward to the head
         M1 = N0 + np.array([-L * .18 * P.neck_s, L * .45, 0])
@@ -373,12 +389,23 @@ def _bird_raw(P, col, flying):
     # beak
     eye_n = np.array([.42, .2, .88])
     bdir = np.array([np.cos(-.05), np.sin(-.05), 0])
+    if pose == "graze" and not fly:
+        bdir = np.array([.45, -1.0, 0]) / np.linalg.norm([.45, -1.0])
+    elif pose == "sleep" and not fly and tilt <= .7:
+        bdir = np.array([.85, -.5, 0]) / np.linalg.norm([.85, -.5])
     if P.face == "front":
         bdir = np.array([.6, -.35, -.72])
         bdir /= np.linalg.norm(bdir)
     b0 = H + bdir * hr * .72
     bl, bw = P.beak, P.beak_w
     tipdir = np.array([np.cos(-P.droop - .05), np.sin(-P.droop - .05), 0]) if P.face != "front" else bdir
+    if pose in ("graze", "sleep") and not fly:
+        tipdir = bdir
+    if anchors is not None:
+        anchors["beak"] = b0 + bdir * P.beak * .6
+        anchors["mouth"] = anchors["beak"]
+        anchors["saddle"] = loc(0, ry * .95)
+        anchors["seat"] = np.array([B[0], .0 if leg > 0 else by - ry * .9, 0])
     if P.beak_shape == "flat":
         def beak(p):
             c = b0 + bdir * bl * .45 + np.array([0, -hr * .12, 0])
@@ -416,10 +443,13 @@ def _bird_raw(P, col, flying):
             lx = B[0] + rx * .1
         knee = leg > .3
 
+        one = pose == "one_leg"
+        zl_ = 0.0 if one else rz * .32
+
         def legs(p):
-            q = mirror_z(p)
-            top = np.array([lx, by - ry * .55, rz * .32])
-            foot = np.array([lx + (.0 if not knee else .02), .02, rz * .32])
+            q = p if one else mirror_z(p)
+            top = np.array([lx, by - ry * .55, zl_])
+            foot = np.array([lx + (.0 if not knee else .02), .02, zl_])
             if knee:
                 mid = np.array([lx - leg * .12, leg * .55, rz * .32])
                 d = chain(q, [top, mid, foot], [P.leg_r * 1.6, P.leg_r, P.leg_r])
@@ -432,6 +462,12 @@ def _bird_raw(P, col, flying):
             if feet == "webbed":
                 d = np.minimum(d, flat_fin(q, [(0, 0), (tl_ * 1.1, -tl_ * .5), (tl_ * 1.15, tl_ * .5)], .006,
                                            c=foot - np.array([0, .012, 0]), plane="xz"))
+            if one:
+                # rule: standing on one leg = the other leg folded up under the belly (knee back, foot tucked)
+                t2 = np.array([lx, by - ry * .55, -rz * .3])
+                k2 = t2 + np.array([-leg * .3, -leg * .22, -rz * .1])
+                f2 = k2 + np.array([leg * .28, leg * .06, 0])
+                d = np.minimum(d, chain(p, [t2, k2, f2], [P.leg_r * 1.5, P.leg_r, P.leg_r * .9]))
             return d
         parts.append(Part(legs, legc, spec=.35, rough=.4))
     # crest / comb
@@ -475,7 +511,10 @@ def _bird_raw(P, col, flying):
         side /= np.linalg.norm(side)
         for s in (-1, 1):
             ec = H + fdir * hr * .72 + side * s * hr * .38 + np.array([0, hr * .12, 0])
-            parts += eyes(ec, hr * .26 * P.eye, fdir, both=False, pupil=.6, iris=EYE, sclera=(250, 200, 60))
+            if pose == "sleep" and not fly:
+                parts += eyelids(ec, hr * .26 * P.eye, fdir, lighter(headc, .45), both=False)
+            else:
+                parts += eyes(ec, hr * .26 * P.eye, fdir, both=False, pupil=.6, iris=EYE, sclera=(250, 200, 60))
     else:
         if P.mask_col:
             mc = H + np.array([hr * .2, hr * .15, hr * .55])
@@ -483,7 +522,10 @@ def _bird_raw(P, col, flying):
                                                    S.ellipsoid(mirror_z(p), mc, V(hr * .75, hr * .22, hr * .7))),
                               tuple(P.mask_col), spec=.3, rough=.5))
         ec = H + eye_n / np.linalg.norm(eye_n) * hr * .72
-        parts += eyes(tuple(ec), hr * .3 * P.eye, eye_n)
+        if pose == "sleep" and not fly:
+            parts += eyelids(ec, hr * .3 * P.eye, eye_n, headc, mirror=mirror_z)
+        else:
+            parts += eyes(tuple(ec), hr * .3 * P.eye, eye_n)
     return parts
 
 
@@ -510,9 +552,27 @@ def flat_wing(q, root, mid, tip, chord):
 @family("bird", aspect=lambda Pm: _bird_aspect(Pm), **BIRD_DEFAULTS)
 def f_bird(P, col, inst=None, _aspect_only=False):
     fly = is_flying(P, inst)
-    parts = _bird_raw(P, col, fly)
-    parts, asp = fit(parts, key=("bird", hashable(dict(P)), fly))
-    return asp if _aspect_only else parts
+    pose = _bird_pose(inst)
+    if pose == "fly" and P.can_fly:
+        fly, pose = True, None
+    anchors = {}
+    parts = _bird_raw(P, col, fly, pose, anchors)
+    floor = None
+    if pose == "swim":
+        # rule: a swimming bird floats: the water line is a little below the middle of its body
+        rx, ry, rz = P.body
+        floor = ry * .82 * (1 + .25 * np.sin(abs(min(P.tilt, .12)))) - ry * .3
+    parts, asp = fit(parts, key=("bird", hashable(dict(P)), fly, pose), floor=floor)
+    if _aspect_only:
+        return asp
+    h, sh = fit.last
+    return Model.of(parts, aspect=asp, height=1.0, anchors={k: tuple((np.asarray(v) - sh) / h) for k, v in anchors.items()})
+
+
+def _bird_pose(inst):
+    p = pose_of(inst)
+    return {"sit": "perch", "lie": "sleep", "graze": "graze", "eat": "graze", "crawl": None, "run": None, "walk": None,
+            "rear": None, "upright": None, "howl": None, "hang": None, "ride": "perch", "balance": None}.get(p, p)
 
 
 _bird_aspect = make_aspect("bird")
