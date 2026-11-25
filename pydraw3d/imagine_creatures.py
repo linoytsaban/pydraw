@@ -255,9 +255,16 @@ def r_harpy(c, inst=None):
 
 
 def r_phoenix(c, inst=None):
+    # rule: phoenix = a raptor with spread wings and a long trailing tail, all made of fire
     eg, ea = _m("eagle")
     st = analyze(eg, ea)
-    return apply_skin(eg, "fire", None, ea)
+    f = facing(st) or 1
+    root = back_point(union(eg), st, .1)
+    out = eg + wings(root, .8, "feather", (240, 120, 40), z0=.1, tilt=.9, sweep=.6, facing_=f)
+    s0 = np.array([float(st["c"][0]) - f * .3, .35, 0])
+    pts = [s0, s0 + np.array([-f * .3, -.05, 0]), s0 + np.array([-f * .6, .05, .05]), s0 + np.array([-f * .85, -.05, -.05])]
+    out.append(Part(lambda p: chain(p, pts, [.06, .07, .06, .02]), (240, 120, 40), k=.04, spec=.1, rough=.8))
+    return apply_skin(out, "fire", None, ea)
 
 
 def r_kraken(c, inst=None):

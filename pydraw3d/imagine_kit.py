@@ -476,7 +476,15 @@ def graft_onto(px, ax, grafts):
             dcol = tuple(int(v) for v in dm[0][dst["body"]].color)
         if part == "wings":
             kind = _wing_kind(donor)
+            sweep_ = .5
             root = back_point(fn, st, .3) + np.array([0, lift - .03 * hgt, 0])
+            if width < 1.1 * hgt and f != 0:
+                # rule: an upright / sitting animal wears its wings on its upper back, behind the head (probe the
+                # body horizontally from behind at shoulder height)
+                hit = probe(fn, (float(st["c"][0]) - f * 2.5, .62 * hgt + float(st["lo"][1]), 0), (f, 0, 0), 5.0)
+                if hit is not None:
+                    root = np.asarray(hit) + np.array([f * .04 * hgt, lift, 0])
+                    sweep_ = .95
             span = .6 * max(hgt, .45 * width)
             colw = dcol if dcol else (248, 248, 250)
             c2 = None
@@ -485,7 +493,7 @@ def graft_onto(px, ax, grafts):
                 colw = dcol if (dcol and lum(dcol) > 60) else (240, 140, 40)
             if kind == "membrane" and not dcol:
                 colw = (90, 70, 60)
-            out += wings(root, span, kind, colw, c2, z0=max(.03, float(st["hi"][2]) * .3), facing_=f or 1)
+            out += wings(root, span, kind, colw, c2, sweep=sweep_, z0=max(.03, float(st["hi"][2]) * .3), facing_=f or 1)
         elif part == "legs":
             kind, lc = "human", (238, 196, 160)
             if donor:
