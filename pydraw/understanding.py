@@ -267,6 +267,149 @@ STYLES = {"watercolor": "watercolor", "watercolour": "watercolor", "sketch": "sk
           "silhouette": "silhouette", "silhouetted": "silhouette", "shadow puppet": "silhouette", "futuristic": "neon", "scifi": "neon", "dystopian": "neon", "abstract": "abstract", "geometric": "abstract", "cubism": "pop", "cubist": "pop", "minimalist": "abstract",
           "painting": "oil", "drawing": "sketch", "doodle": "sketch", "crayon": "pastel", "chalk": "pastel"}
 
+# Art styles / media / artists -> a painting algorithm in pydraw3d/paint.py (scene["art"]) plus the nearest style the
+# pixel renderer knows (scene["style"]). "m" = the word is also an object or material ("a clay pot", "a crayon"),
+# so it names a style only as a medium: followed by drawing/art/style..., or after in/of/with/on ("made of clay").
+ART_STYLES = [
+    # ukiyo-e woodblock
+    ("ukiyo e", "ukiyoe", "comic", ""), ("ukiyoe", "ukiyoe", "comic", ""), ("ukiyo", "ukiyoe", "comic", ""),
+    ("japanese woodblock", "ukiyoe", "comic", ""), ("woodblock", "ukiyoe", "comic", ""), ("woodcut", "ukiyoe", "comic", ""),
+    ("linocut", "ukiyoe", "comic", ""), ("hokusai", "ukiyoe", "comic", ""), ("hiroshige", "ukiyoe", "comic", ""),
+    ("utamaro", "ukiyoe", "comic", ""), ("great wave", "ukiyoe", "comic", ""), ("japanese print", "ukiyoe", "comic", ""),
+    # stained glass
+    ("stained glass window", "stainedglass", "comic", ""), ("stained glass", "stainedglass", "comic", ""),
+    ("church window", "stainedglass", "comic", ""), ("leaded glass", "stainedglass", "comic", ""),
+    ("tiffany", "stainedglass", "comic", ""), ("leadlight", "stainedglass", "comic", ""),
+    # mosaic
+    ("roman mosaic", "mosaic", "comic", ""), ("byzantine mosaic", "mosaic", "comic", ""), ("mosaic", "mosaic", "comic", ""),
+    ("mosaics", "mosaic", "comic", ""), ("tessellated", "mosaic", "comic", ""), ("byzantine", "mosaic", "comic", ""),
+    ("tile art", "mosaic", "comic", ""), ("gaudi", "mosaic", "comic", ""),
+    # pointillism
+    ("pointillism", "pointillism", "oil", ""), ("pointillist", "pointillism", "oil", ""), ("pointillistic", "pointillism", "oil", ""),
+    ("seurat", "pointillism", "oil", ""), ("signac", "pointillism", "oil", ""), ("stippled", "pointillism", "oil", ""),
+    ("stipple", "pointillism", "oil", ""), ("stippling", "pointillism", "oil", ""), ("dot painting", "pointillism", "oil", ""),
+    # low poly
+    ("low poly", "lowpoly", "comic", ""), ("lowpoly", "lowpoly", "comic", ""), ("polygonal", "lowpoly", "comic", ""),
+    ("faceted", "lowpoly", "comic", ""), ("triangulated", "lowpoly", "comic", ""), ("low polygon", "lowpoly", "comic", ""),
+    # cut paper
+    ("layered paper", "papercut", "comic", ""), ("paper cut", "papercut", "comic", ""), ("papercut", "papercut", "comic", ""),
+    ("paper cutout", "papercut", "comic", ""), ("cut paper", "papercut", "comic", ""), ("papercraft", "papercut", "comic", ""),
+    ("paper craft", "papercut", "comic", ""), ("paper art", "papercut", "comic", ""), ("kirigami", "papercut", "comic", ""),
+    ("paper collage", "papercut", "comic", ""), ("collage", "papercut", "comic", ""), ("matisse", "papercut", "comic", ""),
+    ("paper diorama", "papercut", "comic", ""), ("made of paper", "papercut", "comic", ""),
+    # claymation
+    ("claymation", "clay", "smooth", ""), ("plasticine", "clay", "smooth", ""), ("play doh", "clay", "smooth", ""),
+    ("playdough", "clay", "smooth", ""), ("stop motion", "clay", "smooth", ""), ("aardman", "clay", "smooth", ""),
+    ("wallace and gromit", "clay", "smooth", ""), ("clay", "clay", "smooth", "m"),
+    # charcoal / graphite
+    ("charcoal", "charcoal", "sketch", "m"), ("conte crayon", "charcoal", "sketch", ""), ("graphite", "sketch", "sketch", "m"),
+    # ink wash
+    ("sumi e", "inkwash", "sketch", ""), ("sumie", "inkwash", "sketch", ""), ("sumi", "inkwash", "sketch", ""),
+    ("ink wash", "inkwash", "sketch", ""), ("ink painting", "inkwash", "sketch", ""), ("chinese painting", "inkwash", "sketch", ""),
+    ("chinese ink", "inkwash", "sketch", ""), ("japanese ink", "inkwash", "sketch", ""), ("brush painting", "inkwash", "sketch", ""),
+    ("shan shui", "inkwash", "sketch", ""), ("guohua", "inkwash", "sketch", ""), ("calligraphic", "inkwash", "sketch", ""),
+    # crayon / child's drawing
+    ("drawn by a child", "crayon", "pastel", ""), ("child drawing", "crayon", "pastel", ""), ("children drawing", "crayon", "pastel", ""),
+    ("kid drawing", "crayon", "pastel", ""), ("kids drawing", "crayon", "pastel", ""), ("childlike", "crayon", "pastel", ""),
+    ("childish", "crayon", "pastel", ""), ("kindergarten", "crayon", "pastel", ""), ("oil pastel", "crayon", "pastel", ""),
+    ("wax crayon", "crayon", "pastel", ""), ("crayons", "crayon", "pastel", "m"), ("crayon", "crayon", "pastel", "m"),
+    ("naive art", "crayon", "pastel", ""), ("fridge drawing", "crayon", "pastel", ""),
+    # blueprint
+    ("blueprint", "blueprint", "sketch", ""), ("blueprints", "blueprint", "sketch", ""), ("technical drawing", "blueprint", "sketch", ""),
+    ("engineering drawing", "blueprint", "sketch", ""), ("schematic", "blueprint", "sketch", ""), ("cyanotype", "blueprint", "sketch", ""),
+    ("patent drawing", "blueprint", "sketch", ""), ("architectural drawing", "blueprint", "sketch", ""),
+    # neon
+    ("neon sign", "neon", "neon", ""), ("neon lights", "neon", "neon", ""), ("neon line", "neon", "neon", ""),
+    ("glowing lines", "neon", "neon", ""), ("light painting", "neon", "neon", ""), ("tron", "neon", "neon", ""),
+    # cross-stitch / embroidery
+    ("cross stitch", "crossstitch", "pixel", ""), ("crossstitch", "crossstitch", "pixel", ""), ("cross stitched", "crossstitch", "pixel", ""),
+    ("embroidery", "crossstitch", "pixel", ""), ("embroidered", "crossstitch", "pixel", ""), ("needlepoint", "crossstitch", "pixel", ""),
+    ("needlework", "crossstitch", "pixel", ""), ("tapestry", "crossstitch", "pixel", ""), ("stitched", "crossstitch", "pixel", ""),
+    # van Gogh
+    ("vincent van gogh", "vangogh", "oil", ""), ("van gogh", "vangogh", "oil", ""), ("gogh", "vangogh", "oil", ""),
+    ("starry night", "vangogh", "oil", ""), ("swirling brushstrokes", "vangogh", "oil", ""), ("swirly", "vangogh", "oil", ""),
+    ("post impressionist", "vangogh", "oil", ""), ("post impressionism", "vangogh", "oil", ""), ("munch", "vangogh", "oil", ""),
+    ("expressionist", "vangogh", "oil", ""), ("expressionism", "vangogh", "oil", ""),
+    # impressionism
+    ("impressionist", "impressionist", "oil", ""), ("impressionism", "impressionist", "oil", ""), ("monet", "impressionist", "oil", ""),
+    ("renoir", "impressionist", "oil", ""), ("pissarro", "impressionist", "oil", ""), ("sisley", "impressionist", "oil", ""),
+    ("degas", "impressionist", "oil", ""), ("morisot", "impressionist", "oil", ""), ("cassatt", "impressionist", "oil", ""),
+    ("en plein air", "impressionist", "oil", ""), ("plein air", "impressionist", "oil", ""), ("sorolla", "impressionist", "oil", ""),
+    # oil (old masters)
+    ("old master", "oil", "oil", ""), ("old masters", "oil", "oil", ""), ("rembrandt", "oil", "oil", ""), ("vermeer", "oil", "oil", ""),
+    ("caravaggio", "oil", "oil", ""), ("velazquez", "oil", "oil", ""), ("baroque", "oil", "oil", ""), ("impasto", "oil", "oil", ""),
+    ("palette knife", "oil", "oil", ""), ("acrylic", "oil", "oil", ""), ("acrylics", "oil", "oil", ""), ("canvas painting", "oil", "oil", ""),
+    ("classical painting", "oil", "oil", ""), ("renaissance", "oil", "oil", ""), ("bob ross", "oil", "oil", ""), ("sargent", "oil", "oil", ""),
+    # watercolour
+    ("aquarelle", "watercolor", "watercolor", ""), ("gouache", "watercolor", "watercolor", ""), ("wet on wet", "watercolor", "watercolor", ""),
+    ("turner", "watercolor", "watercolor", ""), ("ink and wash", "watercolor", "watercolor", ""),
+    # art nouveau
+    ("art nouveau", "nouveau", "pop", ""), ("nouveau", "nouveau", "pop", ""), ("alphonse mucha", "nouveau", "pop", ""),
+    ("mucha", "nouveau", "pop", ""), ("jugendstil", "nouveau", "pop", ""), ("klimt", "nouveau", "pop", ""),
+    ("belle epoque", "nouveau", "pop", ""), ("art deco", "nouveau", "pop", ""), ("vintage poster", "nouveau", "pop", ""),
+    ("travel poster", "nouveau", "pop", ""), ("toulouse lautrec", "nouveau", "pop", ""), ("lautrec", "nouveau", "pop", ""),
+    # risograph / halftone
+    ("risograph", "riso", "pop", ""), ("riso", "riso", "pop", ""), ("screen print", "riso", "pop", ""), ("screenprint", "riso", "pop", ""),
+    ("silkscreen", "riso", "pop", ""), ("halftone", "riso", "pop", ""), ("zine", "riso", "pop", ""), ("letterpress", "riso", "pop", ""),
+    # pop art
+    ("roy lichtenstein", "pop", "pop", ""), ("ben day", "pop", "pop", ""), ("andy warhol", "pop", "pop", ""),
+    # chalkboard
+    ("chalkboard", "chalkboard", "pastel", "m"), ("blackboard", "chalkboard", "pastel", "m"), ("sidewalk chalk", "chalkboard", "pastel", ""),
+    ("chalk", "chalkboard", "pastel", "m"),
+]
+ART_MEDIUM_NEXT = {"drawing", "drawings", "sketch", "sketches", "art", "artwork", "style", "styled", "painting", "paintings",
+                   "print", "prints", "illustration", "portrait", "picture", "poster", "version", "rendering", "work",
+                   "piece", "technique", "effect", "look", "aesthetic", "animation", "animated", "figure", "figurine",
+                   "sculpture", "model", "image", "design", "pattern", "window", "panel", "mural", "tiles", "tile",
+                   "sign", "signs", "lights", "doodle", "doodles", "scribble", "of", "inspired", "drawn", "character"}
+ART_GLUE_L = {"in", "the", "style", "of", "by", "like", "inspired", "a", "an", "as", "made", "out", "drawn", "painted",
+              "rendered", "done", "with", "using", "on", "styled", "type", "kind"}
+ART_GLUE_R = ART_MEDIUM_NEXT - {"portrait"}
+_ART_SORTED = sorted(ART_STYLES, key=lambda e: -len(e[0].split()))
+
+
+def art_prepass(toks, scene, trace):
+    """Rule: art media / art movements / artist names pick a painting algorithm (scene["art"]) and are removed from the
+    token stream with their glue words ("in the style of hokusai", "a stained glass window of", "made of clay",
+    "a crayon drawing of"), so they never become objects."""
+    out = list(toks)
+    i = 0
+    while i < len(out):
+        hit = None
+        for ph, art, coarse, cond in _ART_SORTED:
+            p = ph.split()
+            if out[i:i + len(p)] != p:
+                continue
+            j = i + len(p)
+            if cond == "m":
+                prev = [t for t in out[max(0, i - 3):i] if t not in ("a", "an", "the")]
+                nxt = out[j] if j < len(out) else None
+                # a material / object word is a medium only next to drawing/art/... or after in/of/with/on
+                if not (nxt in ART_MEDIUM_NEXT or (prev and prev[-1] in ("in", "of", "with", "using", "on"))):
+                    continue
+            hit = (len(p), art, coarse, ph)
+            break
+        if not hit:
+            i += 1
+            continue
+        n, art, coarse, ph = hit
+        a, b = i, i + n
+        while b < len(out) and out[b] in ART_GLUE_R:
+            b += 1
+        while a > 0 and out[a - 1] in ART_GLUE_L:
+            a -= 1
+        if not scene.get("art"):
+            scene["art"] = art
+            if not scene.get("style"):
+                scene["style"] = coarse
+            trace.append("understand: art style '%s' -> %s (pixel renderer: %s)" % (ph, art, coarse))
+        if ph == "starry night":
+            scene["time"] = "night"   # rule: "starry night" names the painting and the time of day
+        out = out[:a] + out[b:]
+        i = a
+    return out
+
+
 POSES = {"flying": "flying", "sitting": "sitting", "running": "running", "sleeping": "sleeping", "perched": "perched",
          "standing": "standing", "lying": "lying", "jumping": "jumping", "walking": "walking", "floating": "flying", "hovering": "flying", "levitating": "flying", "soaring": "flying",
          "parked": "standing", "sailing": "floating", "airborne": "flying", "resting": "lying", "laying": "lying", "napping": "sleeping",
@@ -496,7 +639,7 @@ def parse(text, trace):
     toks = [TYPOS.get(t, t) for t in toks]
     trace.append("understand: tokens=%s" % " ".join(toks))
     scene = {"text": raw, "entities": [], "relations": [], "time": "day", "place": None, "season": None,
-             "weather": None, "unknown": [], "style": None, "room": None}
+             "weather": None, "unknown": [], "style": None, "room": None, "art": None}
     FEATURES = {"rainbow": "rainbow", "rainbows": "rainbow", "river": "river", "stream": "river", "creek": "river",
                 "path": "path", "trail": "path", "pathway": "path", "dirt road": "path", "clouds": "clouds", "cloud": "clouds",
                 "cloudy": "clouds", "aurora": "aurora", "northern lights": "aurora", "shooting star": "meteor",
@@ -518,6 +661,7 @@ def parse(text, trace):
             if f in ("aurora", "fireworks", "meteor"):
                 scene["time"] = "night"
             toks = [t for t in toks if t not in w.split()]
+    toks = art_prepass(toks, scene, trace)
     joined = " ".join(toks)
     # rule: multi-word style / setting phrases are read before the word loop
     for phrase, key, val in (("black and white", "style", "bw"), ("oil painting", "style", "oil"),
