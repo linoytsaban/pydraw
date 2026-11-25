@@ -52,13 +52,21 @@ def _denoise(E, pix, ids, N, t, R, rad=3, sigma=2.0):
     return out.reshape(-1, 3), gi.reshape(-1)
 
 
-def indirect(ck, P, N, ids, t, pix, xs, ys, K, L, sun, sky, gnd, scl, tmax, R):
+def _pack(lights):
+    return [list(np.asarray(p, float)) + list(np.asarray(c, float)) + [float(w), float(k), float(r)] for p, c, w, k, r in lights]
+
+
+def indirect(ck, P, N, ids, t, pix, xs, ys, K, L, sun, sky, gnd, scl, tmax, R, ao=None, aok=.5, lights=()):
+    """average incoming indirect radiance per point (n, 3). ao (the renderer's short-range AO) darkens it by
+    (1 - aok) + aok * ao near contacts: the denoised K-ray estimate alone blurs contact occlusion away."""
     fac = np.array([.45, .42, .38])
+    lt = _pack(lights)
+    cm = (1 - aok) + aok * ao if ao is not None else 1.0
     if pix is not None:
-        E = ck.gi(P, N, pix, K, L, sun, sky, gnd, fac, scl, tmax)
+        E = ck.gi(P, N, pix, K, L, sun, sky, gnd, fac, scl, tmax, lights=lt)
         full, gid = _denoise(E, pix, ids, N, t, R)
         STATE.update(grid=full, ids=gid, R=R)
-        return full[pix]
+        return full[pix] * (cm[:, None] if np.ndim(cm) else cm)
     # anti-aliasing sub-samples: the filtered value of the pixel they fall in, when it shows the same surface
     out = np.zeros((len(P), 3))
     need = np.ones(len(P), bool)
@@ -71,5 +79,5 @@ def indirect(ck, P, N, ids, t, pix, xs, ys, K, L, sun, sky, gnd, scl, tmax, R):
         need = ~ok
     if need.any():
         seeds = (np.floor(xs[need] * 4).astype(np.int64) * 7919 + np.floor(ys[need] * 4).astype(np.int64) * 104729)
-        out[need] = ck.gi(P[need], N[need], seeds, K, L, sun, sky, gnd, fac, scl, tmax)
-    return out
+        out[need] = ck.gi(P[need], N[need], seeds, K, L, sun, sky, gnd, fac, scl, tmax, lights=lt)
+    return out * (cm[:, None] if np.ndim(cm) else cm)

@@ -33,7 +33,7 @@ STEP_K = float(dict(kv.split("=") for kv in _os.environ.get("PYDRAW3D_EXP", "").
 LIGHT = "light=0" not in _os.environ.get("PYDRAW3D_EXP", "")   # dev switch: light=0 = wave-10 materials (no glass/metal/sss)
 AO_MARGIN = 1.5 if not ACCEL else .3   # rule (speed): AO probes reach .15 x scale; parts farther than that cannot occlude
 _COMPILE = ["compile=1" in _os.environ.get("PYDRAW3D_EXP", "")]   # experimental: scene compiled to C (pydraw3d/compile/)
-_GI = [0]   # experimental (needs compile=1): gi=K one-bounce path-traced diffuse light (pydraw3d/compile/gi.py)
+_GI = [0, 1.0]   # experimental (needs compile=1): gi=K one-bounce path-traced diffuse light (pydraw3d/compile/gi.py)
 
 
 def _ck(scene):
@@ -453,6 +453,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     fogk = float(KX.get("fog", 1.0))
     _COMPILE[0] = KX.get("compile", "0") == "1"
     _GI[0] = int(KX.get("gi", 0)) if _COMPILE[0] else 0
+    _GI[1] = float(KX.get("giao", 1.0))
     if _COMPILE[0]:
         from . import compile as _cmp
         _cmp.LOG.clear()
@@ -955,7 +956,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 from .compile import gi as _gi
                 light = sunc * sun_i * (dif * sha)[:, None] + _gi.indirect(
                     _gk, Ph, N, ids, t[hi], pix[hi] if pix is not None else None, xsf[hi], ysf[hi], _GI[0], L, sunc * sun_i,
-                    (zen * .6 + hor * .4) * amb, _gi.ground_albedo(place, studio, back if studio else None, GROUNDS, lin), scl, zfar * .5, R)
+                    (zen * .6 + hor * .4) * amb, _gi.ground_albedo(place, studio, back if studio else None, GROUNDS, lin), scl, zfar * .5, R,
+                    ao=ao, aok=_GI[1], lights=[(p_, c_, w_ * lgain, k_, r_) for p_, c_, w_, k_, r_ in lights])
             else:
                 light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
                          + bounce_c * (bounce * ao)[:, None])

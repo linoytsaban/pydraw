@@ -150,7 +150,7 @@ def _build(src):
     lib.pd_soft_shadow.argtypes = [V, I, V, V, D, D, D, I, D, D, V]
     lib.pd_ambient_occ.argtypes = [V, I, V, V, D, D, V]
     lib.pd_part_index.argtypes = [V, I, I, V, V, V]
-    lib.pd_gi.argtypes = [V, I, V, V, V, I, V, V, V, V, V, V, V, D, D, I, I, V]
+    lib.pd_gi.argtypes = [V, I, V, V, V, I, V, V, V, V, V, V, V, D, D, I, I, V, I, V]
     _LIBS[h] = lib
     return lib, h, dt
 
@@ -371,15 +371,17 @@ class CompiledScene:
         self.lib.pd_part_index(self.Sp, int(k), len(P), _ptr(P), _ptr(idx), _ptr(Q))
         return idx
 
-    def gi(self, P, N, seeds, K, L, sun, sky, gnd, fac, scl, tmax, steps=96, shsteps=24):
+    def gi(self, P, N, seeds, K, L, sun, sky, gnd, fac, scl, tmax, steps=96, shsteps=24, lights=None):
         """one-bounce diffuse indirect light (average incoming radiance per point, (n, 3)); see runtime.c pd_gi"""
         self.set_skip()
         P, N = _f64c(P), _f64c(N)
         sd = np.ascontiguousarray(seeds, np.int64)
         out = np.empty((len(P), 3))
+        lt = _f64c(np.array(lights, float).reshape(-1, 9)) if lights is not None and len(lights) else _f64c(np.zeros((1, 9)))
+        nl = len(lights) if lights is not None else 0
         self.lib.pd_gi(self.Sp, len(P), _ptr(P), _ptr(N), _ptr(sd), int(K), _ptr(_f64c(L)), _ptr(_f64c(sun)), _ptr(_f64c(sky)),
                        _ptr(_f64c(gnd)), _ptr(_f64c(fac)), _ptr(self.palb), _ptr(self.pemit), float(scl), float(tmax), int(steps),
-                       int(shsteps), _ptr(out))
+                       int(shsteps), _ptr(lt), int(nl), _ptr(out))
         return out
 
     def ambient_occ(self, P, N, scale, margin):
