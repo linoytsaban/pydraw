@@ -17,6 +17,7 @@ from . import family, taxon
 from ..models import Part, V, darker
 from .. import sdf as S
 from ..models_animals import rcone, chain, mirror_z, eyes, xform
+from ..pose import pose_of, Rigid, rot_axis, about, posed, ik2, finish_posed, eyelids
 
 EYE = (22, 18, 18)
 PINK = (232, 160, 160)
@@ -89,6 +90,182 @@ def _poly(p0, d0, length, curl_deg, n=3):
     return pts
 
 
+# ============================================================ quadruped poses
+def rotz_pt(p, c, ang):
+    """points rotated by -ang about the z axis through c (evaluate a shape there to see it rotated by +ang)"""
+    q = p - np.asarray(c, float)
+    cs, sn = math.cos(ang), math.sin(ang)
+    out = q.copy()
+    out[:, 0] = cs * q[:, 0] + sn * q[:, 1]
+    out[:, 1] = -sn * q[:, 0] + cs * q[:, 1]
+    return out + np.asarray(c, float)
+
+
+# rule: quadruped poses as joint targets, shared by every four-legged species. feet: per leg (fl, fr = front
+# near / far, hl, hr = hind) the foot target relative to the leg's posed root, in units of that leg's length
+# (dx forward, dy down; dy = 0 means "on the ground"), optional knee bend (+1 joint forward, -1 back).
+# lift: body raised (+) / lowered (-) in leg lengths; pitch: chest up (deg); neck / head: pitch deltas (deg, + up);
+# yaw: head turned toward the camera (deg); mouth: jaw opening (deg); tail: tail angle in the world (deg above level).
+QPOSES = {
+    "walk": dict(feet=dict(fl=(.3, 0), fr=(-.2, 0), hl=(-.22, 0), hr=(.25, 0)), neck=-6),
+    "carry": dict(feet=dict(fl=(.28, 0), fr=(-.18, 0), hl=(-.2, 0), hr=(.22, 0)), neck=-10, head=-6, mouth=16, yaw=12),
+    "run": dict(lift=.32, pitch=-3, feet=dict(fl=(.78, -.6), fr=(.48, -.8), hl=(-.85, -.55), hr=(-.62, -.75)), neck=-14, tail=12, mouth=10),
+    "jump": dict(lift=.6, pitch=14, feet=dict(fl=(.33, -.42, 1), fr=(.24, -.5, 1), hl=(-.88, -.45), hr=(-.78, -.55)), neck=-2, tail=18),
+    "crawl": dict(lift=-.32, feet=dict(fl=(.35, 0), fr=(-.05, 0), hl=(-.18, 0), hr=(.15, 0)), neck=-14, head=4),
+    "sit": dict(mode="sit", yaw=22, tail=-4),
+    "howl": dict(mode="sit", neck=40, head=28, mouth=30, tail=-4),
+    "balance": dict(mode="sit", neck=34, head=40, yaw=8, tail=-4),
+    "lie": dict(mode="lie", yaw=26, tail=-6),
+    "sleep": dict(mode="lie", sleep=1, yaw=18, head=-6, closed=1),
+    "rear": dict(mode="rear", pitch=46, neck=-26, feet=dict(fl=(.3, -.42, 1), fr=(.38, -.34, 1), hl=(.12, 0), hr=(.04, 0)), tail=-30),
+    "upright": dict(mode="rear", pitch=70, neck=-58, yaw=14, feet=dict(fl=(.3, -.62, -1), fr=(.38, -.55, -1), hl=(.1, 0), hr=(.0, 0)), tail=-40),
+    "graze": dict(mode="graze", feet=dict(fl=(.16, 0), fr=(-.06, 0), hl=(-.05, 0), hr=(.08, 0))),
+    "swim": dict(mode="swim", feet=dict(fl=(.55, -.6), fr=(.2, -.82), hl=(-.6, -.62), hr=(-.3, -.8)), neck=16, head=-10, tail=0),
+}
+_QALIAS = {"perch": "sit", "ride": "sit", "kneel": "lie", "dance": "upright", "coil": "sleep", "hang": None, "fly": None,
+           "one_leg": None, "stand": None, "eat": "graze"}
+
+
+def _qpose_name(inst):
+    p = pose_of(inst)
+    p = _QALIAS.get(p, p)
+    if p is not None and p not in QPOSES:
+        p = None
+    if getattr(inst, "holding", None) and p in (None, "walk"):
+        p = "carry"   # rule: an animal holding something carries it in its mouth, head a little down
+    return p
+
+
+def _quad_pose(pose, P, G):
+    sp = QPOSES[pose]
+    R, C, g, gr, by, foot_y, ll = G["R"], G["C"], G["g"], G["gr"], G["by"], G["foot_y"], G["ll"]
+    nb, H, st = G["nb"], G["H"], G["st"]
+    lr = G["lr"]
+    # rest-frame legs: root, rest joint, rest foot, bone lengths, radii, default bend
+    legs0 = {}
+    for side, z in (("l", -G["zl"]), ("r", G["zl"])):
+        af = np.array([G["fx"], C[1] - g * .35, z])
+        Lf = af[1] - foot_y
+        legs0["f" + side] = (af, Lf * .5, Lf * .5, [lr * 1.35, lr * 1.1, lr], 1)
+        ah = np.array([G["hx"], R[1] - g * .1, z])
+        hk = np.array([G["hx"] - lr * .9, ll * .42 + foot_y * .5, z])
+        ft = np.array([G["hx"], foot_y, z])
+        legs0["h" + side] = (ah, float(np.linalg.norm(ah - hk)), float(np.linalg.norm(hk - ft)),
+                             [g * .55 * P.thigh * P.rump, lr * .95, lr * .92], -1)
+    feet = dict(fl=(0, 0), fr=(0, 0), hl=(0, 0), hr=(0, 0))
+    feet.update(sp.get("feet", {}))
+    pitch = sp.get("pitch", 0.0)
+    mode = sp.get("mode")
+    hip0 = np.array([G["hx"], R[1] - g * .1, 0.0])
+    floor = None
+    zmul = {}
+
+    def body_T(th, dy=0.0, piv=hip0):
+        return Rigid(t=(0, dy, 0)) @ about(piv, rot_axis("z", th))
+
+    if mode == "sit":
+        # rule: sitting = chest raised about the hips until the straight front legs reach the ground, rump on the ground
+        best = None
+        for th in range(8, 72, 2):
+            T = body_T(th)
+            T = Rigid(t=(0, gr * .92 - T.pt(R)[1], 0)) @ T
+            af = T.pt(legs0["fl"][0])
+            err = abs(af[1] - foot_y - .96 * (legs0["fl"][1] + legs0["fl"][2]))
+            if best is None or err < best[0]:
+                best = (err, th, T)
+        _, pitch, Tb = best
+        feet.update(fl=(.06, 0), fr=(.02, 0), hl=(.5, 0, 1), hr=(.42, 0, 1))
+        zmul = {"hl": 1.15, "hr": 1.15}
+    elif mode in ("lie",):
+        # rule: lying (sphinx) = torso down on the ground, front legs stretched forward, hind legs folded beside it
+        Tb = Rigid(t=(0, g * 1.0 - by + .004, 0))
+        feet.update(fl=(.85, 0, -1), fr=(.72, 0, -1), hl=(.42, 0, 1), hr=(.48, 0, 1))
+        zmul = {"hl": 1.3, "hr": 1.3}
+    elif mode == "rear":
+        Tb = body_T(pitch)
+    elif mode == "swim":
+        Tb = Rigid()
+        floor = by + g * .45
+    else:
+        Tb = body_T(pitch, sp.get("lift", 0.0) * ll)
+
+    def head_T(Tb_, neck, yaw, head):
+        Tn = Tb_ @ about(nb, rot_axis("y", yaw)) @ about(nb, rot_axis("z", neck))
+        return Tn, Tn @ about(H, rot_axis("z", head))
+
+    neck, yaw, head = sp.get("neck", 0.0), sp.get("yaw", 0.0), sp.get("head", 0.0)
+    if mode == "sit":
+        neck -= pitch * .85   # rule: a sitting animal keeps its head level although its chest is raised
+    if sp.get("sleep"):
+        # rule: a sleeping animal lays its head down on its front paws (neck lowered until the head rests on them)
+        for nk in range(0, -100, -3):
+            Tn, Th = head_T(Tb, nk, yaw, head)
+            if Th.pt(H)[1] <= G["h"] * 1.05 + foot_y:
+                break
+        neck = nk
+    if mode == "graze":
+        # rule: grazing / drinking = the neck lowered until the mouth reaches the ground; a long-necked animal that
+        # still can't reach spreads its front legs and tips its chest down
+        for th, fx_ in ((0, None), (-8, (.42, .2)), (-14, (.55, .3))):
+            Tb = body_T(th, 0, hip0)
+            if fx_:
+                feet.update(fl=(fx_[0], 0), fr=(fx_[1], 0))
+            ok = False
+            for nk in range(0, -126, -3):
+                Tn, Th = head_T(Tb, nk, yaw, -10)
+                if Th.pt(st)[1] <= foot_y + G["r2"] * 1.3:
+                    ok = True
+                    break
+            if ok:
+                break
+        neck, head, pitch = nk, -10, th
+    Tn, Th = head_T(Tb, neck, yaw, head)
+    legs = {}
+    for k, (a0, l1, l2, rs, bend) in legs0.items():
+        a = Tb.pt(a0)
+        a[2] *= zmul.get(k, 1.0)
+        spec = feet[k]
+        Lt = l1 + l2
+        tgt = np.array([a[0] + spec[0] * Lt, foot_y if spec[1] == 0 else a[1] + spec[1] * Lt, a[2]])
+        if mode == "swim":
+            tgt[1] = a[1] + spec[1] * Lt
+        j, ft = ik2(a, tgt, l1, l2, spec[2] if len(spec) > 2 else bend)
+        legs[k] = ([a, j, ft], rs)
+    return dict(Tb=Tb, Tn=Tn, Th=Th, legs=legs, mouth=sp.get("mouth", 0) if (P.feet != "hooves" or pose in ("howl",)) else 0,
+                closed=bool(sp.get("closed")), sleep=bool(sp.get("sleep")), tail=sp.get("tail"), pitch=pitch, floor=floor)
+
+
+def _quad_legs(QZ, P, lr, g):
+    chains = list(QZ["legs"].values())
+    paws = P.feet == "paws"
+
+    def legs(p):
+        d = None
+        for pts, rs in chains:
+            e = chain(p, pts, rs)
+            if paws:
+                e = S.smin(e, S.ellipsoid(p, V(*(pts[2] + np.array([lr * .45, -lr * .05, 0]))), V(lr * 1.5, lr * .75, lr * 1.15)), lr * .5)
+            d = e if d is None else np.minimum(d, e)
+        return d
+    return legs
+
+
+def _quad_feet(QZ, P, lr, hoofed, col):
+    chains = list(QZ["legs"].values())
+    if hoofed:
+        segs = []
+        for pts, rs in chains:
+            u = pts[2] - pts[1]
+            u = u / max(np.linalg.norm(u), 1e-6)
+            segs.append((pts[2] - u * .012, pts[2] + u * .04))
+        return [Part(lambda p: np.minimum.reduce([rcone(p, a, b, lr * 1.06, lr * 1.0) for a, b in segs]),
+                     _ccol(P.hoof_col, col), spec=.5, rough=.3)]
+    if P.feet == "pads":
+        cs = [pts[2] + np.array([lr * .9, -lr * .4, dz]) for pts, rs in chains for dz in (-lr * .45, lr * .45)]
+        return [Part(lambda p: np.minimum.reduce([S.sphere(p, V(*c), lr * .28) for c in cs]), (225, 218, 200), spec=.4, rough=.35)]
+    return []
+
+
 # ============================================================ quadruped
 QDEF = dict(
     body_len=.32, girth=.17, width=.95, rump=.95, leg_len=.28, leg_r=.05, thigh=1.0, slope=0.0,
@@ -106,6 +283,9 @@ QDEF = dict(
 
 def _quad(P, col, inst):
     col = tuple(col) if col else (150, 112, 78)
+    pose = _qpose_name(inst)
+    if P.trunk > 0 and pose == "graze":
+        pose = None   # rule: an elephant eats / drinks with its trunk, standing
     bb = _BB()
     L, g, w = P.body_len, P.girth, P.width
     ll, lr = P.leg_len, P.leg_r
@@ -169,17 +349,39 @@ def _quad(P, col, inst):
         d = S.smin(d, S.sphere(p, H, h), nr * .6)
         return d
 
+    # ---- pose: rigid transforms for the torso group (b), the neck (n) and the head group (h); posed legs in world
+    QZ = _quad_pose(pose, P, dict(R=R, C=C, g=g, gr=gr, zl=zl, ll=ll, lr=lr, by=by, fx=fx, hx=hx, foot_y=foot_y,
+                                  nb=nb, nd=nd, H=H, h=h, st=st, sd=sd, r2=r2, w=w, half=half)) if pose else None
+    if QZ is not None:
+        tb_, tn_, th_ = QZ["Tb"], QZ["Tn"], QZ["Th"]
+        legs = _quad_legs(QZ, P, lr, g)
+
     def body(p):
-        d = S.smin(torso_w(p), legs(p), lr * 1.2)
-        d = S.smin(d, neck_head(p), g * .35)
+        if QZ is None:
+            d = S.smin(torso_w(p), legs(p), lr * 1.2)
+            d = S.smin(d, neck_head(p), g * .35)
+            hp = p
+        else:
+            hp = tb_.inv_pts(p)
+            d = S.smin(torso_w(hp), legs(p), lr * 1.2)
+            nk = rcone(tn_.inv_pts(p), nb - nd * g * .3, ne, nr * 1.25, nr)
+            d = S.smin(d, S.smin(nk, S.sphere(th_.inv_pts(p), H, h), nr * .6), g * .35)
         for c, r in hump_c:
-            d = S.smin(d, S.sphere(p, c, r), g * .4)
+            d = S.smin(d, S.sphere(hp, c, r), g * .4)
         if P.fluffy > 0:
             d = d * .8 + P.fluffy * .03 * (S.noise3(p * 16) - .5)
         return d
 
+    mouth = QZ["mouth"] if QZ else 0
+
     def snout(p):
-        d = rcone(p, sb, st, r1, r2)
+        if mouth:
+            # rule: an open mouth = the snout split into an upper jaw and a lower jaw hinged at the snout base
+            d = rcone(p, sb, st + np.array([0, r2 * .12, 0]), r1 * .92, r2 * .85)
+            q = rotz_pt(p, sb, -math.radians(mouth))
+            d = np.minimum(d, rcone(q, sb - np.array([0, r1 * .35, 0]), st - np.array([r2 * .3, r2 * .55, 0]), r1 * .6, r2 * .4))
+        else:
+            d = rcone(p, sb, st, r1, r2)
         if P.trunk > 0:
             t = P.trunk
             tp = [st, st + np.array([.14 * t, -.32 * t, 0]), st + np.array([.24 * t, -.62 * t, 0]),
@@ -193,6 +395,14 @@ def _quad(P, col, inst):
     coat_pat = tuple(P.pat) if P.pat else None
     parts = [Part(body, col, spec=P.spec, rough=P.rough, tex=P.tex, pat=coat_pat),
              Part(snout, _ccol(P.muzzle, col), k=h * .25, spec=P.spec, rough=P.rough, tex=P.tex)]
+    marks = [(0, "w"), (1, "h")]
+    if mouth:
+        mc_ = (sb + st) * .5 - np.array([r2 * .2, r1 * .45, 0])
+        parts.append(Part(lambda p: S.ellipsoid(p, V(*mc_), V((P.snout + h * .25) * .45, r1 * .42, r1 * .55)), (120, 40, 45), spec=.4, rough=.4))
+
+    def torso_neck(p):
+        return S.smin(torso_w(p), rcone(p, nb - nd * g * .3, ne, nr * 1.25, nr), g * .35)
+    marks.append((len(parts), "b"))
 
     # ---- belly / bib / sock / back stripe / mask paints
     if P.belly:
@@ -202,12 +412,14 @@ def _quad(P, col, inst):
         bc = nb + nd * P.neck_len * .4
         reg = lambda p: np.maximum(S.ellipsoid(p, V(bc[0] + g * .35, bc[1] - g * .35, 0), V(g * .55, g * .9 + P.neck_len * .4, g * .8)),
                                    by - g * .55 - p[:, 1])
-        parts.append(Part(_shell(body, reg), _ccol(P.bib, col), spec=P.spec, rough=P.rough, tex=P.tex))
-    if P.sock:
-        parts.append(Part(_shell(legs, lambda p: p[:, 1] - ll * P.sock_h, .004), _ccol(P.sock, col), spec=P.spec, rough=P.rough, tex=P.tex))
+        parts.append(Part(_shell(body if QZ is None else torso_neck, reg), _ccol(P.bib, col), spec=P.spec, rough=P.rough, tex=P.tex))
     if P.back_stripe:
         reg = lambda p: np.maximum(np.abs(p[:, 2]) - g * .28, by + g * .3 - p[:, 1])
-        parts.append(Part(_shell(body, reg), _ccol(P.back_stripe, col), spec=P.spec, rough=P.rough, tex=P.tex))
+        parts.append(Part(_shell(body if QZ is None else torso_neck, reg), _ccol(P.back_stripe, col), spec=P.spec, rough=P.rough, tex=P.tex))
+    marks.append((len(parts), "w"))
+    if P.sock:
+        parts.append(Part(_shell(legs, lambda p: p[:, 1] - ll * P.sock_h, .004), _ccol(P.sock, col), spec=P.spec, rough=P.rough, tex=P.tex))
+    marks.append((len(parts), "h"))
     if P.mask:
         # face mask / blaze over the front of the head
         reg = lambda p: S.ellipsoid(p, V(H[0] + h * .55, H[1] + h * .1, 0), V(h * .55, h * .5, h * .35))
@@ -237,7 +449,10 @@ def _quad(P, col, inst):
         parts.append(Part(_shell(neck_head, lambda p: S.ellipsoid(mirror_z(p), V(*(ec - np.array([h * .04, h * .06, 0]))),
                                                                    V(er * 1.7, er * 2.0, er * 1.9))),
                           _ccol(P.eye_patch, col), spec=P.spec, rough=P.rough, tex=P.tex))
-    parts += eyes(tuple(ec), er, tuple(en), iris=EYE, white=bool(P.eye_white), pupil=.66)
+    if QZ is not None and QZ["closed"]:
+        parts += eyelids(ec, er, en, darker(_ccol(P.mask, col) if P.mask else col, .92), mirror=mirror_z)
+    else:
+        parts += eyes(tuple(ec), er, tuple(en), iris=EYE, white=bool(P.eye_white), pupil=.66)
 
     # ---- ears
     eb = H + h * np.array([-.22, .7, .52])
@@ -282,12 +497,21 @@ def _quad(P, col, inst):
     # ---- tail
     tcol = _ccol(P.tail_col, col)
     t0 = R + np.array([-gr * .82, gr * .45, 0])
-    td = _dir(180 - P.tail_ang)
+    tang = P.tail_ang if QZ is None or QZ["tail"] is None else QZ["tail"] + QZ["pitch"]
+    td = _dir(180 - tang)
     tl, tr = P.tail, P.tail_r
     tail = tuft = None
     tpat = coat_pat if P.pat_tail else None
+    wrap_tail = QZ is not None and QZ["sleep"] and P.tail_kind in ("thin", "tufted", "bushy") and tl > .12
+    marks.append((len(parts), "w" if wrap_tail else "b"))
     if P.tail_kind in ("thin", "tufted", "bushy") and tl > 0:
         t_pts = _poly(t0, td, tl, P.tail_curl)
+        if wrap_tail:
+            # rule: a sleeping animal wraps its tail forward around its body on the near side
+            t0w = QZ["Tb"].pt(t0)
+            zt = -(g * w * .95 + tr)
+            t_pts = [t0w, np.array([t0w[0] - tl * .15, max(tr, t0w[1] * .4), zt * .7]),
+                     np.array([t0w[0] + tl * .2, tr * 1.2, zt * 1.15]), np.array([t0w[0] + tl * .65, tr * 1.1, zt * 1.2])]
         if P.tail_kind == "bushy":
             t_rs = [tl * .1, tl * .2, tl * .2, tl * .1]
             tail = lambda p: chain(p, t_pts, t_rs) * .9
@@ -328,6 +552,7 @@ def _quad(P, col, inst):
         parts.append(Part(tuft, _ccol(P.tip_col or P.mane_col, col), k=.01, spec=P.spec, rough=P.rough, tex=P.tex))
 
     # ---- mane / beard
+    marks.append((len(parts), "h"))
     mcol = _ccol(P.mane_col, col)
     if P.mane == "neck":
         top = np.array([-nd[1], nd[0], 0.0])
@@ -429,7 +654,10 @@ def _quad(P, col, inst):
         bb.pts(k_pts, h * .07)
 
     # ---- hooves / toenails
-    if hoofed:
+    marks.append((len(parts), "w"))
+    if QZ is not None:
+        parts += _quad_feet(QZ, P, lr, hoofed, col)
+    elif hoofed:
         parts.append(Part(lambda p: np.minimum(S.cylinder(mirror_z(p), V(fx + .012, .028, zl), lr * 1.08, .03, .01),
                                                S.cylinder(mirror_z(p), V(hx, .028, zl), lr * 1.0, .03, .01)),
                           _ccol(P.hoof_col, col), spec=.5, rough=.3))
@@ -439,6 +667,7 @@ def _quad(P, col, inst):
                           (225, 218, 200), spec=.4, rough=.35))
 
     # ---- spikes (hedgehog / porcupine) and armour (armadillo)
+    marks.append((len(parts), "b"))
     if P.spikes > 0:
         sc = V(R[0] * .4 + C[0] * .1, by + g * .2, 0)
         sr = V(L * 1.02, g * 1.08, g * w * 1.15)
@@ -462,9 +691,24 @@ def _quad(P, col, inst):
             return np.maximum((e + band) * .7, by - g * .55 - p[:, 1])
         parts.append(Part(armor, _ccol(P.armor_col, col), spec=.45, rough=.35))
         # head shield
+        marks.append((len(parts), "h"))
         parts.append(Part(lambda p: np.maximum(S.sphere(p, H + V(0, h * .1, 0), h * 1.04), H[1] + h * .1 - p[:, 1]),
                           _ccol(P.armor_col, col), spec=.45, rough=.35))
-    return _finish(parts, bb)
+    if QZ is None:
+        return _finish(parts, bb)
+    # posed: move every part with its group, then scale like the standing animal (bb = the standing bounds)
+    T = {"b": QZ["Tb"], "h": QZ["Th"], "w": None}
+    for i, pt in enumerate(parts):
+        grp = [g_ for k_, g_ in marks if k_ <= i][-1]
+        pt.fn = posed(pt.fn, T[grp])
+    anchors = {"mouth": QZ["Th"].pt(st + sd * r2 * .2 - np.array([0, r2 * (.55 if mouth else .35), 0])),
+               "nose": QZ["Th"].pt(st + np.array([-r2 * .2, r2 * 1.0, 0])),
+               "saddle": QZ["Tb"].pt(R * .4 + C * .6 + np.array([0, g * 1.0, 0])),
+               "head": QZ["Th"].pt(H + np.array([0, h, 0])), "pivot": QZ["Tb"].pt(np.array([0, by, 0]))}
+    # the seat: the lowest point of the posed rump / belly (where a sitting / riding animal touches what it is on)
+    anchors["seat"] = QZ["Tb"].pt(R + np.array([g * .2, 0, 0])) - np.array([0, gr * .95, 0])
+    out = finish_posed(parts, bb.y1, anchors, floor=QZ.get("floor"))
+    return out, out.aspect
 
 
 @family("quadruped", aspect=lambda P: _quad(P, None, None)[1], **QDEF)

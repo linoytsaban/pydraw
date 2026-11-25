@@ -1,0 +1,547 @@
+"""The 3D person (wave 11): a posable skeleton dressed from the parser's attributes.
+
+Skeleton: pelvis, a torso that can lean, a head that can pitch / turn, two arms and two legs solved with 3D 2-bone
+IK toward hand / foot TARGETS given per pose (so one pose table serves every person: man, girl, old woman...).
+Poses: stand, walk, run, jump, sit (on a seat or on the ground), ride (astride), lie / sleep, kneel, dance; hand
+actions: wave, hold (one hand), hands (two hands: reading, carrying), mouth (drinking, eating), play (guitar /
+drums / flute style by the instrument), point, cheer.
+Dress: outfit items (top / outer / full / bottom) with their colours, hair colour + length (short, long, curly,
+bald), beard, skin tone, child / old proportions, facial expressions (happy, laughing, sad, angry, surprised,
+crying, shouting, scared) and closed eyes when asleep.
+Model frame: standing height 1, faces -z (the camera), base y=0 (the seat when sitting on something).
+Anchors (pydraw3d.pose.Model): hand, hands, hand_top, seat, head. Pure numpy SDFs, no learned anything."""
+import math
+import numpy as np
+from .models import model, Part, V, darker
+from . import sdf as S
+from .models_animals import rcone, chain
+from .pose import Rigid, rot_axis, about, posed, pose_of, Model
+from pydraw.registry import CONCEPTS
+
+SKIN = [(236, 192, 156), (198, 140, 100), (141, 92, 62), (246, 212, 184), (172, 116, 80)]
+HAIRC = [(68, 44, 28), (32, 26, 22), (24, 20, 18), (172, 104, 50), (205, 170, 110)]
+SHIRTS = [(60, 130, 210), (205, 70, 60), (70, 150, 90), (235, 190, 60), (150, 90, 170), (240, 240, 235)]
+PANTS = [(48, 62, 102), (55, 55, 62), (120, 100, 75), (40, 40, 44)]
+HAIR_NAMED = {"blonde": (226, 190, 110), "brown": (105, 66, 38), "red": (186, 78, 38), "gray": (170, 168, 165),
+              "white": (236, 234, 230), "black": (28, 24, 22)}
+CHILD = {"child", "kid", "boy", "girl", "children", "kids", "boys", "girls", "schoolboy", "schoolgirl", "toddler", "baby", "infant"}
+FEMALE = {"woman", "girl", "lady", "mother", "bride", "princess", "women", "girls", "queen", "grandmother", "grandma", "nun",
+          "ballerina", "mom", "sister", "daughter", "wife", "actress", "waitress", "witch", "fairy", "mermaid"}
+MALE = {"man", "boy", "men", "boys", "king", "father", "grandfather", "grandpa", "dad", "brother", "son", "husband",
+        "gentleman", "groom", "prince", "monk", "wizard", "santa", "cowboy", "pirate"}
+
+# ---------------------------------------------------------------- pose table
+# Targets in the torso frame (x: the person's left side is +x on screen... the person faces -z, so screen-right = +x;
+# s = +1 for the left-of-screen-right arm). Hand target (x*s, y, z) and an elbow pole; foot target and knee pole.
+# lean: torso pitch forward (deg); dy: pelvis shift (standing units); yaw: whole-body turn toward the heading.
+ARM = {
+    "down": ((.17, .47, -.03), (1, -.2, .6)),
+    "swing_f": ((.15, .56, -.17), (1, -.6, .8)),
+    "swing_b": ((.16, .52, .13), (1, -.3, .6)),
+    "run_f": ((.13, .68, -.19), (.4, -1, .6)),
+    "run_b": ((.16, .6, .17), (.4, -1, -.2)),
+    "up": ((.27, 1.04, -.03), (1, -.8, .3)),
+    "wave": ((.3, 1.0, -.06), (1, -1, .4)),
+    "hold": ((.15, .58, -.22), (1, -1, .6)),
+    "hands": ((.07, .64, -.24), (1, -1, .2)),
+    "mouth": ((.04, .85, -.13), (1, -.9, .2)),
+    "reins": ((.08, .6, -.22), (1, -1, .4)),
+    "point": ((.36, .8, -.3), (1, -.3, .5)),
+    "lap": ((.1, .5, -.18), (1, -.6, .6)),
+    "guitar_neck": ((.26, .72, -.16), (1, -1, .3)),
+    "guitar_body": ((-.02, .56, -.18), (1, -.8, .5)),
+    "drum": ((.12, .52, -.27), (1, -.6, .4)),
+    "flute": ((.0, .86, -.16), (1, -.8, .2)),
+    "hips": ((.19, .55, .02), (1, .3, .3)),
+}
+LEG = {
+    "stand": ((.07, .045, -.01), (0, .2, -1)),
+    "step_f": ((.065, .05, -.14), (0, .2, -1)),
+    "step_b": ((.065, .06, .13), (0, .2, -1)),
+    "run_f": ((.06, .2, -.21), (0, .3, -1)),
+    "run_b": ((.065, .2, .27), (0, -.2, -1)),
+    "tuck": ((.08, .22, .02), (0, .2, -1)),
+    "seat": ((.09, .045 + .03, -.27), (0, 1, -.6)),      # thigh forward, shin hanging (relative: see dy)
+    "ground": ((.11, .5, -.4), (0, 1, -.3)),
+    "ride": ((.25, .19, -.06), (1, .3, -1)),
+    "kneel_b": ((.07, .06, .2), (0, -1, -.3)),
+    "kneel_f": ((.08, .045, -.2), (0, .5, -1)),
+}
+# name -> (right arm, left arm, right leg, left leg, lean, dy, yaw, head pitch)
+POSES = {
+    "stand": ("down", "down", "stand", "stand", 0, 0, 0, 0),
+    "walk": ("swing_f", "swing_b", "step_b", "step_f", 3, -.012, 55, 0),
+    "run": ("run_b", "run_f", "run_f", "run_b", 14, .02, 60, -5),
+    "jump": ("up", "up", "tuck", "tuck", 0, .06, 0, -8),
+    "dance": ("up", "hips", "stand", "step_f", -4, 0, 20, -5),
+    "sit": ("lap", "lap", "seat", "seat", 0, -.45, 0, 0),
+    "sit_ground": ("lap", "lap", "ground", "ground", 4, -.45, 0, 0),
+    "ride": ("reins", "reins", "ride", "ride", 4, -.45, 0, 0),
+    "cycle": ("reins", "reins", "seat", "seat", 18, -.45, 0, 0),
+    "kneel": ("down", "down", "kneel_b", "kneel_f", 0, -.2, 0, 0),
+    "lie": ("down", "down", "stand", "stand", 0, 0, 0, 0),
+}
+CANON_PERSON = {"stand": "stand", "walk": "walk", "run": "run", "jump": "jump", "dance": "dance", "sit": "sit", "ride": "ride",
+                "kneel": "kneel", "lie": "lie", "sleep": "lie", "crawl": "kneel", "upright": "stand", "swim": "lie",
+                "graze": "stand", "howl": "stand", "rear": "stand", "hang": "stand", "balance": "stand", "one_leg": "stand",
+                "fly": "stand", "perch": "sit", "coil": "lie"}
+HAND_ACTIONS = {"wave": ("wave", None), "read": ("hands", "hands"), "carry": ("hold", None), "hold": ("hold", None),
+                "drink": ("mouth", None), "eat": ("mouth", None), "point": ("point", None), "cheer": ("up", "up"),
+                "sing": ("mouth", None), "balance": ("up", None)}
+TWO_HANDED = {"newspaper", "book", "box", "laptop", "pizza", "cake", "baby", "basket", "tray", "map", "magazine",
+              "present", "gift", "sign", "painting", "picture frame", "bowl", "letter", "envelope", "notebook", "kite"}
+
+
+def ik3(a, f, l1, l2, pole):
+    a, f, pole = np.asarray(a, float), np.asarray(f, float), np.asarray(pole, float)
+    d = f - a
+    L = float(np.linalg.norm(d))
+    if L > (l1 + l2) * .995:
+        f = a + d * ((l1 + l2) * .995 / L)
+        d, L = f - a, (l1 + l2) * .995
+    L = max(L, abs(l1 - l2) + 1e-4)
+    u = d / L
+    x = (l1 * l1 - l2 * l2 + L * L) / (2 * L)
+    h = math.sqrt(max(l1 * l1 - x * x, 0.0))
+    pp = pole - (pole @ u) * u
+    n = np.linalg.norm(pp)
+    pp = pp / n if n > 1e-6 else np.array([0, 0, -1.0])
+    return a + u * x + pp * h, f
+
+
+def _color(name, default):
+    if not name:
+        return default
+    try:
+        from pydraw.understanding import COLORS
+        return tuple(COLORS[name]) if name in COLORS else default
+    except Exception:
+        return default
+
+
+def _outfit(e, inst, col, k):
+    """(top, sleeves 'short'/'long', bottom, bottom kind, full kind or None) from attrs['outfit'] + entity colour"""
+    at = (e.get("attrs") if e else None) or getattr(inst, "attrs", None) or {}
+    try:
+        from pydraw.understanding import GARMENT_DEFAULT_COLOR
+    except Exception:
+        GARMENT_DEFAULT_COLOR = {}
+    top, sleeves, bottom, bkind, full = None, "short", None, "pants", None
+    outer = None
+    for it in at.get("outfit") or []:
+        c = _color(it.get("color") or GARMENT_DEFAULT_COLOR.get(it["kind"]), None)
+        if it["slot"] == "top":
+            top = c or top or SHIRTS[(k + 1) % len(SHIRTS)]
+            sleeves = "long" if it["kind"] == "sweater" else sleeves
+        elif it["slot"] == "outer":
+            outer = c or (90, 80, 70)
+        elif it["slot"] == "bottom":
+            bottom = c or (48, 62, 102)
+            bkind = it["kind"]
+        elif it["slot"] == "full":
+            full = it["kind"]
+            c = c or col or SHIRTS[k % len(SHIRTS)]
+            top = c
+            if full in ("dress", "robe", "tutu", "costume", "apron"):
+                bottom, bkind = c, ("robe" if full == "robe" else "skirt" if full in ("dress", "tutu", "apron") else "pants")
+                if full == "dress" and "long" not in (it.get("adj") or []):
+                    bkind = "dress"
+            else:
+                bottom, bkind = (c if full not in ("suit",) else darker(c, .9)), "pants"
+            sleeves = "long" if full in ("suit", "robe", "uniform", "spacesuit", "armor", "costume", "labcoat") else sleeves
+    if outer is not None:
+        top, sleeves = outer, "long"
+    if top is None:
+        top = tuple(col) if col else SHIRTS[k % len(SHIRTS)]
+    if bottom is None:
+        bottom = PANTS[k % len(PANTS)]
+        if sum(top) < 200 and sum(bottom) < 220:
+            bottom = (120, 110, 95)
+    return top, sleeves, bottom, bkind, full
+
+
+@model("person", "man", "woman", "boy", "girl", "child", "people", aspect=.42)
+def m_person(col, inst=None):
+    e = getattr(inst, "entity", None) or {}
+    word = (getattr(inst, "word", "") or e.get("word") or "").lower()
+    words = set(word.split())
+    k = getattr(inst, "k", 0) or 0
+    attrs = (e.get("attrs") if e else None) or getattr(inst, "attrs", None) or {}
+    child = bool(words & CHILD)
+    old = bool(words & {"old", "elderly", "grandfather", "grandmother", "grandpa", "grandma", "aged"})
+    female = bool(words & FEMALE) or (not (words & MALE) and k % 2 == 1)
+    # ---- colours
+    sk = {"dark": 2, "brown": 1, "light": 3, "pale": 3, "black": 2, "white": 3, "tan": 4}.get(attrs.get("skin"), None)
+    skin = SKIN[sk if sk is not None else k % len(SKIN)]
+    hair = HAIR_NAMED.get(e.get("hair")) if e.get("hair") else None
+    hair = hair or _color(e.get("hair"), None) or ((206, 204, 200) if old else HAIRC[k % len(HAIRC)])
+    hlen = attrs.get("hair_len") or ("long" if female else "short")
+    bald = "bald" in words or (old and not female and k % 2 == 0 and not e.get("hair"))
+    top, sleeves, bottom, bkind, full = _outfit(e, inst, col, k)
+    shoes = (40, 34, 32) if full not in ("dress",) else darker(top, .6)
+
+    # ---- pose
+    p = pose_of(inst)
+    on_seat = getattr(inst, "bound", None) is not None and getattr(inst, "rel", None) == "on" and not getattr(inst, "riding", False)
+    name = CANON_PERSON.get(p, "stand") if p else "stand"
+    if name == "sit" and not on_seat:
+        name = "sit_ground"
+    if getattr(inst, "riding", False) or p == "ride":
+        b = getattr(getattr(inst, "bound", None), "concept", "")
+        name = "ride" if b not in ("skateboard", "surfboard", "snowboard", "skis", "scooter") else "stand"
+        if b in ("bicycle", "motorcycle", "bike", "tricycle", "unicycle") or \
+                (CONCEPTS.get(b, {}).get("open_vocab") or {}).get("family") in ("cycle",):
+            name = "cycle"   # rule: on a bike the legs go down to the pedals, hands forward on the handlebar
+    sleep = p in ("sleep",)
+    ra, la, rl, ll_, lean, dy, yaw, hpitch = POSES[name]
+    act = attrs.get("action")
+    holding = getattr(inst, "holding", None)
+    hc = CONCEPTS.get(holding, {}) if holding else {}
+    fam = (hc.get("open_vocab") or {}).get("family")
+    if holding:
+        if holding in TWO_HANDED or fam in ("book", "sheet", "box", "framed") or act == "read":
+            ra, la = "hands", "hands"
+            if act == "read":
+                hpitch = -14
+        elif act in ("drink", "eat", "sing") or fam in ("drink",) or holding in ("cup", "wine glass", "microphone", "ice cream", "donut", "apple", "banana", "sandwich", "hot dog"):
+            ra = "mouth" if act in ("drink", "eat", "sing") or holding in ("microphone",) else "hold"
+        elif fam == "instrument" or holding in ("guitar", "violin", "drum", "flute", "trumpet", "saxophone", "piano"):
+            kind = holding
+            if holding in ("drum", "drums", "piano"):
+                ra, la = "drum", "drum"
+            elif holding in ("flute", "trumpet", "saxophone", "clarinet"):
+                ra, la = "flute", "flute"
+            else:
+                ra, la = "guitar_body", "guitar_neck"
+        elif holding in ("umbrella", "kite", "balloon", "flag", "torch", "sword", "cane", "broom", "fishing rod"):
+            ra = "hold" if holding not in ("umbrella", "torch", "flag") else "up"
+        else:
+            ra = "hold"
+    if act in HAND_ACTIONS and not holding:
+        ra = HAND_ACTIONS[act][0]
+        if HAND_ACTIONS[act][1]:
+            la = HAND_ACTIONS[act][1]
+    if name in ("ride", "cycle") and not holding and act not in HAND_ACTIONS:
+        ra, la = "reins", "reins"
+    if name == "lie":
+        ra, la = "down", "down"
+
+    # ---- proportions (standing adult; children get a big head and a shorter body)
+    hr = .066 if not female else .063
+    HC = np.array([0, .895, 0])
+    vs = 1.0
+    if child:
+        hr = .088
+        vs = (1 - hr * 2.25) / (1 - .066 * 2.25)
+        HC = np.array([0, 1 - hr * 1.25, 0])
+    sw = (.118 if not female else .105) * (.9 if child else 1)
+    hw = .072 if not female else .08
+    sv = lambda y: y * vs
+    pel = np.array([0, sv(.52), 0])
+    hipy = sv(.495)
+    shy = sv(.772)
+    neck0 = np.array([0, sv(.8), 0])
+    la1, la2 = sv(.162), sv(.155)
+    ll1, ll2 = sv(.235), sv(.232)
+    if old:
+        lean += 6
+    # torso transform: lean about the pelvis (forward = -z: rotate +y toward -z = negative x-rotation)
+    Tt = about(pel, rot_axis("x", -lean))
+    Th = Tt @ about(neck0, rot_axis("x", hpitch))
+    sh = {s: Tt.pt((s * sw, shy, 0)) for s in (-1, 1)}
+    arms = {}
+    for s, nm in ((-1, ra), (1, la)):
+        tgt, pole = ARM[nm]
+        t = Tt.pt((tgt[0] * s * (sw / .118), sv(tgt[1]) if tgt[1] < 1.0 else tgt[1] * vs, tgt[2]))
+        el, hd = ik3(sh[s], t, la1, la2, Tt.vec((pole[0] * s, pole[1], pole[2])))
+        arms[s] = (sh[s], el, hd)
+    legs = {}
+    for s, nm in ((-1, rl), (1, ll_)):
+        tgt, pole = LEG[nm]
+        hip = np.array([s * hw, hipy, 0])
+        ty = hipy + (tgt[1] - .5) if nm in ("ground", "ride") else sv(tgt[1])
+        t = np.array([tgt[0] * s, ty, tgt[2]])
+        if nm == "seat":
+            t = np.array([tgt[0] * s, hipy - ll1 * .08, -ll1 * .98])
+        kn, an = ik3(hip, t, ll1, ll2, np.array([pole[0] * s, pole[1], pole[2]]))
+        if nm == "seat":   # rule: on a seat the shins hang straight down from the knees
+            kn = t
+            an = kn + np.array([0, -ll2, .02])
+        legs[s] = (hip, kn, an)
+
+    # ---- body SDFs (built in the body frame; the torso / head pieces in their own frames, then posed)
+    tw = sw * .86
+
+    def torso_l(p):   # torso frame
+        d = rcone(p, pel + np.array([0, .03, 0]), np.array([0, sv(.715), 0]), hw * 1.05, tw * .95)
+        d = S.smin(d, S.ellipsoid(p, V(0, sv(.735), 0), V(sw + .012, sv(.055), .066 if not female else .07)), .045)
+        if female and not child:
+            d = S.smin(d, S.ellipsoid(p, V(0, sv(.68), -.03), V(tw * .8, .045, .055)), .03)
+        return d
+    torso = posed(torso_l, Tt)
+
+    def neck_l(p):
+        return S.capsule(p, neck0 - np.array([0, .02, 0]), HC - np.array([0, hr * .6, 0]), .028 if not child else .032)
+
+    def hips_fn(p):
+        return S.rbox(p, V(0, hipy + .005, 0), (hw + .02, .055, .066), .05)
+
+    def seg(p, a, b, r1, r2):
+        return rcone(p, a, b, r1, r2)
+
+    def arm_upper(p):
+        d = None
+        for s in (-1, 1):
+            a, el, hd = arms[s]
+            e_ = seg(p, a, el, .036, .03)
+            d = e_ if d is None else np.minimum(d, e_)
+        return d
+
+    def arm_fore(p):
+        d = None
+        for s in (-1, 1):
+            a, el, hd = arms[s]
+            e_ = seg(p, el, hd, .029, .023)
+            d = e_ if d is None else np.minimum(d, e_)
+        return d
+
+    def hands(p):
+        d = None
+        for s in (-1, 1):
+            a, el, hd = arms[s]
+            u = hd - el
+            u /= np.linalg.norm(u)
+            c = hd + u * .022
+            e_ = S.ellipsoid(p, V(*c), V(.026, .03, .022))
+            th = S.capsule(p, c, c + np.array([-s * .02, .012, -.012]), .009)
+            e_ = np.minimum(e_, th)
+            d = e_ if d is None else np.minimum(d, e_)
+        return d
+
+    def thighs(p):
+        return np.minimum(seg(p, legs[-1][0], legs[-1][1], .058, .046), seg(p, legs[1][0], legs[1][1], .058, .046))
+
+    def shins(p):
+        return np.minimum(seg(p, legs[-1][1], legs[-1][2], .045, .036), seg(p, legs[1][1], legs[1][2], .045, .036))
+
+    def shoes_fn(p):
+        d = None
+        for s in (-1, 1):
+            kn, an = legs[s][1], legs[s][2]
+            u = an - kn
+            u /= np.linalg.norm(u)
+            fwd = np.array([0, 0, -1.0]) - u * (u[2] * -1)
+            fwd = fwd / max(np.linalg.norm(fwd), 1e-6)
+            c = an + fwd * .03 - u * .0
+            e_ = S.ellipsoid(p, V(*c), V(.04, .034, .062) if abs(u[1]) > .7 else V(.04, .06, .04))
+            d = e_ if d is None else np.minimum(d, e_)
+        return d
+
+    # garment rules: short sleeves = sleeve to mid upper arm; shorts / skirts / dresses show the shins
+    parts = []
+    top_fn = [torso]
+    if sleeves == "long":
+        top_fn += [arm_upper, arm_fore]
+    else:
+        top_fn += [_sleeve(arms, .6)]
+    skin_fns = [posed(neck_l, Tt), hands]
+    if sleeves != "long":
+        skin_fns += [arm_upper, arm_fore]
+    bshow_shin = bkind in ("shorts", "skirt", "dress", "tutu")
+    if bkind in ("skirt", "dress", "tutu", "robe"):
+        knee_y = min(legs[-1][1][1], legs[1][1][1])
+        flare = .09 if bkind != "tutu" else .16
+        lo = (knee_y + .02) if bkind != "robe" else .06
+
+        def skirt(p, lo=lo):
+            q = p - np.array([0, hipy, 0])
+            spread = max(np.linalg.norm(legs[-1][1][[0, 2]] - legs[1][1][[0, 2]]), .1)
+            top_r, bot_r = hw + .03, max(hw + flare, spread * .55 + .05)
+            h = max(hipy + .06 - lo, .05)
+            t = np.clip((hipy + .06 - p[:, 1]) / h, 0, 1)
+            r = top_r + (bot_r - top_r) * t
+            zc = np.minimum(legs[-1][1][2], legs[1][1][2]) * t * .6
+            rad = np.sqrt(p[:, 0] ** 2 + ((p[:, 2] - zc) * 1.15) ** 2)
+            d = np.maximum(rad - r, np.maximum(p[:, 1] - (hipy + .06), lo - p[:, 1]))
+            return d * .85
+        bottom_fns = [hips_fn, skirt]
+        if bkind == "robe":
+            bottom_fns += [thighs, shins]
+        else:
+            skin_fns += [shins, thighs]
+    elif bkind == "shorts":
+        bottom_fns = [hips_fn, lambda p: np.minimum(seg(p, legs[-1][0], legs[-1][0] + (legs[-1][1] - legs[-1][0]) * .6, .062, .055),
+                                                 seg(p, legs[1][0], legs[1][0] + (legs[1][1] - legs[1][0]) * .6, .062, .055))]
+        skin_fns += [shins, thighs]
+    else:
+        bottom_fns = [hips_fn, thighs, shins]
+    U = lambda fs: (lambda p: np.minimum.reduce([f(p) for f in fs]))
+    if full == "dress" or bkind in ("dress",):
+        parts.append(Part(U(top_fn + bottom_fns[:1]), top, k=.02, spec=.2, rough=.6))
+        parts.append(Part(U(bottom_fns[1:]), top, k=.02, spec=.2, rough=.6))
+    else:
+        parts.append(Part(U(top_fn), top, k=.02, spec=.2, rough=.6))
+        parts.append(Part(U(bottom_fns), bottom, k=.02, spec=.15, rough=.7))
+    if full == "suit":   # rule: a suit shows a white shirt V and a tie
+        def vee(p):
+            q = Tt.inv_pts(p)
+            d = S.ellipsoid(q, V(0, sv(.71), -.07), V(.035, .065, .03))
+            return np.maximum(torso(p) - .004, d)
+        parts.append(Part(vee, (240, 240, 236), spec=.2, rough=.5))
+        parts.append(Part(lambda p: S.capsule(Tt.inv_pts(p), (0, sv(.755), -.072), (0, sv(.64), -.075), .011), (150, 30, 40), spec=.3, rough=.5))
+    parts.append(Part(U(skin_fns), skin, k=.015, spec=.25, rough=.45))
+    parts.append(Part(shoes_fn, shoes, k=.01, spec=.5, rough=.35))
+    # belt line between top and trousers (not on dresses)
+    if bkind in ("pants", "jeans", "shorts") and full in (None, "outfit", "uniform", "overalls"):
+        parts.append(Part(lambda p: S.rbox(Tt.inv_pts(p), V(0, hipy + .052, 0), (hw + .021, .011, .067), .01), (58, 44, 34), spec=.5, rough=.3))
+
+    # ---- head (head frame: centre HC, faces -z), posed by Th
+    head_parts = _head(hr, HC, skin, hair, hlen, bald, e.get("beard"), e.get("expression"), sleep, female, child, old, k)
+    for pt in head_parts:
+        pt.fn = posed(pt.fn, Th)
+    parts += head_parts
+
+    # ---- held instruments: drumsticks in the hands
+    if ra == "drum":
+        sticks = [(arms[s][2], arms[s][2] + Tt.vec((0, .02, -.12))) for s in (-1, 1)]
+        parts.append(Part(lambda p: np.minimum(S.capsule(p, *sticks[0], .007), S.capsule(p, *sticks[1], .007)), (210, 180, 130), spec=.4, rough=.4))
+
+    # ---- whole-body placement: heading turn, lying down
+    anchors = {"hand": arms[-1][2] + (arms[-1][2] - arms[-1][1]) / np.linalg.norm(arms[-1][2] - arms[-1][1]) * .02,
+               "hands": (arms[-1][2] + arms[1][2]) * .5 + np.array([0, 0, -.03]),
+               "head": Th.pt(HC + np.array([0, hr, 0]))}
+    anchors["hand_top"] = anchors["hand"]
+    if ra in ("guitar_body",):
+        anchors["hand"] = anchors["hands"] = Tt.pt((.06, sv(.6), -.13))
+    if ra == "drum":
+        anchors["hand"] = anchors["hands"] = Tt.pt((0, sv(.36), -.3))
+    if ra == "flute":
+        anchors["hand"] = anchors["hands"] = (arms[-1][2] + arms[1][2]) * .5
+    two = ra == la and ra in ("hands", "drum", "flute")
+    anchors["held"] = anchors["hands"] if two else anchors["hand"]
+    if ra in ("guitar_body", "drum", "flute"):
+        anchors["held"] = anchors["hand"]
+    anchors["seat"] = np.array([0, hipy - .055, 0])
+    Troot = Rigid(t=(0, dy, 0))
+    fac = getattr(inst, "facing", None)
+    if yaw and fac in ("left", "right") and name != "ride":
+        Troot = about((0, 0, 0), rot_axis("y", yaw if fac == "left" else -yaw)) @ Troot
+    if name == "lie":
+        # rule: lying = the standing body laid on its side along x (head to one end), resting on y=0
+        Troot = Rigid(t=(0, -.29, 0)) @ about((0, .5, 0), rot_axis("z", 90 if k % 2 == 0 else -90))
+    for pt in parts:
+        pt.fn = posed(pt.fn, Troot)
+    anchors = {a: Troot.pt(v) for a, v in anchors.items()}
+    out = Model.of(parts, aspect=.42 if name != "lie" else 1.05, height=1.0 if name != "lie" else .36, anchors=anchors)
+    out.front = "-z"
+    out.grip = {"guitar": .5, "violin": .5, "drum": .0, "umbrella": .05, "cup": .4, "microphone": .55}
+    return out
+
+
+def _sleeve(arms, frac):
+    def fn(p):
+        d = None
+        for s in (-1, 1):
+            a, el, hd = arms[s]
+            e_ = rcone(p, a, a + (el - a) * frac, .041, .037)
+            d = e_ if d is None else np.minimum(d, e_)
+        return d
+    return fn
+
+
+def _head(hr, HC, skin, hair, hlen, bald, beard, expr, sleep, female, child, old, k):
+    """head, hair, face; head frame (centre HC, looking along -z)"""
+    c = HC
+    parts = []
+
+    def skull(p):
+        d = S.sphere(p, V(*c), hr)
+        d = S.smin(d, S.ellipsoid(p, V(*(c + np.array([0, -hr * .36, -hr * .1]))), V(hr * .74, hr * .64, hr * .8)), hr * .3)  # jaw
+        q = p.copy()
+        q[:, 0] = np.abs(q[:, 0])
+        d = S.smin(d, S.ellipsoid(q, V(*(c + np.array([hr * 1.0, -hr * .05, hr * .05]))), V(hr * .16, hr * .28, hr * .2)), hr * .1)   # ears
+        d = S.smin(d, S.ellipsoid(p, V(*(c + np.array([0, -hr * .12, -hr * .98]))), V(hr * .14, hr * .2, hr * .16)), hr * .1)   # nose
+        return d
+    parts.append(Part(skull, skin, spec=.3, rough=.4))
+    # hair: a cap cut by a fringe line; long hair falls behind the shoulders; curly hair is bumpy and big
+    if not bald:
+        def hair_fn(p):
+            q = p - c
+            big = 1.3 if hlen == "curly" else 1.0
+            cap = S.ellipsoid(p, V(*(c + np.array([0, hr * .16, hr * .1]))), V(hr * 1.1 * big, hr * 1.07 * big, hr * 1.1 * big))
+            fr = hr * (.62 - 3.0 * np.maximum(np.abs(q[:, 0]) / hr - .35, 0) * .3) * (1.0 if hlen != "curly" else 1.05)
+            cut = -(q[:, 1] - np.where(q[:, 2] < -hr * .15, fr, -hr * .25))
+            d = np.maximum(cap, cut)
+            if hlen == "long":
+                back = S.rbox(p, V(*(c + np.array([0, -hr * 1.15, hr * .35]))), (hr * 1.08, hr * 1.25, hr * .65), hr * .5)
+                back = np.maximum(back, -(q[:, 2] + hr * .05))
+                d = S.smin(d, back, hr * .2)
+            if hlen == "curly":
+                d = d * .8 + hr * .12 * (S.noise3(p / hr * 2.2) - .5)
+            return d
+        parts.append(Part(hair_fn, hair, k=hr * .08, spec=.35, rough=.4, tex="fur"))
+    if beard:
+        bc = (206, 204, 200) if old else hair
+        L = 1.5 if beard == "long" else .8
+
+        def beard_fn(p):
+            d = S.ellipsoid(p, V(*(c + np.array([0, -hr * (.55 + .2 * L), -hr * .55]))), V(hr * .78, hr * .45 * L + hr * .2, hr * .55))
+            d = np.maximum(d, -(S.ellipsoid(p, V(*(c + np.array([0, -hr * .35, -hr * .9]))), V(hr * .3, hr * .12, hr * .4))))
+            return np.maximum(d, (p[:, 1] - (c[1] - hr * .2)))
+        parts.append(Part(beard_fn, bc, k=hr * .1, spec=.15, rough=.8, tex="fur"))
+        parts.append(Part(lambda p: S.capsule(p, c + np.array([-hr * .35, -hr * .3, -hr * .95]), c + np.array([hr * .35, -hr * .3, -hr * .95]), hr * .1),
+                          bc, spec=.15, rough=.8))
+    # eyes / brows / mouth by expression
+    ex = expr or ("happy" if k % 3 != 2 else None)
+    ey = c + np.array([0, hr * .12, -hr * .93])
+    er = hr * (.13 if not child else .16)
+    dx = hr * .36
+    if sleep:
+        parts.append(Part(lambda p: np.minimum(S.capsule(p, ey + np.array([-dx - er, -er * .2, 0]), ey + np.array([-dx + er, -er * .2, 0]), er * .28),
+                                               S.capsule(p, ey + np.array([dx - er, -er * .2, 0]), ey + np.array([dx + er, -er * .2, 0]), er * .28)),
+                          (50, 35, 30), spec=.2, rough=.5))
+    else:
+        big = 1.3 if ex in ("surprised", "scared") else 1.0
+        parts.append(Part(lambda p: np.minimum(S.ellipsoid(p, V(*(ey + np.array([-dx, 0, 0]))), V(er * .8 * big, er * big, er * .6)),
+                                               S.ellipsoid(p, V(*(ey + np.array([dx, 0, 0]))), V(er * .8 * big, er * big, er * .6))),
+                          (28, 22, 20), spec=1.0, rough=.06))
+        hl = ey + np.array([er * .3, er * .35, -er * .55])
+        parts.append(Part(lambda p: np.minimum(S.sphere(p, V(*(hl - np.array([dx, 0, 0]))), er * .28), S.sphere(p, V(*(hl + np.array([dx, 0, 0]))), er * .28)),
+                          (255, 255, 255), spec=1.0, rough=.05))
+    # brows: angle by expression (angry: inner ends down; sad / scared: inner ends up)
+    tilt = {"angry": -.5, "sad": .5, "scared": .45, "crying": .5, "surprised": 0, "shouting": -.35}.get(ex, 0)
+    by_ = ey[1] + er * (2.0 if ex in ("surprised", "scared") else 1.6)
+    bcol = darker(hair, .8) if not bald else darker(skin, .7)
+    bw_ = er * 1.25
+    br = []
+    for s in (-1, 1):
+        inner = np.array([s * (dx - bw_ * .9), by_ + tilt * er * .9, ey[2] - er * .1])
+        outer = np.array([s * (dx + bw_ * .9), by_ - tilt * er * .3, ey[2] + er * .35])
+        br.append((inner, outer))
+    parts.append(Part(lambda p: np.minimum(S.capsule(p, *br[0], er * .22), S.capsule(p, *br[1], er * .22)), bcol, spec=.2, rough=.6))
+    # mouth
+    my = c[1] - hr * .47
+    mz = c[2] - hr * .9
+    if ex in ("laughing", "surprised", "shouting", "scared", "crying"):
+        w_, h_ = {"laughing": (.32, .2), "surprised": (.16, .2), "shouting": (.26, .26), "scared": (.22, .12), "crying": (.26, .14)}[ex]
+        parts.append(Part(lambda p: S.ellipsoid(p, V(0, my, mz), V(hr * w_, hr * h_, hr * .12)), (120, 40, 45), spec=.4, rough=.4))
+    else:
+        cur = {"happy": 1.0, "sad": -1.0, "angry": -.6}.get(ex, .25)
+        R_ = hr * .34
+
+        def mouth(p):
+            x, y = p[:, 0], p[:, 1] - (my + cur * R_ * .62)
+            ring = np.abs(np.sqrt(x * x + y * y) - R_ * (.85 if cur > 0 else .75)) - hr * .045
+            side = (y * np.sign(cur) if cur != 0 else 0) + R_ * .25 if abs(cur) > .3 else np.abs(p[:, 1] - my) - hr * .03
+            arc = np.maximum(ring, side) if abs(cur) > .3 else np.maximum(np.abs(x) - hr * .22, np.abs(p[:, 1] - my) - hr * .035)
+            return np.maximum(arc, np.abs(p[:, 2] - mz) - hr * .14)
+        parts.append(Part(mouth, (150, 60, 60), spec=.3, rough=.4))
+    if ex == "crying":
+        parts.append(Part(lambda p: np.minimum(S.capsule(p, ey + np.array([-dx, -er, -er * .3]), ey + np.array([-dx - er * .2, -hr * .55, -er * .1]), er * .2),
+                                               S.capsule(p, ey + np.array([dx, -er, -er * .3]), ey + np.array([dx + er * .2, -hr * .55, -er * .1]), er * .2)),
+                          (140, 200, 250), spec=1, rough=.05))
+    if (female or child) and ex in ("happy", "laughing", None):
+        parts.append(Part(lambda p: np.maximum(skull(p) - .0015, np.minimum(S.sphere(p, V(*(c + np.array([-hr * .55, -hr * .25, -hr * .75]))), hr * .2),
+                                                                          S.sphere(p, V(*(c + np.array([hr * .55, -hr * .25, -hr * .75]))), hr * .2))),
+                          (236, 150, 140), spec=.2, rough=.5))
+    return parts

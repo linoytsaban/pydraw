@@ -1449,6 +1449,8 @@ def parse(text, trace):
             continue
         keep.append((a, r, b))
     scene["relations"] = keep
+    from .actions import apply as _actions   # wave 11: verbs -> poses, actions, holding in mouth / beak, facing
+    _actions(scene, trace)
     # rule: layout binds each thing to its FIRST relation, so what it stands / sits on comes before what it holds or faces
     # ("a frog shouting into a microphone while standing on a stump" = on the stump, holding the microphone)
     scene["relations"].sort(key=lambda r: 0 if r[1] in ("on", "in_a", "riding", "under") else 1)

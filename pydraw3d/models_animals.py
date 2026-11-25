@@ -124,8 +124,7 @@ def hooves(xf, xb, zs, r, h=.045):
 
 
 # ---------------- person ----------------
-@model("person", "man", "woman", "boy", "girl", "child", "people", aspect=.42)
-def m_person(col, inst=None):
+def m_person_v1(col, inst=None):   # superseded by models_person.py (wave 11, posable person)
     shirt = col or (60, 130, 210)
     word = getattr(inst, "word", "") or ""
     skin_tones = [(238, 196, 160), (205, 150, 110), (150, 100, 70), (245, 210, 180)]

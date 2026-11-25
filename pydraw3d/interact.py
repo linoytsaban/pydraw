@@ -1,0 +1,179 @@
+"""Interactions in the 3D renderer: which model a posed instance uses, and where held things / riders go.
+
+Hooks called from plot3d (small on purpose):
+  prepare(insts, scene, trace)       after layout: poses implied by interactions (riders sit astride, the chased
+                                     runs away from the chaser, the carried thing marks its carrier)
+  model_for(it, e, entry, trace)     a hand-made animal model has one fixed pose; a posed instance (or one carrying
+                                     something in its mouth) borrows its generator family, whose skeleton poses
+  place(it, obj, trace)              after an object is built: a held thing goes to the holder's hand / mouth / beak /
+                                     nose anchor, a rider's seat goes on the mount's saddle anchor (both turn with it)
+Anchors are reported by posed family models (pydraw3d.pose.Model) in their model frame; pure geometry.
+"""
+import math
+import numpy as np
+from . import sdf as S
+from .pose import pose_of
+
+_OBJ = {}   # id(inst) -> Obj, per render (reset in prepare)
+SEATS = {"bicycle": (-.12, .84), "motorcycle": (-.1, .6), "scooter": (-.2, .55), "tricycle": (-.1, .6), "unicycle": (0, .9),
+         "skateboard": (0, .12), "surfboard": (0, .1), "snowboard": (0, .08), "horse": (-.05, .72), "donkey": (-.05, .72),
+         "elephant": (-.05, 1.0), "camel": (-.05, 1.0), "cow": (-.05, .72), "zebra": (-.05, .72)}
+
+
+def prepare(insts, scene, trace):
+    _OBJ.clear()
+    ents = scene["entities"]
+    by_ent = {}
+    for it in insts:
+        by_ent.setdefault(it.ent, []).append(it)
+    for it in insts:
+        e = ents[it.ent] if isinstance(it.ent, int) and it.ent < len(ents) else {}
+        it.entity = e
+        a = (getattr(it, "attrs", None) or {})
+        if getattr(it, "riding", False):
+            it.pose3d = "ride"
+    # rule: an animal "holding" a thing too big for the layout's paw rule (a stick, a key in a beak) still carries it
+    first = {k: v[0] for k, v in by_ent.items()}
+    from pydraw.registry import CONCEPTS
+    for s_, r_, o_ in scene["relations"]:
+        if s_ not in first or o_ not in first:
+            continue
+        if r_ == "riding":
+            first[o_].ridden = True
+        a_ = ((first[s_].attrs or {}) if getattr(first[s_], "attrs", None) else {}).get("action")
+        # rule: playing / reading / carrying something a person can lift = holding it (a guitar, a cello, a sign)
+        if r_ in ("uses", "toward") and first[s_].concept == "person" and a_ in ("play", "read", "carry", "hold", "drink", "eat"):
+            r_ = "holding"
+        if r_ != "holding":
+            continue
+        h_, o = first[s_], first[o_]
+        if getattr(o, "held_by", None) is not None:
+            continue
+        if h_.concept == "person" and (CONCEPTS.get(o.concept, {}).get("height", 9) > 1.3 or o.concept in ("umbrella", "kite", "balloon")):
+            continue
+        o.held_by, o.bound, o.rel = s_, h_, "on"
+        h_.holding = o.concept
+        trace.append("3d: %s carries %s" % (h_.concept, o.concept))
+        # rule: the one being chased runs away from the chaser (same heading, both running)
+        fl = a.get("flee_from")
+        if fl is not None and fl in by_ent and by_ent[fl] and hasattr(it, "x") and hasattr(by_ent[fl][0], "x"):
+            ch = by_ent[fl][0]
+            it.facing = "right" if it.x > ch.x else "left"
+            ch.facing = it.facing
+            trace.append("3d: %s flees from %s (both face %s)" % (it.concept, ch.concept, it.facing))
+
+
+def model_for(it, e, entry, trace):
+    """(fn, aspect) for an instance: the hand-made model, or its generator family when the instance is posed."""
+    from pydraw.registry import CONCEPTS
+    info = CONCEPTS.get(it.concept, {})
+    if entry is None or getattr(entry[0], "family", None) or not info.get("animal"):
+        return entry
+    p = pose_of(it)
+    carry = (bool(getattr(it, "holding", None)) and it.concept != "person") or getattr(it, "ridden", False)
+    if p in (None, "stand", "fly", "perch") and not carry:
+        return entry
+    if it.concept in ("person", "bird", "teddy bear"):
+        return entry
+    from pydraw.open_vocab import family_model
+    fm = family_model(it.concept)
+    if fm and fm[0].family in ("quadruped", "primate", "bird", "fish", "pinniped", "lizard", "frog", "turtle", "snake"):
+        trace.append("3d: %s is %s -> posable %s family model" % (it.concept, p or "carrying", fm[0].family))
+        return fm
+    return entry
+
+
+def world_pt(obj, a):
+    """model-frame point -> world (inverse of Obj.local)"""
+    q = np.asarray(a, float)[None, :] * obj.scale
+    return S.rot_y(q, obj.yaw)[0] + obj.base
+
+
+def top_point(parts, x=0.0):
+    """rule: with no saddle anchor, a rider sits on the highest surface point above the model's middle"""
+    ys = np.linspace(2.0, 0.0, 201)
+    p = np.stack([np.full_like(ys, x), ys, np.zeros_like(ys)], -1)
+    d = np.minimum.reduce([pt.fn(p) for pt in parts])
+    hit = np.nonzero(d < .01)[0]
+    return (x, float(ys[hit[0]]), 0.0) if len(hit) else None
+
+
+def _anchor(obj, *names):
+    an = getattr(obj.parts, "anchors", None) or {}
+    for n in names:
+        if n in an:
+            return n, an[n]
+    return None, None
+
+
+def place(it, obj, trace):
+    _OBJ[id(it)] = obj
+    b = getattr(it, "bound", None)
+    if b is None or id(b) not in _OBJ:
+        return
+    host = _OBJ[id(b)]
+    held = getattr(it, "held_by", None) is not None
+    if held:
+        act = ((getattr(b, "attrs", None) or {}).get("action") or "")
+        names = ("nose", "mouth") if act in ("balance", "balancing") else ("held", "hand", "beak", "mouth", "paw")
+        if it.concept in ("umbrella", "kite", "balloon"):
+            names = ("hand_top", "held", "hand")
+        n, a = _anchor(host, *names)
+        if a is None:
+            return
+        w = world_pt(host, a)
+        obj.yaw = host.yaw
+        from pydraw.registry import CONCEPTS
+        if n in ("mouth", "beak") and CONCEPTS.get(it.concept, {}).get("aspect", 1) < .6:
+            # rule: a long thin thing (stick, key, bone, pen) is carried crosswise in the mouth / beak
+            from .pose import posed, about, rot_axis
+            T = about((0, .5, 0), rot_axis("z", 90))
+            for pt in obj.parts:
+                pt.fn = posed(pt.fn, T)
+            obj.yaw = host.yaw + math.pi / 2
+        if n in ("mouth", "beak", "nose") and obj.scale > host.scale * .55:
+            # rule: what a mouth / beak carries is at most about half the carrier's height
+            k = host.scale * .55 / obj.scale
+            obj.scale *= k
+            obj.radius *= k
+        if n == "nose":
+            obj.base = w - np.array([0, obj.scale * .06, 0])      # rule: a balanced ball sits ON the nose tip
+        elif n in ("hand", "hands", "paw") and it.concept not in ("umbrella", "kite", "balloon"):
+            hk = getattr(host.parts, "grip", {}) or {}
+            g = hk.get(it.concept, .42)
+            obj.base = w - np.array([0, obj.scale * g, 0])         # rule: a hand holds a thing a little below its middle
+        elif n == "hand_top":
+            obj.base = w - np.array([0, obj.scale * .05, 0])
+        else:
+            obj.base = w - np.array([0, obj.scale * .5, 0])        # mouth / beak: centred between the jaws
+        obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
+        trace.append("3d: %s placed at %s's %s" % (it.concept, b.concept, n))
+        return
+    if getattr(it, "riding", False) or getattr(it, "pose3d", None) == "ride":
+        n, a = _anchor(host, "saddle")
+        if a is None:
+            # rule: hand-made vehicles have their seat at a known place in their box (x as a fraction of width)
+            seat = SEATS.get(b.concept)
+            if seat is not None:
+                from pydraw.registry import CONCEPTS
+                asp = CONCEPTS.get(b.concept, {}).get("aspect", 1.0)
+                a = (seat[0] * asp, seat[1], 0.0)
+            else:
+                a = top_point(host.parts)
+                if a is None:
+                    return
+        w = world_pt(host, a)
+        _, seat = _anchor(obj, "seat")
+        person = it.concept == "person" or getattr(obj.parts, "front", None) == "-z"
+        if not person and obj.scale > host.scale * .8:
+            k = host.scale * .8 / obj.scale   # rule: an animal rider is smaller than its mount
+            obj.scale *= k
+            obj.radius *= k
+            _, seat = _anchor(obj, "seat")
+        obj.yaw = host.yaw - (math.pi / 2 if person else 0.0)
+        if seat is not None:
+            obj.base = w - S.rot_y(np.asarray(seat, float)[None, :] * obj.scale, obj.yaw)[0]
+        else:
+            obj.base = w.copy()
+        obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
+        trace.append("3d: %s rides on %s's back" % (it.concept, b.concept))
