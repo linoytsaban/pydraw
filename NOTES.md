@@ -1222,3 +1222,29 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 9g) massif also behind lakes / rivers / meadows / forests / villages when the prompt names a mountain ("a
   deer in front of a mountain lake"); "mountain goat / lion / bike" do not count. Streets with big things keep the
   facades at 16 m (was 9). Sheet out/night/render3d/r9g_ab_sheet.png
+## night round 6 (scene lane): peeking from behind, toppers on small hosts, fresh-prompt sheet
+- stage.py _peek_behind (knob stage=0): "a fox peeking out from behind a tree", "a cat hiding behind a fence" -> the
+  peeker stands a hair behind the cover's base line at its edge (drawn first, partly hidden), turned to the open side.
+- toppers keep their own size on a small host (a bell on a post was a crumb) and snap to the host's DRAWN top; snap_top
+  prefers the centre column (a thin post / mast: the side columns only hit its base plate).
+- fed animals are a bit bigger (.26 of the feeder: chickens read as chickens).
+- an attached thing is ordered just behind its host in depth (3D places instances in depth order: the teddy in a jar
+  was placed before its jar and landed far away, invisible).
+- fresh 16-prompt sheet (never tuned on): out/night/scene/r7_px.png r7_3d.png - windmill flag, harbour boat flag, toy
+  shop front with TOYS, lantern from a cherry tree at night, eagle in a pine, poppy field rows, teddy in a jar, frog
+  driving a car, family of ducks better; raccoon/trash can, wolves facing, parrot on shoulder unchanged.
+## night round 7 (scene lane): doors in walls, waddling ducks
+- attach.py (knob walldoor=0): a door in a room stands IN the back wall (sill just in front of the wall line, ~.8 of
+  the wall height, drawn first, beside the subject) instead of a slab on the rug; "a red door with a wreath" -> the
+  wreath hangs on the door (FRONT_ANCHOR door). 3D: placement follows, but the 3D door model is a low gate (render3d).
+- layout (knob landwalk=0): the "sea animal on land -> water" rule leaves animals with a land pose (walking, standing,
+  sitting...) on land ("five ducks waddling in a row" once characters2 gives them the walking pose).
+- tried and dropped: "seen from the sea" -> water place; the water scene puts land subjects on a bank in front, so a
+  volcano got a grass strip instead of sand - not better.
+- full suite on 98fd685 + the duck exemption: 63 passed.
+- critic2 S61/S70/S60/S50: anything "on a (tree / jungle) branch" gets the perch limb (non-animals up to 1.5 m too:
+  "a melting clock on a tree branch"; perch.py also matches a "... branch" word); "a jaguar resting on a jungle branch"
+  (no relation from the parser) -> on the limb; "a firefighter rescuing a kitten from a tree" -> kitten up in the tree,
+  and a tree with no room word moves a defaulted room outdoors; "an otter floating on its back holding a starfish" ->
+  on the water (not in the sky), and "on its back" only means "carried on the back" when the thing is named before it.
+- layout: the night pre/post passes are each wrapped so a rule error can never take a picture down (trace says which).

@@ -236,7 +236,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                     host._held_n = nheld + 1
                     r.x = hand[0] if nheld == 0 else hand[0] - (hand[0] - host.x) * 1.6
                     r.y = hand[1] + (r.h * .06 if r.concept == "umbrella" else r.h * .45)
-                if getattr(r, "attach_kind", None) in ("back", "stuffed") or (
+                if getattr(r, "attach_kind", None) in ("back", "stuffed", "topper") or (
                         host.concept in NATURAL_SUPPORTS and r.rel == "on" and getattr(r, "held_by", None) is None
                         and not getattr(r, "attach_kind", None) and EXP.get("snapsup", "1") != "0"):
                     from .attach import snap_top   # night (scene): sits on the host's DRAWN top, not its box top

@@ -110,6 +110,7 @@ def post(insts, scene, W, H, y0, trace):
                 trace.append("stage: %s floats in the sky scene" % it.concept)
     _fields(insts, scene, W, H, y0, trace)
     _depth(insts, scene, W, H, y0, trace)
+    _peek_behind(insts, scene, W, H, y0, trace)
     acts = scene.get("actions") or []
     by_ent = {}
     for it in insts:
@@ -233,7 +234,7 @@ def _feed(f, birds, insts, W, H, y0, trace):
         if getattr(b, "bound", None) is not None and b.rel == "on":
             continue
         b.pose = None
-        hb = min(max(f.h * .2, H * .07), f.h * .32)
+        hb = min(max(f.h * .26, H * .07), f.h * .34)
         b.w *= hb / max(1e-6, b.h)
         b.h = hb
         # rule: they gather on the ground in a loose fan in front of / beside the feeder, all turned to the feeder
@@ -362,3 +363,37 @@ def _depth(insts, scene, W, H, y0, trace):
                 m.d /= k
             m.haze = min(.5, getattr(m, "haze", 0) + .06)
     trace.append("stage: %d companions staggered in depth (%s)" % (len(order), "arc" if len(order) == 3 else "diagonal"))
+
+
+def _peek_behind(insts, scene, W, H, y0, trace):
+    """rule: "a fox peeking out from behind a tree", "a clown peeking from behind a tree", "a child hiding behind a
+    curtain": the peeker stands just behind the cover, at its edge, half of it hidden, turned out toward the open side"""
+    text = (scene.get("text") or "").lower()
+    m = re.search(r"\b(peek\w*|peer\w*|peep\w*|hid\w*|lurk\w*|spy\w*|watch\w*|look\w*)\s+(?:out\s+)?(?:from\s+)?behind\s+(?:a|an|the|some)?\s*", text)
+    if not m:
+        return
+    ents = scene["entities"]
+    before = [i for i, e in enumerate(ents) if _word_pos(text, e) and _word_pos(text, e)[0] < m.start()]
+    after = [i for i, e in enumerate(ents) if _word_pos(text, e) and _word_pos(text, e)[0] >= m.end() - 1]
+    if not before or not after:
+        return
+    S_ = [it for it in insts if it.ent == before[-1] and hasattr(it, "x")]
+    C_ = [it for it in insts if it.ent == min(after, key=lambda i: _word_pos(text, ents[i])[0]) and hasattr(it, "x")]
+    if len(S_) != 1 or not C_ or S_[0].pose == "flying" or C_[0].pose == "flying":
+        return
+    p, c = S_[0], C_[0]
+    if not (CONCEPTS.get(p.concept, {}).get("animal") or p.concept == "person"):
+        return
+    side = 1 if c.x <= W / 2 else -1          # peek out toward the wider open side of the picture
+    p.bound, p.rel = None, None
+    p.x = c.x + side * (c.w * .5 - p.w * .1)   # about half the peeker shows past the cover's edge
+    p.y = c.y - max(1.0, H * .006)            # a hair behind the cover's base line: drawn first
+    if p.h > c.h * .95:
+        k = c.h * .95 / p.h
+        p.h *= k
+        p.w *= k
+    if getattr(c, "d", 0):
+        p.d = c.d * 1.02
+    p.facing = "right" if side > 0 else "left"
+    p.haze = getattr(c, "haze", 0)
+    trace.append("stage: %s peeks out from behind the %s (%s edge)" % (p.concept, c.concept, "right" if side > 0 else "left"))

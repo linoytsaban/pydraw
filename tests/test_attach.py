@@ -196,6 +196,23 @@ def test_round5_perch_on_subject_indoor_lamp_peek():
     assert sc["place"] not in ("field", "park")
     sc, insts, tr = _lay("a tall giraffe peeking into a second floor window")
     assert sc["place"] == "field" and any(i.concept == "house" for i in insts)
+    sc, insts, tr = _lay("a fox peeking out from behind a tree")
+    fox, tree = _by(insts, lambda i: i.concept == "fox"), _by(insts, lambda i: i.concept == "tree")
+    assert fox.y < tree.y and fox.d > tree.d and abs(fox.x - tree.x) < tree.w * .6
+    sc, insts, tr = _lay("a cracked old bell on a wooden post")
+    bell = _by(insts, lambda i: i.concept == "bell")
+    assert bell.h > bell.bound.h * .2
+    sc, insts, tr = _lay("a dog waiting by the door")
+    door, dog = _by(insts, lambda i: i.concept == "door"), _by(insts, lambda i: i.concept == "dog")
+    assert door.y < dog.y and door.d > dog.d   # in the back wall, behind the dog
+    sc, insts, tr = _lay("a melting clock on a tree branch")
+    assert any(getattr(i, "perch", False) for i in insts)
+    sc, insts, tr = _lay("a jaguar resting on a jungle branch")
+    assert any(getattr(i, "perch", False) for i in insts)
+    sc, insts, tr = _lay("a firefighter rescuing a kitten from a tree")
+    assert sc["place"] not in ("room", "kitchen") and _by(insts, lambda i: i.concept == "cat").limb
+    sc, insts, tr = _lay("an otter floating on its back holding a starfish")
+    assert sc["place"] == "water" and _by(insts, lambda i: i.concept == "otter").pose != "flying"
     for p in ("a pirate flying over a dragon in autumn", "a dragon jumping over a cake in the clouds",
               "a family of rabbits flying over a cloud in a kitchen"):   # crash sweep (critic)
         _lay(p)
