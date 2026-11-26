@@ -610,3 +610,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - afterrain (mood._after_rain_hint + atmos.after_rain): "after the rain / storm / shower" = no falling rain, no storm
   sky or rough sea, a rainbow by day after a storm, darker wet ground with flat puddles holding the sky (critic3 L75).
   Sheet g_ar.png.
+- bareseason (mood._bare_season_hint): a prompt that is only a season / weather word picks the setting that shows it:
+  autumn -> autumn woods, winter -> snowfield, spring -> park, summer -> beach, rain -> rainy street, fog -> forest.
+  Sheet g_bs.png.

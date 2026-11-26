@@ -501,6 +501,31 @@ def _night_hint(scene, text, trace):
     trace.append("mood: a moon / stars in the prompt -> night")
 
 
+BARE_PLACE = {"autumn": "forest", "fall": "forest", "winter": "snow", "snow": "snow", "spring": "park", "summer": "beach",
+              "rain": "street", "rainy": "street", "night": "field", "fog": "forest", "mist": "field"}
+
+
+def _bare_season_hint(scene, text, trace):
+    """rule (night pixel2, bareseason): a prompt that is only a season / weather word ("autumn", "winter", "rain") with
+    nothing to draw gets the setting that shows it best - autumn woods, a snowfield, a park in spring, a summer beach,
+    a rainy street - instead of an empty generic meadow (critic3 round 17)"""
+    from .pixelcraft import on
+    if not on("bareseason") or not on("atmos") or scene.get("entities") or scene.get("place"):
+        return
+    toks = [t for t in re.findall(r"[a-z]+", text.lower()) if t not in ("a", "an", "the", "in", "at", "of", "day", "time")]
+    if len(toks) > 2:
+        return
+    for t in toks:
+        if t in BARE_PLACE:
+            scene["place"] = BARE_PLACE[t]
+            if t in ("autumn", "fall") and not scene.get("season"):
+                scene["season"] = "autumn"
+            if t == "spring" and not scene.get("season"):
+                scene["season"] = "spring"
+            trace.append("mood: bare '%s' -> %s" % (t, scene["place"]))
+            return
+
+
 def _after_rain_hint(scene, text, trace):
     """rule (night pixel2, afterrain): "after the rain / after the storm" is the clearing, not the rain - no falling
     rain, a rainbow by day after a storm, and the ground wet with puddles holding the sky (atmos.after_rain)"""
@@ -677,6 +702,7 @@ def apply(scene, text, trace, renderer="pixel"):
     _burn_hint(scene, text, trace)
     _frozen_hint(scene, text, trace)
     _after_rain_hint(scene, text, trace)
+    _bare_season_hint(scene, text, trace)
     if re.search(r"\b(spray[- ]?paint\w*|tags|tagged|graffit\w*|street art|murals?)\b", text.lower()):
         from .pixelcraft import on as _on2
         for e in scene.get("entities") or ():
