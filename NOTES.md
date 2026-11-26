@@ -495,3 +495,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   night; was a little lit house), throne (gilded high back, red cushion, dais; ready - the parser currently turns
   "sitting on a throne in a great hall" into place=throne room + a "great hall" building entity, language).
 - sheet: out/night/render3d/rooms2_ab_sheet.png
+- (round 6e) point-light soft shadows (light._shadow_dirs: lamps, windows, fires at night) run in the compiled kernel
+  (runtime.c pd_shadow_dirs, same loop). Images equal except a lamp scene (max 15 levels on 0.2% of pixels: float
+  order); the gain is small (night scenes with lights, ~1 s).

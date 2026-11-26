@@ -155,6 +155,7 @@ def _build(src):
     lib.pd_ambient_occ.argtypes = [V, I, V, V, D, D, V]
     lib.pd_part_index.argtypes = [V, I, I, V, V, V]
     lib.pd_sim_set.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, V, V, D, D, D, V, V, V, V, V]
+    lib.pd_shadow_dirs.argtypes = [V, I, V, V, V, D, D, I, D, V]
     lib.pd_gi.argtypes = [V, I, V, V, V, I, V, V, V, V, V, V, V, D, D, I, I, V, I, V]
     _LIBS[h] = lib
     return lib, h, dt
@@ -441,6 +442,13 @@ class CompiledScene:
         out = np.empty(len(P))
         self.lib.pd_soft_shadow(self.Sp, len(P), _ptr(P), _ptr(_f64c(L)), float(tmax), float(scl), float(k), int(steps),
                                 float(margin), float(grow), _ptr(out))
+        return out
+
+    def shadow_dirs(self, P, Ld, tmax, scl, k, steps, margin):
+        self.set_skip()
+        P, Ld, tm = _f64c(P), _f64c(Ld), _f64c(np.broadcast_to(tmax, (len(P),)))
+        out = np.empty(len(P))
+        self.lib.pd_shadow_dirs(self.Sp, len(P), _ptr(P), _ptr(Ld), _ptr(tm), float(scl), float(k), int(steps), float(margin), _ptr(out))
         return out
 
     def part_index(self, k, P):

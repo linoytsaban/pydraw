@@ -396,6 +396,26 @@ void pd_soft_shadow(const Scene *S, int64_t n, const double *P, const double *L,
     }
 }
 
+/* night wave: light.py _shadow_dirs (soft shadow toward a point light, per-point direction and length) */
+void pd_shadow_dirs(const Scene *S, int64_t n, const double *P, const double *Ld, const double *tmax, double scl, double k,
+                    int64_t steps, double margin, double *out) {
+    #pragma omp parallel for schedule(dynamic, 64) if(n > 512)
+    for (int64_t i = 0; i < n; i++) {
+        double px = P[3 * i], py = P[3 * i + 1], pz = P[3 * i + 2];
+        const double *L = Ld + 3 * i;
+        double res = 1, t = .03 * scl;
+        int active = t < tmax[i];
+        for (int64_t s = 0; s < steps && active; s++) {
+            double d = scene_dist1(S, px + L[0] * t, py + L[1] * t, pz + L[2] * t, NULL, margin, NULL);
+            double r = pd_min(res, pd_clip(k * d / t, 0, 1));
+            res = r;
+            t = t + pd_clip(d, .01 * scl, .3 * scl);
+            active = (t < tmax[i]) && (r > .003);
+        }
+        out[i] = pow(res, 1.5);
+    }
+}
+
 void pd_ambient_occ(const Scene *S, int64_t n, const double *P, const double *N, double scale, double margin, double *out) {
     #pragma omp parallel for schedule(dynamic, 256) if(n > 1024)
     for (int64_t i = 0; i < n; i++) {

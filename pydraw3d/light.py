@@ -329,6 +329,10 @@ def find_lights(objs, max_lights=4):
 
 def _shadow_dirs(scene, P, Ld, tmax, scl, k=8.0, steps=36):
     """soft shadow along per-point directions (towards a point light), stopping at the light"""
+    from . import _ck, _COMPILE
+    ck = _ck(scene) if _COMPILE[0] else None
+    if ck is not None:   # night wave: the same loop in the compiled kernel
+        return ck.shadow_dirs(P, Ld, tmax, scl, k, steps, .4)
     n = len(P)
     res = np.ones(n)
     t = np.full(n, .03 * scl)
