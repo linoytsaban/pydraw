@@ -1597,3 +1597,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   q48a.png + q48b.png (critic5's QUALITY set, not tuned on; looked at after the rules were written).
 - weak: the cast does not grow for 3 wide-spread animals; interiors with wall-hung subjects (cat on a windowsill) untouched;
   wide shots of houses leave an empty foreground; no value-contrast term yet (needs a preview render).
+## wave 13, director lane, round 2: copies recede, framed on a creature under a big thing, shot variety
+- stagger now also takes 2-6 copies of one thing incl. scenery ("four trees on a hill", "a row of houses", "two
+  sailboats"): the row recedes in depth from the subject (1 / .8 / .72 / .64) or zig-zags for 3+; copies keep a gap.
+- herounder (knob herounder): a creature under / by a big thing (a fox next to a pine) whose box is < .42 H -> the camera
+  frames the creature at ~.5 H, the tree's crown may leave the frame.
+- hero: a lone standing person is an American shot on 2 seeds in 3 and a big full figure (.84 H, feet in) on the third, so
+  people are not one template.
+- medium push-back only when the subject is its group's root (a cat next to a fireplace shrank).
+- sheets: out/wave13_director/ab10.png (copies), ab11.png (under / by), ab8.png (mixed 12), seeds.png (4 seeds of a person).

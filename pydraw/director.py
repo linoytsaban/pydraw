@@ -237,10 +237,11 @@ def _lineup(groups, subj, W, H, y0):
             continue
         if getattr(r, "attach_kind", None) or getattr(r, "perch", False) or getattr(r, "stagger", False):
             return None   # staged by another rule (attach / perch / two-row split): leave it
-        if r.info.get("row") == "back" or float(r.info.get("height", 1) or 1) > 2.6:
-            return None   # scenery (a tree, a house) is placed by the layout; only creatures and things step back
         gs.append((r, g))
-    if not (2 <= len(gs) <= 4):
+    same = len({r.ent for r, g in gs}) == 1
+    if any(r.info.get("row") == "back" or float(r.info.get("height", 1) or 1) > 2.6 for r, g in gs) and not same:
+        return None   # scenery (a tree, a house) beside other things is placed by the layout; copies of it may stagger
+    if not (2 <= len(gs) <= (6 if same else 4)):
         return None
     ys = [r.y for r, _ in gs]
     if max(ys) - min(ys) > H * .12:
@@ -347,6 +348,17 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
         and not (subj.attrs or {}).get("chibi") and all(it is subj or getattr(it, "held_by", None) is not None
                                                         or getattr(it, "worn_by", None) is not None for it in g)
     full = False
+    alive = subj.info.get("animal") or subj.concept == "person"
+    if alive and r is not subj and (r.info.get("row") == "back" or float(r.info.get("height", 1) or 1) > 2.6) \
+            and subj.h < H * .42 and on("herounder"):
+        # rule: a creature under / by a big thing (a girl reading under an oak) - the camera frames the creature, the
+        # tree's crown may leave the top of the frame (the creature was a 30 px figure under a full-frame tree)
+        k = min(H * .5 / subj.h, 2.0)
+        if k > 1.05:
+            for it in g:
+                _xf(it, k, subj.x, gy1)
+            trace.append("director: framed on the %s under / by the %s (x%.2f)" % (subj.concept, r.concept, k))
+        return
     if standing_person:
         # rule: not one template - most seeds cut at the shins, some show the full figure big (feet on the ground)
         import zlib
