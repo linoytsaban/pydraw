@@ -613,3 +613,9 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - bareseason (mood._bare_season_hint): a prompt that is only a season / weather word picks the setting that shows it:
   autumn -> autumn woods, winter -> snowfield, spring -> park, summer -> beach, rain -> rainy street, fog -> forest.
   Sheet g_bs.png.
+## night pixel2 summary (second pixel shift, master e306063 -> branch worktree-agent-a768a8fdda089789e)
+- every new rule is pixel-only, keyword- or situation-gated, with its own PYDRAW_EXP knob (atmos=0 still disables all
+  of atmos.py; varytext=0 / barelight=0 restore the old seed-only variation).
+- crash sweeps (critic tool, my copy at 2 workers): 270ea9a 2/200, 18b3e87 5/250 - all the known layout.py:735
+  flyer-over-host crash that scene fixed on its branch / master; none from pixel code.
+- gates per commit: parse 612/613 (known book pile), test_mood; test_render on 345fe63, af5d74d, 5036640 (all passed).
