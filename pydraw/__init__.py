@@ -63,6 +63,7 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
         scene["framing"] = "close"   # rule: pop art is a bold single-subject print
     if pstyle == "silhouette" and scene["time"] == "day":
         scene["time"] = "sunset"   # rule: silhouettes read best against a sunset sky
+    scene["_director"] = {"seed": seed}   # wave 13: the 2D director frames the shot (pydraw/director.py); 3D has its own camera
     renderer = style
     if pstyle in styles.SMOOTH_STYLES:
         renderer = "smooth"

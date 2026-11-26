@@ -135,6 +135,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                     v = l + (p[i] - l) * (1 - .35 * k)
                     p[i] = v + (hc[i] - v) * .18 * k
     features(cv, ctx, scene, rng, trace)
+    from .planes import midplane as _midplane   # wave 13 (director): small hazed bushes / rocks between subject and horizon
+    _midplane(cv, ctx, scene, insts, trace)
     concepts_used = {it.concept for it in insts}
     ctx.deco_flowers = scene["place"] == "field" and "flower" not in concepts_used and scene["time"] != "night" and not scene.get("sparse")
     riders = [it for it in insts if it.rel == "on" and it.pose != "flying"]
@@ -320,6 +322,8 @@ def finish(cv, ctx, scene, rng, insts, trace):
                 col = L.ground(rng.choice([(250, 245, 250), (252, 216, 70), (238, 120, 165)]))
                 cv.ellipse(fx, fy, .7 * u, .7 * u, col)
             trace.append("compose: decorative flowers (flower not in prompt)")
+    from .planes import foreground as _fgplane   # wave 13 (director): the nearest plane (grass / reeds / a branch)
+    _fgplane(cv, ctx, scene, insts, trace)
     weather(cv, ctx, scene, rng, trace)
     if EXP.get("grade", "1") == "1":
         # rule: colour grade (warm highlights, cool shadows; +0.13 judge aesthetic), except on objects whose

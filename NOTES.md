@@ -1574,3 +1574,26 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - wornfix also turns a thing held in an animal's mouth to the side the animal finally faces ("a dog bringing a stick
   to its owner": the holding pass ran before the dog turned to its owner, the stick was behind its tail).
 - sheet: /home/ubuntu/pydraw/out/night/characters3/r5/r4a.png (knobs off | on), r5/foxc.png.
+## wave 13, director lane, round 1: shot, camera moves in on lone subjects, depth staging, thirds, depth planes
+- pydraw/director.py (hook at the end of layout(); 2D only: plot() sets scene["_director"], 3D keeps pydraw3d/camera.py):
+  - shot (knob shot): wide for landscape-scale subjects outdoors (lighthouse / castle / house >= 4 m) and a boat at sea; the
+    subject steps back to ~.42-.52 H. Close-up / camera words / mood camera, tabletop, studio, sky, space untouched.
+  - hero (knob hero): a lone subject IS the picture. A lone standing person (with what it holds / wears) gets an American
+    shot: head at .08 H, frame cut at the shins (a full figure at .5-.6 H was a 40 px stick - critic5's #1 template tell).
+    A lone animal / thing (with its seat / rider / held things) fills ~.68 H, <= .66 W for side views (lead room), <= .8 W
+    otherwise. hero2: a cast of 2-3 creatures closes up and grows to ~.58 H. Skipped for lonely / tiny / far moods.
+  - stagger (knob stagger): 2-4 unrelated creatures / small things on one ground line -> the subject in front, the others a
+    step back (x.72-.8 about the horizon) overlapping 16% (copies keep a gap: counting), zig-zag for 3+. Trees / houses never.
+  - thirds (knob thirds): candidates (centre / left third / right third x depth push x stagger pattern) scored by rules on
+    the boxes (crop, headroom, centre of interest on a third, lead room x3, tangents with frame / each other / horizon through
+    the head, overlap > 30% (12% for copies), mass balance, thumbnail readability); best kept. Pure arithmetic.
+  - horizon (knob horizon): an outdoor horizon through the subject's head band moves just above the head or below the chin.
+- pydraw/planes.py (hooks in compose): midplane (knob midplane): 2-3 small bushes / rocks between subject and horizon,
+  perspective-sized, slightly hazed, drawn before the objects (overlap = depth); not at night / fog, never when the prompt
+  names bushes / rocks. foreground (knob fgframe): a dark, cool clump of grass / reeds / dune grass / dry grass at the
+  open bottom corner (one lit blade band), never over an object or the sun; wide shots 5 seeds in 6, others 1 in 3 (critic5:
+  not a new template). Its pixels join ctx.near_bg. The top-corner branch is off (fgbranch=1): it read as a dark cloud.
+- sheets (L = director=0, R = on, 192 tiles): out/wave13_director/ab7.png (16 people / animals), ab7b.png (16 mixed),
+  q48a.png + q48b.png (critic5's QUALITY set, not tuned on; looked at after the rules were written).
+- weak: the cast does not grow for 3 wide-spread animals; interiors with wall-hung subjects (cat on a windowsill) untouched;
+  wide shots of houses leave an empty foreground; no value-contrast term yet (needs a preview render).
