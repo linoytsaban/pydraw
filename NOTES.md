@@ -1727,3 +1727,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - a river / stream / creek in a canyon runs along the floor to the vanishing point between the walls, narrow far and
   wide near, sandy banks, ripple dashes; the generic winding river (which crossed the sand ignoring the walls) is
   skipped for it. Sheet: out/wave13_world/z20.png (4 canyon prompts, off | on).
+## wave 13 world, round 9: critic5's r3-r6 review acted on (dressing variety, shop layouts, shopkeeper, hams)
+- dress: a seeded menu per room kind (living: pictures / big painting / shelf / plant / clock / round mirror; bedroom;
+  kitchen: shelf of jars / hanging pans / clock / plant; office; bathroom: mirror + shelf / plant), one to three items,
+  counts, sides and shelf goods vary by seed - the same 2 frames + shelf + plant were in every room.
+- shops: the window is on the sun side or in the middle with shelves on both sides (seeded); the counter side varies;
+  a shopkeeper (keeper=0) stands behind the counter when the prompt names no person: apron over a shirt, head with
+  hair and eye pixels, lit on the sun side; butcher's hams hang from hooks as cured teardrops with a bone end and a
+  fat rind (they read as red apples).

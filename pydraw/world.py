@@ -1135,18 +1135,22 @@ def _good(cv, kind, x, yb, sz, k, G, keep, sun_right):
     sx = 1 if sun_right else -1
     if kind.startswith("concept:"):
         return _mini(cv, kind.split(":", 1)[1], x, yb, sz * .9, k, keep) + 1
-    if kind == "meat":   # hams / sausages hanging in a row: a red oval with a pale fat edge and a bone tip
-        r = sz * .3
-        for dy in range(-int(r * 1.6), 1):
-            for dx in range(-int(r) - 1, int(r) + 2):
-                if (dx / max(1, r)) ** 2 + ((dy + r * .8) / max(1, r * .8)) ** 2 > 1:
-                    continue
-                c = (176, 62, 58) if dx * sx <= r * .3 else (206, 96, 84)
-                if abs(dx) > r * .7:
-                    c = (236, 206, 190)
-                _put(cv, yb + dy, x + dx, G(c), keep)
-        for q in range(int(r * .8)):
-            _put(cv, yb - r * 1.6 - q, x, G((240, 232, 220)), keep)
+    if kind == "meat":   # a ham hung from a hook: a teardrop (narrow bone end on top, round bottom), cured brown-red
+        r = sz * .26
+        top = yb - sz * .95
+        for q in range(int(sz * .12) + 1):
+            _put(cv, top + q, x, G((120, 120, 126)), keep)          # the hook
+        for q in range(int(sz * .14)):
+            _put(cv, top + sz * .12 + q, x, G((240, 230, 214)), keep)   # the bone end
+        h0, h1 = top + sz * .25, yb
+        for y in range(int(h0), int(h1)):
+            t = (y - h0) / max(1, h1 - h0)
+            half = r * (math.sin(min(1.0, t * 1.25) * math.pi / 2) if t < .8 else math.sqrt(max(0.0, 1 - ((t - .8) / .2) ** 2)))
+            for dx in range(-int(half), int(half) + 1):
+                c = (150, 66, 46) if dx * sx < half * .2 else (184, 96, 66)
+                if abs(dx) >= int(half) and half > 1.5:
+                    c = (226, 196, 170)                             # the fat rind
+                _put(cv, y, x + dx, G(c), keep)
         return r * 2 + 2
     if kind == "boxes":
         c = [(176, 136, 96), (150, 120, 90), (196, 170, 130), (130, 110, 100)][k % 4]
@@ -1277,6 +1281,38 @@ def _good(cv, kind, x, yb, sz, k, G, keep, sun_right):
     return sz * .5
 
 
+def _keeper(cv, x, ytop, H, u, rng, keep, sun_right, k_):
+    """a shopkeeper's upper body standing behind the counter: apron over a shirt, arms at the sides, a round head
+    with hair, two eye pixels; lit on the sun side"""
+    skin = rng.choice([(236, 196, 160), (200, 150, 110), (150, 100, 70), (226, 180, 140)])
+    shirt = rng.choice([(200, 70, 60), (70, 110, 170), (90, 140, 90), (230, 226, 216)])
+    apron = (240, 236, 226)
+    hair = rng.choice([(60, 40, 30), (120, 80, 40), (200, 190, 170), (30, 26, 24)])
+    sx = 1 if sun_right else -1
+    th, tw = H * .16, H * .1
+    S = lambda c: _sc(c, k_)
+    for y in range(int(ytop - th), int(ytop) + 1):
+        f = (y - (ytop - th)) / th
+        half = tw / 2 * (.75 + .25 * f)
+        for dx in range(-int(half), int(half) + 1):
+            c = apron if abs(dx) < half * .55 and f > .25 else shirt
+            if dx * sx > half * .45:
+                c = _mix(c, (255, 248, 232), .2)
+            elif dx * sx < -half * .5:
+                c = _sc(c, .8)
+            _put(cv, y, x + dx, S(c), keep)
+    hr = H * .042
+    hy = ytop - th - hr * .9
+    for dy in range(-int(hr) - 1, int(hr) + 2):
+        for dx in range(-int(hr) - 1, int(hr) + 2):
+            if dx * dx + dy * dy > hr * hr:
+                continue
+            c = hair if dy < -hr * .3 else skin if dx * sx > -hr * .4 else _sc(skin, .82)
+            _put(cv, hy + dy, x + dx, S(c), keep)
+    for e in (-1, 1):
+        _put(cv, hy, x + e * hr * .4, S((40, 30, 30)), keep)
+
+
 def shop(cv, ctx, scene, rng, trace):
     """rule (settings2, shop): a shop / studio interior = its back wall lined with shelf units FULL of its goods
     (loaves at a bakery, jars at a sweet shop, canvases at an art studio ...), a shop window on the sun side, a
@@ -1302,11 +1338,16 @@ def shop(cv, ctx, scene, rng, trace):
     _rectp(cv, 0, 0, W, y0 + 1, _sc(wallc, k_))
     _rectp(cv, 0, y0 - 3 * u, W, y0 + 1, _sc(wallc, k_ * .82))          # skirting
     # window on the sun side, shelves elsewhere
-    ww = W * .26
-    wx = W * (.66 if sun_right else .08)
+    # rule (critic5: shops shared one layout): the window is on the sun side or in the middle (shelves both sides)
+    centre = rng.random() < .4 and kind != "artstudio"
+    ww = W * (.26 if not centre else .22)
+    wx = W * (.39 if centre else .66 if sun_right else .08)
     window(cv, ctx, scene, k_, wx, y0 * .16, ww, y0 * .56)
     wood = (132, 88, 56) if kind != "artstudio" else (170, 150, 120)
-    shelf_x = [(W * .04, wx - W * .05)] if sun_right else [(wx + ww + W * .05, W * .96)]
+    if centre:
+        shelf_x = [(W * .04, wx - W * .05), (wx + ww + W * .05, W * .96)]
+    else:
+        shelf_x = [(W * .04, wx - W * .05)] if sun_right else [(wx + ww + W * .05, W * .96)]
     if kind == "artstudio":
         shelf_x = []
         # canvases hung all over the wall and leaning against it
@@ -1348,7 +1389,10 @@ def shop(cv, ctx, scene, rng, trace):
     if kind not in ("artstudio",):
         cy = y0 + (H - y0) * .58   # in front of the shelves, reading as a counter (not a wainscot)
         ch = (H - y0) * .26
-        cx0, cx1 = (W * .02, W * .55) if sun_right else (W * .45, W * .98)
+        cx0, cx1 = (W * .02, W * .55) if (sun_right != (rng.random() < .35)) else (W * .45, W * .98)
+        if not any(e["concept"] == "person" for e in scene.get("entities", [])) and on("keeper"):
+            # rule (critic5): a shopkeeper stands behind the counter (upper body above it) - a set becomes a picture
+            _keeper(cv, (cx0 + cx1) / 2 + rng.uniform(-.1, .1) * W, cy - ch, H, u, rng, keep, sun_right, k_)
         top_c = (190, 150, 110) if kind != "candy" else (240, 236, 230)
         _rectp(cv, cx0, cy - ch, cx1, cy, _sc(wood, k_))
         for bx in range(int(cx0), int(cx1), max(4, int(5 * u))):
@@ -1829,8 +1873,32 @@ def dress_room(cv, ctx, scene, rng, trace, kind, win):
     if fx1 - fx0 < W * .18:
         return
     added = []
-    if kind in ("living", "bedroom") and not has("picture frame", "painting", "poster", "picture", "paintings"):
-        n = 2 if fx1 - fx0 > W * .34 else 1
+    # rule (critic5: not one kit in every room): a seeded menu per room kind - one to three items, counts and sides vary
+    menu = {"living": ["pics", "shelf", "plant", "clock", "bigpic", "mirror"], "bedroom": ["pics", "shelf", "plant", "mirror", "bigpic"],
+            "kitchen": ["shelf", "pans", "clock", "plant"], "office": ["clock", "shelf", "plant", "pics"],
+            "bathroom": ["mirror", "shelf", "plant"]}.get(kind, ["pics", "shelf", "plant"])
+    menu = [m for m in menu if not (
+        (m in ("pics", "bigpic") and has("picture frame", "painting", "poster", "picture", "paintings")) or
+        (m == "shelf" and has("bookshelf", "shelf", "shelves", "bookcase")) or (m == "plant" and has("potted plant", "plant", "plants"))
+        or (m == "clock" and has("clock")) or (m == "mirror" and has("mirror")))]
+    if "pics" in menu and "bigpic" in menu:
+        menu.remove("bigpic" if rng.random() < .6 else "pics")
+    items = set(rng.sample(menu, min(len(menu), rng.choice((1, 2, 2, 3))))) if menu else set()
+    if kind == "bathroom" and "mirror" in menu:
+        items.add("mirror")
+    if "bigpic" in items:
+        pw_, ph_ = min(W * .26, (fx1 - fx0) * .7), y0 * .3
+        cx, top = (fx0 + fx1) / 2 + rng.uniform(-1, 1) * W * .04, y0 * .14
+        _rectp(cv, cx - pw_ / 2, top, cx + pw_ / 2, top + ph_, G((176, 140, 70)))
+        b = max(2, int(1.5 * u))
+        sky = [(120, 170, 220), (240, 170, 110), (60, 80, 130)][rng.randrange(3)]
+        _rectp(cv, cx - pw_ / 2 + b, top + b, cx + pw_ / 2 - b, top + ph_ * .55, G(sky))
+        _rectp(cv, cx - pw_ / 2 + b, top + ph_ * .55, cx + pw_ / 2 - b, top + ph_ - b, G((80, 130, 80)))
+        for q in range(int(pw_ * .5)):   # a distant hill line in the painting
+            _put(cv, top + ph_ * .55 - math.sin(q / max(1, pw_ * .5) * math.pi) * ph_ * .15, cx - pw_ * .3 + q, G((90, 120, 90)), keep)
+        added.append("a big painting")
+    if kind in ("living", "bedroom", "office") and "pics" in items:
+        n = rng.choice((1, 2, 3)) if fx1 - fx0 > W * .34 else 1
         for j in range(n):
             pw_, ph_ = W * rng.uniform(.1, .14), y0 * rng.uniform(.18, .26)
             cx = fx0 + (fx1 - fx0) * ((j + .5) / n) + rng.uniform(-1, 1) * u
@@ -1846,35 +1914,58 @@ def dress_room(cv, ctx, scene, rng, trace, kind, win):
             for xx in range(int(cx - pw_ / 2), int(cx + pw_ / 2) + 1):   # its shadow on the wall
                 _put(cv, top + ph_, xx + (1 if sun_right else -1) * -1, G(_sc(tuple(cv.px[min(H - 1, int(top + ph_) + 2)][min(W - 1, max(0, xx))]), .82)), keep)
         added.append("%d framed picture%s" % (n, "s" if n > 1 else ""))
-    if not has("bookshelf", "shelf", "shelves", "bookcase"):
+    if "shelf" in items:
         sw = min(W * .22, (fx1 - fx0) * .6)
-        sx0 = fx0 + (fx1 - fx0 - sw) * (.9 if kind != "kitchen" else .5)
+        sx0 = fx0 + (fx1 - fx0 - sw) * rng.choice((.1, .5, .9))
         sy = y0 * (.56 if kind in ("living", "bedroom") else .3)
         wood = (140, 96, 62)
         _rectp(cv, sx0, sy, sx0 + sw, sy + max(2, 1.3 * u), G(wood))
         _rectp(cv, sx0, sy + max(2, 1.3 * u), sx0 + sw, sy + max(3, 2 * u), G(_sc(wood, .6)))
         x = sx0 + 1.5 * u
-        goods = "jars" if kind == "kitchen" else "bottles" if kind == "bathroom" else "books"
+        goods = "jars" if kind == "kitchen" else "bottles" if kind == "bathroom" else rng.choice(("books", "books", "pots"))
         k = 0
         while x < sx0 + sw * (.68 if goods == "books" else .95):
             w = _good(cv, goods, x + 1, sy - 1, y0 * .12, k, G, keep, sun_right)
             x += max(1.0, w) + (1 if goods == "books" else 2)
             k += 1
-        if goods == "books":
+        if goods == "books" and rng.random() < .7:
             _plant(cv, sx0 + sw * .84, sy - 1, y0 * .16, keep, sun_right, G)
         added.append("a wall shelf of " + goods)
-    if kind in ("living", "bedroom", "office") and not has("potted plant", "plant", "plants"):
-        px_ = W * (.05 if wx + ww / 2 > W / 2 else .95)
-        _plant(cv, px_, y0 + (H - y0) * .1, H * .28, keep, sun_right, G)
+    if "plant" in items:
+        px_ = W * (.05 if (wx + ww / 2 > W / 2) != (rng.random() < .3) else .95)
+        _plant(cv, px_, y0 + (H - y0) * .1, H * rng.uniform(.2, .3), keep, sun_right, G)
         added.append("a corner plant")
-    if kind == "bathroom" and not has("mirror"):
+    if "mirror" in items and kind != "bathroom":
+        mx, my, r = fx0 + (fx1 - fx0) * rng.uniform(.3, .7), y0 * .3, W * .055
+        for dy in range(-int(r * 1.2), int(r * 1.2) + 1):
+            for dx in range(-int(r), int(r) + 1):
+                d = (dx / r) ** 2 + (dy / (r * 1.2)) ** 2
+                if d <= 1:
+                    c = (176, 140, 70) if d > .78 else (196, 222, 232) if (dx - dy) < r * .5 else (226, 240, 246)
+                    _put(cv, my + dy, mx + dx, G(c), keep)
+        added.append("a round mirror")
+    if "pans" in items:
+        rx0 = fx0 + (fx1 - fx0) * rng.uniform(.1, .4)
+        ry = y0 * .22
+        for q in range(int(W * .18)):
+            _put(cv, ry, rx0 + q, G((90, 80, 74)), keep)
+        for j in range(3):
+            cx, r = rx0 + W * .03 + j * W * .06, W * (.018 + .006 * j)
+            for q in range(int(2 * u)):
+                _put(cv, ry + 1 + q, cx, G((90, 80, 74)), keep)
+            for dy in range(-int(r), int(r) + 1):
+                for dx in range(-int(r), int(r) + 1):
+                    if dx * dx + dy * dy <= r * r:
+                        _put(cv, ry + 2 * u + r + dy, cx + dx, G((186, 110, 70) if (dx * (1 if sun_right else -1) - dy) < r * .4 else (226, 160, 110)), keep)
+        added.append("hanging pans")
+    if kind == "bathroom" and "mirror" in items:
         mx = (fx0 + fx1) / 2
         _rectp(cv, mx - W * .07, y0 * .2, mx + W * .07, y0 * .52, G((200, 200, 196)))
         _rectp(cv, mx - W * .065 + 1, y0 * .2 + 2, mx + W * .065 - 1, y0 * .52 - 2, G((196, 222, 232)))
         _put(cv, y0 * .27, mx + W * .03, G((250, 252, 255)), keep)
         added.append("a mirror")
-    if kind == "office" and not has("clock"):
-        cx, cy, r = (fx0 + fx1) / 2, y0 * .25, W * .04
+    if "clock" in items:
+        cx, cy, r = fx0 + (fx1 - fx0) * rng.uniform(.25, .75), y0 * .25, W * .04
         for dy in range(-int(r), int(r) + 1):
             for dx in range(-int(r), int(r) + 1):
                 d = math.hypot(dx, dy)
