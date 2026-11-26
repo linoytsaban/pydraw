@@ -265,8 +265,15 @@ def normals(scene, P, eps):
     return n / np.maximum(S.length(n)[:, None], 1e-9)
 
 
+SH_FIT = [True]   # night wave knob shfit=0
+
+
 def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
     steps = _STEPS.get("shadow", steps)
+    # night wave rule: with the compiled kernel, shadow rays evaluate objects exactly within 1.5 x their scale (the
+    # pre-accel value); the .4 speed margin answered them with bounding-sphere bounds and drew false penumbra rings
+    # on the table around small objects
+    SHM = max(SHADOW_MARGIN, 1.5) if (_COMPILE[0] and SH_FIT[0] and not _STEPS) else SHADOW_MARGIN
     if ACCEL:
         if LIGHT and getattr(scene, "glassy", None):
             def _sf(sc_, P_, L_, tmax_, scl_, k_, steps_, margin):
@@ -275,11 +282,11 @@ def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
                 if ck_ is not None:
                     return ck_.soft_shadow(P_, L_, tmax_, scl_, k_, steps_, margin)
                 return _accel.soft_shadow(sc_, P_, L_, tmax_, scl_, k_, steps_, margin=margin)
-            return _light.glass_shadow(scene, P, L, tmax, scl, k, steps, SHADOW_MARGIN, _sf)
+            return _light.glass_shadow(scene, P, L, tmax, scl, k, steps, SHM, _sf)
         ck = _ck(scene) if _COMPILE[0] else None
         if ck is not None:
-            return ck.soft_shadow(P, L, tmax, scl, k, steps, SHADOW_MARGIN)
-        return _accel.soft_shadow(scene, P, L, tmax, scl, k, steps, margin=SHADOW_MARGIN)
+            return ck.soft_shadow(P, L, tmax, scl, k, steps, SHM)
+        return _accel.soft_shadow(scene, P, L, tmax, scl, k, steps, margin=SHM)
     # rule: shadow rays step in units of the object scale (not scene depth) so surfaces don't shadow themselves
     res = np.ones(len(P))
     t = np.full(len(P), .08 * scl)
@@ -292,14 +299,25 @@ def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
     return np.clip(res, 0, 1) ** 1.5
 
 
+AO_FIT = [True]   # night wave knob aofit=0
+
+
 def ambient_occ(scene, P, N, scale):
+    mg = AO_MARGIN
+    if AO_FIT[0] and ACCEL and scene.objs:
+        # night wave rule: the AO probes reach .15 x the MEAN subject scale; an object much smaller than the mean (a
+        # lemon beside oranges) answered them with its bounding-sphere bound, and each of the 5 probes drew a
+        # concentric ring on the table around it. The exact-evaluation margin (relative to each object's scale)
+        # now covers the probe reach for the smallest object.
+        mg = max(AO_MARGIN, .2 * float(scale) / max(min(o.scale for o in scene.objs), 1e-6))
+        mg = min(mg, 4.0)
     ck = _ck(scene) if _COMPILE[0] else None
     if ck is not None:
-        return ck.ambient_occ(P, N, scale, AO_MARGIN)
+        return ck.ambient_occ(P, N, scale, mg)
     occ, w = 0.0, 1.0
     for i in range(1, 6):
         h = scale * .03 * i
-        occ = occ + w * np.maximum(h - scene.dist(P + N * h, margin=AO_MARGIN), 0)
+        occ = occ + w * np.maximum(h - scene.dist(P + N * h, margin=mg), 0)
         w *= .7
     return np.clip(1 - 3.0 * occ / scale / .03 / 5, 0, 1)
 
@@ -513,6 +531,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     # It needs gcc; without it every scene quietly falls back to numpy.
     _COMPILE[0] = KX.get("compile", "1") == "1"
     _HYBRID[0] = KX.get("hybrid", "1") == "1"
+    AO_FIT[0] = KX.get("aofit", "1") == "1"
+    SH_FIT[0] = KX.get("shfit", "1") == "1"
     _GI[0] = int(KX.get("gi", 0)) if _COMPILE[0] else 0
     _GI[1] = float(KX.get("giao", 1.0))
     if _COMPILE[0]:

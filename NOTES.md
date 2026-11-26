@@ -435,3 +435,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - a lighthouse at night / dusk sweeps two beams: per pixel, the camera ray's closest approach (up to its hit) to each
   beam axis -> a gaussian shaft widening with distance and fading along it, plus a lamp halo; added in linear light
   before the lens / tone map. Sheet: out/night/render3d/lh_ab_sheet.png (master | now; also shows the sea fix).
+## night wave (render3d) round 4c: no false penumbra / AO rings around small objects (shfit, aofit)
+- the accel speed margins answered shadow rays (.4 x scale) and AO probes (.3 x scale, probes reach .15 x the MEAN
+  subject scale) with bounding-sphere bounds; on a table that drew concentric rings / false penumbras around small
+  objects (pear, lemon). With the compiled kernel evaluation is cheap: shadow margin back to the pre-accel 1.5
+  (shfit=0 off), AO margin scaled so the probes are exact for the smallest object (aofit=0 off).
+- cost +~10% on the 12-prompt bench (64.5 -> 70.9 s, same load); pixel change small (mean |diff| <= 2.4 levels).
+  Sheet: out/night/render3d/shfit_table_sheet.png. A ring right at the pear's / lemon's base remains with exact
+  evaluation too (accel=0): it comes from those models, not from the bounds.
