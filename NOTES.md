@@ -605,3 +605,5 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - sheet: /home/ubuntu/pydraw/out/night/pixel2/s_bare.png (critic3's 16 bare prompts; L = varytext=0,barelight=0).
 - critic3 leftovers: sunrays need the warm sun-disc colour at the sun's centre (a pale skyline in front passed the old
   brightness test); silhouette ground darkens in one flat step (the gradient snapped into two hard bands). g_sr2.png
+- chimney: fires (campfire / bonfire / fireplace / torch / candle) are smoke hosts too - the plume rises from the tip
+  of the flames instead of the flat beige slab (critic3). Sheet g_cf.png.

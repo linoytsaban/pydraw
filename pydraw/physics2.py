@@ -280,7 +280,8 @@ HANDLERS = [h_frost, h_ivy, h_web, h_melt, h_rods, h_crumple, h_reef, h_pour, h_
 
 
 # ------------------------------------------------------------------ pixel-renderer effects
-CHIMNEY_HOSTS = {"house", "cabin", "cottage", "log cabin", "farmhouse", "barn", "hut", "chalet", "lodge", "factory", "bakery"}
+CHIMNEY_HOSTS = {"house", "cabin", "cottage", "log cabin", "farmhouse", "barn", "hut", "chalet", "lodge", "factory", "bakery",
+                 "campfire", "bonfire", "fire", "fire pit", "fireplace", "candle", "torch"}
 
 
 def draw_puffs(cv, ctx, inst, res):

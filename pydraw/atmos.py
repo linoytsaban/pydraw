@@ -1042,6 +1042,10 @@ def chimney_smoke(A, I, cv, ctx, scene, trace, rng):
             topp[x] = np.nonzero(m[:, x])[0].min()
         best, bump = None, 1.5
         wd = max(4, int((x_b - x_a) * .25))
+        if str(getattr(insts[k], "concept", "")) in FIRES or str(getattr(insts[k], "concept", "")) in ("fire", "bonfire"):
+            best = int(round((x_a + x_b) / 2))   # a fire smokes from the tip of its flames
+            topp[best] = y_a + 1
+            cols = []
         for x in cols:
             lo, hi = max(x_a, x - wd), min(x_b, x + wd)
             ring = [topp[j] for j in range(lo, hi + 1) if abs(j - x) > 2 and topp[j] < H]
