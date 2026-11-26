@@ -88,6 +88,7 @@ def safe_min(ev, p, k, n, rmax, tree=None):
 # (runtime.c pd_sim: exact where < M, a lower bound beyond). Knob: PYDRAW3D_EXP=...,simc=0 keeps sim fields in numpy.
 SIMC = ["simc=0" not in _os.environ.get("PYDRAW3D_EXP", "")]
 _SIMREG = {}
+_GRIDS = {}   # content hash -> grid (sim_grid)
 _SIMSEQ = [0]
 
 
@@ -162,6 +163,14 @@ def sim_grid(fn):
     el, ec, er = np.ascontiguousarray(r[0], float), np.asarray(r[1], float), np.asarray(r[2], float)
     fns = r[3] if len(r) > 3 else []
     prm = np.ascontiguousarray(np.asarray(r[4] if len(r) > 4 else (0, 0, 0, 0), float))
+    # rule (speed): the same simulation rebuilt (each search preview makes new field objects) reuses its grid
+    import hashlib
+    ck = hashlib.sha1(kind.encode() + el.tobytes() + np.ascontiguousarray(ec).tobytes() + np.ascontiguousarray(er).tobytes()
+                      + prm.tobytes() + str([getattr(f_, "__code__", None) for f_ in fns]).encode()).hexdigest()
+    hitg = _GRIDS.get(ck)
+    if hitg is not None:
+        fn._simgrid = dict(hitg, fns=fns)
+        return fn._simgrid
     lo0, hi0 = (ec - er[:, None]).min(0), (ec + er[:, None]).max(0)
     ext = float((hi0 - lo0).max())
     h = max(.5 * float(np.median(er)), ext / 160, 1e-6)
@@ -176,19 +185,27 @@ def sim_grid(fn):
     nc = np.maximum(np.ceil((hi - lo) / h).astype(np.int64), 1)
     hd = .5 * h * 3 ** .5
     # cell lists: element i in every cell whose centre is within er + hd + M of its centre
+    # rule (speed): vectorised per group of elements with the same cell-box size (was a python loop per element:
+    # ~0.4 s per field, paid again by every search preview)
+    rr = er + hd + M
+    A = np.maximum(np.floor((ec - rr[:, None] - lo) / h).astype(np.int64), 0)
+    Bx = np.minimum(np.floor((ec + rr[:, None] - lo) / h).astype(np.int64), nc - 1)
+    K = (Bx - A + 1).max(1)
     cells, owners = [], []
-    for i in range(len(ec)):
-        rr = er[i] + hd + M
-        a = np.floor((ec[i] - rr - lo) / h).astype(np.int64)
-        b = np.floor((ec[i] + rr - lo) / h).astype(np.int64)
-        a, b = np.maximum(a, 0), np.minimum(b, nc - 1)
-        ax = [np.arange(a[j], b[j] + 1) for j in range(3)]
-        G3 = np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3)
-        cc = lo + (G3 + .5) * h
-        ok = np.linalg.norm(cc - ec[i], axis=1) - er[i] <= hd + M
-        G3 = G3[ok]
-        cells.append((G3[:, 0] * nc[1] + G3[:, 1]) * nc[2] + G3[:, 2])
-        owners.append(np.full(len(G3), i, np.int64))
+    for k in np.unique(K):
+        ids = np.nonzero(K == k)[0]
+        off = np.stack(np.meshgrid(*[np.arange(k)] * 3, indexing="ij"), -1).reshape(-1, 3)
+        step = max(1, int(3e6 // max(1, len(off))))
+        for c0 in range(0, len(ids), step):
+            ii = ids[c0:c0 + step]
+            G3 = A[ii][:, None, :] + off[None]
+            ok = (G3 <= Bx[ii][:, None, :]).all(-1)
+            cc = lo + (G3 + .5) * h
+            ok &= np.linalg.norm(cc - ec[ii][:, None, :], axis=-1) - er[ii][:, None] <= hd + M
+            w_ = np.nonzero(ok)
+            G = G3[w_]
+            cells.append((G[:, 0] * nc[1] + G[:, 1]) * nc[2] + G[:, 2])
+            owners.append(ii[w_[0]])
     cells = np.concatenate(cells) if cells else np.zeros(0, np.int64)
     owners = np.concatenate(owners) if owners else np.zeros(0, np.int64)
     o = np.argsort(cells, kind="stable")
@@ -211,6 +228,9 @@ def sim_grid(fn):
              nc=np.ascontiguousarray(nc), start=start, items=items, lb=lb, fns=fns, avg=len(items) / max(1, ncell), prm=prm,
              ec=ec, er=er)
     fn._simgrid = g
+    if len(_GRIDS) > 64:
+        _GRIDS.clear()
+    _GRIDS[ck] = g
     return g
 
 

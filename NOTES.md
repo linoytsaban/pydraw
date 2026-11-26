@@ -459,3 +459,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   Own rng, so the scene's other random choices (wall colours) do not move.
 - sheet: out/night/render3d/contents_ab_sheet.png (8 prompts). Not done: the cup model already shows coffee; "a
   glass of milk" has no glass concept (relief of a blue box - language / concepts).
+## night wave (render3d) round 5b: search previews 8x cheaper
+- plot3d(search=True) previews cost 5.6 s each on the ivy sign (only 2 fit the 8 s budget): every preview rebuilt the
+  sim grids (python loop per element, ~0.4 s per field) and the full-size world (1.3 s).
+- sim_grid: cell lists built vectorised per group of equal cell-box size, and grids cached by content hash (the same
+  simulation rebuilt by each preview reuses its grid). Grid contents identical (min over the same lists).
+- wprev=1: a search preview (72 px) builds the world on a 1/3-size column grid (208 x 240).
+- ivy sign search: 2 previews at 5.6 s -> 12 previews at 0.69 s in the same budget. Normal renders unaffected.

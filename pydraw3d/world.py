@@ -351,6 +351,9 @@ class World:
     def __init__(self, biome, scene, text, objs, upm, cam, seed, tod, L, trace, KX):
         # rule (counts): a prompted moon is the only moon; the night sky does not add its own
         self.moon_prompted = any('moon' in str(e.get('concept', '')) for e in scene.get('entities', []))
+        if KX.get("preview") and KX.get("wprev", "1") == "1":
+            # night wave rule (speed, wprev=0 off): a search preview (72 px) builds the world on a 1/3-size column grid
+            self.NU, self.NV = 208, 240
         self.biome, self.b = biome, dict(BIOMES[biome])
         self.text = text.lower()
         self.m, self.cam, self.seed, self.tod = max(upm, 1e-3), cam, seed, tod
