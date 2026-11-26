@@ -1,0 +1,41 @@
+# Dev set 2 (written after round 1, for round-2 tuning). Same format as heldout.txt.
+a mug shaped like an owl on a windowsill || ent mug ; shape mug owl
+a fox made of fallen leaves in a park || ent fox ; mat fox leaf ; set park
+a bus on caterpillar legs crossing a desert || ent bus ; part bus leg ; set desert
+a whale made of stained glass || ent whale ; mat whale glass
+a lamp in the shape of a giraffe || ent lamp ; shape lamp giraffe
+a baker's dozen of donuts in a box || count donut 12-13 ; ent box ; rel donut box
+a pair of swans on a misty lake || count swan 2 ; set lake ; set mist
+dozens of paper boats floating down a gutter || count boat 8-12 ; mat boat paper
+nineteen ducks in a row || count duck 12-19
+a single red balloon over a grey city || count balloon 1 ; mod balloon red ; set city
+a desert with no cactus || set desert ; neg cactus
+a pond without any fish || set pond ; neg fish
+a dog with no collar sitting by a gate || ent dog ; neg collar ; ent gate
+a crumbling stone bridge over a creek || ent bridge ; mod bridge crumbl ; set creek
+a frayed old armchair by a fireplace || ent armchair ; mod armchair fray ; ent fireplace
+a sparkling crystal chandelier in a ballroom || ent chandelier ; mod chandelier sparkl ; set ballroom
+a charred log in a campfire || ent log ; mod log char
+a bedraggled cat in the rain || ent cat ; mod cat bedraggl ; set rain
+a decrepit lighthouse on a cliff || ent lighthouse ; mod lighthouse decrepit ; set cliff
+a soggy sandwich on a plate || ent sandwich ; mod sandwich sogg ; ent plate
+a portly walrus on an iceberg || ent walrus ; mod walrus portl ; set iceberg
+a corroded robot in a junkyard || ent robot ; mod robot corrod ; set junkyard
+a bird that is building a nest in a gutter || ent bird ; ent nest ; rel bird nest
+a cow which has escaped from the farm, standing on a road || ent cow ; set road
+a woman whose umbrella has blown inside out || ent woman ; ent umbrella ; rel woman umbrella
+a cat who is staring at a goldfish bowl || ent cat ; ent bowl ; rel cat bowl
+a bridge that crosses a deep canyon || ent bridge ; set canyon
+an orchestra conductor in front of a cellist and a harpist || ent conductor ; ent cellist ; ent harpist ; count person 3
+a beekeeper holding a honeycomb || ent beekeeper ; ent honeycomb ; rel beekeeper honeycomb
+a shepherd with his flock on a hillside || ent shepherd ; ent sheep ; set hillside
+a lamplighter on a foggy street at dusk || ent lamplighter ; set fog ; set street ; set dusk
+a chess game in a dusty library corridor || ent chess ; set library
+a mouse in a cellar full of cheese || ent mouse ; set cellar ; ent cheese
+a lizard basking on a rock under the stars || ent lizard ; ent rock ; set night
+a kitten playing in a laundry basket || ent kitten ; ent basket ; rel kitten basket
+a goat standing on the roof of a car || ent goat ; ent car ; rel goat car
+a calf and its mother in a meadow || count cow 2 ; set meadow
+It was a cold morning. A fox trotted across the frozen field, leaving tracks in the snow. || set morning ; ent fox ; set field ; set snow ; mod fox run
+The kitchen is a mess. Flour is everywhere and a cat sits in the mixing bowl. || set kitchen ; ent cat ; ent bowl ; rel cat bowl
+Imagine a city where the buildings are giant mushrooms and people ride snails. || ent mushroom ; ent snail ; ent person

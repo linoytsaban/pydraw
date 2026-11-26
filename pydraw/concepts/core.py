@@ -237,6 +237,8 @@ def quad(cv, ctx, inst, P):
 
     # --- tail (behind everything)
     tail = P["tail"]
+    if "tail" in ((getattr(inst, "attrs", None) or {}).get("absent") or ()):
+        tail = None   # night wave (language): "a cat with no tail" (attrs from pydraw/language.py)
     tcol = base
     if tail == "wag":
         F.taper([(tu, tv), (tu - .08, tv + .1), (tu - .13, tv + .2), (tu - .14, tv + .27)], .035, .022, tcol, pattern)
@@ -325,6 +327,8 @@ def quad(cv, ctx, inst, P):
 
     # --- ears
     ears = P["ears"]
+    if "ears" in ((getattr(inst, "attrs", None) or {}).get("absent") or ()):
+        ears = None   # night wave (language): "a dog with no ears"
     if ears in ("up", "cat"):
         for k, sh in ((-1, .78), (1, 1.0)):
             o = hr * (.38 if k < 0 else 0) * -1
@@ -557,6 +561,20 @@ def draw_tree(cv, ctx, inst):
     trunk = hazed(ctx, inst, {"birch": (236, 232, 222), "cherry": (88, 60, 56)}.get(kind, (104, 70, 44)), .9)
     seed = inst.k * 7 + 3
     snow = ctx.place == "snow"
+    _at = getattr(inst, "attrs", None) or {}
+    # night wave (language): "a gnarled oak" = crooked thick trunk + lumpy broken canopy; "a tree without leaves" /
+    # "a dead / withered tree" = bare branches (attrs from pydraw/language.py; PYDRAW_LANG_OFF=tree turns this off)
+    from ..language import on as _lang_on
+    gnarled = "twisted" in _at.get("cond", ()) and _lang_on("tree")
+    bare = ("leaves" in _at.get("absent", ()) or "branches" not in _at.get("absent", ()) and ("withered" in _at.get("cond", ()) or "bare" in _at.get("cond", ()))) \
+        and _lang_on("tree")
+    if gnarled or bare:
+        _crooked_tree(F, rng, inst, trunk, gnarled, bare, leaf, seed)
+        if bare:
+            return
+        gnarled_canopy = True
+    else:
+        gnarled_canopy = False
 
     def leafpat(px, py, b):
         u, v = F.uv(px, py)
@@ -586,7 +604,9 @@ def draw_tree(cv, ctx, inst):
             return b
         return scale(b, .88 + .2 * fbm(u * 40, v * 6, seed + 6))
     # --- trunk + branches
-    if kind == "birch":
+    if gnarled_canopy:
+        pass   # trunk and limbs already drawn by _crooked_tree
+    elif kind == "birch":
         F.taper([(0, 0), (.005, .3), (-.01, .6), (0, .8)], .042, .026, trunk, barkpat)
         F.taper([(.0, .02), (.06, .3), (.1, .55)], .026, .016, trunk, barkpat)       # rule: birches grow in clumps
     elif kind == "willow":
@@ -626,6 +646,10 @@ def draw_tree(cv, ctx, inst):
         lobes = crown(0, .68, .27, .2, 10, .36)
     else:
         lobes = crown(0, .64, .25, .25, 10, .38)
+    if gnarled_canopy:
+        # rule: an old gnarled tree's crown is broken into separate clumps on the ends of its limbs
+        lobes = [("e", u_, v_, r_, r_ * .8) for u_, v_, r_ in ((-.2, .66, .13), (.17, .72, .14), (-.02, .84, .12),
+                                                              (.26, .58, .09), (-.3, .56, .08))]
     lobes = [(p[0], j(p[1]) if p[0] == "e" else p[1], p[2], j(p[3]), j(p[4]), *p[5:]) if p[0] == "e" else p
              for p in lobes]
     # rule: clamp the canopy inside the box width
@@ -637,13 +661,15 @@ def draw_tree(cv, ctx, inst):
         for i in range(14):
             u = -.3 + .6 * i / 13
             F.cap(u, .6, u * 1.03, .25 + .08 * abs(math.sin(i * 2.1)), .006, strand, lit=False, alpha=.7)
-    if kind == "apple":
+    fruit = _at.get("fruit")   # night wave (language): "a plum / lemon / pear tree" carries that fruit
+    if kind == "apple" or fruit:
         # rule: apple tree = round canopy dotted with red apples (a couple fallen on the grass)
+        fc = tuple(fruit) if fruit else (215, 35, 35)
         for i in range(9):
             a, r = rng.uniform(0, 2 * math.pi), math.sqrt(rng.random())
-            F.dot(math.cos(a) * r * .25, .7 + math.sin(a) * r * .17, .022, (215, 35, 35))
-        F.dot(.14, .015, .02, (200, 35, 35))
-        F.dot(-.1, .012, .02, (200, 35, 35))
+            F.dot(math.cos(a) * r * .25, .7 + math.sin(a) * r * .17, .022, fc)
+        F.dot(.14, .015, .02, scale(fc, .92))
+        F.dot(-.1, .012, .02, scale(fc, .92))
     if kind == "cherry" and not snow:
         for i in range(10):     # falling petals
             F.ell(rng.uniform(-.35, .35), rng.uniform(.02, .5), .012, .008, mix(leaf, WHITE, .3), lit=False)
@@ -651,6 +677,36 @@ def draw_tree(cv, ctx, inst):
         for p in lobes:
             if p[0] == "e" and p[2] > .76:
                 F.ell(p[1], p[2] + p[4] * .62, p[3] * .7, p[4] * .32, (242, 246, 252), lit=False, alpha=.92)
+
+
+def _crooked_tree(F, rng, inst, trunk, gnarled, bare, leaf, seed):
+    """crooked trunk with knots and bent limbs (gnarled), or a full bare branch skeleton (no leaves)"""
+    import math as _m
+    w0 = .085 if gnarled else .06
+    sway = (1 if inst.k % 2 else -1)
+    pts = [(0, 0), (.04 * sway, .12), (-.035 * sway, .26), (.03 * sway, .4), (-.01 * sway, .52)] if gnarled else \
+          [(0, 0), (.005, .2), (-.01, .4), (0, .5)]
+    F.taper(pts, w0, w0 * .6, trunk)
+    F.ell(0, .02, w0 * 1.5, .025, trunk)                           # flared roots
+    if gnarled:
+        for v_ in (.18, .34):                                      # knots
+            F.ell(.02 * sway, v_, .022, .028, scale(trunk, .65), lit=False)
+
+    def limb(u, v, ang, ln, r, depth):
+        # rule: each limb bends a little and forks in two, thinner each time
+        pts_ = [(u, v)]
+        for _ in range(3):
+            ang += rng.uniform(-.35, .35) if gnarled else rng.uniform(-.15, .15)
+            u, v = u + _m.cos(ang) * ln / 3, v + _m.sin(ang) * ln / 3
+            pts_.append((u, v))
+        F.taper(pts_, r, r * .7, trunk)
+        if depth > 0:
+            for d_ in (-1, 1):
+                limb(u, v, ang + d_ * rng.uniform(.35, .7), ln * .68, r * .62, depth - 1)
+    top = pts[-1]
+    depth = 3 if bare else 1
+    for ang, ln in ((1.15, .24), (1.95, .24), (1.55, .3)) if bare else ((.75, .22), (2.4, .2)):
+        limb(top[0], top[1], ang, ln, w0 * .55, depth)
 
 
 def draw_pine(cv, ctx, inst):

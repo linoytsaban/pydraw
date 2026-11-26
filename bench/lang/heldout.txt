@@ -1,0 +1,63 @@
+# Held-out language set (night agent "language", 2026-11-25). NOT a tuning set: report once per round, tune on dev.txt.
+# Format: prompt || expectation ; expectation ; ...
+# Expectations: ent N | count N k (or k1-k2) | neg N | mod N word | shape N Y | mat N Y | part N P | set V | rel A B
+a teapot shaped like a pumpkin sitting on a wooden table || ent teapot ; shape teapot pumpkin ; ent table ; mod table wood ; rel teapot table
+a cat made of clouds drifting over a quiet village || ent cat ; mat cat cloud ; ent village ; rel cat village ; set quiet
+a crooked little house standing on giant chicken legs in a dark forest || ent house ; part house leg ; mod house crooked ; set forest ; set dark
+a dozen brown eggs in a wicker basket || count egg 12 ; mod egg brown ; ent basket ; mod basket wicker ; rel egg basket
+a pair of red boots by the fireplace || count boot 2 ; mod boot red ; ent fireplace ; rel boot fireplace
+several paper lanterns hanging over a narrow alley at night || count lantern 3-5 ; mat lantern paper ; set alley ; set night
+a lonely beach with no people and a single striped umbrella || set beach ; neg person ; count umbrella 1 ; mod umbrella stripe ; set lonely
+an old oak tree without leaves on a frosty hill || ent tree ; neg leaf ; set hill ; set frost ; mod tree old
+a gnarled olive tree on a sunny hillside || ent tree ; mod tree gnarled ; set hill ; set sun
+a tattered pirate flag flapping on a broken mast || ent flag ; mod flag tattered ; ent mast ; mod mast broken ; rel flag mast
+a gleaming silver robot polishing a vintage car in a garage || ent robot ; mod robot gleaming ; mod robot silver ; ent car ; mod car vintage ; rel robot car ; set garage
+an overgrown greenhouse full of tangled vines and broken pots || ent greenhouse ; mod greenhouse overgrown ; ent vine ; mod vine tangled ; ent pot ; mod pot broken ; rel vine greenhouse
+a dog that is waiting for its owner by the front door || ent dog ; ent door ; rel dog door ; mod dog waiting
+a little girl who is reading a book under an apple tree || ent girl ; ent book ; ent tree ; rel girl book ; rel girl tree ; mod tree apple
+an old fisherman mending his nets on a pier. Seagulls circle above him and the sea is calm. || ent fisherman ; ent net ; ent pier ; ent seagull ; rel fisherman net ; rel seagull fisherman ; set sea ; set calm
+a giraffe wearing a knitted scarf, standing in the snow. It looks cold and a little embarrassed. || ent giraffe ; ent scarf ; mod scarf knit ; set snow ; mod giraffe embarrassed
+a snail carrying a tiny castle on its back || ent snail ; ent castle ; rel snail castle ; mod castle tiny
+a whale swimming through the clouds above a city || ent whale ; ent city ; set cloud ; rel whale city
+an armchair made of moss in the middle of a meadow || ent armchair ; mat armchair moss ; set meadow
+a lamp shaped like a mushroom glowing on a nightstand || ent lamp ; shape lamp mushroom ; ent nightstand ; rel lamp nightstand ; mod lamp glow
+a dragon with butterfly wings sleeping on a pile of books || ent dragon ; part dragon wing ; mod dragon sleep ; ent book ; rel dragon book
+a bicycle with square wheels leaning against a brick wall || ent bicycle ; part bicycle wheel ; mod bicycle square ; ent wall ; mod wall brick ; rel bicycle wall
+a castle built from sand on a windy beach, with a crab guarding the gate || ent castle ; mat castle sand ; set beach ; set wind ; ent crab ; rel crab castle
+a teacup with a tiny storm inside it || ent teacup ; mod teacup storm
+a hedgehog wearing a crown made of acorns || ent hedgehog ; ent crown ; mat crown acorn ; rel hedgehog crown
+an axolotl reading a newspaper on a park bench || ent axolotl ; ent newspaper ; ent bench ; rel axolotl newspaper ; rel axolotl bench
+a pangolin and a tapir sharing an umbrella in the rain || ent pangolin ; ent tapir ; ent umbrella ; set rain ; rel pangolin tapir
+a samovar on a lace tablecloth next to a plate of blini || ent samovar ; ent tablecloth ; mod tablecloth lace ; ent plate ; ent blini ; rel samovar plate
+a weathervane shaped like a rooster on top of a red barn || ent weathervane ; shape weathervane rooster ; ent barn ; mod barn red ; rel weathervane barn
+a zeppelin moored to the spire of a clock tower || ent zeppelin ; ent tower ; part tower spire ; rel zeppelin tower
+a gramophone playing in an empty ballroom || ent gramophone ; set ballroom ; set empty
+a lighthouse keeper holding a lantern on a stormy cliff || ent keeper ; ent lantern ; ent lighthouse ; rel keeper lantern ; set storm ; set cliff
+a scarecrow with a pumpkin for a head standing in a wheat field || ent scarecrow ; part scarecrow head ; shape scarecrow pumpkin ; set field ; mod field wheat
+three cats and a dozen balls of yarn on a rug || count cat 3 ; count yarn 12 ; ent rug ; rel cat rug
+a couple of herons standing in shallow water || count heron 2 ; set water ; mod water shallow
+a handful of glowing mushrooms on a mossy log || count mushroom 3-6 ; mod mushroom glow ; ent log ; mod log moss ; rel mushroom log
+a flock of geese flying over a frozen lake || count goose 5-12 ; set lake ; set frozen ; rel goose lake
+countless stars over a desert with no clouds || ent star ; count star 8-99 ; set desert ; neg cloud ; set night
+a kitchen without any windows, lit by a single candle || set kitchen ; neg window ; count candle 1
+a street with no cars, only bicycles parked along the sidewalk || set street ; neg car ; ent bicycle ; count bicycle 2-9
+a fox that never sleeps, watching the henhouse from the tall grass || ent fox ; ent henhouse ; rel fox henhouse ; mod grass tall
+a horse that has lost its rider galloping across a battlefield || ent horse ; mod horse gallop ; set battlefield
+a rusty tractor that nobody has driven in years, half buried in weeds || ent tractor ; mod tractor rust ; ent weed ; rel tractor weed
+a boy whose kite is stuck in a tree || ent boy ; ent kite ; ent tree ; rel kite tree
+a shiny red apple next to a bruised pear and a withered rose || ent apple ; mod apple shiny ; mod apple red ; ent pear ; mod pear bruised ; ent rose ; mod rose withered
+a dilapidated windmill under a brooding sky || ent windmill ; mod windmill dilapidated ; set brooding
+a burly blacksmith hammering a glowing horseshoe || ent blacksmith ; mod blacksmith burly ; ent horseshoe ; mod horseshoe glow ; rel blacksmith horseshoe
+a gaunt wolf howling at a lopsided moon || ent wolf ; mod wolf gaunt ; mod wolf howl ; ent moon ; mod moon lopsided ; rel wolf moon
+a frayed rope bridge stretching over a misty gorge || ent bridge ; mat bridge rope ; mod bridge frayed ; set mist ; set gorge
+a chubby penguin in a bright yellow raincoat jumping into a puddle || ent penguin ; mod penguin chubby ; ent raincoat ; mod raincoat yellow ; ent puddle ; rel penguin puddle
+It is early morning in a small fishing harbour. Three wooden boats are tied to the dock, and a cat sleeps on a coil of rope. || set morning ; set harbor ; count boat 3 ; mod boat wood ; ent dock ; ent cat ; ent rope ; rel cat rope ; mod cat sleep
+Picture a cozy attic room. There is a rocking chair by the round window, and an old trunk full of letters sits in the corner. || set attic ; set cozy ; ent chair ; mod chair rocking ; ent window ; mod window round ; ent trunk ; ent letter ; rel chair window ; rel letter trunk
+On a rainy afternoon, two old men play chess under a striped awning while a dog naps at their feet. || set rain ; set afternoon ; count man 2 ; mod man old ; ent chess ; ent awning ; mod awning stripe ; ent dog ; mod dog sleep
+A volcano erupts in the distance. In the foreground, a family of llamas keeps grazing as if nothing is happening. || ent volcano ; mod volcano erupt ; ent llama ; count llama 3-5 ; mod llama graze
+The robot gardener waters a row of sunflowers. Its arm is a hose and its head is a watering can. || ent robot ; mod robot garden ; ent sunflower ; count sunflower 3-8 ; rel robot sunflower ; part robot arm ; part robot head ; shape robot watering
+A tiny astronaut stands on a giant strawberry floating in space, planting a small flag. || ent astronaut ; mod astronaut tiny ; ent strawberry ; mod strawberry giant ; set space ; ent flag ; rel astronaut strawberry
+After the storm, a battered sailboat drifts toward a lighthouse. The waves are still high and gulls are everywhere. || ent sailboat ; mod sailboat battered ; ent lighthouse ; rel sailboat lighthouse ; set wave ; ent gull ; count gull 4-12
+A witch's hut made of gingerbread sits at the edge of a pine forest, with smoke curling from its candy chimney. || ent hut ; mat hut gingerbread ; set forest ; mod forest pine ; ent smoke ; part hut chimney ; mat chimney candy
+The old library is silent. Dust floats in a beam of sunlight that falls across an open book on a reading desk. || set library ; set silent ; ent dust ; ent book ; mod book open ; ent desk ; rel book desk ; set sunbeam
+A bear made entirely of autumn leaves walks through a city park, and the pigeons follow him. || ent bear ; mat bear leaf ; set park ; set autumn ; ent pigeon ; rel pigeon bear
