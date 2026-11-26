@@ -221,6 +221,14 @@ def relations(scene, trace):
             continue
         # "a bunny under a mushroom", "a frog sheltering under a leaf": the little shelter becomes a roof over the creature
         if rel in ("under", "below") and (co in SHELTERS or _word(eo).split()[-1] in SHELTERS) and \
+                not (CONCEPTS.get(cs, {}).get("animal") or cs == "person"):
+            # "a bunny reading a book under a mushroom": the clause landed on the held book - shelter its holder instead
+            hold = [h for h, r_, x in rels if r_ == "holding" and x == s and
+                    (CONCEPTS.get(ents[h]["concept"], {}).get("animal") or ents[h]["concept"] == "person")]
+            if hold:
+                s, es = hold[0], ents[hold[0]]
+                cs = es["concept"]
+        if rel in ("under", "below") and (co in SHELTERS or _word(eo).split()[-1] in SHELTERS) and \
                 (CONCEPTS.get(cs, {}).get("animal") or cs == "person"):
             eo["attach"] = "shelter"
             new.append((o, "on", s))   # (bound to the creature so the layout keeps them together)
