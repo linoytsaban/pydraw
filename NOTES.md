@@ -422,3 +422,22 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   grows to show them (critic S26); the seat rule needs in/riding/driving ("a cat sleeping on top of a car" is ON the
   roof: compose snap-to-drawn-top now also covers cars, buses, cakes, roofs, barrels, chests...).
 - sheet: out/night/scene/r5_px.png r5_3d.png (before = knobs off).
+## night round 4 (scene lane): depth staging, rider-on-flyer crash, climbers, roofs
+- stage.py _depth (knob depth=0): 2-3 animate companions with nothing tying them ("a fox and a rabbit in a meadow",
+  "a cow, a pig and a sheep") stand in a shallow diagonal / arc: the first named keeps the front, the others step back
+  (x .84 size, higher on the ground, a touch of haze); x is unchanged so nothing new overlaps; never with sides,
+  behind / in front, families, fields or arrangements.
+- layout CRASH fix (critic; on master since d9e8909): "a girl flying on the back of a giant bird" - a flyer bound to
+  another flyer is placed after its host, a rider of a flying creature sits on its back, and a flyer carrying a rider
+  is sized as a main subject.
+- attach.py: "climbing / clinging to a tree" -> on the trunk part way up (the tree comes forward and grows); "a koala
+  hugging a branch" -> on the limb (perch); "a roof" with no building -> the house it tops (cat on the roof ridge,
+  snapped to the drawn top); a person / animal "on" a much smaller tabletop thing ("a girl blowing out candles on a
+  birthday cake") -> beside it, not shrunk to cake size (explicit tiny / miniature subjects keep the surreal "on").
+- stage.py: a tabletop close-up whose prompt names a room ("a cozy kitchen ... with bread on the counter") becomes that
+  room (the layout adds a table for the bread); layout re-reads `place` after the night pre-passes (shop front, at sea,
+  room) so its own place rules see the change.
+- 3D: every perch limb (owl on a branch, koala hugging a branch, monkey / lantern hanging) is rebuilt as a bough from the
+  2D limb box (pydraw3d/attach.limb3d via interact.place; before it was a tiny stick model and the owl floated);
+  climbers move to the trunk's front face; attachment placement in 3D is wrapped so it can never crash a render.
+- sheet: out/night/scene/r6_px.png r6_3d.png (before = knobs off).

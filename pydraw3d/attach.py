@@ -126,6 +126,20 @@ def place(it, obj, host, trace):
         obj.radius *= s_
         obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
         trace.append("3d: %s inside the %s, behind its front glass" % (it.concept, host.name))
+    elif mode == "climb":
+        # rule: a climber is on the trunk's front, not inside it: moved along its ray to the trunk's front face
+        zf = front_at(host.parts, 0.0, anchor[1], hasp)
+        if zf is not None:
+            wf = _world(host, (0.0, anchor[1], zf))
+            Zo = obj.base[2]
+            Zc = max(Zo * .5, wf[2] - .12 * obj.scale)
+            s_ = Zc / max(1e-6, Zo)
+            O = np.array([0.0, CAM, 0.0])
+            obj.base = O + (obj.base - O) * s_
+            obj.scale *= s_
+            obj.radius *= s_
+            obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
+            trace.append("3d: %s climbs the front of the %s" % (it.concept, host.name))
     elif mode == "intree":
         # rule: an animal in a tree sits in front of the leaves on a branch that runs back into the crown
         Zo = obj.base[2]
@@ -172,22 +186,7 @@ def place(it, obj, host, trace):
             obj.scale *= s
             obj.radius *= s
             obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
-            b = it.bound
-            host.base = np.array([(b.x - W / 2) * Zt / f, CAM - (b.y - y0) * Zt / f, Zt])
-            host.scale = b.h * Zt / f
-            host.yaw = 0.0
-            host.center = host.base + np.array([0, .5 * host.scale, 0])
-            Lw = b.w / max(1e-6, b.h)                    # the limb's box in host model units (height 1)
-            side = 1 if b.perch_x1 > b.perch_x0 else -1  # the free end
-            col = (105, 80, 58)
-            x0, x1 = -side * Lw / 2, side * Lw / 2
-            host.parts = [Part(lambda p, a=(x0, .55, 0), c=(x1, .38, 0): S.capsule(p, a, c, .34), col, rough=.9, tex="wood"),
-                          Part(lambda p, a=(x0 + (x1 - x0) * .7, .45, 0), c=(x0 + (x1 - x0) * .7 + side * 1.1, 1.4, 0): S.capsule(p, a, c, .16),
-                               col, rough=.9, tex="wood")]
-            host.radius = host.scale * (.3 + .5 * math.sqrt(1 + 2 * Lw ** 2))
-            for a_ in ("pbox", "box"):
-                if hasattr(host, a_):
-                    delattr(host, a_)
+            limb3d(it.bound, host, Zt)
             Zc = Zt
         else:
             # rule: under a tree the hanging thing comes forward out of the crown (half the crown's depth)
@@ -199,6 +198,9 @@ def place(it, obj, host, trace):
             obj.scale *= s
             obj.radius *= s
             obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
+        if not getattr(it, "cord", None):
+            trace.append("3d: %s hangs from the %s" % (it.concept, host.name))
+            return
         cx, cy = it.cord[0], it.cord[1]
         top = np.array([(cx - W / 2) * Zc / f, CAM - (cy - y0) * Zc / f, Zc])
         lt = _local(obj, top)
@@ -233,3 +235,27 @@ def crack_parts(obj, trace=None):
         pt.tex = tex
     if trace is not None:
         trace.append("3d: %s drawn cracked (Worley crack network on every part)" % obj.name)
+
+
+def limb3d(b, host, Z=None):
+    """rebuild a perch host (2D: a limb reaching in from the frame edge, pydraw/perch.py) as a 3D bough at depth Z"""
+    W, H, y0 = getattr(b, "view", (None, None, None))
+    if W is None:
+        return
+    f = float(W)
+    Z = Z or float(host.base[2])
+    host.base = np.array([(b.x - W / 2) * Z / f, CAM - (b.y - y0) * Z / f, Z])
+    host.scale = b.h * Z / f
+    host.yaw = 0.0
+    host.center = host.base + np.array([0, .5 * host.scale, 0])
+    Lw = b.w / max(1e-6, b.h)                    # the limb's box in host model units (height 1)
+    side = 1 if b.perch_x1 > b.perch_x0 else -1  # the free end
+    col = (105, 80, 58)
+    x0, x1 = -side * Lw / 2, side * Lw / 2
+    host.parts = [Part(lambda p, a=(x0, .55, 0), c=(x1, .38, 0): S.capsule(p, a, c, .34), col, rough=.9, tex="wood"),
+                  Part(lambda p, a=(x0 + (x1 - x0) * .7, .45, 0), c=(x0 + (x1 - x0) * .7 + side * 1.1, 1.4, 0): S.capsule(p, a, c, .16),
+                       col, rough=.9, tex="wood")]
+    host.radius = host.scale * (.3 + .5 * math.sqrt(1 + 2 * Lw ** 2))
+    for a_ in ("pbox", "box"):
+        if hasattr(host, a_):
+            delattr(host, a_)

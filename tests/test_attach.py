@@ -165,3 +165,24 @@ def test_round3_attachments():
     assert getattr(monkey.bound, "perch", False) and monkey.y - monkey.h < 192 * .35
     sc, insts, tr = _lay("a cat sleeping on top of a car")
     assert getattr(_by(insts, lambda i: i.concept == "cat"), "clip_below", None) is None
+
+
+def test_companions_staggered_in_depth():
+    sc, insts, tr = _lay("a fox and a rabbit in a meadow")
+    fox, rab = _by(insts, lambda i: i.concept == "fox"), _by(insts, lambda i: i.concept == "rabbit")
+    assert rab.y < fox.y and abs(rab.x - fox.x) > (rab.w + fox.w) * .3
+    sc, insts, tr = _lay("a dog to the left of a cat")
+    assert not any("staggered" in t for t in tr)
+
+
+def test_round4_riders_climbers_roofs():
+    sc, insts, tr = _lay("a girl flying on the back of a giant bird over the sea")   # used to crash (rider of a flyer)
+    girl = _by(insts, lambda i: i.concept == "person")
+    assert girl.bound is not None and abs(girl.x - girl.bound.x) < girl.bound.w * .3
+    sc, insts, tr = _lay("a bear cub climbing a pine tree")
+    bear = _by(insts, lambda i: i.concept == "bear")
+    assert bear.bound.concept == "pine" and bear.y < bear.bound.y - bear.bound.h * .2
+    sc, insts, tr = _lay("a cat stuck on a roof during a thunderstorm")
+    assert [e["concept"] for e in sc["entities"]] == ["cat", "house"]
+    sc, insts, tr = _lay("a girl blowing out candles on a birthday cake")
+    assert _by(insts, lambda i: i.concept == "person").rel != "on"

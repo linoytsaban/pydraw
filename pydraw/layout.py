@@ -110,6 +110,7 @@ def layout(scene, W, H, rng, trace):
     _surface_mark(scene, trace)
     from .stage import pre as _stage_pre   # night (scene): "a knight facing a dragon" -> turned toward
     _stage_pre(scene, trace)
+    place = scene["place"]   # (the night pre-passes may move the scene: shop front -> street, at sea -> water, room)
     if place in ROOMS and "dining table" in CONCEPTS:
         # rule: in a room, tabletop things stand on a table (added if the prompt names no support)
         supported = {s for s, rel, o in scene["relations"] if rel in ("on", "under", "above", "below")}
@@ -734,7 +735,7 @@ def layout(scene, W, H, rng, trace):
     # flying things: in the sky band; subject flyers get big
     for it in flying:
         it.d = 0
-        big = it is subj or it.ent == subj.ent
+        big = it is subj or it.ent == subj.ent or any(getattr(o, "bound", None) is it and o.rel in ("on", "riding") for o in insts)   # (night: a flyer carrying a rider is a main subject)
         nfly = sum(1 for o in flying if o.ent == it.ent)
         base = H * (.3 if place == "sky" else .26) / (1 + .35 * (nfly - 1)) if big else H * .12
         it.h = base * min(1.6, (it.world_h / it.info["height"]) ** .5)
@@ -745,9 +746,23 @@ def layout(scene, W, H, rng, trace):
         if big:
             it.h = min(it.h, H * .6)
         it.w = it.h * it.info["aspect"]
-    for i, it in enumerate(flying):
+    # (night, scene: a flyer bound to another flyer - "a girl flying on the back of a giant bird" - is placed after its
+    # host; before, the host had no position yet and the free-flyer branch crashed looking the rider up)
+    for i, it in enumerate(sorted(flying, key=lambda o: o.bound is not None and o.bound in flying)):
         big = it is subj or it.ent == subj.ent
-        if it.bound is not None and hasattr(it.bound, "x"):
+        if it.bound is not None and hasattr(it.bound, "x") and it.bound in flying and it.rel in ("on", "riding") \
+                and it.bound.info.get("animal"):
+            # rule: a rider on a flying creature sits on its back (not in clear air above it)
+            b = it.bound
+            if it.h > b.h * .7:
+                k_ = b.h * .7 / it.h
+                it.h *= k_
+                it.w *= k_
+            it.x = b.x - b.w * .05
+            it.y = b.y - b.h * .55
+            it.pose = "flying"
+            it.riding = True
+        elif it.bound is not None and hasattr(it.bound, "x"):
             sib = [o for o in flying if o.bound is it.bound]
             j = sib.index(it)
             it.x = it.bound.x + (j - (len(sib) - 1) / 2) * it.w * 1.15
@@ -763,7 +778,7 @@ def layout(scene, W, H, rng, trace):
             it.x = W * (.5 + .22 * (1 if it.rng.random() < .5 else -1)) if len(insts) > 1 else W / 2
             it.y = getattr(it, "wall_y", y0 * .2 + it.h)
         else:
-            sib = [o for o in flying if o.bound is None]
+            sib = [o for o in flying if o.bound is None or o is it]
             j = sib.index(it)
             tot = sum(o.w for o in sib)
             if tot > W * .9:   # rule: flyers never overlap; shrink the flock to fit the width

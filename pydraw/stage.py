@@ -59,6 +59,15 @@ def pre(scene, trace):
         if e.get("count", 1) > 1 and re.search(r"\bfamily of\s+(?:\w+\s+)?%s\b" % re.escape(w), text):
             e["family"] = True
             trace.append("stage: a family of %s -> mixed sizes" % w)
+    if scene.get("place") == "table":
+        # rule: "a cozy kitchen ... with bread on the counter" is the KITCHEN (a room with a table), not a tabletop close-up
+        m = re.search(r"\b(kitchen|bedroom|bathroom|classroom|office|library|garage|cafe|restaurant|living room|dining room)\b", text)
+        if m:
+            rm = {"living room": "room", "dining room": "room"}.get(m.group(1), m.group(1))
+            from .layout import ROOMS
+            if rm in ROOMS:
+                scene["place"] = rm
+                trace.append("stage: '%s' named -> the room, not a tabletop close-up" % m.group(1))
     for e in ents:
         # rule: "a field of sunflowers / tulips / lavender" = rows of them receding to the horizon, not two big ones
         c = CONCEPTS.get(e["concept"], {})
@@ -100,6 +109,7 @@ def post(insts, scene, W, H, y0, trace):
                 it.x = W * .5
                 trace.append("stage: %s floats in the sky scene" % it.concept)
     _fields(insts, scene, W, H, y0, trace)
+    _depth(insts, scene, W, H, y0, trace)
     acts = scene.get("actions") or []
     by_ent = {}
     for it in insts:
@@ -312,3 +322,43 @@ def _fields(insts, scene, W, H, y0, trace):
             it.h = it.w = 0.5
             it.y = y0 + 1
         trace.append("stage: field of %s in %d receding rows" % (e.get("word"), len(rows)))
+
+
+def _depth(insts, scene, W, H, y0, trace):
+    """rule (knob depth=0): two or three companions with nothing tying them ("a fox and a rabbit in a meadow", "a cow, a
+    pig and a sheep") stand in a shallow diagonal / arc instead of a flat specimen row: the subject (first named) keeps
+    the front, the next ones step back a little (smaller, higher on the ground, a touch of haze). No overlap is created:
+    x stays, so prompts that ask for counts or sides read the same."""
+    if _EXP.get("depth", "1") == "0" or scene.get("arrange") or scene.get("place") in ("sky", "space", "underwater", "studio"):
+        return
+    if any(r in ("left_of", "right_of", "behind", "in_front_of", "above", "below", "under") for _, r, _o in scene["relations"]):
+        return
+    ground = [it for it in insts if hasattr(it, "x") and it.pose != "flying" and getattr(it, "bound", None) is None
+              and not getattr(it, "attach_kind", None) and not getattr(it, "stage_fg", False) and not getattr(it, "implicit", False)]
+    ents = {it.ent for it in ground}
+    if not 2 <= len(ground) <= 3 or len(ents) != len(ground) or len(insts) != len(ground) + sum(
+            1 for it in insts if getattr(it, "bound", None) in ground):
+        return
+    if any(not (CONCEPTS.get(it.concept, {}).get("animal") or it.concept == "person") for it in ground):
+        return
+    if any(e.get("field_of") or e.get("family") for e in scene["entities"]):
+        return
+    if any(it.y <= y0 + 2 for it in ground):
+        return
+    order = sorted(ground, key=lambda it: it.ent)
+    steps = [1.0, .84, .88] if len(order) == 3 else [1.0, .84]
+    if len(order) == 3:   # an arc: the middle one (by x) steps back, the outer two stay near
+        mid = sorted(order, key=lambda it: it.x)[1]
+        steps = [1.0 if it is not mid else .84 for it in order]
+    for it, k in zip(order, steps):
+        if k >= 1.0:
+            continue
+        movers = [it] + [o for o in insts if getattr(o, "bound", None) is it]
+        for m in movers:
+            m.y = y0 + (m.y - y0) * k
+            m.h *= k
+            m.w *= k
+            if getattr(m, "d", 0):
+                m.d /= k
+            m.haze = min(.5, getattr(m, "haze", 0) + .06)
+    trace.append("stage: %d companions staggered in depth (%s)" % (len(order), "arc" if len(order) == 3 else "diagonal"))

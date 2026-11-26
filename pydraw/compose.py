@@ -90,7 +90,7 @@ def grade(cv, scene, skip=()):
 
 NATURAL_SUPPORTS = {"rock", "boulder", "log", "stump", "tree stump", "haystack", "hay bale", "pumpkin", "mushroom", "hill",
                     "sand dune", "iceberg", "cloud", "car", "bus", "truck", "pickup truck", "van", "taxi", "train", "tractor",
-                    "cake", "roof", "piano", "suitcase", "barrel", "crate", "chest", "trunk", "drum", "turtle", "tortoise"}   # night (scene): riders sit on the drawn top (pydraw/attach.snap_top)
+                    "cake", "roof", "house", "barn", "red barn", "shed", "piano", "suitcase", "barrel", "crate", "chest", "trunk", "drum", "turtle", "tortoise"}   # night (scene): riders sit on the drawn top (pydraw/attach.snap_top)
 
 
 def compose(scene, insts, y0, W, H, rng, trace, ss=2):

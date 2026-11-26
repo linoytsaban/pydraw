@@ -124,6 +124,9 @@ def _anchor(obj, *names):
 
 def place(it, obj, trace):
     _OBJ[id(it)] = obj
+    if getattr(it, "perch", False):
+        from .attach import limb3d   # night (scene): the 2D perch limb becomes a 3D bough (it was a tiny stick model)
+        limb3d(it, obj)
     if getattr(it, "surface", None) == "cracked":   # night (scene): surface state (pydraw/surface.py)
         from .attach import crack_parts
         crack_parts(obj, trace)
@@ -133,7 +136,10 @@ def place(it, obj, trace):
     host = _OBJ[id(b)]
     if getattr(it, "attach", None):   # night (scene): flags on tops / masts, mounted signs, hanging things
         from .attach import place as _attach_place
-        _attach_place(it, obj, host, trace)
+        try:
+            _attach_place(it, obj, host, trace)
+        except Exception as ex:   # an attachment rule must never take the render down
+            trace.append("3d: attach skipped (%s)" % str(ex)[:80])
         return
     held = getattr(it, "held_by", None) is not None
     if held:

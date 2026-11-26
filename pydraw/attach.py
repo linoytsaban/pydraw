@@ -101,6 +101,12 @@ def relations(scene, trace):
     """pre-layout: rewrite the bindings of attached things (see module doc)"""
     if not enabled():
         return
+    if any(e["concept"] == "roof" for e in scene["entities"]) and not any(is_building(e["concept"]) and e["concept"] != "roof" for e in scene["entities"]):
+        # rule: "a cat stuck on a roof" - a roof is the top of a house, not a slab lying on the grass
+        for e in scene["entities"]:
+            if e["concept"] == "roof" and "house" in CONCEPTS:
+                e["concept"], e["word"] = "house", "house"
+                trace.append("attach: a roof alone -> the house it tops")
     try:
         _shop_front(scene, trace)
     except Exception as ex:   # a staging rule must never take the render down
@@ -201,6 +207,30 @@ def relations(scene, trace):
             es["attach"] = "seat"
             new.append((s, "on", o))
             trace.append("attach: the %s sits in the %s" % (_word(es), _word(eo)))
+            changed = True
+            continue
+        # "a girl blowing out candles on a birthday cake": a person / animal is not ON a much smaller tabletop thing
+        hc, oc_ = CONCEPTS.get(cs, {}), CONCEPTS.get(co, {})
+        if rel == "on" and (hc.get("animal") or cs == "person") and oc_.get("setting") == "table" and \
+                oc_.get("height", 9) < hc.get("height", 0) * .5 and not (es.get("attrs") or {}).get("fixed_scale") \
+                and not re.search(r"\b(tiny|miniature|little|small|mini)\s+\w*\s*" + re.escape(_word(es).split()[-1]), text):
+            new.append((s, "next_to", o))
+            trace.append("attach: the %s is beside the %s, not standing on it" % (_word(es), _word(eo)))
+            changed = True
+            continue
+        # "a bear cub climbing a pine tree", "a koala clinging to a tree": on the trunk, part way up
+        if (co in TREE_HOSTS or _word(eo) in TREE_HOSTS) and (hc.get("animal") or cs == "person") and \
+                re.search(r"\b(climb\w*|cling\w*|clamber\w*|scal(?:ing|es)|shimm(?:y|ying|ies))\b", text):
+            es["attach"] = "climb"
+            new.append((s, "on", o))
+            trace.append("attach: the %s climbs the %s trunk" % (_word(es), _word(eo)))
+            changed = True
+            continue
+        # "a koala hugging a eucalyptus branch": an animal holding on to a branch is on that limb
+        if rel in ("toward", "next_to", "holding") and hc.get("animal") and (co in PERCH_HOSTS or _word(eo).split()[-1] in PERCH_HOSTS) \
+                and re.search(r"\b(hug\w*|cling\w*|hold\w*|grip\w*|clutch\w*|sitting|perch\w*|rest\w*|sleep\w*|nap\w*)\b", text):
+            new.append((s, "on", o))
+            trace.append("attach: the %s is on the %s" % (_word(es), _word(eo)))
             changed = True
             continue
         # "a backpack on a boy's back": a wearable on a person's back is worn, not balanced on the head
@@ -364,6 +394,8 @@ def layout_rule(insts, scene, W, H, y0, trace):
         return
     ents = scene["entities"]
     for it in insts:
+        it.view = (W, H, y0)   # (3D rebuilds perch limbs from the 2D box: pydraw3d/attach.limb3d)
+    for it in insts:
         e = ents[it.ent] if isinstance(it.ent, int) and it.ent < len(ents) else {}
         kind = e.get("attach")
         b = getattr(it, "bound", None)
@@ -393,6 +425,8 @@ def layout_rule(insts, scene, W, H, y0, trace):
             _peg(it, b, W, H, trace)
         elif kind == "over":
             _over(it, b, W, H, y0, trace)
+        elif kind == "climb":
+            _climb(it, b, W, H, y0, trace)
         elif kind == "ladder":
             _ladder(it, b, W, H, trace)
         elif kind == "front":
@@ -847,3 +881,26 @@ def _over(it, b, W, H, y0, trace):
     it.shadow_skip = True
     it.attach = ("over", (0.0, 1.0))
     trace.append("attach: %s hangs on a cord over the %s" % (it.concept, b.concept))
+
+
+def _climb(it, b, W, H, y0, trace):
+    """a climber clings to the trunk part way up, turned to the tree, the tree big enough to climb"""
+    if b.h < H * .6 and not getattr(b, "_grown", False):
+        b._grown = True
+        b.y = max(b.y, min(H * .93, y0 + (H - y0) * .8))
+        k = min(H * .74 / b.h, (b.y - H * .03) / b.h)
+        if k > 1:
+            b.h *= k
+            b.w *= k
+        b.haze = 0.0
+    asp = it.w / max(1e-6, it.h)
+    it.h = b.h * .2
+    it.w = it.h * asp
+    side = -1 if b.x >= W / 2 else 1
+    it.x = b.x + side * (b.w * .06 + it.w * .3)
+    it.y = b.y - b.h * .28
+    it.facing = "left" if side > 0 else "right"
+    it.d = b.d
+    it.shadow_skip = True
+    it.attach = ("climb", (side * .1, .28))
+    trace.append("attach: %s climbs the %s trunk at y=%.0f" % (it.concept, b.concept, it.y))
