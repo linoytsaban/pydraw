@@ -543,3 +543,9 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 8d) critic3 parity items: a snowman / igloo / sled brings winter to the world ("a snowman in a quiet village"
   was green grass); bare "the sea" / "the ocean" -> open sea (was a pool between two dunes); cozylamp=1: a cozy room at
   night always gets the warm off-screen practical light (+45% power), even with a small lamp / fire in the scene.
+- (round 8e) autumn trees in 3D: prompted uncoloured trees (fallleaves=0 off) and the world's hero trees (herofall=0)
+  turn orange / red / gold in autumn (hero trees frost pale in winter); "an oak tree in a park in autumn" was green.
+  out/night/render3d/autumn_after.png. r8 checks: out/night/render3d/r8_ab_sheet.png (vs a read-only d9e8909 snapshot).
+- broad A/B redone vs the clean d9e8909 snapshot: 150 critic prompts at 192 px, 0 errors, sum 581.9 -> 398.8 s
+  (heavy box load), changed frames in out/night/render3d/broad_changed_{0..4}.png: mostly pixel-fallback -> 3D; I
+  found no 3D frame that got clearly worse (pancake/pile/whale/moon issues fixed this round).

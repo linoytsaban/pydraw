@@ -1644,6 +1644,15 @@ class World:
                 if self.wl > -1e8 and float(self.lookup(self.H, np.array([x]), np.array([z]))[0]) < self.wl * m - 1e-6:
                     continue
                 parts = fn(None, None)
+                if self.season in ("autumn", "winter") and self.KX.get("herofall", "1") == "1":
+                    # night wave rule: hero trees follow the season (critic3: "autumn" kept green trees in 3D):
+                    # green foliage parts turn orange / red / gold in autumn, frosted pale in winter
+                    pal = [(214, 120, 40), (190, 60, 35), (225, 175, 50)]
+                    for pt in parts:
+                        c_ = np.asarray(pt.color, float)
+                        if c_[1] > c_[0] * 1.1 and c_[1] > c_[2] * 1.1:
+                            nc = pal[int(np.random.RandomState(self.seed + 17 + i + len(out)).randint(0, 3))] if self.season == "autumn" else (225, 232, 238)
+                            pt.color = np.asarray(nc, float) * (.85 + .3 * (c_[1] / 255.0))
                 ob = Obj(parts, (x, yb, z), hh * m, rng.uniform(0, 6.28), "_world_" + nm, asp)
                 ob.col, ob.target, ob.cname, ob.dressing = None, None, None, True
                 out.append((uc, half, ob))

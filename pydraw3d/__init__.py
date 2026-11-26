@@ -665,6 +665,15 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 fn = None
         if parts is None:
             parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
+        if scene.get("season") == "autumn" and not cname and KX.get("fallleaves", "1") == "1" and \
+                ("tree" in it.concept or it.concept in ("oak", "maple", "bush", "hedge", "shrub")) and "pine" not in it.concept:
+            # night wave rule: in autumn a prompted (uncoloured) tree turns too, not only the world's trees
+            _pal = [(214, 120, 40), (190, 60, 35), (225, 175, 50)]
+            for _j, _pt in enumerate(parts):
+                _c = np.asarray(_pt.color, float)
+                if _c[1] > _c[0] * 1.1 and _c[1] > _c[2] * 1.1:
+                    _pt.color = np.asarray(_pal[(_j + seed) % 3], float) * (.85 + .3 * (_c[1] / 255.0))
+            trace.append("3d: %s in autumn colours" % it.concept)
         if KX.get("contents", "1") == "1" and it.concept in __import__("pydraw3d.contents", fromlist=["x"]).CONTAINERS:
             # night wave: "a vase of flowers", "a basket of oranges", "a cup of coffee" - fill the container
             from .contents import contents_parts
