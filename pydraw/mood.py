@@ -490,7 +490,8 @@ def _night_hint(scene, text, trace):
         return
     toks = set(re.findall(r"[a-z]+", text.lower()))
     moon = any(e.get("concept") in ("full moon", "crescent moon", "moon") for e in scene.get("entities", ())) \
-        or bool(toks & {"moonlight", "moonlit", "starlit", "starry", "moonrise"}) or "under the stars" in text.lower()
+        or bool(toks & {"moonlight", "moonlit", "starlit", "starry", "moonrise"}) or "under the stars" in text.lower() \
+        or (bool(toks & {"firefly", "fireflies"}) and on("fireflies"))   # (night pixel2) fireflies glow at night
     if not moon:
         return
     from .understanding import SETTINGS
@@ -498,6 +499,54 @@ def _night_hint(scene, text, trace):
         return
     scene["time"] = "night"
     trace.append("mood: a moon / stars in the prompt -> night")
+
+
+BURN_PRE = {"burning", "flaming", "blazing", "smouldering", "smoldering"}
+
+
+def _burn_hint(scene, text, trace):
+    """rule (night pixel2, burning): "a burning castle" / "a house on fire" / "a barn in flames" = that thing burns
+    (atmos.burning draws the flames on it); the separate campfire that "on fire" used to add is dropped"""
+    from .pixelcraft import on
+    if not on("burning") or not on("atmos"):
+        return
+    w = re.findall(r"[a-z]+", text.lower())
+    tg = set()
+    stop = {"a", "an", "the", "is", "are", "and", "of", "with"}
+    for i, t in enumerate(w):
+        if t in BURN_PRE:
+            for n in w[i + 1:i + 3]:
+                if n in stop:
+                    break
+                tg |= {n, n[:-1] if n.endswith("s") else n}
+        if (t in ("on", "in") and i + 1 < len(w) and w[i + 1] in ("fire", "flames", "flame")) or t == "ablaze":
+            for n in w[max(0, i - 2):i]:
+                if n not in stop:
+                    tg |= {n, n[:-1] if n.endswith("s") else n}
+            if t in ("on", "in"):
+                ents = scene.get("entities") or []
+                keep = [e for e in ents if not ((e.get("word") or "") in ("fire", "flames", "flame") or
+                                                 (e.get("concept") in ("campfire", "fire") and (e.get("word") or "") in ("fire", "flames", "flame", "")))]
+                if len(keep) < len(ents) and len(keep):
+                    scene["entities"][:] = keep
+    tg -= {"fire", "flames", "flame", "on", "in"}
+    if tg:
+        scene["_burning"] = tg
+        trace.append("mood: burning -> flames on %s" % ",".join(sorted(tg)))
+
+
+def _firefly_hint(scene, text, trace):
+    """rule (night pixel2, fireflies): fireflies are a swarm of tiny lights the pixel renderer draws over the scene
+    (atmos.fireflies), not a big beetle object (they were drawn as two giant black beetles)"""
+    from .pixelcraft import on
+    if not on("fireflies") or not on("atmos"):
+        return
+    ents = scene.get("entities") or []
+    keep = [e for e in ents if (e.get("word") or "").lower() not in ("firefly", "fireflies")]
+    if len(keep) < len(ents) and keep is not None:
+        scene["entities"][:] = keep
+        scene["_fireflies"] = True
+        trace.append("mood: fireflies -> a swarm of lights, not beetle objects")
 
 
 CANDLE_WORDS = {"candlelight", "candlelit", "lamplight", "lamplit"}
@@ -567,6 +616,8 @@ def apply(scene, text, trace, renderer="pixel"):
     import os
     _night_hint(scene, text, trace)
     _candle_hint(scene, text, trace)
+    _firefly_hint(scene, text, trace)
+    _burn_hint(scene, text, trace)
     _fog_hint(scene, text, trace, renderer)
     _season_hint(scene, text, trace)
     if renderer == "pixel" and (scene.get("vary") or {}).get("mood", "neutral") in ("warm", "neutral"):

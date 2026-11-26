@@ -502,3 +502,14 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   sun"), muddy wet rim on the thaw patches; glowing also takes the noun before the word ("a crystal ball glowing on
   a table"); candle rings in gentler steps.
 - sheets: /home/ubuntu/pydraw/out/night/pixel2/sheet_r3_pairs.png, sheet_r4_pairs.png (before = master e306063).
+## night pixel2 round 5: fire, fireflies, sun patches, sunset snow
+- burning (mood._burn_hint + atmos.burning): "a burning castle", "a house on fire", "a barn in flames", "ablaze": flame
+  tongues (red-orange / orange / yellow core) rise from the thing's top edge by a noise field, its top chars, a
+  dark smoke column drifts off, embers, an orange light round it; the stray campfire "on fire" used to add is dropped.
+- fireflies (mood._firefly_hint + atmos.fireflies): fireflies are swarms of 1 px pale-yellow cores with a green-gold
+  glow (stamped), not two giant black beetles; a firefly prompt with no time is night.
+- sunpatch (scenes.room): "in the sun / sunny / sunlight" indoors by day = a crisp bright parallelogram of window light
+  on the floor with the window cross in shadow.
+- dawnsnow (atmos.golden_snow): snow-coloured ground at sunrise / sunset = pink-white light, lavender shadow (it was
+  orange sand under the warm light); framing pines and darker ground left alone.
+- sheets: g_burn.png, g_ff.png, s_ds.png (L = master e306063).

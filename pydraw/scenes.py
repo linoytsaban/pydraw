@@ -986,6 +986,29 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
         cv.poly(rugpts(0), mix(rc, (230, 215, 185), .45))
         cv.poly(rugpts(2.5 * u), rc)
         cv.poly(rugpts(4 * u), lambda x, y: scale(rc, .92 + .08 * ((int(x / (3 * u)) + int(y / (3 * u))) % 2)))
+    if not night and getattr(cv, "ss", 2) == 1 and not scene.get("weather"):
+        from .atmos import on as _aon, toks as _tk
+        if _aon("sunpatch") and _tk(scene) & {"sun", "sunny", "sunlight", "sunbeam", "sunbeams", "sunshine", "sunlit", "sunlight"}:
+            # rule (night pixel2, sunpatch): "in the sun" indoors = the window's light lies on the floor as a crisp
+            # bright parallelogram with the mullion cross in shadow (the cat sleeps in it); was a faint smudge
+            side = -1 if ctx.sun[0] < W / 2 else 1
+            yt, yb = y0 + (H - y0) * .22, y0 + (H - y0) * .9
+            sh_t, sh_b = -side * W * .05, -side * W * .28
+            wl, wr = wx - ww * .1, wx + ww * 1.1
+            k_ = 1.0
+            for y in range(int(yt), min(H, int(yb))):
+                v = (y - yt) / (yb - yt)
+                grow = 1 + .9 * v
+                xl = wcx + (wl - wcx) * grow + sh_t + (sh_b - sh_t) * v
+                xr = wcx + (wr - wcx) * grow + sh_t + (sh_b - sh_t) * v
+                row = cv.px[y]
+                for x in range(max(0, int(xl)), min(W, int(xr) + 1)):
+                    uu = (x - xl) / max(1.0, xr - xl)
+                    if abs(uu - .5) < .035 or abs(v - .5) < .03:
+                        continue   # the window cross throws its shadow
+                    p_ = row[x]
+                    p_[0] = min(255, p_[0] * 1.22 + 14); p_[1] = min(255, p_[1] * 1.18 + 10); p_[2] = min(255, p_[2] * 1.08 + 2)
+            trace.append("scene: a sun patch from the window on the floor")
     if night:
         warm_night(cv, H, (wx, wy, wx + ww, wy + wh))
     ctx.L.ambient += .05

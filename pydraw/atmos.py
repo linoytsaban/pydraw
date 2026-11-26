@@ -1091,6 +1091,138 @@ def autumn_tint(A, I, cv, ctx, scene, trace, rng):
     trace.append("atmos: autumn turns the backdrop's greens")
 
 
+def golden_snow(A, I, cv, ctx, scene, trace):
+    """rule (night pixel2, dawnsnow): snow at sunrise / sunset is still snow - pink-white where the low sun lights it,
+    cool lavender in its shadows - not the orange sand the warm light made of it (it read as a desert)"""
+    H, W = I.shape
+    y1 = int(ctx.y0) + 1
+    g = I == 0
+    g[:y1] = False
+    near = getattr(ctx, "near_bg", None)
+    if near is not None:
+        g &= ~near   # framing pines stay pines
+    # only snow-coloured ground (light, low saturation before the warm light) - not trunks, rocks or water
+    mx, mn = A.max(-1), A.min(-1)
+    g &= (A.sum(-1) > 420)
+    if g.sum() < W * 4:
+        return
+    lum = A[g] @ np.array([.3, .59, .11])
+    med = np.median(lum)
+    t = np.clip((lum - med) / 60.0 + .8, 0, 1)[:, None]   # mostly lit; only real shadows go lavender (no big swooshes)
+    lit = np.array([252, 232, 230.]) if not _dawn_s(scene) else np.array([250, 236, 236.])
+    shade = np.array([186, 178, 214.])
+    A[g] = shade * (1 - t) + lit * t
+    trace.append("atmos: sunset / sunrise snow - pink light, lavender shade")
+
+
+def _dawn_s(scene):
+    from .scenes import _dawn
+    return _dawn(scene)
+
+
+def burning(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, burning): a burning thing has flame tongues rising from its top edge (red-orange outside,
+    orange, a yellow core), a charred darker top, a column of dark smoke drifting off, embers, and an orange light
+    on its surroundings"""
+    from .shading import fbm
+    tg = scene.get("_burning") or set()
+    insts = getattr(cv, "id_inst", None) or {}
+    H, W = I.shape
+    u = H / 128.0
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    n = 0
+    for k, it in insts.items():
+        names = {str(getattr(it, "concept", "")), str(getattr(it, "word", "") or "")}
+        names |= {x.split()[-1] for x in names if x}
+        if not names & tg:
+            continue
+        m = I == k
+        bb = _bbox(m)
+        if bb is None:
+            continue
+        y_a, y_b, x_a, x_b = bb
+        oh = y_b - y_a + 1
+        # warm light on everything around first
+        cx, cy = (x_a + x_b) / 2, y_a + oh * .3
+        R = max(16 * u, oh * 1.0)
+        d = np.hypot((xx - cx) / R, (yy - cy) / R)
+        g = np.where(d < .55, .2, np.where(d < 1.0, .09, 0.0))
+        g[(I == 0) & (yy < getattr(cv, "sky_y0", 0))] *= .5   # the sky catches less of it
+        A[:] = A * (1 - g[..., None]) + np.array([255, 130, 50.]) * g[..., None]
+        # charred top quarter
+        top = np.full(W, -1)
+        for x in range(x_a, x_b + 1):
+            ys = np.nonzero(m[:, x])[0]
+            if len(ys):
+                top[x] = ys.min()
+        ch = m & (yy < y_a + oh * .35)
+        A[ch] = A[ch] * .62 + np.array([40, 24, 20.]) * .38
+        # flames: per column height from a noise field, tongues taper upward
+        fh = oh * .45
+        cols = [(226, 76, 36), (250, 150, 44), (255, 226, 110)]
+        for x in range(x_a, x_b + 1):
+            if top[x] < 0:
+                continue
+            nz = fbm(x * .22 * 128 / W, 3.3, 41)
+            h = fh * max(0.0, nz - .32) * 2.2
+            for j in range(int(h)):
+                y = top[x] + int(oh * .06) - j
+                if not (0 <= y < H):
+                    continue
+                f = j / max(1.0, h)
+                c = cols[2] if f < .3 and h > 3 * u else cols[1] if f < .65 else cols[0]
+                A[y, x] = c
+        # smoke: dark puffs drifting up and sideways from the flames
+        drift = 1 if rng.random() < .5 else -1
+        smoke = np.zeros((H, W))
+        for i in range(24):
+            t = i / 24
+            px = cx + drift * (t ** 1.5) * W * .3 + math.sin(t * 9) * 2 * u
+            py = y_a - fh * .5 - t * H * .5
+            r = (3 + 7 * t) * u * max(1.0, oh / (40 * u)) ** .5
+            sm = np.hypot(xx - px, (yy - py) * 1.15) < r
+            smoke[sm] = np.maximum(smoke[sm], .62 - .35 * t)
+        smoke[I != 0] = 0
+        A[:] = A * (1 - smoke[..., None]) + np.array([64, 60, 62.]) * smoke[..., None]
+        # embers
+        for _ in range(int(12 * oh / (30 * u))):
+            ex, ey = int(rng.uniform(x_a, x_b)), int(y_a - rng.uniform(0, fh * 1.6))
+            if 0 <= ex < W and 0 <= ey < H and I[ey, ex] == 0:
+                A[ey, ex] = (255, 190, 80)
+        n += 1
+    if n:
+        trace.append("atmos: %d burning things (flames, smoke, embers)" % n)
+
+
+def fireflies(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, fireflies): fireflies are many tiny lights - a 1 px pale yellow core with a dim green-gold
+    glow round it, drifting in loose swarms low over the ground and among things (stamped so the palette snap and the
+    orphan cleanup keep the cores)"""
+    H, W = I.shape
+    y0 = ctx.y0
+    u = H / 128.0
+    st = getattr(cv, "text_stamps", None)
+    if st is None:
+        st = cv.text_stamps = []
+    n = 0
+    for _ in range(rng.randint(3, 5)):
+        cx, cy = rng.uniform(.1, .9) * W, rng.uniform(y0 - (H - y0) * .5, y0 + (H - y0) * .6)
+        for _ in range(rng.randint(8, 16)):
+            x, y = int(rng.gauss(cx, W * .1)), int(rng.gauss(cy, H * .07))
+            if not (1 <= x < W - 1 and 1 <= y < H - 1):
+                continue
+            near = (y - y0) / max(1.0, H - y0) > .45
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                A[y + dy, x + dx] = A[y + dy, x + dx] * .3 + np.array([190, 220, 80.]) * .7
+            if near and u > 1.2:
+                for dx, dy in ((1, 1), (-1, -1), (1, -1), (-1, 1)):
+                    A[y + dy, x + dx] = A[y + dy, x + dx] * .7 + np.array([150, 180, 60.]) * .3
+            A[y, x] = (255, 250, 180)
+            st.append((x, y, (255, 250, 180), I[y, x] if I[y, x] else 0))
+            n += 1
+    trace.append("atmos: %d fireflies" % n)
+
+
 def air_leaves(A, I, cv, ctx, rng):
     """a few leaves drifting down: 2 px flecks in fall colours over the background, tumbling at random angles"""
     from .scenes import AUTUMN
@@ -1150,8 +1282,12 @@ def pre(cv, ctx, scene, rng, trace):
             A[ob] = A[ob] * (1 - g[ob][:, None]) + np.array([255, 168, 84.]) * g[ob][:, None]
     if night and indoor and scene.get("_candle") and on("candlelit"):
         candle_room(A, I, cv, ctx, scene, trace)
+    if on("burning") and scene.get("_burning"):
+        burning(A, I, cv, ctx, scene, trace, rng)
     if on("glowing"):
         glowing(A, I, cv, ctx, scene, trace, indoor)
+    if not indoor and on("fireflies") and toks(scene) & {"firefly", "fireflies"} and scene["time"] in ("night", "sunset"):
+        fireflies(A, I, cv, ctx, scene, trace, rng)
     if night and on("moonkeep"):
         moon_keep(A, I, cv, ctx, scene, trace)
     wr = getattr(ctx, "water_rows", None)
@@ -1179,6 +1315,8 @@ def pre(cv, ctx, scene, rng, trace):
     if not indoor and night and on("nightsnow") and (scene["place"] == "snow" or (
             snowy(scene) and scene["place"] in ("field", "forest", "mountains", "farm", "park", "meadow", "hill"))):
         night_snow(A, I, cv, ctx, scene, trace, rng)
+    if not indoor and scene["time"] == "sunset" and on("dawnsnow") and snowy(scene) and scene["place"] not in PAVED | {"water", "beach"}:
+        golden_snow(A, I, cv, ctx, scene, trace)
     from .scenes import _thaw
     if not indoor and on("thaw") and scene["place"] == "snow" and _thaw(scene):
         thaw_patches(A, I, cv, ctx, scene, trace)
