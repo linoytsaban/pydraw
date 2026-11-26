@@ -1735,3 +1735,8 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   a shopkeeper (keeper=0) stands behind the counter when the prompt names no person: apron over a shirt, head with
   hair and eye pixels, lit on the sun side; butcher's hams hang from hooks as cured teardrops with a bone end and a
   fat rind (they read as red apples).
+## wave 13 world, round 10: shore trees
+- shore (world.shore_trees, knob shore=0): a pond / lake / lagoon on the water background (not sea / ocean / beach)
+  gets round trees and bushes along its far shore, so still water has something to mirror (critic5: "a boy by a pond
+  reflecting the trees" had no trees); coastal villages no longer keep the parser's cottage lineup in front.
+  Sheet: out/wave13_world/r15a.png (shore=0 | on).

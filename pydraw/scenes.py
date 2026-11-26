@@ -751,6 +751,10 @@ def water(cv, ctx, scene, rng, trace, insts=()):
     _wr = cv.ss == 1 and _world.on("settings2") and not scene.get("_frozen")
     if _wr and scene.get("harbour"):
         _world.harbour_town(cv, ctx, scene, rng, trace)   # wave 13 (world): a town on the far shore
+    elif _wr and _world.on("shore") and _world.re.search(r"\b(pond|ponds|lake|lakes|lagoon|tarn|loch|mere|reservoir)\b",
+                                                         (scene.get("text") or "").lower()) and not _world.re.search(
+            r"\b(sea|ocean|beach|coast|island|waves)\b", (scene.get("text") or "").lower()):
+        _world.shore_trees(cv, ctx, scene, rng, trace)   # wave 13 (world): something on the far shore to mirror
     top, hor = sky_colors(scene)
     wf, wn = water_colors(scene)
     cv.rows(y0 + 1, H, lambda x, y: L.ground(mix(wf, wn, ((y - y0) / (H - y0)) ** .8)))

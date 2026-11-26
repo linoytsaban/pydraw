@@ -198,7 +198,8 @@ def _settings(scene, text, trace):
         scene["village"] = True
         ents = scene.get("entities", [])
         keep = [e for e in ents if not (e.get("word") == "cottages" and not re.search(r"\bcottages?\b", text))]
-        if not [e for e in keep if e["concept"] not in ("full moon", "crescent moon", "moon", "sun", "star")]:
+        if not [e for e in keep if e["concept"] not in ("full moon", "crescent moon", "moon", "sun", "star")] and \
+                scene.get("place") not in ("beach", "water"):
             keep = ents   # the village is the whole picture: its cottages stay in front, the settlement fills in behind
         if len(keep) != len(ents):
             _reindex(scene, keep)
@@ -2128,6 +2129,34 @@ def reflect(cv, ctx, scene, rng, y_top, y_bot, water=None, calm=None):
 
 def toks_(scene):
     return set(re.findall(r"[a-z]+", (scene.get("text") or "").lower()))
+
+
+def shore_trees(cv, ctx, scene, rng, trace):
+    """rule (shore): a pond / lake (not the sea) has round trees and bushes along its far shore - so still water has
+    something to mirror ("a pond reflecting the trees")"""
+    from .atmos import snowy as _snowy
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    sun_right = ctx.sun[0] >= W / 2
+    autumn = scene.get("season") == "autumn"
+    x = -rng.uniform(0, 6) * u
+    k = 0
+    while x < W + 6 * u:
+        r = rng.uniform(4, 8) * u
+        col = rng.choice([(64, 116, 58), (78, 130, 64), (56, 100, 60)]) if not autumn else \
+            rng.choice([(206, 120, 50), (190, 90, 40), (220, 170, 60)])
+        if scene.get("time") == "night":
+            col = _sc(col, .45)
+        col = _mix(col, ctx.haze_color, .25)
+        for q in range(int(r * .8)):
+            _put(cv, y0 - q, x, L.ground((90, 70, 56)), keep)
+        _bush(cv, x, y0 - r * .9, r, col, sun_right, L.ground, keep, seed=k * 11 + 3)
+        x += r * rng.uniform(1.1, 2.0)
+        k += 1
+    trace.append("world: trees along the far shore of the pond / lake")
 
 
 def lake(cv, ctx, scene, rng, trace, bank_frac=.62):
