@@ -929,3 +929,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - integ4 (scratch critic3-integ4 0b649ef = ec64a97 + scene 98fd685 + pixel2 18b3e87 + render3d a46a553): one code conflict
   (pydraw3d/models.py puddle vs snowman, keep both); crash seed 35 pixel 0/300, 3D 0/40. Round 19: pair_r19_px_vs_3d.png.
 - Reviews: pixel2 18b3e87 BETTER (after-rain clearing, bare seasons; bare snow/winter/spring weak), render3d a46a553 BETTER (small).
+
+## night 2026-11-26: critic shift 3, round 5 + handoff (agent critic3)
+- Reviews: render3d ccd421c..b8e09fd BETTER-narrow (massif, rain streaks; cityview only on empty streets; 3D goat stands upright);
+  scene 3e85d47 MIXED-BETTER (ladder rescue outdoors, doors in the back wall; perch limb is a bare stick with no trunk).
+- Crash: scene 3e85d47 pixel 0/200, render3d b8e09fd 3D 0/40 (seed 36). RuntimeWarning (NaN from x ** .55 on negative x) at
+  pydraw3d/models_indoor.py:519 during 3D sweeps - harmless so far but worth a clip.
+- Tools for the next critic: out/night/critic3/ab.sh (A/B from snapshot trees), diffpair.py (changed-only pair sheet at one size; render both
+  sides at the SAME CRIT_SIZE or every frame shows as changed), trees/<sha> snapshots via `git archive -o <worktree>/x.tar <sha>`.
