@@ -717,8 +717,54 @@ def drop_blob_strands(scene, trace):
             _remove(scene, k)
 
 
+FRUIT_RGB = {"plum": (110, 40, 110), "lemon": (245, 220, 60), "pear": (190, 200, 70), "peach": (250, 160, 110),
+             "orange": (245, 140, 30), "apple": (215, 35, 35), "cherry": (200, 20, 40), "fig": (110, 60, 90),
+             "apricot": (245, 160, 70), "lime": (130, 200, 60), "mango": (245, 180, 50), "pomegranate": (190, 30, 50),
+             "olive": (90, 100, 50), "date": (130, 70, 30), "avocado": (80, 110, 40), "walnut": (150, 110, 70),
+             "chestnut": (120, 70, 40), "coconut": (120, 80, 50), "persimmon": (240, 120, 40), "quince": (230, 210, 80)}
+
+
+def fruit_trees(scene, trace):
+    """rule (critic: "a plum tree" drew one plum on the grass): '<fruit> tree' is a tree carrying that fruit"""
+    if not on("fruittree"):
+        return
+    from .registry import CONCEPTS
+    for e in scene.get("entities", []):
+        w = (e.get("word") or "").split()
+        if len(w) >= 2 and w[-1] in ("tree", "trees") and w[-2] in FRUIT_RGB and e["concept"] != "tree" and "tree" in CONCEPTS \
+                and (CONCEPTS.get(e["concept"], {}).get("open_vocab") or e["concept"] == w[-2]):
+            e["concept"] = "tree"
+            at = e.get("attrs")
+            if at is None:
+                at = e["attrs"] = {}
+            at["fruit"] = FRUIT_RGB[w[-2]]
+            trace.append("language: '%s' -> a tree with %s fruit" % (" ".join(w), w[-2]))
+
+
+def water_birds(scene, trace):
+    """rule (critic: "three swans gliding under a stone bridge" stood in the sky): a water bird that glides / floats /
+    drifts is swimming, on water"""
+    if not on("waterbird"):
+        return
+    toks = _toks(scene.get("text", ""))
+    if not any(t in ("gliding", "glides", "floating", "floats", "drifting", "drifts", "paddling", "bobbing") for t in toks):
+        return
+    if any(t in ("sky", "clouds", "air", "flying", "flies", "soaring") for t in toks):
+        return
+    for e in scene.get("entities", []):
+        if e["concept"] in ("duck", "swan", "goose", "duckling", "stork") or (e.get("word") or "").split()[-1:] in (
+                ["swans"], ["swan"], ["geese"], ["goose"], ["ducks"], ["duck"], ["pelican"], ["pelicans"]):
+            if e.get("pose") == "flying":
+                e["pose"] = "swimming"
+                if not scene.get("place") or scene.get("place") in ("field", "sky"):
+                    scene["place"] = "water"
+                trace.append("language: gliding %s -> swimming on water" % e["concept"])
+
+
 def after_imagine(scene, trace):
     drop_blob_strands(scene, trace)
+    fruit_trees(scene, trace)
+    water_birds(scene, trace)
     """rule: a word that re-skinned the thing as a material ("rusty", "mossy" -> imagine / material rules) gets no
     second condition pass"""
     for e in scene.get("entities", []):

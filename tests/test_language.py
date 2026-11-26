@@ -103,3 +103,10 @@ def test_round5_partof_pack_transitive():
     s = parse("a snail racing a tortoise", [])
     assert (0, "toward", 1) in s["relations"]
     assert parse("two people walking a dog on a city street", [])["relations"] == []
+
+
+def test_round5_fruit_tree_swans():
+    e = ents("a plum tree with a bench")[0]
+    assert e["concept"] == "tree" and e["attrs"]["fruit"]
+    s = parse("three swans gliding under a stone bridge", [])
+    assert s["entities"][0]["pose"] == "swimming" and s["place"] == "water"

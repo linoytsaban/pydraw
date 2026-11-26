@@ -586,13 +586,15 @@ def draw_tree(cv, ctx, inst):
         for i in range(14):
             u = -.3 + .6 * i / 13
             F.cap(u, .6, u * 1.03, .25 + .08 * abs(math.sin(i * 2.1)), .006, strand, lit=False, alpha=.7)
-    if kind == "apple":
+    fruit = _at.get("fruit")   # night wave (language): "a plum / lemon / pear tree" carries that fruit
+    if kind == "apple" or fruit:
         # rule: apple tree = round canopy dotted with red apples (a couple fallen on the grass)
+        fc = tuple(fruit) if fruit else (215, 35, 35)
         for i in range(9):
             a, r = rng.uniform(0, 2 * math.pi), math.sqrt(rng.random())
-            F.dot(math.cos(a) * r * .25, .7 + math.sin(a) * r * .17, .022, (215, 35, 35))
-        F.dot(.14, .015, .02, (200, 35, 35))
-        F.dot(-.1, .012, .02, (200, 35, 35))
+            F.dot(math.cos(a) * r * .25, .7 + math.sin(a) * r * .17, .022, fc)
+        F.dot(.14, .015, .02, scale(fc, .92))
+        F.dot(-.1, .012, .02, scale(fc, .92))
     if kind == "cherry" and not snow:
         for i in range(10):     # falling petals
             F.ell(rng.uniform(-.35, .35), rng.uniform(.02, .5), .012, .008, mix(leaf, WHITE, .3), lit=False)

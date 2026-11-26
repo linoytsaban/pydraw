@@ -434,6 +434,9 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   tortoise") links subject -> object (single subject only; knob transitive); "walking a dog" is not "on" the dog.
 - trade-off logged: dropping blob strands (round 4) loses "a cat on a coil of rope" / "mending nets" on the held-out
   meter (-1.3 pts); a coil / net model would be the real fix (physics rods could drop a rope coil).
+- critic 378089e review: "a plum / lemon / pear tree" (open vocab built a FRUIT) = a tree carrying that fruit colour
+  (draw_tree apple dots in the fruit's colour; knob fruittree); "swans gliding under a bridge" stood in the sky
+  (gliding = flying in actions) -> water birds that glide / float / drift swim, on water (knob waterbird).
 ## night 2026-11-25/26 pixel round 1: light that tells the time, atmosphere (pydraw/atmos.py, pixel renderer only)
 - new pydraw/atmos.py, run from scenes.weather after all objects are drawn, before the grade (cv.ss == 1 only).
   Knob atmos=0 turns all of it off (craft=0 too); per rule: cast, reflect, glitter, moonlit, nightwin, fog2, rain2,
