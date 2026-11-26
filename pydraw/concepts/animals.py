@@ -814,9 +814,11 @@ def draw_bear(cv, ctx, inst):
     # near legs with dark paws
     if rig:
         F.leg((.3, .44), None, .32, .105, .088, base, pattern=pat)
-        F.leg_mark(paw, .075)
+        if not polar:
+            F.leg_mark(paw, .075)
         F.leg((-.25, .44), None, -.24, .115, .09, base, pattern=pat)
-        F.leg_mark(paw, .075)
+        if not polar:
+            F.leg_mark(paw, .075)   # (a polar bear's black pads don't show from the side: they read as boots)
     for u, r in (() if rig else ((.3, .09), (-.25, .1))):
         F.ell(u + .045, .035, r * 1.05, .035, paw)
     F.ell(-.5, .6, .03, .03, base)                   # stub tail

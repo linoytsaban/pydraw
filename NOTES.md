@@ -1650,3 +1650,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - qgraze neck (critic5: "the grazing neck drops as a short slab"): the horse / zebra grazing neck is a longer tapered
   arc (Frame.limb, stretch 1.3, head scale compensated). r6_g3.png.
 - prole: fishermen wear a red knit watch cap (navy over a red top); critic5's "no fisherman cue / bald egg". r6_fm.png.
+- pplay (characters.stage + people.py): a counted group of people "playing" with nothing named is caught mid-game -
+  cycling run (toward the others) / jump / wave - instead of a row of identical standing kids. r7_play.png.
+- polar bears get no dark paw pads on the rig (they read as boots).
+- crash check r4: guitar / banjo / lean / grazing prompts x 8 roles, 80 renders at 96 px, 0 errors.

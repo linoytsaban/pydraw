@@ -1498,6 +1498,8 @@ def draw_person(cv, ctx, inst):
     ua, fa = h * .16, h * .14                    # upper arm / forearm lengths
 
     act_ = (getattr(inst, "attrs", None) or {}).get("action") if _night_on("pact") and not astride and not handlebar else None
+    if getattr(inst, "play_wave", False):
+        act_ = "wave"                             # (pplay) one of a playing group waves to the others
     gtr_ = None
     if hand_item in ("guitar", "banjo") and _night_on("pguitar") and not holding:
         # rule (wave 13 figures, pguitar): the guitar lies across the body - its body at the hip on the near side,

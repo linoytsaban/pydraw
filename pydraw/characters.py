@@ -1546,6 +1546,31 @@ def stage(scene, insts, W, H, trace):
             trace.append("characters: %s flees from %s (both head %s)" % (it.concept, ch.concept, it.facing))
     if _night_on("inter"):
         _stage_pairs(scene, insts, W, H, trace)
+    if _night_on("pplay"):
+        # (wave 13 figures, pplay): "three children playing in the snow", "kids playing in the park": a group that
+        # plays with nothing named is caught mid-game - one runs, one jumps, one waves - instead of standing in a row
+        groups = {}
+        for it in insts:
+            if it.concept != "person" or not hasattr(it, "x") or getattr(it, "pose", None) not in (None, "standing"):
+                continue
+            e_ = scene["entities"][it.ent] if 0 <= it.ent < len(scene["entities"]) else {}
+            if (e_.get("attrs") or {}).get("action") != "play" or e_.get("count", 1) < 2:
+                continue
+            if any(it.ent in (a2, b2) for a2, r2, b2 in scene["relations"]):
+                continue
+            groups.setdefault(it.ent, []).append(it)
+        for ent_, its in groups.items():
+            its.sort(key=lambda o: o.x)
+            cx_ = sum(o.x for o in its) / len(its)
+            for k_, it in enumerate(its):
+                role_ = ("running", "jumping", "wave")[k_ % 3]
+                if role_ == "wave":
+                    it.play_wave = True
+                else:
+                    it.pose = role_
+                if role_ == "running":
+                    it.facing = "right" if it.x < cx_ else "left"   # running in toward the others
+            trace.append("characters: %d players caught mid-game (run / jump / wave)" % len(its))
     if _night_on("plean"):
         for it in insts:
             at_ = getattr(it, "attrs", None) or {}
@@ -2025,6 +2050,34 @@ def _stage_pairs(scene, insts, W, H, trace):
             left.facing, right.facing = "right", "left"
             right.reach = {"front": (left.x - left.h * .07, left.y - left.h * .76)}
             left.reach = {"front": (right.x + right.h * .03, right.y - right.h * .74)}
+            KIDW = {"child", "kid", "boy", "girl", "son", "daughter", "grandson", "granddaughter", "toddler", "baby",
+                    "children", "kids"}
+
+            def _eh(o):    # drawn height: children are ~.64 of their box (people.py age proportions)
+                e_ = scene["entities"][o.ent] if 0 <= o.ent < len(scene["entities"]) else {}
+                w_ = (e_.get("word") or "").split()[-1:]
+                kid_ = (w_ and w_[0] in KIDW) or (e_.get("attrs") or {}).get("age") == "child" or getattr(o, "age_hint", None) == "child"
+                return o.h * (.64 if kid_ else 1.0)
+            tall, short = (a, b) if _eh(a) >= _eh(b) else (b, a)
+            if _night_on("phug") and _eh(short) < _eh(tall) * .8 and getattr(tall, "pose", None) in (None, "standing"):
+                # (wave 13 figures, phug): an adult hugging a child kneels down to the child's height (her arm shot out
+                # over the child's head at shoulder height) and both reach the other's near shoulder
+                tall.pose = "kneeling"
+                sep = .2 * _eh(short) + .12 * tall.h
+                left.x, right.x = cx - sep / 2, cx + sep / 2
+                kh = tall.h * .72            # a kneeling person's shoulder height ~ .72 of standing
+                for p_, q_ in ((left, right), (right, left)):
+                    qh = kh if q_ is tall else _eh(q_)
+                    sg_ = 1 if p_ is left else -1
+                    p_.reach = {"front": (q_.x + sg_ * q_.h * .04, q_.y - qh * .78)}
+                trace.append("characters: the taller one kneels to hug")
+            elif _night_on("phug"):
+                # (phug) grown-ups hug CLOSE - bodies overlapping, each arm wrapping round the other's back - not two
+                # stiff arms stretched across a gap
+                sep = .1 * (a.h + b.h)
+                left.x, right.x = cx - sep / 2, cx + sep / 2
+                right.reach = {"front": (left.x - left.h * .1, left.y - left.h * .66)}
+                left.reach = {"front": (right.x + right.h * .08, right.y - right.h * .68)}
             trace.append("characters: two people hug")
         elif kind == "hug":
             if small.h < big.h * .72 and small.concept != "person":
