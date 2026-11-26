@@ -437,6 +437,16 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - critic 378089e review: "a plum / lemon / pear tree" (open vocab built a FRUIT) = a tree carrying that fruit colour
   (draw_tree apple dots in the fruit's colour; knob fruittree); "swans gliding under a bridge" stood in the sky
   (gliding = flying in actions) -> water birds that glide / float / drift swim, on water (knob waterbird).
+## night wave, lane "language", round 6 (critic's still-open items)
+- "a sweater with holes / rips / tears" (not a person's tears) = torn (was two grey blob boxes); "carved out of a tree
+  trunk / a log", "made of driftwood" = wood; "never stops dancing" keeps dancing; "a dog with no ears" draws no ears.
+- christmas: "at christmas" = winter (snow place), "christmas eve" = winter night, "christmas village / market" = snowy.
+  "lights in the windows", "lit / glowing windows" = dusk (pixel lights windows at dusk) unless the prompt names a time.
+- a village / hamlet with no building named gets 3 cottages (critic: empty snow plane; knob village). Changes
+  "a quiet village street at sunset" on the diverse set (cottages on the street) - intended.
+- imagine bug (old): a named creature's token is a stand-in during parsing, so any second op on it was lost:
+  "a mermaid made of seaweed" (no skin), "a griffin with butterfly wings" (no wings). Creature ops now run first and
+  record entity["stand_in"]; _find matches it. Fresh dev5 (hybrids): 95.6%.
 ## night 2026-11-25/26 pixel round 1: light that tells the time, atmosphere (pydraw/atmos.py, pixel renderer only)
 - new pydraw/atmos.py, run from scenes.weather after all objects are drawn, before the grade (cv.ss == 1 only).
   Knob atmos=0 turns all of it off (craft=0 too); per rule: cast, reflect, glitter, moonlit, nightwin, fog2, rain2,

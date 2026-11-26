@@ -136,9 +136,21 @@ PHRASES = [  # (tokens, replacement): fixed phrases whose words mislead the word
     (("sun", "sets"), ("sunset",)), (("sun", "is", "rising"), ("sunrise",)), (("rising", "sun"), ("sunrise",)),
     (("getting", "dark"), ("dusk",)), (("growing", "dark"), ("dusk",)), (("night", "falls"), ("dusk",)),
     (("parking", "lot"), ("street",)), (("car", "park"), ("street",)),
+    (("never", "stops"), ()), (("never", "stop"), ()), (("keeps", "on"), ()), (("with", "holes"), ("tattered",)),
+    (("full", "of", "holes"), ("tattered",)), (("with", "rips"), ("tattered",)), (("with", "tears"), ("tattered",)),
+    (("carved", "out", "of", "a", "tree", "trunk"), ("made", "of", "wood")), (("carved", "from", "a", "tree", "trunk"),
+                                                                             ("made", "of", "wood")),
+    (("made", "of", "driftwood"), ("made", "of", "wood")), (("made", "from", "driftwood"), ("made", "of", "wood")),
+    (("carved", "out", "of", "a", "log"), ("made", "of", "wood")), (("made", "of", "logs"), ("made", "of", "wood")),
     (("city", "square"), ("city",)), (("town", "square"), ("town",)), (("village", "square"), ("village",)),
     (("market", "square"), ("market",)), (("mountain", "pass"), ("mountains",)), (("shooting", "stars"), ("meteors",)),
     (("falling", "stars"), ("meteors",)), (("ice", "skating"), ("skating",)),
+    (("lights", "in", "the", "windows"), ("dusk",)), (("lights", "in", "its", "windows"), ("dusk",)),
+    (("lights", "in", "every", "window"), ("dusk",)), (("lit", "windows"), ("dusk",)), (("glowing", "windows"), ("dusk",)),
+    (("windows", "glowing"), ("dusk",)), (("lit", "up", "windows"), ("dusk",)),
+    (("at", "christmas"), ("in", "winter")), (("at", "christmastime"), ("in", "winter")),
+    (("christmas", "eve"), ("winter", "night")), (("christmas", "village"), ("snowy", "village")),
+    (("christmas", "market"), ("snowy", "market")), (("christmas", "morning"), ("winter", "morning")),
 ]
 # rule: plural "stars" after these words is the night sky ("under the stars", "a sky full of stars"), not objects
 STAR_SKY = {"the", "of", "with", "beneath", "twinkling", "bright", "shining", "glittering", "starlit"}
@@ -166,6 +178,9 @@ def _phrases(toks, trace):
                 out += ["by", "a", w_]
             tail_ = []
         hit = next(((a, b) for a, b in PHRASES if tuple(toks[i:i + len(a)]) == a), None)
+        if hit and hit[1] == ("dusk",) and any(t in ("night", "midnight", "nighttime", "evening", "dusk", "sunset", "twilight",
+                                                    "dawn", "sunrise", "moon", "moonlit", "starry") for t in toks):
+            hit = (hit[0], ())   # lit windows: the time the prompt names wins
         if hit:
             out += list(hit[1])
             trace.append("language: '%s' -> %s" % (" ".join(hit[0]), " ".join(hit[1])))
@@ -761,8 +776,58 @@ def water_birds(scene, trace):
                 trace.append("language: gliding %s -> swimming on water" % e["concept"])
 
 
+def village(scene, trace):
+    """rule (critic: "a snowy village at night" = an empty plane): a village / hamlet with no building named is a few
+    cottages (the city / town backgrounds already draw their buildings)"""
+    if not on("village"):
+        return
+    toks = _toks(scene.get("text", ""))
+    if not any(t in ("village", "hamlet", "villages") for t in toks) or "house" not in __import__(
+            "pydraw.registry", fromlist=["CONCEPTS"]).CONCEPTS:
+        return
+    if any(e["concept"] in ("house", "castle", "church", "barn", "tower", "lighthouse", "windmill", "cabin") for e in scene["entities"]):
+        return
+    if scene.get("place") in ("room", "kitchen", "bedroom", "office", "bathroom", "library", "classroom", "cafe", "restaurant"):
+        return
+    scene["entities"].append({"concept": "house", "word": "cottages", "count": 3, "color": None, "shade": 1.0, "size": .85,
+                              "pose": None, "facing": None, "stack": False, "material": None, "color_explicit": False})
+    trace.append("language: a village with no building named -> 3 cottages")
+
+
+def derived_tint(scene, trace):
+    """rule: "made of X" with an X the pixel renderer has no material for (seaweed, sapphire, emerald...) takes X's
+    colour from its WordNet gloss ("a precious stone of rich BLUE corundum"), or green for plants (was: untouched)"""
+    if not on("derivedtint"):
+        return
+    for e in scene.get("entities", []):
+        im = e.get("imagine") or {}
+        w = im.get("skin_word")
+        if im.get("skin") != "derived" or not w or e.get("material"):
+            continue
+        col = None
+        try:
+            from nltk.corpus import wordnet as wn
+            from . import gloss
+            lem = wn.morphy(w, "n") or w
+            for s in wn.synsets(lem, "n")[:2]:
+                F = gloss.read(s.definition())
+                if F.get("col"):
+                    col = F["col"][0][1]
+                    break
+                if {"plant.n.02", "alga.n.01"} & {h.name() for h in s.closure(lambda x: x.hypernyms())}:
+                    col = (70, 130, 60)
+                    break
+        except Exception:
+            col = None
+        if col:
+            e["material"] = "tint|%d,%d,%d" % tuple(int(v) for v in col)
+            trace.append("language: %s made of %s -> tint %s (WordNet gloss)" % (e["concept"], w, col))
+
+
 def after_imagine(scene, trace):
     drop_blob_strands(scene, trace)
+    derived_tint(scene, trace)
+    village(scene, trace)
     fruit_trees(scene, trace)
     water_birds(scene, trace)
     """rule: a word that re-skinned the thing as a material ("rusty", "mossy" -> imagine / material rules) gets no
@@ -808,6 +873,17 @@ def _conditions(scene, toks, pos, trace):
             inside.update(range(s, pos[k] + 1))
     for i, t in enumerate(toks):
         if len(t) < 3 or t.isdigit() or i in inside:
+            continue
+        if t in ("holes", "rips", "tears", "patches") and i > 0 and toks[i - 1] in ("with", "of"):
+            # rule: "a sweater with holes", "a coat full of holes": the thing before is torn (people's tears are crying)
+            prv = [kk for kk, p in enumerate(pos) if p is not None and p < i and i - p <= 4]
+            if prv and not (t == "tears" and _animate_word((ents[prv[-1]].get("word") or "x").split()[-1])):
+                at = ents[prv[-1]].get("attrs")
+                if at is None:
+                    at = ents[prv[-1]]["attrs"] = {}
+                if "torn" not in at.setdefault("cond", []):
+                    at["cond"].append("torn")
+                trace.append("language: 'with %s' -> %s is torn" % (t, ents[prv[-1]]["concept"]))
             continue
         cls, how = cond_of(t)
         if not cls or (how == "wordnet" and t not in unknown):

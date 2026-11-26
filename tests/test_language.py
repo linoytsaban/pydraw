@@ -110,3 +110,11 @@ def test_round5_fruit_tree_swans():
     assert e["concept"] == "tree" and e["attrs"]["fruit"]
     s = parse("three swans gliding under a stone bridge", [])
     assert s["entities"][0]["pose"] == "swimming" and s["place"] == "water"
+
+
+def test_round6_holes_christmas_village():
+    assert "torn" in ents("a sweater with holes in the elbows")[0]["attrs"]["cond"]
+    assert ents("a chair carved out of a tree trunk")[0]["material"] == "wood"
+    s = parse("a quiet snowy village at christmas with lights in the windows", [])
+    assert s["place"] == "snow" and s["time"] == "sunset" and s["entities"][0]["concept"] == "house"
+    assert parse("a cottage with lit windows at night", [])["time"] == "night"

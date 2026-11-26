@@ -279,6 +279,8 @@ def quad(cv, ctx, inst, P):
 
     # --- ears
     ears = P["ears"]
+    if "ears" in ((getattr(inst, "attrs", None) or {}).get("absent") or ()):
+        ears = None   # night wave (language): "a dog with no ears"
     if ears in ("up", "cat"):
         for k, sh in ((-1, .78), (1, 1.0)):
             o = hr * (.38 if k < 0 else 0) * -1
