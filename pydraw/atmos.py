@@ -933,6 +933,59 @@ def god_rays(A, I, cv, ctx, scene, trace, rng):
     trace.append("atmos: %d sun shafts" % n)
 
 
+SCREENS = {"tv", "television", "monitor", "computer", "laptop", "screen", "tablet", "phone", "smartphone", "aquarium",
+           "fish tank"}
+
+
+def night_room(A, I, cv, ctx, scene, trace):
+    """rule (night pixel2, nightroom): a room at night is lit by what is in it. With no lamp / fire / candle the room
+    is moonlit - walls and floor cool to blue-violet and the window lays a pale blue patch with its cross shadow on
+    the floor (it was a flat olive-grey room); a TV / screen / laptop casts a cool blue glow round itself"""
+    idc = getattr(cv, "id_concept", None) or {}
+    H, W = I.shape
+    u = H / 128.0
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    lit = any(c in FIRES for c in idc.values()) or scene.get("_candle")
+    bg = I == 0
+    win = getattr(ctx, "room_window", None)
+    if not lit:
+        A[bg] = A[bg] * np.array([.74, .8, 1.0]) + np.array([4, 8, 26.])
+        if win is not None:
+            wx, wy, ww, wh = win
+            y0 = ctx.y0
+            yt, yb = y0 + (H - y0) * .2, y0 + (H - y0) * .85
+            wcx = wx + ww / 2
+            side = 1 if wcx < W / 2 else -1
+            for y in range(int(yt), min(H, int(yb))):
+                v = (y - yt) / (yb - yt)
+                grow = 1 + .7 * v
+                sh = side * W * (.03 + .2 * v)
+                xl, xr = wcx + (wx - wcx) * grow + sh, wcx + (wx + ww - wcx) * grow + sh
+                for x in range(max(0, int(xl)), min(W, int(xr) + 1)):
+                    uu = (x - xl) / max(1.0, xr - xl)
+                    if abs(uu - .5) < .04 or abs(v - .5) < .035 or I[y, x]:
+                        continue
+                    A[y, x] = A[y, x] * .7 + np.array([150, 170, 230.]) * .3
+        trace.append("atmos: moonlit room (cool walls, window patch)")
+    n = 0
+    for k, c in idc.items():
+        if c not in SCREENS:
+            continue
+        m = I == k
+        bb = _bbox(m)
+        if bb is None:
+            continue
+        cy, cx = (bb[0] + bb[1]) / 2, (bb[2] + bb[3]) / 2
+        R = max(18 * u, 1.3 * (bb[1] - bb[0] + 1))
+        d = np.hypot((xx - cx) / R, (yy - cy) / (R * .8))
+        g = np.where(d < .55, .26, np.where(d < 1.0, .12, 0.0))
+        g[m] = 0
+        A[:] = A * (1 - g[..., None]) + np.array([120, 170, 255.]) * g[..., None]
+        n += 1
+    if n:
+        trace.append("atmos: %d screens glow blue" % n)
+
+
 def sky_rays(A, I, cv, ctx, scene, trace, rng):
     """rule (night pixel2, sunrays): a low sun throws a fan of pale rays up and out across the sky (crepuscular rays) -
     5-7 thin flat wedges from the sun, alternating with plain sky, fading in two steps, sky pixels only"""
@@ -1616,6 +1669,8 @@ def pre(cv, ctx, scene, rng, trace):
         glowing(A, I, cv, ctx, scene, trace, indoor)
     if not indoor and on("fireflies") and toks(scene) & {"firefly", "fireflies"} and scene["time"] in ("night", "sunset"):
         fireflies(A, I, cv, ctx, scene, trace, rng)
+    if night and indoor and on("nightroom"):
+        night_room(A, I, cv, ctx, scene, trace)
     if night and on("moonkeep"):
         moon_keep(A, I, cv, ctx, scene, trace)
     wr = getattr(ctx, "water_rows", None)

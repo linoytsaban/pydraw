@@ -557,3 +557,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - sunrays (atmos.sky_rays): a low sun in the frame at sunset / dawn (clear weather, open places, not forest / jungle)
   throws 5-7 thin pale crepuscular rays up across the sky (two flat alpha steps, sky pixels only). Touches every
   clear sunset picture - flag for review. Sheet s_sr.png (L = sunrays=0).
+- nightroom (atmos.night_room, scenes.room records ctx.room_window): a room at night with no lamp / fire / candle is
+  moonlit - walls and floor cool to blue-violet and the window lays a pale blue patch with its cross shadow on the
+  floor (it was flat olive-grey); a TV / monitor / laptop / screen casts a cool blue glow. Sheet s_in.png.

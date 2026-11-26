@@ -912,6 +912,7 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
         cv.rows(0, y0 * .32, lambda x, y: scale(cab, .78 if (x % (W * .2)) < max(1, u) else .92 + .06 * (y / (y0 * .32))))
         cv.rows(y0 * .32 - max(1, u), y0 * .32, lambda x, y: scale(cab, .6))
     window(cv, ctx, scene, k, wx, wy, ww, wh, blinds=kind == "office")
+    ctx.room_window = (wx, wy, ww, wh)   # night pixel2: atmos.night_room lays the moonlight patch from it
     if scene.get("weather") in ("rain", "snow") and getattr(cv, "ss", 2) == 1:
         from .atmos import on as _aon
         if _aon("rainpane"):
