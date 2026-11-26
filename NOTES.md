@@ -1977,3 +1977,7 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
   gets round trees and bushes along its far shore, so still water has something to mirror (critic5: "a boy by a pond
   reflecting the trees" had no trees); coastal villages no longer keep the parser's cottage lineup in front.
   Sheet: out/wave13_world/r15a.png (shore=0 | on).
+## wave 13, director lane, round 8: two creatures flanking one thing
+- flank (knob flank): two creatures next_to one thing on either side (kids either side of a snowman / tent / campfire, dogs
+  either side of a doghouse) stood as a mirror image; the one that is not the subject steps back (x.84 toward the horizon,
+  18% toward the thing) so the group has a front and a back. Sheet out/wave13_director/ab18.png (L flank=0 | R on).
