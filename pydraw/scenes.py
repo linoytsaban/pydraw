@@ -2719,7 +2719,11 @@ def weather(cv, ctx, scene, rng, trace):
             r = rng.choice([.5, .6, .8, 1.0]) * u
             cv.ellipse(rng.uniform(0, W), rng.uniform(0, H), r, r, (255, 255, 255), alpha=rng.uniform(.5, .9))
         trace.append("scene: falling snow")
-    if scene.get("weather") == "rain" and "rain" not in kinds:
+    if scene["place"] in INDOOR and cv.ss == 1 and atmos.on("indoorrain"):
+        kinds.discard("rain")
+        if scene.get("weather") == "rain":
+            trace.append("scene: rain stays outside (indoors)")   # rule (night pixel round 3): no rain in the living room
+    if scene.get("weather") == "rain" and "rain" not in kinds and not (scene["place"] in INDOOR and cv.ss == 1 and atmos.on("indoorrain")):
         for _ in range(int(W * H / (250 * u * u))):
             x, y = rng.uniform(0, W), rng.uniform(0, H)
             cv.capsule(x, y, x - 1.2 * u, y + 4 * u, .3 * u, (200, 210, 230), alpha=.45)

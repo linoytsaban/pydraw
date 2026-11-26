@@ -429,6 +429,8 @@ def fog2(A, I, cv, ctx, scene, trace, rng):
     # rule (moodfog): a lonely / gloomy mood's fog is a light haze, not a fog bank
     lite = {"mood": .3, "mist": .55}.get(scene.get("weather_src"), 1.0) if on("moodfog") else 1.0
     dens = dens * lite
+    if lite < 1:
+        dens = np.where(yy < y0, dens * .6, dens)   # rule: a light mist keeps some sky colour (critic: beige monochrome)
     near = getattr(ctx, "near_bg", None)
     bg = I == 0
     dmap = np.where(bg, dens, 0.0)
@@ -847,7 +849,7 @@ def pre(cv, ctx, scene, rng, trace):
         glitter(A, I, cv, ctx, scene, trace, wr, rng)
     if scene.get("weather") == "rain" and scene["place"] in PAVED and on("wetrefl"):
         wet_reflect(A, I, cv, ctx, scene, trace)
-    if on("rays") and scene["time"] in ("day", "sunset") and scene["place"] in ("forest",) and scene.get("weather") in (None, "fog"):
+    if on("rays") and not getattr(cv, "retro", None) and scene["time"] in ("day", "sunset") and scene["place"] in ("forest",) and scene.get("weather") in (None, "fog"):
         god_rays(A, I, cv, ctx, scene, trace, rng)
     from .scenes import _dawn
     if not indoor and on("autumnbg") and scene.get("season") == "autumn" and scene["place"] not in ("forest",) \

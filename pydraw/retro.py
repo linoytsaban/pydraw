@@ -59,6 +59,11 @@ def snap(A, k, trace):
         if k == "cga":
             B = np.array([[0, 2], [3, 1]], float) / 4 - .375
             X = X + np.tile(B, (H // 2 + 1, W // 2 + 1))[:H, :W].reshape(-1, 1) * 70
+        else:
+            # a light 4x4 ordered dither: a gradient between two palette colours becomes a pattern instead of one
+            # hard diagonal edge (critic: pico-8 forests turned into big green slashes)
+            B4 = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], float) / 16 - .47
+            X = X + np.tile(B4, (H // 4 + 1, W // 4 + 1))[:H, :W].reshape(-1, 1) * 26
         rm = (X[:, None, 0] + pal[None, :, 0]) / 2
         d = pal[None] - X[:, None]
         dist = (2 + rm / 256) * d[..., 0] ** 2 + 4 * d[..., 1] ** 2 + (2 + (255 - rm) / 256) * d[..., 2] ** 2

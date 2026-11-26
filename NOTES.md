@@ -444,3 +444,9 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_r6_pairs.png (16 fresh prompts, before = d9e8909).
 - castday: a clear day gets a short soft silhouette shadow (a_len .55, flattened .2, 26%) next to the drawn contact
   shadow (not on overcast / rain / fog / snow-overcast days). Sheet: out/night/pixel/plain_after vs plain_after2.
+## night pixel round 7: critic integration-review items
+- indoorrain: rain never falls inside a room (pixel; "a cat and a dog on a sofa watching the rain" had streaks in the
+  living room); the window keeps the grey rain sky.
+- retro: pico-8 / NES / C64 snapping uses a light 4x4 ordered dither (a pine forest became big diagonal green
+  slashes); no forest sun shafts under a console palette.
+- mist keeps some sky colour (sky density x.6 for mist / mood fog: "a misty dawn over a rice field" was beige mono).
