@@ -1459,3 +1459,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   pydraw3d/models_indoor.py:519 during 3D sweeps - harmless so far but worth a clip.
 - Tools for the next critic: out/night/critic3/ab.sh (A/B from snapshot trees), diffpair.py (changed-only pair sheet at one size; render both
   sides at the SAME CRIT_SIZE or every frame shows as changed), trees/<sha> snapshots via `git archive -o <worktree>/x.tar <sha>`.
+- (round 10a) "window" hand model (winmodel=0 = family lattice): four-pane sash window whose glass shows the outside
+  in the scene's time / weather (rain streaks + drops, snow, night stars, sunset), slightly emissive. Sheet
+  out/night/render3d/window_ab_sheet.png. Still: layout puts "a rainy window" small and high on the wall; "a window
+  with snow outside" stands outdoors (scene).

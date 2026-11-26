@@ -721,3 +721,60 @@ def m_fireplace(col, inst=None):
     fire = lambda p: np.minimum(S.ellipsoid(p, V(-.05, .22, .07), V(.1, .17, .06)), S.ellipsoid(p, V(.09, .18, .06), V(.08, .12, .05)))
     return [Part(body, brick, rough=.9, tex="tiles"), Part(inner, (30, 22, 20), rough=1.0), Part(mantel, (200, 192, 178), rough=.6, tex="stone"),
             Part(logs, (90, 55, 30), rough=.9, tex="bark"), Part(fire, (255, 150, 50), emit=1.0)]
+
+
+CUR_SCENE = [None]   # (time, weather) of the scene being built (set by plot3d), read by m_window
+
+
+@model("window", aspect=.9)
+def m_window(col, inst=None):
+    """night wave (critic R25 "a hot cup of tea next to a rainy window"): a four-pane sash window whose glass shows the
+    outside - sky, hills, trees - in the scene's time and weather (rain streaks and drops on the glass, snow, a night
+    sky with stars). The family model was a lattice with nothing behind it."""
+    from .world import lin as _lin, vnoise as _vn
+    if CUR_SCENE[0] is None:   # knob winmodel=0: the generator family's window, as before
+        from pydraw.open_vocab import family_model
+        fm = family_model("window")
+        if fm:
+            return fm[0](col, inst)
+    fc = col or (236, 234, 226)
+    w, h = .45, .5
+    tod, wx = CUR_SCENE[0] or ("day", None)
+
+    def frame(p):
+        d = S.rbox(p, V(0, h, 0), (w, h, .04), .01)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                d = np.maximum(d, -S.rbox(p, V(sx * w * .5, h + sy * h * .47, -.02), (w * .44, h * .43, .08)))
+        return d
+    glass = lambda p: S.rbox(p, V(0, h, .025), (w * .97, h * .97, .006))
+    sill = lambda p: S.rbox(p, V(0, .01, -.06), (w * 1.15, .02, .09), .005)
+
+    def view(q, base, seed):
+        u = (q[:, 0] / (2 * w)) + .5
+        v = q[:, 1] / (2 * h)
+        sky = _lin((175, 205, 235)) * (1 - v[:, None]) + _lin((95, 150, 220)) * v[:, None]
+        hill = v < .32 + .06 * np.sin(u * 7 + 1)
+        tree = v < .22 + .08 * np.abs(np.sin(u * 23))
+        if tod == "night":
+            sky = _lin((20, 28, 60)) * (1 - v[:, None]) + _lin((6, 10, 28)) * v[:, None]
+            sky[_vn(u * 120, v * 120, 77) > .93] = _lin((230, 230, 245))
+        elif tod == "sunset":
+            sky = _lin((250, 170, 110)) * (1 - v[:, None]) + _lin((120, 100, 160)) * v[:, None]
+        if wx in ("rain", "storm"):
+            sky = sky * .3 + _lin((150, 156, 165)) * .7
+        if wx == "snow":
+            sky = sky * .5 + _lin((205, 210, 220)) * .5
+        land = _lin((110, 150, 95)) if wx != "snow" else _lin((232, 236, 244))
+        sky[hill] = land * (.35 if tod == "night" else 1)
+        sky[tree] = (_lin((60, 100, 60)) if wx != "snow" else _lin((200, 210, 220))) * (.35 if tod == "night" else 1)
+        if wx in ("rain", "storm"):
+            st = (np.sin((u * 60 + v * 18) * 2.1) > .97) & (_vn(u * 40, v * 8, 81) > .45)
+            sky[st] = sky[st] * .4 + _lin((230, 234, 240)) * .6
+            dr = _vn(u * 70, v * 70, 83) > .88
+            sky[dr] = _lin((240, 244, 250))
+        elif wx == "snow":
+            sky[_vn(u * 80, v * 80, 85) > .9] = _lin((250, 250, 252))
+        return sky * 1.6
+    return [Part(frame, fc, spec=.3, rough=.5), Part(glass, (150, 190, 220), spec=.6, rough=.1, tex=view, emit=.35),
+            Part(sill, fc, spec=.3, rough=.5)]
