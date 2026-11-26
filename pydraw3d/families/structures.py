@@ -749,6 +749,12 @@ def f_barrier(P, col, inst=None):
 @family("bridge", aspect=lambda P: P.length / P.height, style="arch", length=40.0, height=10.0, spans=3, width=6.0,
         material="stone", turn=.35)
 def f_bridge(P, col, inst=None):
+    kind = (getattr(inst, "attrs", None) or {}).get("bridge_kind")   # language shift 2: rope / plank bridges
+    if kind == "rope":
+        return _rope_bridge(P, col)
+    if kind == "plank":
+        P = type(P)(P)
+        P.update(style="beam", material="wood")
     mcol, mtex, mspec, mrough = _mat(P.material)
     c = col or mcol
     L, Hh, W = P.length / 2, P.height, P.width / 2
@@ -814,6 +820,48 @@ def f_bridge(P, col, inst=None):
             parts.append((cables, dc, dict(spec=.5, rough=.3)))
             top = th
     return _wrap(parts, top, P.turn)
+
+
+def _rope_bridge(P, col):
+    """rule (language shift 2): a rope bridge = slats hung on a sagging curve between two post pairs, two hand ropes
+    above sagging less, thin hangers from hand rope to deck. Open under the deck (nothing below but the gap)."""
+    L, Hh, W = P.length / 2, P.height, 1.0
+    wood = col or (150, 108, 66)
+    rope = (196, 168, 118)
+    deck0, sag = Hh * .7, Hh * .3
+    rail = deck0 + 1.4
+
+    def dy(x):
+        return deck0 - sag * (1 - (x / L) ** 2)
+
+    def slats(p):
+        x = np.clip(p[:, 0], -L, L)
+        q = np.stack([np.mod(p[:, 0] + .35, .7) - .35, p[:, 1] - dy(x), p[:, 2]], -1)
+        return np.maximum(S.rbox(q, V(0, 0, 0), (.26, .06, W), .02), np.abs(p[:, 0]) - L)
+
+    def ropes(p):
+        x = np.clip(p[:, 0], -L, L)
+        ry = rail - sag * .7 * (1 - (x / L) ** 2)
+        dd = None
+        for sz in (-1, 1):
+            hand = np.sqrt((p[:, 1] - ry) ** 2 + (p[:, 2] - sz * W) ** 2) - .07
+            low = np.sqrt((p[:, 1] - dy(x)) ** 2 + (p[:, 2] - sz * W) ** 2) - .06
+            hx = np.abs(np.mod(p[:, 0], 2.5) - 1.25) - .03
+            hang = np.maximum(np.maximum(hx, np.abs(p[:, 2] - sz * W) - .03), np.maximum(p[:, 1] - ry, dy(x) - p[:, 1]))
+            e_ = np.minimum(np.minimum(hand, low), hang)
+            dd = e_ if dd is None else np.minimum(dd, e_)
+        return np.maximum(dd * .8, np.abs(p[:, 0]) - L)
+
+    def posts(p):
+        dd = None
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                e_ = S.rbox(p, V(sx * L, (rail + .3) / 2, sz * W), (.18, (rail + .3) / 2, .18), .05)
+                dd = e_ if dd is None else np.minimum(dd, e_)
+        return dd
+    parts = [(slats, wood, dict(spec=.2, rough=.7, tex="wood")), (ropes, rope, dict(spec=.1, rough=.9)),
+             (posts, darker(wood, .8), dict(spec=.2, rough=.7, tex="wood"))]
+    return _wrap(parts, Hh, P.turn)
 
 
 # ---------------------------------------------------------------- monument

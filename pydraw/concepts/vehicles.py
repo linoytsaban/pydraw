@@ -370,6 +370,34 @@ def draw_truck(cv, ctx, inst):
     cv.poly(rrect(b0, y - h, b1, chassis, h * .03), vgrad(L, paint, y - h, chassis, 1.0))
     # rule: a slightly lighter panel inset on the box keeps it from reading as a flat blob
     cv.poly(rrect(X(-w * .46), y - h * .92, X(w * .12), chassis - h * .08, h * .02), vgrad(L, lighter(paint, .12), y - h * .92, chassis))
+    if (inst.word or "").startswith(("ice cream", "icecream")) and __import__("os").environ.get("PYDRAW_LANG_OFF", "").find("icecreamtruck") < 0:
+        # rule (language shift 2, critic L39): an ice cream truck = pastel box with a scalloped awning over a serving
+        # window, a candy stripe along the bottom and a giant cone on the roof (a plain white box truck said nothing)
+        pastel = (165, 225, 205) if not inst.color or inst.color == "white" else paint
+        cv.poly(rrect(X(-w * .46), y - h * .92, X(w * .12), chassis - h * .08, h * .02), vgrad(L, pastel, y - h * .92, chassis))
+        wx0, wx1, wy0, wy1 = X(-w * .36), X(w * .02), y - h * .78, y - h * .48
+        cv.poly(rrect(min(wx0, wx1), wy0, max(wx0, wx1), wy1, h * .015), (70, 60, 70))
+        cv.poly(rrect(min(wx0, wx1), wy1 - h * .03, max(wx0, wx1), wy1 + h * .02, h * .01), (235, 235, 240))   # counter
+        for k in range(6):   # tubs of colours on the counter
+            tx = min(wx0, wx1) + (k + .5) * abs(wx1 - wx0) / 6
+            cv.ellipse(tx, wy1 - h * .045, abs(wx1 - wx0) / 16, h * .025, [(250, 240, 220), (120, 70, 40), (240, 150, 170), (150, 210, 160), (250, 220, 120), (180, 140, 220)][k])
+        n = 7
+        for k in range(n):   # scalloped awning
+            a0 = min(wx0, wx1) - w * .03 + k * (abs(wx1 - wx0) + w * .06) / n
+            a1 = a0 + (abs(wx1 - wx0) + w * .06) / n
+            col = (230, 70, 90) if k % 2 == 0 else (250, 250, 250)
+            cv.poly([(a0, wy0 - h * .14), (a1, wy0 - h * .14), (a1, wy0), (a0, wy0)], col)
+            cv.ellipse((a0 + a1) / 2, wy0, (a1 - a0) / 2, h * .045, col)
+        for k in range(10):  # candy stripe along the bottom of the box
+            sx0 = min(b0, b1) + k * abs(b1 - b0) / 10
+            cv.poly([(sx0, chassis - h * .07), (sx0 + abs(b1 - b0) / 20, chassis - h * .07), (sx0 + abs(b1 - b0) / 10, chassis - h * .02),
+                     (sx0 + abs(b1 - b0) / 20, chassis - h * .02)], (230, 70, 90))
+        cx_, top_ = X(-w * .17), y - h
+        cv.poly([(cx_ - h * .16, top_ - h * .2), (cx_ + h * .16, top_ - h * .2), (cx_, top_ + h * .02)],
+                lambda px, py: (215, 160, 90) if int((px + py) / max(1.5, h * .04)) % 2 else (190, 130, 70))
+        for k, (dx, dy, c_) in enumerate(((-.08, -.27, (240, 130, 160)), (.08, -.27, (250, 240, 220)), (0, -.39, (120, 70, 45)))):
+            cv.ellipse(cx_ + h * dx, top_ + h * dy, h * .12, h * .1, L.shade(c_, 0, -.4, .9))
+        cv.ellipse(cx_, top_ - h * .5, h * .04, h * .04, (200, 30, 40))
     # chassis rail
     cv.poly([(X(-w * .5), chassis), (X(w * .5), chassis), (X(w * .5), chassis + h * .07), (X(-w * .5), chassis + h * .07)], (45, 45, 48))
     # cab with sloped windshield

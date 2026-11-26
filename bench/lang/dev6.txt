@@ -1,0 +1,28 @@
+# Dev set 6 (language shift 2, round 1): strands, small-thing counts, gloss-built nouns, figures of speech.
+# Written before any shift-2 change; tuned on (held-out stays untouched).
+a cat sleeps on a coil of rope || ent cat ; ent rope ; rel cat rope
+a fisherman mending nets on a pier || ent person ; ent net ; ent pier/marina
+a sailor coiling a rope on the deck of a ship || ent person ; ent rope ; ent ship
+two kittens playing with a dozen balls of yarn || ent cat ; count cat 2 ; ent yarn ; count yarn 12
+a frayed rope bridge over a canyon || ent bridge ; mod bridge rope ; mod bridge torn
+a bird feeder hanging from a tree || ent feeder ; ent tree ; rel feeder tree
+a crystal chandelier in a ballroom || ent chandelier ; mod chandelier glass/crystal ; set room
+an owl peeking out of a tree hole || ent owl ; ent tree ; rel owl tree
+a frog prince wearing a golden crown on a lily pad || ent frog ; ent crown ; mod crown gold
+the loneliest lighthouse in the world || ent lighthouse ; neg earth
+the last tree on earth || ent tree ; neg earth
+a classroom with wooden floors || set classroom/room ; neg floor
+a pendant lamp above a kitchen island || ent lamp ; set kitchen ; neg island
+a glowing mushroom forest at night || ent mushroom ; set forest ; set night
+a kid hiding under a blanket fort with a flashlight || ent person ; ent flashlight ; neg castle
+a robot that is afraid of the dark || ent robot ; set night/dark
+a postcard of the eiffel tower || ent postcard ; ent tower
+an ice cream truck parked by the beach || ent truck ; mod truck ice/cream ; set beach
+two mice sharing a piece of cheese || ent mouse ; count mouse 2 ; ent cheese ; rel mouse cheese
+a hammock strung between two palm trees || ent hammock ; ent palm ; count palm 2
+a spider web glistening with dew || ent web ; mod web wet/dew
+a clothesline with laundry in a backyard || ent clothesline ; set backyard/garden/field
+three tiny buttons on a big coat || ent button ; count button 3 ; ent coat
+a dozen eggs in a carton || ent egg ; count egg 12 ; ent carton
+a jar of fireflies on a windowsill || ent jar ; ent firefly
+a boat tied to a dock with a thick rope || ent boat ; ent rope ; ent dock/marina

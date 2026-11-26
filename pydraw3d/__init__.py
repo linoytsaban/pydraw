@@ -1219,6 +1219,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         im = im.filter(ImageFilter.GaussianBlur(float(KX.get("soft"))))   # rule: a touch of lens softness
     if scene.get("mood"):
         im = _mood.post_image(im, scene)   # wave 12: dutch angle
+    from pydraw.frames import apply_pil as _frame   # language shift 2: "a postcard of X"
+    im = _frame(scene, im, trace)
     _NAT.ON = False
     if _COMPILE[0]:
         trace.extend(_cmp.LOG)

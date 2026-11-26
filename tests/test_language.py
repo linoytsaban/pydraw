@@ -93,7 +93,8 @@ def test_round4_old_pier_strands():
     assert ents("an old fisherman on a pier")[0]["attrs"]["age"] == "old"
     assert "twisted" in ents("an old oak tree")[0]["attrs"]["cond"]
     assert parse("a fisherman on a pier", [])["place"] == "water"
-    assert [e["concept"] for e in ents("two dogs playing tug of war with a rope")] == ["dog"]
+    # shift 2: ropes / nets have a model now (strands family: a coil), so they are drawn again
+    assert [e["concept"] for e in ents("two dogs playing tug of war with a rope")] == ["dog", "rope"]
     assert [e["concept"] for e in ents("an abacus on a desk")] == ["abacus"]
 
 
@@ -128,3 +129,33 @@ def test_round7_critic():
     assert parse("a surfer riding a big wave", [])["place"] == "beach"
     assert [e["concept"] for e in ents("a sweater on a hanger")] == ["t shirt", "hanger"]
     assert ents("campers telling stories around a fire")[0]["concept"] == "person"
+
+
+def test_shift2_strands_counts_bridges():
+    from pydraw.registry import CONCEPTS
+    from pydraw.understanding import parse as _p
+    e = ents("a cat sleeps on a coil of rope")
+    assert [x["concept"] for x in e] == ["cat", "rope"] and CONCEPTS["rope"]["open_vocab"]["family"] == "coil"
+    assert "net" in [x["concept"] for x in ents("a fisherman mending nets on a pier")]
+    s = _p("two kittens playing with a dozen balls of yarn", [])
+    y = [x for x in s["entities"] if x["concept"] == "yarn"][0]
+    assert y["count"] == 12 and y["attrs"].get("small_count") and CONCEPTS["yarn"]["open_vocab"]["family"] == "yarnball"
+    assert ents("a crystal chandelier in a ballroom")[0]["concept"] == "chandelier"
+    assert CONCEPTS[ents("a bird feeder in a garden")[0]["concept"]]["open_vocab"]["family"] == "feeder"
+    assert ents("a frayed rope bridge over a canyon")[0]["attrs"]["bridge_kind"] == "rope"
+    assert ents("two ducks on a wooden bridge")[1]["attrs"]["bridge_kind"] == "plank"
+
+
+def test_shift2_figures_royal_frames_sharing():
+    from pydraw.understanding import parse as _p
+    assert [e["concept"] for e in ents("the last tree on earth")] == ["tree"]
+    assert [e["concept"] for e in ents("the loneliest lighthouse in the world")] == ["lighthouse"]
+    assert ents("a frog prince on a lily pad")[0]["concept"] == "frog"
+    assert "island" not in [e["concept"] for e in ents("a pendant lamp above a kitchen island")]
+    assert "castle" not in [e["concept"] for e in ents("a kid hiding under a blanket fort")]
+    assert ents("a classroom with wooden floors") == []
+    assert _p("a postcard of the eiffel tower", [])["frame"] == "postcard"
+    assert ents("a postcard of the eiffel tower")[0]["concept"] == "eiffel tower"
+    s = _p("a cat and a dog sharing a bowl of milk", [])
+    assert (0, "next_to", 2) in s["relations"] and (1, "next_to", 2) in s["relations"]
+    assert (0, "on", 2) in _p("a fox and a rabbit sharing a bench", [])["relations"]

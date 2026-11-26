@@ -1,6 +1,6 @@
 """Layout rules: scene graph -> placed instances (x, ground y, pixel height) via a pinhole camera."""
 import re
-import math, random
+import math, os, random
 from .registry import CONCEPTS
 from .scenes import HORIZON
 
@@ -464,6 +464,8 @@ def layout(scene, W, H, rng, trace):
             it.w *= mp / it.h
             it.h = mp
             continue
+        if it.h < mp and (it.attrs or {}).get("small_count") and "smallcount" not in os.environ.get("PYDRAW_LANG_OFF", ""):
+            continue   # rule (language shift 2): counted small things beside an animal keep their size against it
         if it.h < mp and it.rel != "on":
             it.d *= it.h / mp
             it.d = max(it.d, d_near(it) * .55)
@@ -473,12 +475,23 @@ def layout(scene, W, H, rng, trace):
             it.y = H * .985
 
     units = []
+    # rule (language shift 2): counted small things beside an animal / person (a dozen balls of yarn round two kittens)
+    # take no room in the row; they are scattered round the others' feet afterwards at their own small size
+    scatter = [it for it in ground if (it.attrs or {}).get("small_count") and it.rel != "on"
+               and "smallcount" not in os.environ.get("PYDRAW_LANG_OFF", "")]
+    if not [it for it in ground if it not in scatter and it.rel != "on"]:
+        scatter = []
     for it in ground:
-        if it.rel == "on":
+        if it.rel == "on" or it in scatter:
             continue
         if it.bound is None or it.rel in ("behind", "in_front_of") or it.bound.pose == "flying" or it.bound.rel == "on":
             units.append([it])
     for it in ground:
+        if it in scatter:
+            continue
+        if it.bound is not None and it.bound in scatter and it.rel in ("under", "next_to", "left_of", "right_of"):
+            units.append([it])
+            continue
         if it.bound is not None and it.rel in ("under", "next_to", "left_of", "right_of") and it.bound.pose != "flying":
             for u in units:
                 if u[0] is it.bound:
@@ -897,10 +910,29 @@ def layout(scene, W, H, rng, trace):
             # rule: a jumping thing is lifted off the ground by a third of its height; its shadow stays below
             it.ground_y = it.y
             it.y -= it.h * .32
+    anchors = [it for it in ground if it not in scatter and hasattr(it, "x") and it.rel != "on"]
+    if scatter and anchors:
+        xs0 = min(a.x - a.w / 2 for a in anchors)
+        xs1 = max(a.x + a.w / 2 for a in anchors)
+        yc = max(a.y for a in anchors)
+        xc, rx = (xs0 + xs1) / 2, min(W * .46, (xs1 - xs0) / 2 + W * .1)
+        ry_f, ry_b = min(H * .97 - yc, H * .035), min(yc - y0 - H * .02, H * .08)
+        n_ = len(scatter)
+        for k, it in enumerate(scatter):
+            # rule: most lie just behind / among the others, a third just in front (never a wall hiding the subject)
+            a = math.pi * (k + .5) / n_ * 2 + it.rng.uniform(-.2, .2)
+            front_ = k % 3 == 2
+            yy = yc + (ry_f if front_ else -ry_b) * abs(math.sin(a)) * it.rng.uniform(.5, 1.0)
+            yy = max(y0 + H * .02, min(H * .97, yy))
+            it.d = focal * cam / max(.5, yy - y0)
+            project(it, focal, cam, y0)
+            it.x = max(it.w / 2, min(W - it.w / 2, xc + rx * math.cos(a) * it.rng.uniform(.75, 1.05)))
+        trace.append("layout: %d small things scattered round the others" % n_)
     # rule: final size floor: every named ground thing is at least 12% of the frame tall (grown in place)
     for it in ground:
         if hasattr(it, "h") and it.h < H * .12 and not getattr(it, "stacked", False) and getattr(it, "worn_by", None) is None \
-                and getattr(it, "held_by", None) is None and not it.implicit:
+                and getattr(it, "held_by", None) is None and not it.implicit \
+                and not ((it.attrs or {}).get("small_count") and it.h >= H * .045 and "smallcount" not in os.environ.get("PYDRAW_LANG_OFF", "")):
             k = H * .12 / it.h
             it.h *= k
             it.w *= k

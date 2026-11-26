@@ -175,6 +175,9 @@ def draw_lighthouse(cv, ctx, inst):
          synonyms=["stone bridge", "arch bridge", "footbridge", "viaduct", "aqueduct"], default_color=(178, 160, 132))
 def draw_bridge(cv, ctx, inst):
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
+    kind = (getattr(inst, "attrs", None) or {}).get("bridge_kind")
+    if kind in ("rope", "plank"):
+        return _strung_bridge(cv, ctx, inst, kind)
     stone = hazed(ctx, inst, color_of(inst))
     x0, x1 = x - w / 2, x + w / 2
     deck = y - h * .76
@@ -229,6 +232,72 @@ def draw_bridge(cv, ctx, inst):
             cv.capsule(lx, y - h, lx, y - h * 1.0 - h * .0, 1, (60, 60, 60))
             cv.ellipse(lx, y - h * 1.04, h * .05, h * .05, (255, 220, 140))
             cv.ellipse(lx, y - h * 1.04, h * .16, h * .16, (255, 210, 120), alpha=.2)
+
+
+def _strung_bridge(cv, ctx, inst, kind):
+    """rule (language shift 2): a rope bridge = planks hung on a sagging curve between two post pairs on rocky banks,
+    two hand ropes above with thin hangers down to the deck, the gap (chasm / water) showing between the planks.
+    A wooden (plank) bridge = a low timber deck on posts with a simple rail, over a strip of water."""
+    L, h, w, x, y, rng = ctx.L, inst.h, inst.w, inst.x, inst.y, inst.rng
+    x0, x1 = x - w / 2, x + w / 2
+    wood = hazed(ctx, inst, color_of(inst) if inst.color else (150, 108, 66))
+    rope = hazed(ctx, inst, (196, 168, 118))
+    dark = (40, 32, 28)
+    t_ = lambda k: max(.6, h * k)
+    if kind == "plank":
+        deck = y - h * .32
+        if ctx.place not in ("water", "snow", "desert"):
+            wc = (95, 150, 200) if not night(ctx) else (40, 55, 85)
+            cv.poly([(x0 + w * .04, y), (x1 - w * .04, y), (x1 - w * .08, y - h * .2), (x0 + w * .08, y - h * .2)], wc)
+        for k in range(5):   # posts into the water / ground
+            px = x0 + w * (.06 + .88 * k / 4)
+            rect(cv, px - t_(.035), deck, px + t_(.035), y, L.flat(darker(wood, .75), .6))
+        rect(cv, x0, deck - h * .07, x1, deck + h * .03, L.flat(wood, .8))
+        n = max(8, int(w / max(2.0, h * .09)))
+        for i in range(n + 1):   # plank seams
+            px = x0 + w * i / n
+            cv.capsule(px, deck - h * .07, px, deck + h * .03, .5, darker(wood, .7), alpha=.6)
+        for i in range(7):       # rail posts + top rail
+            px = x0 + w * (.02 + .96 * i / 6)
+            rect(cv, px - t_(.018), deck - h * .45, px + t_(.018), deck - h * .07, L.flat(wood, .75))
+        rect(cv, x0, deck - h * .48, x1, deck - h * .42, L.flat(lighter(wood, .1), .85))
+        return
+    deck_y = lambda u: y - h * .6 + h * .24 * math.sin(math.pi * u)
+    rail_y = lambda u: y - h * .86 + h * .2 * math.sin(math.pi * u)
+    # rocky banks rising to the anchors, the chasm between them
+    rock = hazed(ctx, inst, (150, 120, 95) if ctx.place == "desert" else (120, 115, 110))
+    for side in (-1, 1):
+        ex = x0 if side < 0 else x1
+        bw = w * .16
+        pts = [(ex - side * w * .02, y), (ex + side * bw, y), (ex + side * bw * .85, y - h * .35), (ex + side * bw * .6, y - h * .6),
+               (ex - side * w * .02, y - h * .64)]
+        cv.poly(pts, lambda px, py: L.shade(darker(rock, .85) if noise(px * .3, py * .3, 5) > .6 else rock, 0, 0, 1))
+    cv.ellipse(x, y - h * .02, w * .3, h * .025, (0, 0, 0), alpha=.18)   # soft shadow of the deck far below
+    for side in (-1, 1):     # anchor posts
+        px = x0 + w * .03 if side < 0 else x1 - w * .03
+        rect(cv, px - t_(.03), y - h * 1.02, px + t_(.03), y - h * .6, L.flat(darker(wood, .8), .6))
+    n = max(10, int(w / max(2.2, h * .075)))
+    for i in range(n):       # planks with gaps
+        u0, u1 = (i + .12) / n, (i + .88) / n
+        if rng.random() < .04:
+            continue
+        a, b = x0 + w * .03 + (w * .94) * u0, x0 + w * .03 + (w * .94) * u1
+        # rule: seen a little from above, each plank is a short slab across the deck with a dark gap after it
+        cv.poly([(a, deck_y(u0) - t_(.035)), (b, deck_y(u1) - t_(.035)), (b, deck_y(u1) + t_(.05)), (a, deck_y(u0) + t_(.05))],
+                L.flat(wood if i % 3 else darker(wood, .88), .75))
+        cv.poly([(a, deck_y(u0) + t_(.05)), (b, deck_y(u1) + t_(.05)), (b, deck_y(u1) + t_(.075)), (a, deck_y(u0) + t_(.075))],
+                L.flat(darker(wood, .6), .5))
+    m = 24
+    for side_off in (0.0, h * .03):   # two hand ropes (near + far), two deck ropes
+        for j in range(m):
+            u0, u1 = j / m, (j + 1) / m
+            xa, xb = x0 + w * .03 + w * .94 * u0, x0 + w * .03 + w * .94 * u1
+            cv.capsule(xa, rail_y(u0) + side_off, xb, rail_y(u1) + side_off, t_(.012), rope)
+            cv.capsule(xa, deck_y(u0) + side_off * .3, xb, deck_y(u1) + side_off * .3, t_(.01), darker(rope, .8))
+    for j in range(1, 9):    # hangers
+        u = j / 9
+        xa = x0 + w * .03 + w * .94 * u
+        cv.capsule(xa, rail_y(u), xa, deck_y(u), t_(.006), darker(rope, .9), alpha=.85)
 
 
 # ---------------------------------------------------------------- windmill
@@ -1021,3 +1090,35 @@ def draw_statue(cv, ctx, inst):
     lit_capsule(cv, L, x - f * s * .1, fy - s * .62, x - f * s * .14, fy - s * .3, s * .04, c)         # lowered arm
     for k in (.15, .3, .45):   # robe folds
         cv.capsule(x + s * (k - .3) * .3, fy - s * .55, x + s * (k - .3) * .45, fy, max(.4, s * .008), scale(c, .75), alpha=.6)
+
+
+# ---------------------------------------------------------------- lattice tower (language shift 2)
+@concept("eiffel tower", height=30, aspect=.5, row="mid", setting="park", on_top=.98,
+         synonyms=["the eiffel tower", "eiffel", "lattice tower", "radio tower", "pylon", "transmission tower"],
+         default_color=(95, 75, 60))
+def draw_eiffel(cv, ctx, inst):
+    """rule: a lattice tower = two legs curving in to a needle (the profile is concave), a big arch between the legs,
+    two platform bands, and cross-bracing drawn as an X lattice so it reads as open iron, not a solid spire"""
+    L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
+    iron = hazed(ctx, inst, color_of(inst))
+    hw = lambda t: w * .48 * (1 - t) ** 2.2 + w * .02   # half width at height fraction t (concave)
+    lat = max(1.5, h * .022)
+    t1, t2 = .2, .5
+    for side in (-1, 1):   # legs: outer edge + inner edge, filled with lattice
+        pts_o = [(x + side * hw(t), y - h * t) for t in [k / 24 for k in range(25)]]
+        pts_i = [(x + side * max(0.0, hw(t) - w * (.17 if t < t1 else .1) * (1 - t) - w * .012), y - h * t) for t in [k / 24 for k in range(25)]]
+        poly = pts_o + pts_i[::-1]
+        cv.poly(poly, lambda px, py: darker(iron, .7) if (int((px + py) / lat) + int((px - py) / lat)) % 3 == 0
+                else L.shade(iron, 0, 0, 1))
+    # the arch between the legs under the first platform
+    n = 14
+    arch = [(x + hw(0) * .62 * math.cos(math.pi * k / n), y - h * t1 * .55 * math.sin(math.pi * k / n) - h * .02) for k in range(n + 1)]
+    for a, b in zip(arch, arch[1:]):
+        cv.capsule(a[0], a[1], b[0], b[1], max(.6, h * .008), darker(iron, .85))
+    for t, k in ((t1, .045), (t2, .03)):   # platforms
+        rect(cv, x - hw(t) - w * .03, y - h * t - h * k * .5, x + hw(t) + w * .03, y - h * t + h * k * .5, L.flat(darker(iron, .8), .8))
+    cv.capsule(x, y - h * .97, x, y - h, max(.5, w * .012), darker(iron, .7))   # needle
+    if night(ctx):   # rule: lit at night, warm lamps up the legs
+        for k in range(14):
+            t = .05 + .85 * k / 13
+            cv.ellipse(x + (hw(t) - w * .03) * (1 if k % 2 else -1), y - h * t, max(.6, h * .006), max(.6, h * .006), (255, 210, 120))

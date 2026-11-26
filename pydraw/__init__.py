@@ -12,7 +12,7 @@ from .understanding import parse
 from .layout import layout
 from .compose import compose
 from .canvas import Image
-from . import pixelart, styles
+from . import pixelart, styles, frames
 from .variation import vary
 
 from .physics import display_name   # readable concept names for summaries (simulated composites have internal keys)
@@ -82,11 +82,13 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
             from .typography.draw2d import restamp
             restamp(cv, trace)
         styles.apply(pstyle, cv.px, seed, trace)   # rule: tone styles run after the palette snap so it can't undo them
+        frames.apply_px(scene, cv.px, trace)       # language shift 2: "a postcard of X"
         pixels = pixelart.upscale(cv.px, max(1, size // R))
     else:
         R = res or max(128, size // 2)
         insts, y0 = layout(scene, R, R, rng, trace)
         cv, _ = compose(scene, insts, y0, R, R, rng, trace, ss=2)
         styles.apply(pstyle, cv.px, seed, trace, ids=cv.ids)
+        frames.apply_px(scene, cv.px, trace)
         pixels = styles.upscale_bilinear(cv.px, size) if R != size else cv.px
     return Image(pixels, scene, trace)
