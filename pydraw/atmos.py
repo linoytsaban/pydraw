@@ -1080,14 +1080,14 @@ def nebula(A, I, cv, ctx, scene, trace, rng):
     three stepped density levels with ragged noise edges, behind the stars and ships, a few bright young stars in it"""
     from .shading import fbm
     H, W = I.shape
-    bg = I == 0
+    bg = (I == 0) & ((A @ np.array([.3, .59, .11])) < 70)   # (critic3) dark space only: planets stay in front
     cols = [np.array(c, float) for c in rng.choice([((190, 60, 150), (110, 60, 190), (60, 170, 190)),
                                                      ((220, 90, 80), (170, 60, 140), (70, 90, 190))])]
-    N = np.array([[fbm(x * .035 * 128 / W, y * .035 * 128 / H, 61) for x in range(W)] for y in range(H)])
+    N = np.array([[fbm(x * .022 * 128 / W, y * .022 * 128 / H, 61) for x in range(W)] for y in range(H)])
     N2 = np.array([[fbm(x * .05 * 128 / W + 7, y * .05 * 128 / H, 67) for x in range(W)] for y in range(H)])
     band = np.abs(np.arange(H)[:, None] - (H * .45 + (np.arange(W)[None, :] - W / 2) * rng.uniform(-.5, .5))) / H
     dens = N - band * .9
-    for lv, a in ((.32, .22), (.42, .36), (.5, .5)):
+    for lv, a in ((.36, .18), (.46, .3), (.54, .42)):
         m = bg & (dens > lv)
         c = np.where((N2 > .5)[..., None], cols[0], cols[1]) if lv < .5 else cols[2] * .4 + cols[0] * .6
         A[m] = A[m] * (1 - a) + (c[m] if c.ndim == 3 else c) * a
@@ -1112,19 +1112,39 @@ def bats(A, I, cv, ctx, scene, trace, rng):
     dark = (18, 14, 26)
     n = 0
     lum = A @ np.array([.3, .59, .11])
-    cand = [(rng.uniform(.06, .94) * W, rng.uniform(.06, .6) * ctx.y0) for _ in range(60)]
-    cand.sort(key=lambda p: -lum[min(H - 1, int(p[1])), min(W - 1, int(p[0]))])   # against the moon and pale clouds first
-    picks = cand[:4] + cand[10:14]
+    shape = [(-4, -1), (-3, -1), (3, -1), (4, -1), (-3, 0), (-2, 0), (-1, 0), (0, 0), (1, 0), (2, 0), (3, 0),
+             (-1, -1), (1, -1), (0, 1)]
+    ok_sky = sky if sky is not None else (I == 0)
+    cand = []
+    for _ in range(120):
+        cx, cy = int(rng.uniform(.08, .92) * W), int(rng.uniform(.1, .75) * ctx.y0)
+        inside = [0 <= cx + dx < W and 0 <= cy + dy < H for dx, dy in shape]
+        if all(inside) and sum(bool(ok_sky[cy + dy, cx + dx]) for dx, dy in shape) >= 11 \
+                and all(I[cy + dy, cx + dx] == 0 for dx, dy in shape):
+            cand.append((lum[cy, cx], cx, cy))   # (critic3) on plain sky only - on clouds they read as smudges
+    cand.sort(reverse=True)   # against the lightest sky first
+    picks = []
+    # the moon: the brightest background blob high in the sky - one bat crosses it, a couple flit near it
+    top = (I == 0) & (np.arange(H)[:, None] < ctx.y0 * .7) & (lum > 170) & (A[..., 0] >= A[..., 2] - 6)   # warm white moon, not a blue cloud
+    if top.sum() > 6:
+        my, mx = np.nonzero(top)
+        mcx, mcy = int(np.median(mx)), int(np.median(my))
+        rr = max(4, int(np.sqrt(top.sum() / 3.14)))
+        for ox, oy in ((0, 0), (-3 * rr, rr), (2 * rr, -2 * rr)):
+            cx, cy = mcx + ox, mcy + oy
+            if all(0 <= cx + dx < W and 0 <= cy + dy < H and I[cy + dy, cx + dx] == 0 for dx, dy in shape):
+                picks.append((cx, cy))
+    for l_, cx, cy in cand:
+        if all(abs(cx - p[0]) > 10 or abs(cy - p[1]) > 6 for p in picks):
+            picks.append((cx, cy))
+        if len(picks) >= rng.randint(5, 7):
+            break
+    n = 0
     for cx, cy in picks:
-        s_ = rng.choice([1, 2, 2]) if u > 1.2 else 1
-        pts = [(0, 0), (0, 1), (-1, 0), (1, 0), (-2, -1), (2, -1), (-3, 0), (3, 0), (-4, -1), (4, -1)]
-        for dx, dy in pts:
-            for sx_ in range(s_):
-                for sy_ in range(s_):
-                    x, y = int(cx + dx * s_ + sx_), int(cy + dy * s_ + sy_)
-                    if 0 <= x < W and 0 <= y < H and I[y, x] == 0:
-                        A[y, x] = dark
-                        st.append((x, y, dark, 0))
+        for dx, dy in shape:
+            x, y = cx + dx, cy + dy
+            A[y, x] = dark
+            st.append((x, y, dark, 0))
         n += 1
     trace.append("atmos: %d bats" % n)
 
@@ -1134,6 +1154,9 @@ def sky_rays(A, I, cv, ctx, scene, trace, rng):
     5-7 thin flat wedges from the sun, alternating with plain sky, fading in two steps, sky pixels only"""
     H, W = I.shape
     sx, sy = ctx.sun
+    xi, yi = int(min(W - 1, max(0, sx))), int(min(H - 1, max(0, sy)))
+    if I[yi, xi] != 0 or A[yi, xi].sum() < 560:
+        return   # (critic3) only from a visible sun disc - rays from a sun hidden behind a hill came from nowhere
     col = np.array((255, 226, 170.) if not scene.get("_dawn") else (255, 238, 210.))
     yy, xx = np.mgrid[0:H, 0:W].astype(float)
     ang = np.degrees(np.arctan2(yy - sy, xx - sx))   # -90 = straight up
@@ -1142,13 +1165,14 @@ def sky_rays(A, I, cv, ctx, scene, trace, rng):
     bg = (I == 0) & (yy < sy - H * .02)
     if sky is not None:
         bg &= sky
-    n = rng.randint(5, 7)
+    n = rng.choice([5, 7])
     tot = np.zeros((H, W))
+    step = rng.uniform(17, 21)
     for k in range(n):
-        a0 = -90 + (k - (n - 1) / 2) * rng.uniform(16, 22) + rng.uniform(-4, 4)
-        wdt = rng.uniform(1.4, 3.0)
-        m = (np.abs(ang - a0) < wdt) & bg & (dist > H * .08) & (dist < H * rng.uniform(.5, .8))
-        tot = np.maximum(tot, np.where(m, np.where(dist < H * .3, .1, .055), 0))
+        a0 = -90 + (k - (n - 1) / 2) * step   # a symmetric fan about the vertical
+        wdt = 2.2 if k == (n - 1) // 2 else rng.uniform(1.4, 2.4)
+        m = (np.abs(ang - a0) < wdt) & bg & (dist > H * .08) & (dist < H * rng.uniform(.5, .75))
+        tot = np.maximum(tot, np.where(m, np.where(dist < H * .3, .08, .045), 0))
     A[:] = A * (1 - tot[..., None]) + col * tot[..., None]
     trace.append("atmos: %d sunset rays across the sky" % n)
 

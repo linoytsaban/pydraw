@@ -305,6 +305,10 @@ def draw_sky(cv, ctx, scene, rng, trace):
         from .atmos import on as _aon
         if _aon("aurora2"):
             n_cl = 0   # rule (night pixel round 3): a sky that is the show stays clear of clouds
+    if cv.ss == 1 and scene["place"] == "jungle":
+        from .atmos import on as _aon
+        if _aon("junglesun"):
+            n_cl = 0   # rule (night pixel2, junglesun): no clouds above a canopy - a cloud cut by the leaves read as a moon (critic3)
     placed = []
     for _ in range(n_cl):
         for _try in range(8):
@@ -2805,6 +2809,18 @@ def features(cv, ctx, scene, rng, trace):
         # rule: a river has a pale sandy bank edge on both sides and mirrors the sky colours
         bank = [(x - u * (1 + 2 * (y - y0) / (H - y0)), y) for x, y in pts_l] + [(x + u * (1 + 2 * (y - y0) / (H - y0)), y) for x, y in pts_r[::-1]]
         cv.poly(bank, L.ground((196, 180, 136)))
+        wf, wn = water_colors(scene)
+        if scene.get("_frozen") and getattr(cv, "ss", 2) == 1:
+            # rule (night pixel2, frozen): a frozen river is ice - pale blue-white, a few pale skate streaks, no glints
+            cv.poly(bank, L.ground((236, 240, 248)))
+            cv.poly(pts_l + pts_r[::-1], lambda x, y: L.ground(mix((214, 230, 242), (168, 198, 222), (y - y0) / (H - y0))))
+            for _ in range(10):
+                t = rng.uniform(.2, 1)
+                yy = y0 + (H - y0) * t
+                cx = W * (.5 + .22 * math.sin(t * 3.2 + 1))
+                cv.capsule(cx - W * .06 * t, yy, cx + W * .06 * t, yy + u * .5, .3 * u, (240, 248, 255), alpha=.8)
+            fs = [f for f in fs if f != "river"]
+    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle"):
         wf, wn = water_colors(scene)
         cv.poly(pts_l + pts_r[::-1], lambda x, y: L.ground(mix(mix(wf, (70, 130, 180), .3), wn, (y - y0) / (H - y0))))
         for _ in range(22):

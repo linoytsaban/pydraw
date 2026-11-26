@@ -581,3 +581,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - caustics (atmos.caustics): under water by day the sea floor gets a net of thin bright caustic lines (two crossing
   wave fields in perspective, fading with depth). Tried and dropped: a heat-mirage band for hot deserts (the dune row
   sits on the horizon, so the mirror showed nothing). Sheet s_uw.png (L = caustics=0).
+## night pixel2 round 12: critic3 review items
+- junglesun: no clouds above a jungle canopy either (a cloud cut by the leaves was the "pale crescent", not the sun).
+- graffiti trigger: "spray paint / tags / tagged / street art / mural" with a wall entity = graffiti wall (mood.apply).
+- sunrays only from a visible sun disc (a hidden sun gave rays from nowhere), symmetric fan, fainter.
+- nebula only on dark empty space (planets stay in front), larger softer blobs.
+- bats: clean 14-px silhouettes on plain sky (never on clouds), one across the moon and two near it, the rest against
+  the lightest sky.
+- frozen river: a river feature under "frozen" is drawn as ice with a snowy bank and pale skate streaks.
+- sheets: g_c3.png, g_fr.png.

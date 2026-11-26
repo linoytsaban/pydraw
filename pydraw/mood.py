@@ -656,6 +656,12 @@ def apply(scene, text, trace, renderer="pixel"):
     _firefly_hint(scene, text, trace)
     _burn_hint(scene, text, trace)
     _frozen_hint(scene, text, trace)
+    if re.search(r"\b(spray[- ]?paint\w*|tags|tagged|graffit\w*|street art|murals?)\b", text.lower()):
+        from .pixelcraft import on as _on2
+        for e in scene.get("entities") or ():
+            if e.get("concept") == "wall" and "graffiti" not in (e.get("word") or "") and _on2("graffiti2"):
+                e["word"] = "graffiti " + (e.get("word") or "wall")   # (night pixel2) the wall carries the tags
+                trace.append("mood: spray paint / tags -> graffiti on the wall")
     _fog_hint(scene, text, trace, renderer)
     _season_hint(scene, text, trace)
     if renderer == "pixel" and (scene.get("vary") or {}).get("mood", "neutral") in ("warm", "neutral"):
