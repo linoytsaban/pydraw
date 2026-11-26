@@ -469,3 +469,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 5c) keepcloth=1 (imagine.apply_skin): a hard material skin (wood, metal, stone, gold...) leaves thin pale
   sheets on the model alone (sails, flags, awnings): "a wooden boat" had a wooden sail. 8 material prompts: only the
   boat changes (out/night/render3d/mat_ab_sheet.png).
+- (round 5d) world.vnoise in C (wvc=0 off): same arithmetic (no fast-math, no FMA contraction), bit-identical images
+  on the 12-prompt bench; vnoise 3x faster, but that is only ~0.3-0.4 s of an outdoor render (bench sum 58.9 -> 58.5 s,
+  within noise).

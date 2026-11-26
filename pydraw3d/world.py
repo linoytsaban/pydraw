@@ -25,8 +25,68 @@ import numpy as np
 _T = np.random.RandomState(20261125).rand(256, 256)
 
 
+_VC = [None]   # night wave: C version of vnoise (same arithmetic, no fast-math), built once; knob wvc=0
+
+
+_VSRC = r"""
+#include <math.h>
+#include <stdint.h>
+void vn(int64_t n, const double *x, const double *z, double ox, double oz, const double *T, double *out) {
+    #pragma omp parallel for if (n > 200000)
+    for (int64_t i = 0; i < n; i++) {
+        double xx = x[i] + ox, zz = z[i] + oz;
+        double xf = floor(xx), zf = floor(zz);
+        double fx = xx - xf, fz = zz - zf;
+        int64_t xi = ((int64_t)xf) & 255, zi = ((int64_t)zf) & 255;
+        int64_t x1 = (xi + 1) & 255, z1 = (zi + 1) & 255;
+        double a = T[zi * 256 + xi], b = T[zi * 256 + x1], c = T[z1 * 256 + xi], d = T[z1 * 256 + x1];
+        double ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+        double k = a - b - c + d;
+        out[i] = a + (b - a) * ux + (c - a) * uz + k * ux * uz;
+    }
+}
+"""
+
+
+def _vc():
+    if _VC[0] is None:
+        _VC[0] = False
+        try:
+            import ctypes, hashlib, os, subprocess, tempfile
+            if "wvc=0" in os.environ.get("PYDRAW3D_EXP", ""):
+                return False
+            d = os.environ.get("PYDRAW3D_KCACHE", os.path.expanduser("~/.cache/pydraw/kernels"))
+            os.makedirs(d, exist_ok=True)
+            so = os.path.join(d, "vn_%s.so" % hashlib.sha1(_VSRC.encode()).hexdigest()[:16])
+            if not os.path.exists(so):
+                with tempfile.TemporaryDirectory(dir=d) as td:
+                    c = os.path.join(td, "v.c")
+                    open(c, "w").write(_VSRC)
+                    r = subprocess.run(["gcc", "-O2", "-ffp-contract=off", "-fopenmp", "-shared", "-fPIC", c, "-o", os.path.join(td, "v.so")],
+                                       capture_output=True)
+                    if r.returncode:
+                        return False
+                    os.replace(os.path.join(td, "v.so"), so)
+            lib = ctypes.CDLL(so)
+            V = ctypes.c_void_p
+            lib.vn.argtypes = [ctypes.c_int64, V, V, ctypes.c_double, ctypes.c_double, V, V]
+            _VC[0] = (lib, np.ascontiguousarray(_T, float))
+        except Exception:
+            _VC[0] = False
+    return _VC[0]
+
+
 def vnoise(x, z, seed=0, deriv=False):
     """2D value noise in [0, 1] (smoothstep-interpolated lattice table), optionally with its analytic gradient."""
+    if not deriv and np.ndim(x) and np.size(x) > 4096 and np.result_type(x, z, 1.0) == np.float64:
+        vc = _vc()
+        if vc:
+            xb, zb = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float))
+            xc, zc = np.ascontiguousarray(xb), np.ascontiguousarray(zb)
+            out = np.empty(xc.shape)
+            p = lambda a: a.ctypes.data_as(__import__("ctypes").c_void_p)
+            vc[0].vn(xc.size, p(xc), p(zc), (seed * 37.17) % 256, (seed * 91.31) % 256, p(vc[1]), p(out))
+            return out
     x = x + (seed * 37.17) % 256
     z = z + (seed * 91.31) % 256
     xf, zf = np.floor(x), np.floor(z)
