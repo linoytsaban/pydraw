@@ -547,3 +547,98 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - r15b people.py (knob paleskin=0): a pale-skinned person in a plain white top (no role, no prompt colour) gets a
   coloured top - pale skin + white top + grey hair washed into one grey-white "ghost" in the palette (critic gc4[0],
   pixel bounced it back to characters). Sheet: out/night/characters/r15_pale.png
+## night 2026-11-25/26 pixel round 1: light that tells the time, atmosphere (pydraw/atmos.py, pixel renderer only)
+- new pydraw/atmos.py, run from scenes.weather after all objects are drawn, before the grade (cv.ss == 1 only).
+  Knob atmos=0 turns all of it off (craft=0 too); per rule: cast, reflect, glitter, moonlit, nightwin, fog2, rain2,
+  snowcap, wind. compose.draw records cv.id_inst[id] = instance (ground_y, pose) for these passes.
+- cast: long sunset shadows (and faint moon shadows at night, clear weather): each grounded object's silhouette is
+  projected onto the ground away from the sun by inverse mapping (no holes), flattened (b=.3), violet-tinted.
+- reflect + glitter: things floating on / standing at the water are mirrored into it (ripple rows dropped every 4th
+  row, 1px sine wobble, fading); a sun / moon path of short dashes under the light (night + sunset). scenes.water /
+  beach record ctx.water_rows.
+- moonlit + nightwin: at night (outdoors, not a grim mood) buildings' windows light warm (mood.glow_find forced on)
+  with a pool of light on the ground; then every other object is cooled to moonlight. The cooling runs right after
+  the cel bands in pixelart.finish (moonlit_late): before them, a roof's low-contrast noise split into camouflage.
+- fog2 (weather fog): density in 3 flat layers with wavy edges + 2-4 drifting wisps; objects fogged by depth (from
+  their ground y) in quarter steps, near scenery (framing pines, ctx.near_bg) almost clear. Replaces the per-row band
+  that posterised into stripes. mood._fog_hint (mistfog=0): "misty / foggy" outdoors = fog weather in pixel art.
+- rain2: two depth layers of streaks, splash crowns on the ground and on object tops, 2-4 puddles holding the sky,
+  wet ground 10% darker. snowcap: 1-2 px snow on flat-ish top edges of non-organic objects in snowy scenes;
+  snowground: "snowy forest / field / mountains" get snow drifts instead of grass (no tufts / flowers on snow).
+- wind (windy breezy blustery gusty): gust lines with a curl + blowing leaves; mood lexicon: these words map to a new
+  "breezy" profile (WordNet had windy -> stormy -> rain; critic P1).
+- sky: moon2 = flat pale crescent with two maria inside one tight glow ring (the old moon was night-shaded into a
+  dark grey ring); sun2 = one glow ring in pixel art (four faint rings snapped into four big stepped discs).
+  nightpeaks: night mountain ranges are dark violet silhouettes (same-tone rock left snowcaps floating).
+  pines2: framing pines with saw-tooth tiers, lit edge (moonlit at night), snow when snowy; thunder: "thunderstorm"
+  draws its lightning. mood._night_hint (moonnight=0): a moon / stars entity or word without a named time -> night.
+  nightvig: mood vignette x.45 at night.
+- sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_r1_pairs.png (20 prompts, before = d9e8909 | after, seed 0).
+- also in round 1: flatwall (pixel interior walls drop the faint fbm paint texture that posterised into grey cloud
+  smudges, critic P3); wetrefl (rain on a street / alley / rooftop...: the pavement mirrors the facades near the
+  horizon and lit windows smear into thin warm vertical streaks at night); goldrim (sunset: the 1px sun-side rim is
+  warm orange at 1.8x strength); rays (forest by day / sunset: 3-5 flat pale sun shafts fanning from the sun over the
+  background, two alpha steps); skydither (sky band edges interlock in a one-row checker, the hand-dithered
+  gradient step; only long flat edges on background above the horizon). Parse regress 612/613 (the known book-pile change only).
+- after critic review: moonlight cools creatures more gently (owl went black on navy); moonkeep: a named moon whose
+  entity is mostly hidden gets the sky's full moon drawn (owl case is a layout bug: the moon is drawn ON the owl's
+  belly, routed to scene); nightfloor (mood.grade_px, dark moods at night): sky / ground keep a navy floor and the
+  framing pines are drawn near-black, so they read as silhouettes (critic P2 "rectangle" = black pines on black sky);
+  storm: thunderstorm / storm / stormy / tempest by day = dark slate sky + dark clouds, and the simulated DBM bolt
+  (physics2.draw_bolt) instead of the zigzag (critic P9). P10 harvest moon -> night via _night_hint.
+## night pixel round 2: sky shows, firelight, autumn woods (pixel renderer)
+- aurora2: northern lights = 2 curtains with a bright green hem on a slow wave, vertical rays in 2-3 px groups of
+  varied height, 3 flat steps green -> teal -> violet, painted on sky pixels only; no clouds when the sky is the show.
+- skyshow (mood.py): a prompt naming something in the sky (aurora, stars, rainbow, fireworks) never gets a mood's
+  weather vote ("a lone tree under the northern lights": lonely voted fog and washed the aurora out).
+- milky: "starry / stars / milky way / galaxy" at night = a diagonal milky way band (two flat tones lighter than the
+  sky, a dark dust lane, dense tiny stars, a few coloured bright stars).
+- firelight: at night campfires / lanterns / lamps / candles / torches light two flat warm rings: a flattened pool on
+  the ground under the light (never on the sky) and a warmer ring on nearby things, applied after the moonlight
+  cooling so a person by the fire stays warm. Plants are cooled gently at night like creatures.
+- autumn2: "autumn forest" = hazy far canopy + a row of round deciduous crowns in fall colours with lit caps and dark
+  trunks, brown-gold ground with fallen leaf flecks (was a green pine wall). rays now only among the trees.
+- sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_r2_pairs.png (16 fresh prompts, before = d9e8909 | after).
+- after critic review of round 1: moodfog (a fog only a mood voted for - lonely, gloomy - is a light haze at .3
+  density in fog2; "a lost balloon over the city at dusk" was washed out), nightwin also at dusk / evening /
+  twilight words, bolt2 (physics2.draw_bolt: by day no wide glow and the main channel is stamped back after the
+  pixel finish - the palette turned a few near-white pixels on a grey storm sky into a yellow-green worm).
+- snow: a snowman / sled / igloo in a field, park, forest... stands in snow (snowy hills + frosted treeline too);
+  snowcool: pixel snow is blue-white (230,239,255) - the warm day grade had turned white snow into cream sand.
+## night pixel round 3: dawn is not sunset, spring petals, indoor candlelight, snow that looks like snow
+- dawn: low sun with dawn / sunrise / daybreak / morning words (and no sunset words) = periwinkle -> blush -> pale
+  gold sky (scenes._dawn, cached on the scene) + a low pale mist layer on the far ground with two wisps (atmos.dawn_mist).
+- petals: spring / blossom = a few 2 px pink / white petals drifting, denser around trees (sparse: confetti was noise).
+- firelight indoors too (candles / lantern / fireplace at night warm the sill, wall and table).
+- moonlit: dark things only shift hue at night, they don't get darker (a pirate ship went pure black).
+- snowcool grade: a snowy day with a warm / neutral variation grade is graded cool (the day grade's warm highlights
+  made snow cream); pixel snow drifts are long gentle swells with a lighter shade (one big lavender V wedge before).
+- sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_r3_pairs.png (16 fresh prompts, before = d9e8909).
+## night pixel round 4: critic review fixes (autumn everywhere, snow at night, sunny snow days, roof blotches)
+- autumnbg: in autumn every green of the backdrop turns (foliage above the horizon -> orange / gold / red patches by a
+  coarse noise field, grass -> dry gold-olive, brightness kept) + leaf litter; parks, farms, fields, not only forests.
+- night snow (snowcool): moonlit snow is a quiet pale blue-grey (the night ground tint made violet swooshes).
+- sunnysnow: "sunny / clear / bluebird" snow days = blue sky, sun, no snowfall; a warm mood grade on a snow day is
+  set neutral (sunny -> joyful warm turned the snow to sand).
+- moonlit: after the cooling, an object's cel bands that ended up within 10 of each other merge (lighter bands only;
+  dark bands are real shading) - the cabin roof under the aurora had camouflage blotches again.
+## night pixel round 5: console palettes, lighter dawn mist
+- pydraw/retro.py (knob retro=0): "game boy", "pico-8", "nes / 8-bit / nintendo", "c64 / commodore", "cga" in the
+  prompt re-snap the finished pixel picture into that machine's published palette (Game Boy by brightness onto its
+  4 greens; others nearest colour after a 1.7x saturation boost - without it muted greens all snapped to NES grey;
+  CGA with a 2x2 ordered dither). Sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_retro.png
+- dawn mist: 20% veil, thinner band, background only (critic: a 25% veil on objects greyed a red barn).
+## night pixel round 6: snowy streets, mist vs fog, fallen leaves
+- snowstreet: a snowy street / alley / park / farm = snow-covered ground (thin converging wheel tracks on streets),
+  drawn first so lamp pools and shadows fall on the snow; roof lines of the backdrop get a snow line where found.
+- mist: "misty / mist / hazy" is fog weather at .55 density ("foggy / fog" stays full); mood-voted fog .3.
+- leafseason (mood._season_hint): fallen / autumn / dry leaves, fall foliage, pumpkin patch = autumn season.
+- sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_r6_pairs.png (16 fresh prompts, before = d9e8909).
+- castday: a clear day gets a short soft silhouette shadow (a_len .55, flattened .2, 26%) next to the drawn contact
+  shadow (not on overcast / rain / fog / snow-overcast days). Sheet: out/night/pixel/plain_after vs plain_after2.
+## night pixel round 7: critic integration-review items
+- indoorrain: rain never falls inside a room (pixel; "a cat and a dog on a sofa watching the rain" had streaks in the
+  living room); the window keeps the grey rain sky.
+- retro: pico-8 / NES / C64 snapping uses a light 4x4 ordered dither (a pine forest became big diagonal green
+  slashes); no forest sun shafts under a console palette.
+- mist keeps some sky colour (sky density x.6 for mist / mood fog: "a misty dawn over a rice field" was beige mono).
