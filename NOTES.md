@@ -1248,3 +1248,172 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   and a tree with no room word moves a defaulted room outdoors; "an otter floating on its back holding a starfish" ->
   on the water (not in the sky), and "on its back" only means "carried on the back" when the thing is named before it.
 - layout: the night pre/post passes are each wrapped so a rule error can never take a picture down (trace says which).
+## night pixel2 round 1 (second pixel shift): walls, bolt branches, mist depth, candlelight, thaw
+- wallsteps (scenes._wall_steps): pixel room / table walls are flat paint in two horizontal steps (darker ceiling
+  band). The smooth window glow (x) + height gradient (y) had diagonal iso-lines that the palette snapped into the
+  "diagonal pastel wedges" (pink pyramid over the window, grey diagonal bands) on living-room / bedroom walls.
+- bolt3 (physics2.draw_bolt): by day the whole bolt is stamped after the pixel finish - main channel 2 px white,
+  side branches 1 px cool blue-white (they snapped to pale yellow / yellow-green edges before).
+- mistfg (atmos.fog_fringe): a misty / foggy natural view (not mood fog, not streets / water / indoors) gets a dark
+  foreground fringe of grass blades along the bottom edge, so the darkest values sit nearest the eye and the fog
+  reads as depth. Tried and dropped: keeping full contrast in the mood grade under weather fog (mistcon) - the far
+  hill vanished into the pink dawn fog and a misty lake boat went purple.
+- candlelit (mood._candle_hint + atmos.candle_room): "by candlelight / candlelit / lamplight" = night, a room when
+  no place is named, and (no named light) a small candle stamped beside the subject, or on the table for a candlelit
+  dinner; the room falls off from the flame in 4 flat warm rings (critic P13).
+- thaw (scenes._thaw, atmos.thaw_patches): melting / thawing snow, or snow + spring/summer sun = sunny thaw day (no
+  snowfall) with grass patches opening in the snow, round on the ground plane (critic P12).
+- not mine: P11 bear fishing underwater = layout.choose_place "underwater concept present" (salmon) -> scene.
+- sheets: /home/ubuntu/pydraw/out/night/pixel2/sheet_r1_pairs.png, s_r1b.png, s_fog.png, s_c.png, sheet_plain_pairs.png
+  (before = master e306063, seed 0). Plain prompts: only room / table walls change (wedges gone).
+## night pixel2 round 2: storm seas, glowing things, rooms without vignette domes, lanterns at dusk
+- stormsea (atmos.storm_sea): a storm / rough / choppy / waves prompt over open water = rows of swell in perspective
+  (dense at the horizon, big near), four flat tones (trough, face, crest, broken white caps), foam where hulls meet
+  the water; no mirror reflection or glitter path on a rough sea.
+- glowing (atmos.glowing): "glowing / luminous / bioluminescent / radiant / neon ..." + a noun = that thing is a light:
+  its colours lift toward a bright saturated version of itself with a pale core, and it throws a tight two-step halo
+  of its colour (strong where it is dark: night, caves, under water; a cave lit by glowing things is dim elsewhere).
+- vigroom (mood.grade_px): no stepped vignette in pixel rooms - its first ring drew a big bright dome over the window
+  on the flat wall ("a cozy kitchen in the morning").
+- duskfire: lanterns / lamps / fires light their pools at dusk / evening too, not only at night.
+- sheet: /home/ubuntu/pydraw/out/night/pixel2/sheet_r2_pairs.png (before = master e306063), s_glow.png, s_sea.png.
+## night pixel2 round 3: sky ramps
+- skyramp (atmos.sky_mask / sky_ramp_pre / sky_ramp, hooked in pixelart.finish before sky_dither): the plain sky
+  pixels (still holding the drawn gradient after weather / glow passes) are repainted after the palette snap as
+  3-6 flat bands of equal colour step taken from the graded gradient itself, 15% more saturated. The snap had turned
+  clear day skies into blue / grey-violet / grey-teal / blue stripes and night skies grey. Stars, rain, moon, sun,
+  aurora, rainbow, fireworks keep their pixels. Sheet: /home/ubuntu/pydraw/out/night/pixel2/s_sky.png (L = skyramp=0).
+- floorfar (scenes._floor_far): far floor planks / kitchen tiles narrower than ~8 px (at 192) are drawn as one plain
+  tone: converging seams had turned the floor next to the back wall into a band of streak noise. Sheet s_fl.png.
+- nightsnow (atmos.night_snow): a snowfield at night (snow place, or snowy field / forest / hills) gets 3-4 tapered
+  drift swells in perspective (1 px moonlit crest, 2-step blue lee shadow) and sparse frost glints (stamped so the
+  orphan cleanup keeps them); it was one flat blue plane. Sheet g_sn.png.
+## night pixel2 round 4: rain on the glass, autumn without trees
+- rainpane (scenes.room): rain / snow indoors shows on the window glass - slanted streaks and beads a little lighter
+  than the glass (flakes for snow); "watching the rain" had a plain grey window.
+- autumnleaves (atmos.autumn_tint / air_leaves): a place with no foliage to turn (street, plaza) still gets fallen
+  leaves on the ground and a few drifting in the air in autumn (it had no autumn cue at all).
+- critic2 345fe63 review items: galesky (gale / hurricane / typhoon / squall / storm named by day = dark slate overcast
+  sky, storm clouds, no sun, even without rain: "a tugboat in rough seas during a gale" had a clear sky);
+  rainsunset (rain at dusk = dim grey-violet overcast, no long sunset shadows; "a sleepy panda eating bamboo in the
+  rain" was a clear rose sunset); thaw also for "warm / hot" + "sun" ("a snowman losing its carrot nose in the warm
+  sun"), muddy wet rim on the thaw patches; glowing also takes the noun before the word ("a crystal ball glowing on
+  a table"); candle rings in gentler steps.
+- sheets: /home/ubuntu/pydraw/out/night/pixel2/sheet_r3_pairs.png, sheet_r4_pairs.png (before = master e306063).
+## night pixel2 round 5: fire, fireflies, sun patches, sunset snow
+- burning (mood._burn_hint + atmos.burning): "a burning castle", "a house on fire", "a barn in flames", "ablaze": flame
+  tongues (red-orange / orange / yellow core) rise from the thing's top edge by a noise field, its top chars, a
+  dark smoke column drifts off, embers, an orange light round it; the stray campfire "on fire" used to add is dropped.
+- fireflies (mood._firefly_hint + atmos.fireflies): fireflies are swarms of 1 px pale-yellow cores with a green-gold
+  glow (stamped), not two giant black beetles; a firefly prompt with no time is night.
+- sunpatch (scenes.room): "in the sun / sunny / sunlight" indoors by day = a crisp bright parallelogram of window light
+  on the floor with the window cross in shadow.
+- dawnsnow (atmos.golden_snow): snow-coloured ground at sunrise / sunset = pink-white light, lavender shadow (it was
+  orange sand under the warm light); framing pines and darker ground left alone.
+- sheets: g_burn.png, g_ff.png, s_ds.png (L = master e306063).
+## night pixel2 round 6: eruptions, glows keep their sky
+- erupt (atmos.erupt): "erupting / eruption" with a volcano = lava bombs on ballistic arcs from the crater (found as the
+  highest lava-coloured pixels of the sprite; stamped so they fly in front of its smoke puff), a hot crater, a red glow
+  on the ground (and on the sky only at night).
+- skyramp fix (atmos.sky_mask_settle): sky pixels a glow / fire / halo repainted during the light passes are dropped
+  from the sky mask, so the ramp no longer squares off glows into rectangles.
+- burning / erupt glows stay off a day sky (they read as pale discs); fireflies alone in a picture come in 7-9 swarms.
+- sheet: /home/ubuntu/pydraw/out/night/pixel2/sheet_r5_pairs.png (rounds 5-6, before = master e306063), g_v.png.
+- floorfar after critic2 (a flat tan band looked unfinished): far planks keep every third seam; far kitchen tiles keep
+  soft two-tone rows, and only where tiles are under ~3.5 px (was 8 px: 40% of the floor).
+- burning after critic2 ("flames are a hard-edged band"): broad separate tongues over a low fire line; smoke at night
+  is lit warm by the fire (dark smoke vanished on the night sky). Sheet g_burn.png.
+## night pixel2 round 7: mirrored shores
+- shoremirror (atmos.shore_mirror): calm open water (no rain) mirrors the far shore under the horizon - hills,
+  treeline, mountains, a low sun - darker, tinted by the water, broken every 4th row, 1 px ripple wobble, fading with
+  depth. Plain prompts: only "a boat on a lake" changes (a soft green shore band in the water). Sheet s_lk.png.
+- tallgrass (atmos.tall_grass): "tall / long / high / wild / overgrown grass", prairie, savanna, grassland = long
+  blades in three greens (gold in a savanna's autumn palette / dark at night) rising in front of everything, taller
+  toward the viewer, one breeze lean; a blade rooted well behind a thing is hidden by it. Sheet g_tg.png.
+- graffiti2 (concepts/shapes.draw_wall): graffiti = rows of fat overlapping bubble-letter slabs (dark outline, lit top
+  half, counter holes, shine, drips) with a thin spray tag in a second colour - still abstract, no misspelt words
+  (critic2 P15: the overlapping ovals read as hats). Sheet g_gr.png. -> language: "a wall covered in graffiti" makes
+  two wall entities (graffiti -> wall synonym), so two walls stack.
+- neonsigns (atmos.neon_signs): "neon / cyberpunk / synthwave" on a street / city at night or dusk = 5-7 glowing tube
+  signs on the facades (outline box or vertical blade with abstract glyph strokes, dark backing, two-step halo of
+  its colour, stamped tube pixels) and broken coloured ripple dashes of each in the road (critic2: "a neon sign
+  glowing on a rainy street at night" had no sign). Sheet s_ne.png.
+## night pixel2 round 8: silhouettes, low suns
+- silhouette (atmos.silhouettes): "silhouetted / silhouette / backlit / against the sunset, setting sun, full moon..."
+  at sunset or night = things on the ground become flat dark shapes in the sky's deepest colour (two close tones),
+  a 1 px warm rim toward the light, the near ground sinking into shadow; moons, suns, clouds stay lights.
+- setsun (mood._sunset_hint): "the setting / sinking / rising sun" = a low sun (sunset time; rising = dawn) unless
+  another time is named ("a couple holding hands against the setting sun" was noon).
+- sheet: g_si.png.
+## night pixel2 round 9: critic2 r12 items (blizzard, winter sun, jungle moon, graffiti)
+- blizzard (atmos.blizzard + sky_colors / overcast): "blizzard / snowstorm / whiteout" = grey whiteout sky, no sun, a
+  pale veil swallowing the distance (things fogged by depth in quarter steps) and dense slanted driving snow (P16).
+- namedsun: "under a pale winter sun" - a named sun makes a snow day sunny, and shows through a mood's light haze (P18).
+- junglesun: by day the jungle canopy hides the sun (a pale disc in a canopy gap read as a moon next to the rainbow, P17).
+- graffiti rows cover part of the wall (bare brick around) and mix in a second colour per letter.
+- sheet: s_bz.png (L = master e306063), g_gr.png.
+- sunrays (atmos.sky_rays): a low sun in the frame at sunset / dawn (clear weather, open places, not forest / jungle)
+  throws 5-7 thin pale crepuscular rays up across the sky (two flat alpha steps, sky pixels only). Touches every
+  clear sunset picture - flag for review. Sheet s_sr.png (L = sunrays=0).
+- nightroom (atmos.night_room, scenes.room records ctx.room_window): a room at night with no lamp / fire / candle is
+  moonlit - walls and floor cool to blue-violet and the window lays a pale blue patch with its cross shadow on the
+  floor (it was flat olive-grey); a TV / monitor / laptop / screen casts a cool blue glow. Sheet s_in.png.
+- skyramp + vignette: the mood's stepped vignette rings are divided out before the sky bands are built and put back
+  on them (a ring arc showed in the sky where ramped and un-ramped pixels met, "a boat stranded on a sandbar").
+- note: before-renders made between ~01:49 and 02:05 from scratchpad/base used a tree another agent had overwritten
+  (master 8c34c7c); held-out pairs s_held.png were re-rendered from a private e306063 copy.
+## night pixel2 round 10: frozen water
+- frozen (mood._frozen_hint + atmos.ice_over + scenes.water): "a frozen / icy lake, pond, river", "skating on a pond"
+  = winter, and the water is ice - three flat pale-blue bands with wavy edges, a snow drift along the shore, long
+  pale skate scratches, dark zigzag cracks, the far hills snowy; no mirror / glitter; skaters stand on the ice
+  instead of the near bank. Sheet g_fz.png.
+## night pixel2 round 11: magic, nebulae, bats
+- magic (atmos.magic_motes): enchanted / magical / fairy / mystical / spell / wand / dreamy = floating pastel motes
+  (2x2 cores with a glow, stamped) and 4-point sparkles; a spell-caster or a fairy gets a soft glow and a burst of
+  sparkles at the free hand / around the wings.
+- nebula (atmos.nebula): nebula / galaxy / cosmic in space = noise-edged gas clouds in three density steps
+  (magenta / violet / teal or red / plum / blue) behind everything, bright young stars in the dense parts.
+- bats (atmos.bats): haunted / spooky / creepy / halloween / eerie at night or dusk = bat silhouettes, placed against
+  the brightest sky first (moon, pale clouds) so they read.
+- sheet: s_r11.png (L = HEAD before this round).
+- caustics (atmos.caustics): under water by day the sea floor gets a net of thin bright caustic lines (two crossing
+  wave fields in perspective, fading with depth). Tried and dropped: a heat-mirage band for hot deserts (the dune row
+  sits on the horizon, so the mirror showed nothing). Sheet s_uw.png (L = caustics=0).
+## night pixel2 round 12: critic3 review items
+- junglesun: no clouds above a jungle canopy either (a cloud cut by the leaves was the "pale crescent", not the sun).
+- graffiti trigger: "spray paint / tags / tagged / street art / mural" with a wall entity = graffiti wall (mood.apply).
+- sunrays only from a visible sun disc (a hidden sun gave rays from nowhere), symmetric fan, fainter.
+- nebula only on dark empty space (planets stay in front), larger softer blobs.
+- bats: clean 14-px silhouettes on plain sky (never on clouds), one across the moon and two near it, the rest against
+  the lightest sky.
+- frozen river: a river feature under "frozen" is drawn as ice with a snowy bank and pale skate streaks.
+- sheets: g_c3.png, g_fr.png.
+- chimney (physics2.draw_puffs + atmos.chimney_smoke): smoke whose host is a house / cabin / cottage / barn / factory
+  no longer draws its free-standing puff cloud beside the house; the chimney is found as the clearest narrow bump on
+  the host's top silhouette and a column of growing, curling, downwind-drifting puffs (lit top, shaded underside)
+  rises from it (a factory drawn by the sim itself smokes from its own stack). Sheet g_ch.png.
+- spotlight (atmos.spotlight): "spotlight / spotlit / limelight" = one hard cone of light from above onto the main
+  subject with a bright floor oval, everything else sunk into shadow (critic3 S64 ballerina). Sheet g_sp.png.
+- tried and dropped: cloud shadows on sunny open ground (dark soft patches read as dirt or as stray object shadows).
+## night pixel2 round 13: bare prompts are not all the same noon meadow (critic3 round 17)
+- varytext (pydraw.plot): the variation rng is seeded by seed AND a crc of the prompt, so at seed 0 different prompts
+  draw different breeds / colours / light / settings / moods (every prompt used to get the same draws at a seed).
+- barelight (variation.vary, light=True from the pixel plot only; 3D untouched): a prompt naming no time, weather,
+  place or colour gets its light from noon / golden hour / misty dawn / moonlit night (about 48 / 14 / 12 / 14 %).
+- sheet: /home/ubuntu/pydraw/out/night/pixel2/s_bare.png (critic3's 16 bare prompts; L = varytext=0,barelight=0).
+- critic3 leftovers: sunrays need the warm sun-disc colour at the sun's centre (a pale skyline in front passed the old
+  brightness test); silhouette ground darkens in one flat step (the gradient snapped into two hard bands). g_sr2.png
+- chimney: fires (campfire / bonfire / fireplace / torch / candle) are smoke hosts too - the plume rises from the tip
+  of the flames instead of the flat beige slab (critic3). Sheet g_cf.png.
+- afterrain (mood._after_rain_hint + atmos.after_rain): "after the rain / storm / shower" = no falling rain, no storm
+  sky or rough sea, a rainbow by day after a storm, darker wet ground with flat puddles holding the sky (critic3 L75).
+  Sheet g_ar.png.
+- bareseason (mood._bare_season_hint): a prompt that is only a season / weather word picks the setting that shows it:
+  autumn -> autumn woods, winter -> snowfield, spring -> park, summer -> beach, rain -> rainy street, fog -> forest.
+  Sheet g_bs.png.
+## night pixel2 summary (second pixel shift, master e306063 -> branch worktree-agent-a768a8fdda089789e)
+- every new rule is pixel-only, keyword- or situation-gated, with its own PYDRAW_EXP knob (atmos=0 still disables all
+  of atmos.py; varytext=0 / barelight=0 restore the old seed-only variation).
+- crash sweeps (critic tool, my copy at 2 workers): 270ea9a 2/200, 18b3e87 5/250 - all the known layout.py:735
+  flyer-over-host crash that scene fixed on its branch / master; none from pixel code.
+- gates per commit: parse 612/613 (known book pile), test_mood; test_render on 345fe63, af5d74d, 5036640 (all passed).

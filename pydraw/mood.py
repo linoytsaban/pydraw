@@ -490,7 +490,8 @@ def _night_hint(scene, text, trace):
         return
     toks = set(re.findall(r"[a-z]+", text.lower()))
     moon = any(e.get("concept") in ("full moon", "crescent moon", "moon") for e in scene.get("entities", ())) \
-        or bool(toks & {"moonlight", "moonlit", "starlit", "starry", "moonrise"}) or "under the stars" in text.lower()
+        or bool(toks & {"moonlight", "moonlit", "starlit", "starry", "moonrise"}) or "under the stars" in text.lower() \
+        or (bool(toks & {"firefly", "fireflies"}) and on("fireflies"))   # (night pixel2) fireflies glow at night
     if not moon:
         return
     from .understanding import SETTINGS
@@ -498,6 +499,160 @@ def _night_hint(scene, text, trace):
         return
     scene["time"] = "night"
     trace.append("mood: a moon / stars in the prompt -> night")
+
+
+BARE_PLACE = {"autumn": "forest", "fall": "forest", "winter": "snow", "snow": "snow", "spring": "park", "summer": "beach",
+              "rain": "street", "rainy": "street", "night": "field", "fog": "forest", "mist": "field"}
+
+
+def _bare_season_hint(scene, text, trace):
+    """rule (night pixel2, bareseason): a prompt that is only a season / weather word ("autumn", "winter", "rain") with
+    nothing to draw gets the setting that shows it best - autumn woods, a snowfield, a park in spring, a summer beach,
+    a rainy street - instead of an empty generic meadow (critic3 round 17)"""
+    from .pixelcraft import on
+    if not on("bareseason") or not on("atmos") or scene.get("entities") or scene.get("place"):
+        return
+    toks = [t for t in re.findall(r"[a-z]+", text.lower()) if t not in ("a", "an", "the", "in", "at", "of", "day", "time")]
+    if len(toks) > 2:
+        return
+    for t in toks:
+        if t in BARE_PLACE:
+            scene["place"] = BARE_PLACE[t]
+            if t in ("autumn", "fall") and not scene.get("season"):
+                scene["season"] = "autumn"
+            if t == "spring" and not scene.get("season"):
+                scene["season"] = "spring"
+            trace.append("mood: bare '%s' -> %s" % (t, scene["place"]))
+            return
+
+
+def _after_rain_hint(scene, text, trace):
+    """rule (night pixel2, afterrain): "after the rain / after the storm" is the clearing, not the rain - no falling
+    rain, a rainbow by day after a storm, and the ground wet with puddles holding the sky (atmos.after_rain)"""
+    from .pixelcraft import on
+    if not on("afterrain") or not on("atmos"):
+        return
+    low = text.lower()
+    m = re.search(r"\bafter (the |a )?(rain|storm|rainstorm|thunderstorm|shower|downpour)\b", low)
+    if not m:
+        return
+    if scene.get("weather") == "rain":
+        scene["weather"] = None
+    scene["_after_rain"] = True
+    if "storm" in m.group(2) and scene.get("time") in ("day", None, "sunset"):
+        fs = scene.setdefault("features", [])
+        if "rainbow" not in fs:
+            fs.append("rainbow")
+    trace.append("mood: after the rain -> clearing sky, wet ground, puddles")
+
+
+def _frozen_hint(scene, text, trace):
+    """rule (night pixel2, frozen): "a frozen lake / pond / river", "skating on a pond" = winter: the water is ice
+    (atmos.ice_over) and the shore is snowy"""
+    from .pixelcraft import on
+    if not on("frozen") or not on("atmos"):
+        return
+    low = text.lower()
+    if re.search(r"\b(frozen|icy|iced[- ]over|ice[- ]covered)\s+(lake|pond|river|sea|bay|harbou?r|canal|stream|waterfall)", low) \
+            or re.search(r"\b(skating|skaters?|ice[- ]skat\w*)\b.*\b(lake|pond|river|canal)\b", low):
+        scene["_frozen"] = True
+        if not scene.get("season"):
+            scene["season"] = "winter"
+        trace.append("mood: frozen water -> ice, winter")
+
+
+BURN_PRE = {"burning", "flaming", "blazing", "smouldering", "smoldering"}
+
+
+def _burn_hint(scene, text, trace):
+    """rule (night pixel2, burning): "a burning castle" / "a house on fire" / "a barn in flames" = that thing burns
+    (atmos.burning draws the flames on it); the separate campfire that "on fire" used to add is dropped"""
+    from .pixelcraft import on
+    if not on("burning") or not on("atmos"):
+        return
+    w = re.findall(r"[a-z]+", text.lower())
+    tg = set()
+    stop = {"a", "an", "the", "is", "are", "and", "of", "with"}
+    for i, t in enumerate(w):
+        if t in BURN_PRE:
+            for n in w[i + 1:i + 3]:
+                if n in stop:
+                    break
+                tg |= {n, n[:-1] if n.endswith("s") else n}
+        if (t in ("on", "in") and i + 1 < len(w) and w[i + 1] in ("fire", "flames", "flame")) or t == "ablaze":
+            for n in w[max(0, i - 2):i]:
+                if n not in stop:
+                    tg |= {n, n[:-1] if n.endswith("s") else n}
+            if t in ("on", "in"):
+                ents = scene.get("entities") or []
+                keep = [e for e in ents if not ((e.get("word") or "") in ("fire", "flames", "flame") or
+                                                 (e.get("concept") in ("campfire", "fire") and (e.get("word") or "") in ("fire", "flames", "flame", "")))]
+                if len(keep) < len(ents) and len(keep):
+                    scene["entities"][:] = keep
+    if w and set(w) & {"erupting", "erupts", "eruption", "erupt", "erupted"}:
+        scene["_erupt"] = True   # (atmos.erupt draws the lava fountain + ash plume on the volcano)
+    tg -= {"fire", "flames", "flame", "on", "in"}
+    if tg:
+        scene["_burning"] = tg
+        trace.append("mood: burning -> flames on %s" % ",".join(sorted(tg)))
+
+
+def _firefly_hint(scene, text, trace):
+    """rule (night pixel2, fireflies): fireflies are a swarm of tiny lights the pixel renderer draws over the scene
+    (atmos.fireflies), not a big beetle object (they were drawn as two giant black beetles)"""
+    from .pixelcraft import on
+    if not on("fireflies") or not on("atmos"):
+        return
+    ents = scene.get("entities") or []
+    keep = [e for e in ents if (e.get("word") or "").lower() not in ("firefly", "fireflies")]
+    if len(keep) < len(ents) and keep is not None:
+        scene["entities"][:] = keep
+        scene["_fireflies"] = True
+        trace.append("mood: fireflies -> a swarm of lights, not beetle objects")
+
+
+def _sunset_hint(scene, text, trace):
+    """rule (night pixel2, setsun): "the setting sun / the rising sun / a sunset glow" means a low sun: sunset time
+    unless the prompt names another time ("a couple against the setting sun" was drawn at noon)"""
+    from .pixelcraft import on
+    if not on("setsun") or not on("atmos") or scene.get("time") == "sunset":
+        return
+    low = text.lower()
+    if not re.search(r"\b(setting|sinking|rising) sun\b", low):
+        return
+    toks = set(re.findall(r"[a-z]+", low))
+    from .understanding import SETTINGS
+    if any(SETTINGS.get(t, (None,))[0] == "time" for t in toks - {"sun", "setting", "rising", "sinking"}):
+        return
+    scene["time"] = "sunset"
+    if "rising sun" in low:
+        scene["_dawn"] = True
+    trace.append("mood: a setting / rising sun -> low sun")
+
+
+CANDLE_WORDS = {"candlelight", "candlelit", "lamplight", "lamplit"}
+
+
+def _candle_hint(scene, text, trace):
+    """rule (night pixel2, candlelit): "by candlelight / candlelit / lamplight" is a dark interior lit by a warm flame:
+    night unless the prompt names its time, a room when it names no place, and a candle on hand if no light source
+    is named (critic P13: "a wizard reading a giant spellbook by candlelight" was a bright street at noon)"""
+    from .pixelcraft import on
+    if not on("candlelit") or not on("atmos"):
+        return
+    low = text.lower()
+    toks = set(re.findall(r"[a-z]+", low))
+    if not (toks & CANDLE_WORDS or "candle light" in low or "lamp light" in low):
+        return
+    from .understanding import SETTINGS
+    if not any(SETTINGS.get(t, (None,))[0] == "time" for t in toks - {"candlelight", "candlelit"}):
+        scene["time"] = "night"
+    if not scene.get("place"):
+        scene["place"] = "room"
+    if not any(e.get("concept") in ("candle", "lantern", "lamp", "torch", "campfire", "fireplace", "oil lamp")
+               for e in scene.get("entities") or ()):
+        scene["_candle"] = True   # pixel: atmos.candle_room draws a small candle by the subject and its light
+    trace.append("mood: candlelight -> lamp-lit interior at night")
 
 
 def _sky_show(scene, text):
@@ -541,6 +696,19 @@ def apply(scene, text, trace, renderer="pixel"):
     and store the grade recipe in scene['mood'] for the renderers' finishing passes. Returns the recipe or None."""
     import os
     _night_hint(scene, text, trace)
+    _sunset_hint(scene, text, trace)
+    _candle_hint(scene, text, trace)
+    _firefly_hint(scene, text, trace)
+    _burn_hint(scene, text, trace)
+    _frozen_hint(scene, text, trace)
+    _after_rain_hint(scene, text, trace)
+    _bare_season_hint(scene, text, trace)
+    if re.search(r"\b(spray[- ]?paint\w*|tags|tagged|graffit\w*|street art|murals?)\b", text.lower()):
+        from .pixelcraft import on as _on2
+        for e in scene.get("entities") or ():
+            if e.get("concept") == "wall" and "graffiti" not in (e.get("word") or "") and _on2("graffiti2"):
+                e["word"] = "graffiti " + (e.get("word") or "wall")   # (night pixel2) the wall carries the tags
+                trace.append("mood: spray paint / tags -> graffiti on the wall")
     _fog_hint(scene, text, trace, renderer)
     _season_hint(scene, text, trace)
     if renderer == "pixel" and (scene.get("vary") or {}).get("mood", "neutral") in ("warm", "neutral"):
@@ -746,12 +914,19 @@ def grade_px(cv, scene, skip=(), y0=None):
         if scene.get("time") == "night" and _on("nightvig"):
             k *= .45   # rule (night pixel round 3): night is already dark at the edges; a full vignette crushed the
             # frame to black with a hard stepped rectangle in the middle
+        # rule (night pixel2, vigroom): in a room the rings fall on a flat painted wall and read as a big bright dome
+        # over the window ("a cozy kitchen in the morning"): pixel rooms get no vignette (the light is in the room)
+        from .scenes import INDOOR as _IN
+        if scene.get("place") in _IN and _on("vigroom"):
+            k = 0.0
+        e0, e1, e2 = .38, .6, .8
+        cv.vig_params = (k, e0, e1, e2)   # night pixel2: atmos.sky_ramp re-applies the same rings to its sky bands
         for y in range(H):
             row = cv.px[y]
             for x in range(W):
                 d = ((x - W / 2) ** 2 + (y - H / 2) ** 2) / ((W / 2) ** 2 * 2)
-                step = 0 if d < .38 else 1 if d < .6 else 2 if d < .8 else 3
-                if step:
+                step = 0 if d < e0 else 1 if d < e1 else 2 if d < e2 else 3
+                if step and k:
                     f = 1 - k * step / 3
                     p = row[x]
                     p[0] *= f; p[1] *= f; p[2] *= f

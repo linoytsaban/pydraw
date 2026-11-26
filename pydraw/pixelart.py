@@ -148,6 +148,9 @@ def _tight_palette(A, colors):
 
 def finish(cv, outline_ids, trace, dither=6.0):
     W, H = cv.w, cv.h
+    if getattr(cv, "sky_mask", None) is not None:
+        from .atmos import sky_ramp_pre
+        sky_ramp_pre(cv)   # night pixel2 (skyramp): the graded sky colours before the palette snap
     if LOOK == "clean":
         import numpy as np
         if _EXP.get("craft", "1") != "0":
@@ -273,7 +276,8 @@ def finish(cv, outline_ids, trace, dither=6.0):
             if naa:
                 A = pc.snap_to(A2, (A2 != A).any(-1), pal)
         if getattr(cv, "sky_y0", None) is not None and _EXP.get("skydither", "1") != "0" and _EXP.get("atmos", "1") != "0" and craft:
-            from .atmos import sky_dither
+            from .atmos import sky_dither, sky_ramp
+            A = sky_ramp(A, cv, trace)
             A = sky_dither(A, np.asarray(ids, np.int64), cv.sky_y0, trace)
         if getattr(cv, "retro", None):
             from .retro import snap as _retro_snap

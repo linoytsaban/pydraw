@@ -66,9 +66,22 @@ def _sunny(scene):
     v = scene.get("_sunny")
     if v is None:
         from .atmos import on, toks
-        v = scene["_sunny"] = bool(on("sunnysnow") and scene.get("time") != "night" and not scene.get("weather")
-                                   and toks(scene) & {"sunny", "clear", "sunshine", "sunlit", "bluebird", "cloudless"})
+        v = scene["_sunny"] = bool(on("sunnysnow") and scene.get("time") != "night"
+                                   and (not scene.get("weather") or (scene.get("weather_src") == "mood" and on("namedsun")))
+                                   and bool(toks(scene) & ({"sunny", "clear", "sunshine", "sunlit", "bluebird", "cloudless"}
+                                                           | ({"sun"} if on("namedsun") else set()))
+                                            or (on("thaw") and _thaw(scene))))
     return v
+
+
+def _thaw(scene):
+    """rule (night pixel2, thaw): a melting / thawing snow scene, or snow under a spring / summer sun, is a thaw:
+    sunny, no snowfall, grass showing through the snow (critic P12 "a snowman melting in the spring sun")"""
+    from .atmos import toks
+    t = toks(scene)
+    return bool(t & {"melting", "melts", "melt", "thaw", "thawing", "melted"}) or (
+        scene.get("season") in ("spring", "summer") and bool(t & {"sun", "sunny", "sunshine", "warm"})) or (
+        bool(t & {"warm", "hot"}) and bool(t & {"sun", "sunshine", "sunny"}))
 
 
 def _dawn(scene):
@@ -88,10 +101,30 @@ def _storm(scene):
     return stormy(scene)
 
 
+def _tk_(scene):
+    from .atmos import toks
+    return toks(scene)
+
+
+def _rain_dusk_on():
+    from .atmos import on
+    return on("rainsunset")
+
+
 def sky_colors(scene):
     t, p, w = scene["time"], scene["place"], scene.get("weather")
-    if w == "rain" and t == "day" and _storm(scene):
-        return (56, 62, 80), (126, 132, 146)   # rule (night pixel round 3): a storm sky is dark slate, not drizzle grey
+    from .atmos import on as _aon0, toks as _tk0
+    if _aon0("blizzard") and t != "night" and _tk0(scene) & {"blizzard", "blizzards", "snowstorm", "whiteout"}:
+        return (150, 160, 178), (214, 220, 230)   # rule (night pixel2, blizzard): a snowstorm sky is a grey whiteout
+    from .atmos import on as _aon
+    from .atmos import storm_named as _sn
+    if t == "day" and ((w == "rain" and _storm(scene)) or (_aon("galesky") and _sn(scene))):
+        # rule (night pixel round 3): a storm sky is dark slate, not drizzle grey; (night pixel2, galesky) also when
+        # the storm is named without rain ("a tugboat in rough seas during a gale" had a clear sky and a sun)
+        return (56, 62, 80), (126, 132, 146)
+    if w == "rain" and t == "sunset" and not _dawn(scene) and _aon("rainsunset"):
+        # rule (night pixel2, rainsunset): rain at dusk is a dim grey-violet overcast, not a clear sunset
+        return (78, 76, 106), (176, 150, 150)
     if p == "volcanic":   # rule: volcanic skies are ash-laden: smoky orange by day, blood red at sunset, ember-lit at night
         return {"day": ((120, 108, 108), (222, 164, 112)), "sunset": ((60, 30, 52), (232, 96, 52)), "night": ((14, 8, 18), (92, 34, 26))}[t]
     if t == "night":
@@ -116,7 +149,7 @@ def sky_colors(scene):
 def sky_at(scene, y, y0):
     """Sky colour at row y (shared by draw_sky, windows and cloud edge tests)."""
     top, hor = sky_colors(scene)
-    if scene["time"] == "sunset":
+    if scene["time"] == "sunset" and not (scene.get("weather") == "rain" and not _dawn(scene) and _rain_dusk_on()):
         # rule: sunset sky = indigo -> rose -> amber, three stops
         mid = (232, 120, 120) if not _dawn(scene) else (238, 178, 186)
         k = y / (y0 * .62)
@@ -144,7 +177,8 @@ def glint(scene):
 def cloud_palette(scene):
     """rule: clouds are three flat tones (light rim, body, shadowed belly) tinted by the time of day."""
     t, w = scene["time"], scene.get("weather")
-    if w == "rain" and t == "day" and _storm(scene):
+    from .atmos import on as _aon, storm_named as _sn
+    if t == "day" and ((w == "rain" and _storm(scene)) or (_aon("galesky") and _sn(scene))):
         return (156, 160, 172), (112, 118, 134), (74, 80, 98)
     if w == "rain" or (scene["place"] == "snow" and t == "day" and not _sunny(scene)) or w == "fog":
         return (205, 208, 216), (178, 183, 196), (140, 146, 162)
@@ -197,6 +231,15 @@ def draw_sky(cv, ctx, scene, rng, trace):
     u = H / 128.0
     night = scene["time"] == "night"
     overcast = (scene["place"] == "snow" and not _sunny(scene)) or scene.get("weather") in ("rain", "fog")
+    if scene["time"] == "day":
+        from .atmos import on as _aon, storm_named as _sn
+        overcast = overcast or (_aon("galesky") and _sn(scene))
+        if overcast and scene.get("weather_src") == "mood" and _aon("namedsun") and "sun" in _tk_(scene):
+            overcast = False   # rule (night pixel2, namedsun): a named sun shows through a mood's light haze (critic2 P18)
+        if _aon("blizzard") and _tk_(scene) & {"blizzard", "blizzards", "snowstorm", "whiteout"}:
+            overcast = True
+        if scene["place"] == "jungle" and _aon("junglesun") and getattr(cv, "ss", 2) == 1:
+            overcast = True   # rule (night pixel2, junglesun): the canopy hides the sun; a pale disc in a gap read as a moon (critic2 P17)
     if night:
         from .atmos import on as _aon, toks as _toks
         if cv.ss == 1 and _aon("milky") and _toks(scene) & {"starry", "stars", "milky", "galaxy", "constellations", "starlit"}:
@@ -262,6 +305,10 @@ def draw_sky(cv, ctx, scene, rng, trace):
         from .atmos import on as _aon
         if _aon("aurora2"):
             n_cl = 0   # rule (night pixel round 3): a sky that is the show stays clear of clouds
+    if cv.ss == 1 and scene["place"] == "jungle":
+        from .atmos import on as _aon
+        if _aon("junglesun"):
+            n_cl = 0   # rule (night pixel2, junglesun): no clouds above a canopy - a cloud cut by the leaves read as a moon (critic3)
     placed = []
     for _ in range(n_cl):
         for _try in range(8):
@@ -695,6 +742,8 @@ def water(cv, ctx, scene, rng, trace, insts=()):
     ctx.water_rows = (y0 + 1, H)   # read by atmos (reflections, moon path)
     # rule: things that can't float stand on a near bank, so a dog by a boat isn't wading
     landlubbers = [it for it in insts if it.info.get("setting") not in ("water", "underwater") and it.pose != "flying" and it.rel != "on"]
+    if scene.get("_frozen") and getattr(cv, "ss", 2) == 1:
+        landlubbers = []   # rule (night pixel2, frozen): skaters stand on the ice, not on a bank
     if landlubbers:
         bank = min(it.y for it in landlubbers) - (H - y0) * .1
         bank = max(y0 + (H - y0) * .25, bank)
@@ -840,9 +889,13 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
 
     # rule: walls are nearly flat with a faint paint texture (gradients band badly in pixel art), a touch brighter
     # near the window by day (or round a warm lamp pool at night) so the back plane has a light source
+    _wflat = _wall_steps(cv)
+
     def wallc(x, y):
         glow = (.06 - .1 * abs(x - wcx) / W) if not night else (.14 - .25 * abs(x - lampx) / W)
         v = .94 + .04 * (y / y0) + max(-.03, glow) + .03 * _wt(cv) * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 13) - .5)
+        if _wflat:
+            v = _wflat(y, y0)
         if kind == "bedroom" and (x % stripe) < W * .02:   # wallpaper stripes
             v *= .94
         return scale(wall, k * v)
@@ -865,6 +918,22 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
         cv.rows(0, y0 * .32, lambda x, y: scale(cab, .78 if (x % (W * .2)) < max(1, u) else .92 + .06 * (y / (y0 * .32))))
         cv.rows(y0 * .32 - max(1, u), y0 * .32, lambda x, y: scale(cab, .6))
     window(cv, ctx, scene, k, wx, wy, ww, wh, blinds=kind == "office")
+    ctx.room_window = (wx, wy, ww, wh)   # night pixel2: atmos.night_room lays the moonlight patch from it
+    if scene.get("weather") in ("rain", "snow") and getattr(cv, "ss", 2) == 1:
+        from .atmos import on as _aon
+        if _aon("rainpane"):
+            # rule (night pixel2, rainpane): the rain stays outside but shows on the glass - slanted streaks and
+            # beads in the window (snow: flakes); "watching the rain" had a plain grey window
+            for _ in range(int(ww * wh / (11 * u * u))):
+                x, y = rng.uniform(wx + 1, wx + ww - 1), rng.uniform(wy + 1, wy + wh - 2 * u)
+                b = cv.px[min(cv.h - 1, int(y))][min(cv.w - 1, int(x))]
+                c = (min(255, b[0] + 30), min(255, b[1] + 32), min(255, b[2] + 38))   # a little lighter than the glass
+                if scene["weather"] == "snow":
+                    cv.ellipse(x, y, .5 * u, .5 * u, scale((250, 252, 255), k))
+                elif rng.random() < .7:
+                    cv.capsule(x, y, x - .4 * u, y + 3.2 * u, .35 * u, c, alpha=.85)
+                else:
+                    cv.ellipse(x, y, .45 * u, .55 * u, c)
     if kind in ("living", "bedroom"):
         # rule: soft curtains hang either side of the window (cosy, and part of the wall, not a free object)
         cur = scale(rng.choice([(190, 90, 80), (110, 140, 170), (200, 170, 110), (140, 160, 120)]), k)
@@ -880,10 +949,15 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
     if kind in ("kitchen", "bathroom"):
         fc = (210, 210, 215) if kind == "bathroom" else (180, 150, 120)
 
+        _far = _floor_far(cv)
+
         def fl(x, y):
             t = (y - y0) / (H - y0)
             a = int((x - W / 2) / (t + .05) / (W * .08))
             b = int((y - y0) / (H * .05))
+            if _far and W * .08 * (t + .05) < _far * .45:
+                # far tiles too narrow to draw: their rows only, in a soft two-tone (critic2: a flat band looked unfinished)
+                return scale(fc, k * (.86 + .1 * (b % 2)) * (.85 + .22 * t))
             return scale(fc, k * (.84 + .14 * ((a + b) % 2)) * (.85 + .22 * t))
     else:
         floor = rng.choice([(165, 115, 75), (186, 142, 98), (146, 100, 68)])
@@ -892,13 +966,20 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
         from .pixeltex import active as _pt_active, wood_tone
         _plank = _pt_active(cv, "plank")
 
+        _far = _floor_far(cv)
+
         def fl(x, y):
             t = (y - y0) / (H - y0)
             uu = (x - W / 2) / (t + .08)
             pw = W * .12
             idx = math.floor(uu / pw)
             seam = (uu - idx * pw) < pw * .07 / (t + .3)
-            if _plank:
+            if _far and pw * (t + .08) < _far:
+                # far floor: planks narrower than a few pixels lose their grain and keep every third seam (a plain band
+                # looked unfinished; every seam was streak noise)
+                tone = .95
+                seam = seam and idx % 3 == 0
+            elif _plank:
                 tone = .94 + .04 * ((idx * 7) % 3) / 2
                 tone *= wood_tone(idx, (uu - idx * pw) / pw, (y - y0) / (H * .04 * (t + .3)), False) / .93
             else:
@@ -930,6 +1011,29 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
         cv.poly(rugpts(0), mix(rc, (230, 215, 185), .45))
         cv.poly(rugpts(2.5 * u), rc)
         cv.poly(rugpts(4 * u), lambda x, y: scale(rc, .92 + .08 * ((int(x / (3 * u)) + int(y / (3 * u))) % 2)))
+    if not night and getattr(cv, "ss", 2) == 1 and not scene.get("weather"):
+        from .atmos import on as _aon, toks as _tk
+        if _aon("sunpatch") and _tk(scene) & {"sun", "sunny", "sunlight", "sunbeam", "sunbeams", "sunshine", "sunlit", "sunlight"}:
+            # rule (night pixel2, sunpatch): "in the sun" indoors = the window's light lies on the floor as a crisp
+            # bright parallelogram with the mullion cross in shadow (the cat sleeps in it); was a faint smudge
+            side = -1 if ctx.sun[0] < W / 2 else 1
+            yt, yb = y0 + (H - y0) * .22, y0 + (H - y0) * .9
+            sh_t, sh_b = -side * W * .05, -side * W * .28
+            wl, wr = wx - ww * .1, wx + ww * 1.1
+            k_ = 1.0
+            for y in range(int(yt), min(H, int(yb))):
+                v = (y - yt) / (yb - yt)
+                grow = 1 + .9 * v
+                xl = wcx + (wl - wcx) * grow + sh_t + (sh_b - sh_t) * v
+                xr = wcx + (wr - wcx) * grow + sh_t + (sh_b - sh_t) * v
+                row = cv.px[y]
+                for x in range(max(0, int(xl)), min(W, int(xr) + 1)):
+                    uu = (x - xl) / max(1.0, xr - xl)
+                    if abs(uu - .5) < .035 or abs(v - .5) < .03:
+                        continue   # the window cross throws its shadow
+                    p_ = row[x]
+                    p_[0] = min(255, p_[0] * 1.22 + 14); p_[1] = min(255, p_[1] * 1.18 + 10); p_[2] = min(255, p_[2] * 1.08 + 2)
+            trace.append("scene: a sun patch from the window on the floor")
     if night:
         warm_night(cv, H, (wx, wy, wx + ww, wy + wh))
     ctx.L.ambient += .05
@@ -955,8 +1059,12 @@ def table(cv, ctx, scene, rng, trace):
         return 1 + (.09 * (1 - abs(dx) * 2) ** .5 if abs(dx) < .5 else 0)
 
     # rule: the wall is flat paint lit a little from the window side, and darkens just above the table (contact shade)
+    _wflat = _wall_steps(cv)
+
     def wallc(x, y):
         v = .93 + .05 * (y / y0) + .05 - .1 * abs(x - lsx) / W + .03 * _wt(cv) * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 13) - .5)
+        if _wflat:
+            v = _wflat(y, y0) + .01
         v -= .08 * max(0, 1 - (y0 - y) / (H * .05))
         return scale(wall, k * v)
     cv.rows(0, y0, wallc)
@@ -1271,6 +1379,27 @@ def _wt(cv):
         if on("flatwall"):
             return 0.0
     return 1.0
+
+
+def _wall_steps(cv):
+    """rule (night pixel2 round 1, wallsteps): in pixel art the wall's light falls in flat horizontal steps (a darker
+    ceiling band, then plain paint). The smooth window glow (x) plus height gradient (y) had diagonal iso-lines that
+    the palette snapped into big pastel pyramids and grey diagonal wedges on bedroom / living-room walls."""
+    if getattr(cv, "ss", 2) == 1:
+        from .atmos import on
+        if on("flatwall") and on("wallsteps"):
+            return lambda y, y0: .9 if y < y0 * .07 else .96
+    return None
+
+
+def _floor_far(cv):
+    """rule (night pixel2, floorfar): in pixel art, plank seams converging toward the back wall turned the far floor
+    into a band of streak noise; planks narrower than ~5 px on screen are drawn as plain floor"""
+    if getattr(cv, "ss", 2) == 1:
+        from .atmos import on
+        if on("floorfar"):
+            return 8.0 * cv.h / 192.0
+    return 0.0
 
 
 def _has(scene, *names):
@@ -2681,6 +2810,18 @@ def features(cv, ctx, scene, rng, trace):
         bank = [(x - u * (1 + 2 * (y - y0) / (H - y0)), y) for x, y in pts_l] + [(x + u * (1 + 2 * (y - y0) / (H - y0)), y) for x, y in pts_r[::-1]]
         cv.poly(bank, L.ground((196, 180, 136)))
         wf, wn = water_colors(scene)
+        if scene.get("_frozen") and getattr(cv, "ss", 2) == 1:
+            # rule (night pixel2, frozen): a frozen river is ice - pale blue-white, a few pale skate streaks, no glints
+            cv.poly(bank, L.ground((236, 240, 248)))
+            cv.poly(pts_l + pts_r[::-1], lambda x, y: L.ground(mix((214, 230, 242), (168, 198, 222), (y - y0) / (H - y0))))
+            for _ in range(10):
+                t = rng.uniform(.2, 1)
+                yy = y0 + (H - y0) * t
+                cx = W * (.5 + .22 * math.sin(t * 3.2 + 1))
+                cv.capsule(cx - W * .06 * t, yy, cx + W * .06 * t, yy + u * .5, .3 * u, (240, 248, 255), alpha=.8)
+            fs = [f for f in fs if f != "river"]
+    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle"):
+        wf, wn = water_colors(scene)
         cv.poly(pts_l + pts_r[::-1], lambda x, y: L.ground(mix(mix(wf, (70, 130, 180), .3), wn, (y - y0) / (H - y0))))
         for _ in range(22):
             t = rng.random()
@@ -2738,5 +2879,8 @@ def weather(cv, ctx, scene, rng, trace):
                 for i in range(3):
                     p[i] += (215 - p[i]) * a
         trace.append("scene: fog band at the horizon")
+    if st is not None and atmos.on("blizzard") and atmos.toks(scene) & {"blizzard", "blizzards", "snowstorm", "whiteout"} \
+            and scene["place"] not in INDOOR:
+        kinds.add("blizzard")
     if kinds:
         atmos.post(cv, ctx, scene, rng, trace, st, kinds)
