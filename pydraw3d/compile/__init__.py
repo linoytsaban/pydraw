@@ -36,7 +36,7 @@ _PART_CACHE = {}  # id(fn) -> (fn, body or None, err, node count, speculative)
 
 import re as _re
 _SIMRE = _re.compile(r"SIMKEY\d+")
-_SIMKIND = {"sphere": 0, "tube": 1, "tri": 2, "inst": 3}
+_SIMKIND = {"sphere": 0, "tube": 1, "tri": 2, "inst": 3, "mls": 4}
 
 OS_, PS_ = 20, 9
 SP_N = 17
@@ -154,7 +154,7 @@ def _build(src):
     lib.pd_soft_shadow.argtypes = [V, I, V, V, D, D, D, I, D, D, V]
     lib.pd_ambient_occ.argtypes = [V, I, V, V, D, D, V]
     lib.pd_part_index.argtypes = [V, I, I, V, V, V]
-    lib.pd_sim_set.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, V, V, D, D, D, V, V, V, V]
+    lib.pd_sim_set.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, V, V, D, D, D, V, V, V, V, V]
     lib.pd_gi.argtypes = [V, I, V, V, V, I, V, V, V, V, V, V, V, D, D, I, I, V, I, V]
     _LIBS[h] = lib
     return lib, h, dt
@@ -388,7 +388,7 @@ class CompiledScene:
             return
         for k, g in enumerate(self.sims):
             self.lib.pd_sim_set(k, g["kind_id"], g["stride"], _ptr(g["el"]), _ptr(_f64c(g["box"])), g["h"], g["M"], g["pad"],
-                                _ptr(g["nc"]), _ptr(g["start"]), _ptr(g["items"]), _ptr(g["lb"]))
+                                _ptr(g["nc"]), _ptr(g["start"]), _ptr(g["items"]), _ptr(g["lb"]), _ptr(g["prm"]))
         self.lib._pd_owner = self
 
     # ---------------------------------------------------------------- kernels

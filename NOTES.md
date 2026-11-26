@@ -409,3 +409,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - plate / saucer / dish / dinner plate: hand model lying flat (wide shallow lathe, coloured rim band, foot ring);
   the family model stood a disc on its edge (critic R8).
 - sheets: out/night/render3d/on_ab2_sheet.png (12 "on" prompts), plate_ab_sheet.png. 8 of 12 "on" prompts unchanged.
+## night wave (render3d) round 3a: cloth and the melting candle compile too
+- cloth (fields.sheet_mls, drape / flag / tablecloth): runtime.c SK_MLS - vertices listed within 3.5 h of each grid
+  cell, the 4 nearest found by insertion, same tangent-plane blend as numpy (identical near the cloth); no vertex in
+  reach -> a lower bound from the corner field. Towel on chair 23.9 -> 12.3 s, flag 15.0 -> 8.1, tablecloth 19.2 -> 9.5
+  (the rest is the cloth simulation itself, 2-7 s, in setup).
+- melting candle: the body's cylinder centre was rim.mean() over the QUERY BATCH (the SDF changed with whichever
+  points were asked, and blocked tracing); now `top / 2` (the rim's mean over the angle). 11.8 -> 5.7 s, tiny shape change.
+- flag on a pole: with rest=1 the flag now stands on the post it is "on" (it stood beside it).
+- sheet: out/night/render3d/cloth_ab_sheet.png. Still numpy: coral reef brain dome (table lookup).

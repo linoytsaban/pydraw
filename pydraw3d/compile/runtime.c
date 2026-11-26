@@ -51,11 +51,11 @@ static double eval_part(int fid, double x, double y, double z);
  * of a traced part) over a uniform grid. Each cell lists every element whose bounding sphere comes within M of the
  * cell, so the min over the list is EXACT wherever it is < M; unlisted elements are >= M away and >= a bound blended
  * from the corner lower bounds lb (a lower bound, safe for marching). Outside the grid box (padded by pad >= M): box distance + pad. Data set from python by pd_sim_set. */
-enum { SK_SPHERE, SK_TUBE, SK_TRI, SK_INST };
+enum { SK_SPHERE, SK_TUBE, SK_TRI, SK_INST, SK_MLS };
 typedef struct {
     int kind, stride;
     const double *el;
-    double lo[3], hi[3], h, M, pad;
+    double lo[3], hi[3], h, M, pad, prm[4];
     int64_t nc[3];
     const int64_t *start, *items;
     const double *lb;
@@ -64,10 +64,11 @@ typedef struct {
 static SimField SIMF[PD_NSIM];
 
 void pd_sim_set(int slot, int kind, int stride, const double *el, const double *box, double h, double M, double pad, const int64_t *nc,
-                const int64_t *start, const int64_t *items, const double *lb) {
+                const int64_t *start, const int64_t *items, const double *lb, const double *prm) {
     SimField *f = &SIMF[slot];
     f->kind = kind; f->stride = stride; f->el = el;
     for (int j = 0; j < 3; j++) { f->lo[j] = box[j]; f->hi[j] = box[3 + j]; f->nc[j] = nc[j]; }
+    for (int j = 0; j < 4; j++) f->prm[j] = prm[j];
     f->h = h; f->M = M; f->pad = pad; f->start = start; f->items = items; f->lb = lb;
 }
 
@@ -150,6 +151,30 @@ static double pd_sim(int slot, double px, double py, double pz) {
         double w = (a ? ux : 1 - ux) * (b ? uy : 1 - uy) * (e ? uz : 1 - uz);
         double dx = (ux - a) * f->h, dy = (uy - b) * f->h, dz = (uz - e) * f->h;
         B += w * (f->lb[((ix + a) * n1 + iy + b) * n2 + iz + e] - sqrt(dx * dx + dy * dy + dz * dz));
+    }
+    if (f->kind == SK_MLS) {
+        /* cloth (fields.sheet_mls): blend of the 4 nearest vertices' tangent planes; prm = (edge h, thickness) */
+        double hh = f->prm[0], th = f->prm[1], kd[4]; int64_t ki[4]; int nk = 0;
+        for (int64_t j = f->start[c]; j < f->start[c + 1]; j++) {
+            const double *e = f->el + f->items[j] * 6;
+            double dx = px - e[0], dy = py - e[1], dz = pz - e[2], dd = sqrt(dx * dx + dy * dy + dz * dz);
+            int q = nk < 4 ? nk++ : 4;
+            if (q == 4) { if (dd >= kd[3]) continue; q = 3; }
+            while (q > 0 && kd[q - 1] > dd) { kd[q] = kd[q - 1]; ki[q] = ki[q - 1]; q--; }
+            kd[q] = dd; ki[q] = f->items[j];
+        }
+        if (nk == 0) return pd_max(B + 2.5 * hh - th, 2.5 * hh - th);
+        if (kd[0] > 2 * hh) return kd[0] - hh - th;
+        double ws = 0, acc = 0, s0 = 0;
+        for (int a = 0; a < nk; a++) {
+            const double *e = f->el + ki[a] * 6;
+            double w = 1.0 / ((kd[a] + .3 * hh) * (kd[a] + .3 * hh));
+            double sa = (px - e[0]) * e[3] + (py - e[1]) * e[4] + (pz - e[2]) * e[5];
+            if (a == 0) s0 = sa;
+            ws += w; acc += w * sa;
+        }
+        double sd = fabs(acc / ws), lat = sqrt(pd_max(kd[0] * kd[0] - s0 * s0, 0));
+        return (pd_max(sd, lat - .75 * hh) - th) * .8;
     }
     double d = pd_max(B, f->M);
     for (int64_t j = f->start[c]; j < f->start[c + 1]; j++) {

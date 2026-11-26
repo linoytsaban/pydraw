@@ -123,6 +123,7 @@ def sim_grid(fn):
     r = make()
     el, ec, er = np.ascontiguousarray(r[0], float), np.asarray(r[1], float), np.asarray(r[2], float)
     fns = r[3] if len(r) > 3 else []
+    prm = np.ascontiguousarray(np.asarray(r[4] if len(r) > 4 else (0, 0, 0, 0), float))
     lo0, hi0 = (ec - er[:, None]).min(0), (ec + er[:, None]).max(0)
     ext = float((hi0 - lo0).max())
     h = max(.5 * float(np.median(er)), ext / 160, 1e-6)
@@ -169,7 +170,7 @@ def sim_grid(fn):
         lbk = np.minimum(lbk, dk[:, -1] - float(er.max()))
     lb = np.ascontiguousarray(lbk)
     g = dict(kind=kind, stride=el.shape[1], el=el, box=np.concatenate([lo, hi]), h=float(h), M=float(M), pad=float(pad),
-             nc=np.ascontiguousarray(nc), start=start, items=items, lb=lb, fns=fns, avg=len(items) / max(1, ncell),
+             nc=np.ascontiguousarray(nc), start=start, items=items, lb=lb, fns=fns, avg=len(items) / max(1, ncell), prm=prm,
              ec=ec, er=er)
     fn._simgrid = g
     return g
@@ -506,6 +507,8 @@ def sheet_mls(V, F, thick, k=4):
     tree = cKDTree(V)
 
     def fn(p):
+        if _traced(p) and k == 4:
+            return _sim_node(fn, p)
         if len(p) == 0:
             return np.zeros(0)
         d, i = _q(tree, p, k)
@@ -517,4 +520,6 @@ def sheet_mls(V, F, thick, k=4):
         out = np.maximum(sd, lat - .75 * h) - thick
         # far away: plain distance to the nearest vertex is a safe bound
         return np.where(d[:, 0] > 2 * h, d[:, 0] - h - thick, out * .8)
+    # compiled (runtime.c SK_MLS): vertices listed within 3.5 h of each grid cell; the 4 nearest blend there
+    _sim_attach(fn, "mls", lambda: (np.concatenate([V, Nv], 1), V, np.full(len(V), 3.5 * h), [], (h, float(thick), 0.0, 0.0)))
     return fn
