@@ -579,6 +579,9 @@ def canyon(cv, ctx, scene, rng, trace):
                 col_h = _h(int(xi / max(1, u)), seed)
                 if col_h < .12 and pos > .35:
                     c = _sc(c, .82)
+                # each buttress is rounded: brighter where its surface turns toward the canyon's open side
+                qc = (f - col[0]) / max(1e-6, col[1] - col[0])
+                c = _sc(c, .9 + .16 * math.sin(qc * math.pi))
                 if facet:
                     c = _sc(c, .8) if lit else _mix(c, (255, 200, 150), .18)
                 elif y < yt + max(1, u * .8) and lit:
@@ -606,6 +609,23 @@ def canyon(cv, ctx, scene, rng, trace):
                     lt = (dx * (1 if sun_right else -1) - dy) > r * .5
                     c = _mix(rc, (255, 230, 180), .25) if lt else _sc(rc, .72)
                     _put(cv, by + dy, bx + dx, G(c), keep)
+    if "river" in (scene.get("features") or []) or re.search(r"\b(river|stream|creek)\b", (scene.get("text") or "").lower()):
+        # rule: a canyon river runs along the floor to the vanishing point between the walls (not across the sand)
+        from .scenes import water_colors, glint
+        wf, wn = water_colors(scene)
+        for y in range(int(y0) + 1, H):
+            t = (y - y0) / (H - y0)
+            cxr = vx + W * .1 * math.sin(t * 2.6 + .4) * t
+            half = gap * .7 + W * .2 * t * t
+            for xx in range(int(cxr - half), int(cxr + half) + 1):
+                if 0 <= xx < W and not cv.ids[y][xx]:
+                    edge = abs(xx - cxr) > half - max(1, u)
+                    c = (214, 190, 150) if edge else _mix(wf, wn, t)
+                    if not edge and _h(int(xx / max(1, 3 * u)), y) < .06 * (1 + t) and y % 2 == 0:
+                        c = _mix(c, glint(scene), .7)   # ripple dashes, not speckle
+                    p = cv.px[y][xx]
+                    p[0], p[1], p[2] = G(c)
+        scene["_canyon_river"] = True
     ctx.planes = {"far": (y0 - H * .1, y0 + 2), "mid": (y0, y0 + (H - y0) * .5), "near": (y0 + (H - y0) * .5, H)}
     trace.append("world: canyon -> stratified walls to a vanishing point, sunny wall lit, far buttes, sandy wash")
 

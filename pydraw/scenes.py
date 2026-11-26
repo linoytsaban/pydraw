@@ -2856,7 +2856,8 @@ def features(cv, ctx, scene, rng, trace):
         for i in range(3):
             cx, cy = (i + rng.uniform(.25, .75)) / 3 * W, rng.uniform(.18, .6) * y0
             cumulus(cv, ctx, cx, cy, rng.uniform(.24, .34) * W, rng, pal)
-    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle"):
+    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle") \
+            and not scene.get("_canyon_river"):
         # rule: a river winds from the horizon to the bottom edge, widening with nearness
         top, hor = sky_colors(scene)
         pts_l, pts_r = [], []
@@ -2881,7 +2882,8 @@ def features(cv, ctx, scene, rng, trace):
                 cx = W * (.5 + .22 * math.sin(t * 3.2 + 1))
                 cv.capsule(cx - W * .06 * t, yy, cx + W * .06 * t, yy + u * .5, .3 * u, (240, 248, 255), alpha=.8)
             fs = [f for f in fs if f != "river"]
-    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle"):
+    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle") \
+            and not scene.get("_canyon_river"):
         wf, wn = water_colors(scene)
         cv.poly(pts_l + pts_r[::-1], lambda x, y: L.ground(mix(mix(wf, (70, 130, 180), .3), wn, (y - y0) / (H - y0))))
         for _ in range(22):

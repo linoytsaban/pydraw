@@ -1722,3 +1722,8 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - matpx reads the form lane's light where it has a value (formlight.light returns NaN outside / None before its
   pass); the band rank fills the rest.
 - garden beds: bigger bushes, denser blooms, near blooms as a plus of petals with a pale eye.
+## wave 13 world, round 8: canyon river + rounded buttresses (critic5 r2 notes)
+- each canyon buttress column is shaded round (brighter mid-column, falling off to both edges) instead of a flat slab.
+- a river / stream / creek in a canyon runs along the floor to the vanishing point between the walls, narrow far and
+  wide near, sandy banks, ripple dashes; the generic winding river (which crossed the sand ignoring the walls) is
+  skipped for it. Sheet: out/wave13_world/z20.png (4 canyon prompts, off | on).
