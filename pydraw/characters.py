@@ -110,6 +110,82 @@ NO_CHAR_POSES = {"running", "swimming", "flying", "sleeping", "lying", "jumping"
 HUG_VERBS = {"hugging", "hugs", "hug", "cuddling", "cuddles", "embracing", "embraces", "snuggling", "snuggles"}
 GIVE_VERBS = {"handing", "hands", "giving", "gives", "passing", "passes", "offering", "offers"}
 DANCE_VERBS = {"dancing", "dances", "dance", "waltzing", "waltzes"}
+TABLE_GAMES = {"chess": "chessboard", "checkers": "chessboard", "draughts": "chessboard", "backgammon": "chessboard",
+               "dominoes": "chessboard"}
+TABLE_DRINKS = {"tea", "coffee"}
+
+
+def _table_scene(scene, ents, toks, pos, crea, trace):
+    """rule (night, table): "two old friends playing chess", "a knight and a dragon having tea": the two sit at a
+    table facing each other, the board / teapot + cups on it (the board used to be held up, the cup lay on the grass).
+    Adds a dining table (unless one is named) and the things on it; marks the pair attrs["inter"] = table."""
+    from .registry import CONCEPTS
+    for i, t in enumerate(toks):
+        item = None
+        if t in ("playing", "play", "plays"):
+            w = next((toks[j] for j in range(i + 1, min(len(toks), i + 4)) if toks[j] in TABLE_GAMES), None)
+            item = TABLE_GAMES.get(w)
+        elif t in ("having", "drinking", "sharing", "sipping", "enjoying") and any(toks[j] in TABLE_DRINKS for j in range(i + 1, min(len(toks), i + 3))):
+            item = "tea"
+        if not item:
+            continue
+        anim = [k for k, e in enumerate(ents) if k in crea or CONCEPTS.get(e["concept"], {}).get("animal")
+                or e["concept"] in ("robot", "teddy bear", "alien", "astronaut", "snowman")]
+        prv = [k for k in anim if pos[k] is not None and pos[k] < i]
+        if not prv:
+            continue
+        a = max(prv, key=lambda k: pos[k])
+        grp = [k for k in prv if k != a and "and" in toks[pos[k]:pos[a]]]
+        b = grp[-1] if grp else (a if ents[a].get("count", 1) >= 2 else None)
+        if b is None or any((ents[k].get("attrs") or {}).get("inter") for k in (a, b)):
+            continue
+        tab = next((k for k, e in enumerate(ents) if e["concept"] in ("dining table", "table", "picnic table")), None)
+        if tab is None:
+            ents.append({"concept": "dining table", "word": "table", "count": 1, "color": None, "shade": 1.0, "size": 1.0,
+                         "pose": None, "facing": None, "implicit": True})
+            tab = len(ents) - 1
+        things = []
+        if item == "chessboard":
+            old = next((k for k, e in enumerate(ents) if (e.get("word") or "").split()[-1:] in (["chess"], ["checkers"])
+                        or e["concept"] in ("chess", "chessboard")), None)
+            if old is not None and "chessboard" in CONCEPTS:
+                ents[old]["concept"] = "chessboard"
+                things.append(old)
+            elif "chessboard" in CONCEPTS:
+                ents.append({"concept": "chessboard", "word": "chessboard", "count": 1, "color": None, "shade": 1.0, "size": 1.0,
+                             "pose": None, "facing": None, "implicit": True})
+                things.append(len(ents) - 1)
+        else:
+            have = {e["concept"] for e in ents}
+            for c in ("teapot", "cup"):
+                if c in CONCEPTS and c not in have:
+                    ents.append({"concept": c, "word": c, "count": 2 if c == "cup" else 1, "color": None, "shade": 1.0, "size": 1.0,
+                                 "pose": None, "facing": None, "implicit": True})
+                    things.append(len(ents) - 1)
+            things += [k for k, e in enumerate(ents) if e["concept"] in ("cup", "tea", "teapot", "mug") and k not in things]
+        rels = [(x, r, y) for x, r, y in scene["relations"] if not (x in (a, b) and y in things) and not (y in (a, b) and x in things)
+                and not (x in things and r in ("on", "next_to", "above"))]
+        for k in things:
+            rels.append((k, "on", tab))
+        for k in {a, b}:
+            rels.append((k, "next_to", tab))   # pinned beside the table (a dragon does not fly off)
+            if ents[k].get("pose") == "flying":
+                ents[k]["pose"] = None
+        scene["relations"] = rels
+        for k, o in ((a, b), (b, a)):
+            e = ents[k]
+            at = e.setdefault("attrs", {})
+            at["inter"] = {"kind": "table", "with": o, "lead": k == a, "table": tab, "things": list(things)}
+            if at.get("action") in ("play", "drink", "carry"):
+                at.pop("action", None)
+            if e["concept"] == "person":
+                e["pose"] = "sitting"
+            elif family_of(e["concept"]) == "quadruped":
+                e["pose"] = "sitting"   # a pet at the table sits up (drawn as the sitting character)
+        trace.append("characters: %s and %s sit at a table (%s)" % (ents[a]["concept"], ents[b]["concept"] if b != a else "each other", item))
+        return
+
+
 ARGUE_VERBS = {"arguing", "argue", "argues", "fighting", "fight", "fights", "quarrelling", "quarreling", "bickering",
                "squabbling", "squabble", "squabbles", "tussling"}
 
@@ -486,7 +562,9 @@ def apply(scene, trace):
         if why:
             at["anthro"] = True
             trace.append("characters: %s stands like a person (%s)" % (e["concept"], why))
-    # ---- interactions between two creatures (night): hug / dance / hand over
+    # ---- interactions between two creatures (night): hug / dance / hand over / quarrel / a table between them
+    if _night_on("inter") and _night_on("table"):
+        _table_scene(scene, ents, toks, pos, crea, trace)
     if _night_on("inter"):
         _interactions(scene, ents, toks, pos, crea, trace)
     # ---- drawing mode
@@ -499,8 +577,11 @@ def apply(scene, trace):
         at = e.setdefault("attrs", {})
         if at.get("anthro"):
             at["char"] = "biped"
-        elif (e.get("expression") or at.get("wear") or at.get("chibi")) and e.get("pose") in (None, "standing", "sitting") \
-                and not at.get("action") and e.get("count", 1) <= 3:
+        elif (e.get("expression") or at.get("wear") or at.get("chibi")
+              or (e.get("pose") == "sitting" and fam == "quadruped" and _night_on("sitchar"))) \
+                and e.get("pose") in (None, "standing", "sitting") and not at.get("action") and e.get("count", 1) <= 3:
+            # (night, sitchar): a sitting four-legged animal is drawn as the sitting character - the side-view
+            # drawers had no sitting pose (a sitting dog stood, sunk into the grass)
             at["char"] = "sit"
         else:
             continue
@@ -811,6 +892,49 @@ def _stage_pairs(scene, insts, W, H, trace):
             left.dance, right.dance = (right, -1), (left, 1)
             left.facing, right.facing = "right", "left"
             trace.append("characters: %s and %s dance together" % (left.concept, right.concept))
+        elif kind == "table":
+            tk = (a.attrs or {}).get("inter", {}).get("table")
+            T = next((o for o in insts if o.ent == tk and hasattr(o, "x")), None)
+            if T is None:
+                continue
+            # the table between them, both seated on stools (people) and turned to it, hands on the tabletop
+            tx0 = T.x
+            T.x = W / 2
+            T.y, T.d = ga, d * .99
+            hmax = max(a.h, b.h)
+            if T.h < hmax * .4:
+                k_ = hmax * .42 / T.h
+                T.h *= k_
+                T.w *= k_
+            span = T.w + 2 * hmax * .3
+            if span > W * .92:   # the whole group fits the frame: shrink the table first
+                k_ = max(.55, (W * .92 - 2 * hmax * .3) / T.w)
+                T.w *= k_
+                T.h *= max(k_, .85)
+            for it_, sd in ((left, -1), (right, 1)):
+                it_.x = T.x + sd * (T.w * .5 + it_.h * (.1 if it_.concept == "person" else .16))
+                it_.y, it_.d = ga, d
+                it_.facing = "right" if sd < 0 else "left"
+                if it_.concept == "person":
+                    it_.pose = "sitting"
+                    it_.stool = True
+                    it_.reach = {"front": (T.x + sd * T.w * .22, T.y - T.h * .98)}
+            th_ = set((a.attrs or {}).get("inter", {}).get("things") or [])
+            for it_ in (a, b):
+                if it_.concept != "person" and it_.h < T.h * 1.3:
+                    k_ = T.h * 1.3 / it_.h   # an animal at the table is big enough to be seen over it
+                    it_.h *= k_
+                    it_.w *= k_
+            for o in insts:
+                if ((o.bound is T and o.rel == "on") or o.ent in th_) and hasattr(o, "x"):
+                    # things on the table: centred on it, at most a third of its width (a giant teacup hid the
+                    # drinkers)
+                    board = o.concept == "chessboard"
+                    k_ = min(1.0, T.w * (.5 if board else .2) / max(o.w, 1e-6), T.h * (.45 if board else .3) / max(o.h, 1e-6))
+                    o.w *= k_
+                    o.h *= k_
+                    o.x = T.x + (o.x - tx0) * .4
+            trace.append("characters: %s and %s seated at the table" % (left.concept, right.concept))
         elif kind == "argue":
             # rule (night): a quarrel = face to face, leaning in, the thing they fight over on the ground between them
             sep = .5 * (a.h + b.h)

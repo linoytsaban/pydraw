@@ -239,6 +239,35 @@ def motion_marks(F, back_u, vs, ground_lift=0.0):
         F.cv.ellipse(X, Y + ground_lift * F.s - r * F.s * .5, r * F.s * 1.3, r * F.s, (214, 200, 172), 0, .8)
 
 
+def start_run(F, inst):
+    """rule (night, run2): a running side-view animal is drawn mid-stride, airborne over its shadow; the frame
+    shrinks a little so the longer stride fits its box. Returns True when the gallop applies."""
+    if inst.pose != "running" or not _night_on("run2"):
+        return False
+    F.s *= .9
+    F.x += F.f * .04 * F.s
+    F.y -= .07 * F.s
+    return True
+
+
+def gallop(F, hip, r0, r1, col, front, near, hoof=None, pattern=None, paw=None):
+    """one leg of the gallop from its hip: near fore reaches forward, far fore folds under, near hind pushes under
+    the body, far hind stretches back"""
+    hu, hv = hip
+    if front and near:
+        knee, foot = (hu + .14, hv * .8), (hu + .3, hv * .62)
+    elif front:
+        knee, foot = (hu + .12, hv * .66), (hu + .03, hv * .42)
+    elif near:
+        knee, foot = (hu - .06, hv * .55), (hu + .08, hv * .24)
+    else:
+        knee, foot = (hu - .16, hv * .72), (hu - .36, hv * .58)
+    gallop_leg(F, hip, knee, foot, r0, r1, col, hoof, pattern)
+    if paw is not None:
+        F.ell(foot[0] + (.015 if front else -.015), foot[1], r1 * 1.6, r1 * .95, paw)
+    return foot
+
+
 def draw_equine(cv, ctx, inst, zebra=False):
     F = Frame(cv, ctx, inst)
     run = inst.pose == "running" and _night_on("run2")

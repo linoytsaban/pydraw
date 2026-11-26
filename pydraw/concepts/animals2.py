@@ -2,7 +2,7 @@
 Same convention as animals.py: a local side-view Frame (u forward toward the head, v up from the ground, both in
 units of inst.h) so each recipe works at any size and mirrors with inst.facing."""
 from ..kit import *
-from .animals import Frame, fur, EYE, HOOF
+from .animals import Frame, fur, EYE, HOOF, start_run, gallop, motion_marks
 
 WATER = (34, 88, 138)
 FOAM = (236, 246, 252)
@@ -186,17 +186,25 @@ def draw_canine(cv, ctx, inst, wolf=False):
         return b
     far = scale(base, .7)
     k = 1.15 if wolf else 1.0
+    run = start_run(F, inst)
     # tail (rule: fox tail is huge, bushy and white-tipped; wolf tail hangs low and bushy)
-    if wolf:
+    if run:   # the brush streams straight out behind
+        F.taper([(-.42, .55), (-.58, .56), (-.72, .58), (-.84, .6)], .06 if not wolf else .055, .1, base, pat0)
+        F.ell(-.89, .6, .07, .07, WHITE if not wolf else scale(base, .55))
+    elif wolf:
         F.taper([(-.46, .6), (-.56, .5), (-.6, .38), (-.6, .26)], .06, .1, base, pat0)
         F.ell(-.6, .24, .07, .075, scale(base, .55))   # rule: wolf tail hangs low, bushy, with a dark tip
     else:
         F.taper([(-.42, .55), (-.56, .47), (-.7, .4), (-.82, .37)], .07, .12, base, pat0)
         F.ell(-.88, .37, .075, .075, WHITE)
     # far legs
-    F.leg((.28, .4), (.3, .2), .32, .05 * k, .034 * k, far)
-    F.leg((-.32, .42), (-.38, .22), -.34, .058 * k, .034 * k, far)
-    if not wolf:
+    if run:
+        gallop(F, (.28, .4), .05 * k, .034 * k, far, True, False, paw=scale(sock, .8))
+        gallop(F, (-.32, .42), .058 * k, .034 * k, far, False, False, paw=scale(sock, .8))
+    else:
+        F.leg((.28, .4), (.3, .2), .32, .05 * k, .034 * k, far)
+        F.leg((-.32, .42), (-.38, .22), -.34, .058 * k, .034 * k, far)
+    if not wolf and not run:
         F.cap(.31, .2, .32, .03, .032, scale(sock, .8))
         F.cap(-.38, .2, -.34, .03, .032, scale(sock, .8))
     # body + neck + head
@@ -228,6 +236,11 @@ def draw_canine(cv, ctx, inst, wolf=False):
         if not wolf:
             F.poly([(.42 + du, .82), (.46 + du, .82), (.435 + du, .93)], scale(BLACK, sh * 1.2), (0, .5, .8))
     # near legs
+    if run:
+        gallop(F, (.3, .4), .052 * k, .036 * k, base, True, True, paw=sock)
+        gallop(F, (-.28, .42), .06 * k, .036 * k, base, False, True, paw=sock)
+        motion_marks(F, -.95, (.62, .48, .34), .07)
+        return
     F.leg((.3, .4), (.32, .2), .35, .052 * k, .036 * k, base)
     F.leg((-.28, .42), (-.33, .22), -.29, .06 * k, .036 * k, base)
     F.cap(.33, .2, .35, .03, .034, sock)
@@ -251,6 +264,24 @@ def draw_rabbit(cv, ctx, inst):
     inner = PINK if inst.color not in ("pink", "red") else (250, 215, 220)
     tail = WHITE if inst.color != "white" else (225, 222, 215)
     el = .1 if hare else 0      # rule: hares have longer ears and legs
+    if start_run(F, inst):
+        # rule (night, run2): a running rabbit is mid-hop - body stretched long, hind feet kicked back, front paws
+        # reaching, ears laid back, high over its shadow
+        F.y -= .08 * F.s
+        F.cap(.15, .56, -.08, .8 + el * .6, .045, scale(base, .75))
+        F.cap(-.3, .24, -.62, .1, .07, scale(base, .9))
+        F.ell(-.66, .08, .14, .04, scale(base, .9), rot=-.3)
+        F.blob([("e", -.2, .32, .25, .2), ("e", .05, .36, .2, .18), ("c", .1, .42, .26, .52, .09),
+                ("e", .32, .55, .13, .11)], base, pat)
+        F.cap(.18, .3, .4, .16, .04, base)
+        F.ell(.43, .15, .05, .03, scale(base, 1.05))
+        F.ell(-.45, .36, .07, .07, tail)
+        F.cap(.22, .6, -.02, .86 + el * .6, .05, base)
+        F.cap(.2, .64, .02, .83 + el * .6, .022, inner, lit=False)
+        F.dot(.35, .58, .022, EYE)
+        F.ell(.45, .52, .022, .018, inner)
+        motion_marks(F, -.75, (.5, .36, .24), .15)
+        return
     # far ear (laid slightly back)
     F.cap(.17, .58, .05, .92 + el, .045, scale(base, .75))
     # body: big round haunch + chest + head as one mass
@@ -298,18 +329,26 @@ def draw_bigcat(cv, ctx, inst, kind):
     pat = chain(fur(F, .12, 7), under, stripes) if not lion else chain(fur(F, .14, 7), under)
     lpat = legstripes if not lion else None
     far = scale(base, .7)
+    run = start_run(F, inst)
     # tail: long, low, curling up at the end
     tpts = [(-.52, .6), (-.64, .5), (-.74, .4), (-.83, .38), (-.87, .45)]
+    if run:
+        tpts = [(-.52, .6), (-.66, .6), (-.8, .62), (-.92, .66), (-.98, .72)]
     F.taper(tpts, .028, .022, base, stripes if not lion else None)
+    tip = tpts[-1]
     if lion:
-        F.ell(-.875, .47, .03, .045, (90, 52, 28))     # rule: lion tail ends in a dark tuft
+        F.ell(tip[0] - .005, tip[1] + .02, .03, .045, (90, 52, 28))     # rule: lion tail ends in a dark tuft
     else:
-        F.ell(-.87, .46, .026, .03, dark)
+        F.ell(tip[0], tip[1] + .01, .026, .03, dark)
     # far legs
-    F.leg((.3, .48), (.31, .22), .33, .06, .042, far, pattern=lpat)
-    F.leg((-.36, .5), (-.43, .24), -.37, .068, .042, far, pattern=lpat)
-    F.ell(.36, .03, .065, .03, far)
-    F.ell(-.34, .03, .065, .03, far)
+    if run:
+        gallop(F, (.3, .48), .06, .042, far, True, False, pattern=lpat, paw=far)
+        gallop(F, (-.36, .5), .068, .042, far, False, False, pattern=lpat, paw=far)
+    else:
+        F.leg((.3, .48), (.31, .22), .33, .06, .042, far, pattern=lpat)
+        F.leg((-.36, .5), (-.43, .24), -.37, .068, .042, far, pattern=lpat)
+        F.ell(.36, .03, .065, .03, far)
+        F.ell(-.34, .03, .065, .03, far)
     # body
     # rule: heavy shoulders and a slightly sagging belly line give the big-cat mass
     F.blob([("e", -.34, .57, .17, .17), ("c", -.34, .58, .25, .6, .16), ("e", .27, .6, .16, .19),
@@ -339,6 +378,11 @@ def draw_bigcat(cv, ctx, inst, kind):
     if not lion:
         F.ell(.6, .79, .03, .012, WHITE, rot=.2, lit=False)
     # near legs
+    if run:
+        gallop(F, (.33, .48), .062, .044, base, True, True, pattern=lpat, paw=belly if not lion else base)
+        gallop(F, (-.3, .5), .07, .044, base, False, True, pattern=lpat, paw=belly if not lion else base)
+        motion_marks(F, -1.0, (.7, .55, .4), .07)
+        return
     F.leg((.33, .48), (.34, .22), .37, .062, .044, base, pattern=lpat)
     F.leg((-.3, .5), (-.36, .24), -.31, .07, .044, base, pattern=lpat)
     F.ell(.4, .03, .068, .032, belly if not lion else base)
@@ -755,11 +799,16 @@ def draw_deer(cv, ctx, inst):
             if v > .5 and -.38 < u < .22 and noise(u * 20, v * 20, 9) > .62:
                 return (245, 240, 230)
             return b
+    run = start_run(F, inst)
     # white tail flag
-    F.ell(-.38, .54, .03, .045, (245, 240, 232))
+    F.ell(-.38, .54 + (.04 if run else 0), .03, .045, (245, 240, 232))
     # far legs: long and thin
-    F.leg((.22, .42), (.24, .2), .25, .04, .022, far, HOOF, .025)
-    F.leg((-.3, .45), (-.36, .22), -.31, .048, .022, far, HOOF, .025)
+    if run:
+        gallop(F, (.22, .42), .04, .022, far, True, False, HOOF)
+        gallop(F, (-.3, .45), .048, .022, far, False, False, HOOF)
+    else:
+        F.leg((.22, .42), (.24, .2), .25, .04, .022, far, HOOF, .025)
+        F.leg((-.3, .45), (-.36, .22), -.31, .048, .022, far, HOOF, .025)
     # body + neck + head (rule: the head sits low enough that big antlers fit above it)
     F.blob([("e", -.27, .5, .13, .12), ("c", -.27, .5, .2, .5, .11), ("e", .2, .52, .12, .13),
             ("c", .22, .55, .34, .7, .06), ("e", .36, .72, .065, .055)], base, pat)
@@ -781,6 +830,11 @@ def draw_deer(cv, ctx, inst):
                                        ((.275, .92), (.35 * A, .97)), ((.28, .9), (.2, .97))):
                 F.cap(bu + du, bv, tu + du, tv, .01, c)
     # near legs
+    if run:
+        gallop(F, (.24, .42), .042, .023, base, True, True, HOOF)
+        gallop(F, (-.26, .45), .05, .023, base, False, True, HOOF)
+        motion_marks(F, -.5, (.6, .48, .36), .07)
+        return
     F.leg((.24, .42), (.26, .2), .28, .042, .023, base, HOOF, .025)
     F.leg((-.26, .45), (-.31, .22), -.26, .05, .023, base, HOOF, .025)
 

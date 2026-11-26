@@ -417,3 +417,17 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - parse regression 612/613 unchanged. Sheet: out/night/characters/r3/pairs_px.png
 - mixed: "a duck in yellow rain boots" now a front-facing bird character with boots (before: a proper mallard + two
   giant boots); the bird character loses the mallard's green head.
+## night characters round 4: every runner gallops, sitting pets, two at a table (chess / tea)
+- concepts/animals.start_run + gallop (run2): one shared gallop for side-view four-leggers (near fore reaches, far fore
+  folds, near hind pushes under, far hind stretches back, airborne, motion marks); used by fox / wolf (canine, brush
+  streams out), lion / tiger (bigcat), deer, and a mid-hop rabbit. Critic review: "a fox chasing a rabbit" stood still.
+- characters drawing mode (sitchar): a quadruped with pose "sitting" is drawn as the sitting character (the side-view
+  drawers have no sitting pose: "a dog sitting and begging" stood, sunk in the grass).
+- characters._table_scene (knob table=0): "playing chess / checkers / dominoes", "having / drinking / sharing tea /
+  coffee" between two (and-group or "two X") -> a dining table (unless named), chessboard or teapot + 2 cups ON it,
+  both pinned next to it (a dragon no longer flies off). stage: table centred, the two either side facing it; people
+  sit on a drawn stool (people.py stool: hips at seat height, thighs level) with hands reaching to the tabletop; pets
+  sit up and are scaled to see over it; things on the table capped (board .5, cups .2 of the table width). Critic C1
+  (knight + dragon tea: sword fight + lone cup) and C16 (chess: standing apart, no board).
+- parse regression 612/613. Sheet: out/night/characters/r4/pairs_px.png
+- mixed: "a black cat sitting on a fence" is now the front-facing sitting character (before: a sleek profile cat).

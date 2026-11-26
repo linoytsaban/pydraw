@@ -968,7 +968,8 @@ def draw_person(cv, ctx, inst):
     pose = "sitting" if in_chair else inst.pose
     if R.get("arms") == "up" and pose in (None, "standing"):
         pose = "arms_up"
-    seated_on = pose == "sitting" and bound is not None and inst.rel == "on"
+    stool = bool(getattr(inst, "stool", False)) and pose == "sitting" and _night_on("table")
+    seated_on = pose == "sitting" and ((bound is not None and inst.rel == "on") or stool)
     astride = seated_on and bc in ("horse", "camel", "elephant", "donkey", "pony", "bicycle", "motorcycle", "snowmobile", "scooter")
     handlebar = seated_on and bc in ("bicycle", "motorcycle", "snowmobile", "scooter")
     far = lambda c: scale(c, .76)                # rule: limbs on the far side are darker, giving 3/4 depth
@@ -991,7 +992,7 @@ def draw_person(cv, ctx, inst):
     torso_len = h * (1 - legk) - 2 * ry - neck_len
     kneel = pose == "kneeling" and _night_on("kneel")
     if pose == "sitting":
-        hip_y = y if seated_on else y - h * .06
+        hip_y = (y - h * .27 if stool else y) if seated_on else y - h * .06
         sh_y = hip_y - torso_len
         torso_x = x - f * h * .04
     elif kneel:
@@ -1141,7 +1142,13 @@ def draw_person(cv, ctx, inst):
         return knee, foot
 
     if pose == "sitting":
-        _ground_shadow(cv, x + f * h * .05, y if not seated_on else y + h * .02, h * .16, h * .025)
+        _ground_shadow(cv, x + f * h * .05, y if (not seated_on or stool) else y + h * .02, h * .16, h * .025)
+        if stool:
+            # rule (night): at a table with no chair named, a person sits on a plain wooden stool
+            wc = (150, 105, 65)
+            for s_ in (-1, 1):
+                cv.capsule(torso_x + s_ * h * .055, hip_y + h * .04, torso_x + s_ * h * .07, y - h * .005, max(.6, h * .011), scale(wc, .8))
+            lit_ellipse(cv, L, torso_x, hip_y + h * .035, h * .085, h * .018, wc)
     else:
         _ground_shadow(cv, x, y, h * .15, h * .024)
     leg(-f, False)
