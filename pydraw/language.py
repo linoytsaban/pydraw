@@ -617,9 +617,53 @@ def post(scene, trace):
             _neg_parts(scene, toks, pos, trace)
         if on("young"):
             _young(scene, toks, pos, trace)
+        if on("old"):
+            _old(scene, toks, pos, trace)
+        if on("pier") and not scene.get("place") and any(
+                e["concept"] == "marina" and (e.get("word") or "").split()[-1:] in (["pier"], ["piers"], ["dock"], ["docks"],
+                                                                                  ["jetty"], ["wharf"], ["boardwalk"])
+                for e in scene["entities"]):
+            scene["place"] = "water"   # rule: a pier stands in water (it drew a pier on a city road)
+            trace.append("language: pier / dock -> place water")
     except Exception as ex:
         trace.append("language: post-pass skipped (%s)" % ex)
     return scene
+
+
+OLD = {"old", "ancient", "aged", "elderly", "aging", "ageing", "venerable", "age"}
+
+
+def _old(scene, toks, pos, trace):
+    """rule: "old" was a stop word. An old person is drawn old (grey hair, stoop, cane: people.py reads attrs age); an old
+    tree is gnarled; an old made thing is weathered. Animals keep their look."""
+    from .registry import CONCEPTS
+    ents = scene["entities"]
+    for i, t in enumerate(toks):
+        if t not in OLD:
+            continue
+        nxt = [k for k, p in enumerate(pos) if p is not None and i < p <= i + 3
+               and all(x not in GAP_BREAK for x in toks[i + 1:p])]
+        if not nxt:
+            continue
+        e = ents[nxt[0]]
+        at = e.get("attrs")
+        if at is None:
+            at = e["attrs"] = {}
+        c = e["concept"]
+        if c == "person":
+            if not str(e.get("word", "")).startswith(("old", "elderly")):
+                at["age"] = "old"
+                trace.append("language: '%s' -> %s is old" % (t, e.get("word")))
+        elif CONCEPTS.get(c, {}).get("animal"):
+            continue
+        elif c in ("tree", "pine", "palm tree", "tree stump"):
+            if "twisted" not in at.setdefault("cond", []):
+                at["cond"].append("twisted")
+                trace.append("language: '%s %s' -> gnarled" % (t, c))
+        elif t != "age" and not e.get("material") and not e.get("color"):
+            if "weathered" not in at.setdefault("cond", []):
+                at["cond"].append("weathered")
+                trace.append("language: '%s %s' -> weathered" % (t, c))
 
 
 # rule: adjectives stack ("a gnarled olive tree"): any word may sit between the adjective and its noun except these
@@ -633,7 +677,36 @@ NOUN_GAP = {"a", "an", "the", "and", "very", "slightly", "quite", "rather", "som
 SKIN_MARKS = {"cookie", "gingerbread", "cheese", "cake", "frosting", "ice cream", "candy", "watermelon", "bread"}
 
 
+def _strandy(word):
+    """rope, cord, string, clothesline, thread, nets: WordNet says a line or a mesh"""
+    try:
+        from nltk.corpus import wordnet as wn
+        lem = wn.morphy(word.replace(" ", "_"), "n")
+        for s in (wn.synsets(lem, "n")[:3] if lem else []):
+            if {"line.n.18", "net.n.02", "net.n.06"} & ({h.name() for h in s.closure(lambda x: x.hypernyms())} | {s.name()}):
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def drop_blob_strands(scene, trace):
+    """rule (critic L26): a rope / net / clothesline that open vocabulary can only build as a generic 'blob' rendered as a
+    fridge-sized box; a missing rope reads better than a box. Other blob nouns stay."""
+    if not on("strands"):
+        return
+    from .registry import CONCEPTS
+    from .actions import _remove
+    for k in range(len(scene.get("entities", [])) - 1, -1, -1):
+        e = scene["entities"][k]
+        ov = CONCEPTS.get(e["concept"], {}).get("open_vocab") or {}
+        if ov.get("family") == "blob" and _strandy(e.get("word") or e["concept"]):
+            trace.append("language: '%s' is a line / mesh with no drawable model -> not drawn (was a box)" % e.get("word"))
+            _remove(scene, k)
+
+
 def after_imagine(scene, trace):
+    drop_blob_strands(scene, trace)
     """rule: a word that re-skinned the thing as a material ("rusty", "mossy" -> imagine / material rules) gets no
     second condition pass"""
     for e in scene.get("entities", []):

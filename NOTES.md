@@ -419,3 +419,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - "a mouse family" = a family of mice (was 3 humans); "a lantern festival / parade" = many lanterns; role noun after a
   non-animate noun is a person again ("lighthouse keeper"); only robot / animal / person heads keep the role as modifier.
 - typography: an all-caps run is one piece of writing ("DONT FORGET THE MILK"; knob capsrun).
+- job nouns: "a lighthouse keeper" = a person + the lighthouse (put at the sentence end so the person's verbs stay hers).
+## night wave, lane "language", round 4
+- "old" was a stop word: an old / elderly / ancient person is drawn old (people.py reads attrs age: grey hair, stoop,
+  cane), an old tree is gnarled, an old made thing weathered, animals unchanged (knob old). "a pier / dock" (registry
+  synonym of marina) stands in water when no place is named (it drew a pier on a city road; knob pier).
+- open-vocab "blob" nouns that WordNet calls a line or mesh (rope, cord, string, clothesline, thread, nets) are not
+  drawn instead of a fridge-sized box (critic L26; knob strands). Other blob nouns (abacus, chandelier) stay.
+- sheet: /home/ubuntu/pydraw/out/night/language/r4/sheet_px.png

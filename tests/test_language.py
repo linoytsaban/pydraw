@@ -87,3 +87,11 @@ def test_round3_critic_fixes():
     assert parse("seagulls circle over a fishing boat", [])["entities"][0]["pose"] == "flying"
     assert ents("a mouse family in a tree stump")[0]["concept"] == "field mouse"
     assert ents("a lantern festival at night")[0]["count"] == 8
+
+
+def test_round4_old_pier_strands():
+    assert ents("an old fisherman on a pier")[0]["attrs"]["age"] == "old"
+    assert "twisted" in ents("an old oak tree")[0]["attrs"]["cond"]
+    assert parse("a fisherman on a pier", [])["place"] == "water"
+    assert [e["concept"] for e in ents("two dogs playing tug of war with a rope")] == ["dog"]
+    assert [e["concept"] for e in ents("an abacus on a desk")] == ["abacus"]

@@ -700,6 +700,7 @@ def draw_person(cv, ctx, inst):
                                                           "donkey", "pony", "scooter"):
         f = -1 if bound.facing == "left" else 1   # rule: a rider faces where the mount/vehicle faces
     word, role_name, age, gender = _role_age(getattr(inst, "word", ""))
+    age = (getattr(inst, "attrs", None) or {}).get("age", age)   # night wave (language): "an old fisherman"
     inst.hand = (x + f * inst.w * .35, y - H * .45)   # fallback; replaced by the drawn near hand below
     R = ROLES.get(role_name, {})
     skin = rng.choice(SKINS)
