@@ -157,7 +157,7 @@ class Frame:
         and a short wrist. Joint points are kept on self.last_leg so markings (socks, points) can follow the bones."""
         hu, hv = hip
         H = max(hv, .05)
-        hoofed = hoof is not None
+        hoofed = hoof is not None or getattr(self, "ungulate", False)   # camels: hoofed proportions, padded feet
         fore = hu > 0
         g = max(r1, hoof_h) if hoofed else r1 * .9          # the bottom joint's centre height
         # legs come far pair first, near pair second (every drawer does): count them for the gait
@@ -173,7 +173,7 @@ class Frame:
             rr = [r0 * 1.05, r0 * .92, r1 * 1.12, r1 * .92, r1]
             self.limb(pts, rr, col, pattern)
             self.last_leg = (pts, rr, fore)
-            if hoofed:
+            if hoof is not None:
                 self.ell(pts[-1][0] + r1 * .5, pts[-1][1] - r1 * .3, r1 * 1.1, r1 * .95, hoof)
             return
         if pose == "walking":
@@ -204,7 +204,7 @@ class Frame:
                 rr = [r0 * 1.35, r0 * 1.15, r1 * 1.05, r1 * 1.1]
             self.limb(pts, rr, col, pattern)
             self.last_leg = (pts, rr, fore)
-            if hoofed:
+            if hoof is not None:
                 fu = pts[-1][0]
                 self.ell(fu + r1 * .6, g0 + r, r1 * 1.1, r1 * .95, hoof)
             return
@@ -224,7 +224,7 @@ class Frame:
             rr = [r0 * 1.3, r0 * 1.02, r1 * 1.1, r1 * .9, r1 * (1.0 if hoofed else 1.05)]
         self.limb(pts, rr, col, pattern)
         self.last_leg = (pts, rr, fore)
-        if hoofed:
+        if hoof is not None:
             # rule: a hoof is a dark wedge - flat on the ground, sloping front wall, narrower at the coronet
             fu = foot[0]
             hw = r1 * 1.2

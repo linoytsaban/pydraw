@@ -1303,6 +1303,7 @@ def draw_panda(cv, ctx, inst):
 # ---------------------------------------------------------------- camel
 def draw_camel(cv, ctx, inst):
     F = Frame(cv, ctx, inst)
+    F.ungulate = True   # wave 13 figures (qrig): long-cannoned, high-hocked legs like the hoofed animals
     base = coat(inst)
     two = (inst.word or "").startswith("bactrian")
     far = scale(base, .75)

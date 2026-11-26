@@ -1626,3 +1626,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   muzzle-down (ears, face, collar bent along). r3_dd.png. Deer drinking neck now tapers thick->thin.
 - crash check: 25 quadruped species x 10 poses (grazing, lying, sleeping, running, walking, sitting, rearing,
   drinking, catching) at 96 px: 250 renders, 0 errors.
+- pidle (people.py): idle standing people vary their arms - about 1 in 5 a hand on the hip, 1 in 5 hands in the pockets
+  (chosen from the instance number, so other random picks don't shift); groups stop being a row of clones. r4_idle.png.
+- camels use the hoofed leg proportions (Frame.ungulate) - the paw rig gave them dog hocks. r4_cam.png.
+- crash check people: 20 roles x 10 verbs/props at 96 px, 200 renders, 0 errors.

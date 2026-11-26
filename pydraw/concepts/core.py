@@ -417,7 +417,8 @@ def quad(cv, ctx, inst, P):
                 m1 = (b1[0] * .6 + tip[0] * .4 - hr * .05, b1[1] * .6 + tip[1] * .4)
                 F.poly([m0, m1, (tip[0] * .85 + (m0[0] + m1[0]) * .075, tip[1] - eh * .2)], inner, (0, .2, 1))
     elif ears == "flop":
-        F.ell(hu - hr * .45, hv - hr * .05, hr * .34, hr * .72, ear_c, rot=-.3, pattern=furp)
+        # (qgraze) a floppy ear hangs with gravity, not with the lowered head
+        F.ell(hu - hr * .45, hv - hr * .05, hr * .34, hr * .72, ear_c, rot=-.3 + (F._rang() if F.rot else 0), pattern=furp)
     elif ears == "long":
         # rule: hound ears hang long below the jaw line
         F.ell(hu - hr * .45, hv - hr * .35, hr * .34, hr * .95, ear_c if marks != "beagle" else (150, 90, 45), rot=-.2,

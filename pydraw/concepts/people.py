@@ -1448,6 +1448,14 @@ def draw_person(cv, ctx, inst):
     ua, fa = h * .16, h * .14                    # upper arm / forearm lengths
 
     act_ = (getattr(inst, "attrs", None) or {}).get("action") if _night_on("pact") and not astride and not handlebar else None
+    # (wave 13 figures, pidle): idle standing people don't all hold the same mannequin arms - a hand on the hip or hands
+    # in the pockets for some (picked from the instance number, so it never shifts the other random choices); groups
+    # of identical figures stop reading as a lineup of clones
+    idle_, idle_front = None, True
+    if cp and not hand_item and not holding and not act_ and _night_on("pidle") and age != "baby":
+        k_ = (getattr(inst, "k", 0) * 2654435761 + int(x * 7)) % 100
+        idle_ = "hip" if k_ < 22 else "pockets" if k_ < 40 else None
+        idle_front = k_ % 2 == 0
     if act_ in ("wave", "point") and hand_item == "cane":
         hand_item = None                          # the waving / pointing hand lets go of the old-age cane
 
@@ -1537,6 +1545,10 @@ def draw_person(cv, ctx, inst):
             return f * .35, f * 2.6   # the wand at the lips
         if front and hand_item == "lasso":
             return f * 2.7, f * 3.0
+        if idle_ == "hip" and (front == idle_front):
+            return s * .75, -s * 1.35             # (pidle) one hand on the hip, elbow out
+        if idle_ == "pockets":
+            return s * .06 - f * .1, s * .02 + f * .12   # (pidle) hands in the pockets: forearms tucked, no hands
         # rule: relaxed arms hang slightly away from the body, elbows soft, hands a little forward
         if big:
             return s * .04 - f * .03, s * .0 + f * .16   # close up: arms rest nearer the body
@@ -1595,7 +1607,8 @@ def draw_person(cv, ctx, inst):
             hand_c = R["mittens"] if front else far(R["mittens"])
         hx2, hy2 = _seg(wri, ar * .75, a2)
         skin_ids(True)
-        lit_ellipse(cv, L, hx2, hy2, ar * 1.0, ar * 1.12, hand_c, rot=a2 * -.3)
+        if idle_ != "pockets":
+            lit_ellipse(cv, L, hx2, hy2, ar * 1.0, ar * 1.12, hand_c, rot=a2 * -.3)
         if front and act_ == "wave":
             # rule (pact): a waving hand is an OPEN hand - fingers fanned up, thumb out (a ball reads as a fist)
             for k_ in (-1, -.35, .35, 1):
