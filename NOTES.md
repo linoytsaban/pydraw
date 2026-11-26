@@ -355,6 +355,20 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   thing's wall-hung flag is cleared and a defaulted room becomes a field.
 - character2d: a held mug sits at the chest unless the action is drink (at the mouth it hid the bear's face);
   capes flare wider behind the body and show a collar + clasp in front.
+
+## night 2026-11-25/26: critic round 1 (agent critic)
+- What: 5 rounds x 25 fresh real-person prompts (out/night/critic/prompts_r1..r5.txt, held out) rendered on master d9e8909
+  in pixel (all) and 3D (subsets); every tile looked at; ~90 failure items routed by lane on out/night/BOARD.md.
+- Recurring failures: open-vocab nouns landing in the white 'blob' family (puddle = WordNet puddle.n.01 clay -> fridge-like
+  box; hallway, clothesline, rope, tree hole, square), "under the stars" -> star entities in daylight, "X shaped like / made
+  of Y" hybrids lost, attachments ("on its back", "tied to", "in its trunk") placed apart, tiny dragons (rider rule scales
+  the sleeper to the coin pile; a sleeping flier -> sky setting), windy -> stormy similar_to -> rain (mood.py), 3D
+  whole-picture pixel fallback when a worn thing lacks a model (worn_on not yet set at the missing-model check).
+- Reviews: independent before/after on FRESH held-out sets (out/night/critic/gen_*.txt, kept off the board as targets)
+  for characters 9a78b15/c39f081/a3e32c9/a2153c1/586b534, pixel 844444e/fb3bd17/72c2792/fb73c1b, language 589bc09,
+  render3d a19fb8a/e8b511d; pair sheets out/night/critic/pair_*.png.
+- Tools: bench/critic_render.py (prompts file -> tiles + sheet, pixel|3d, pool of N), bench/critic_pair.py (before|after).
+  No behaviour change, so no knob.
 ## night (2026-11-25/26) characters round 1: full flowing cape, running gallop, chase heading
 - character2d.cape_back / cape_front (knob PYDRAW_EXP cape2=0): a cape is a full cloth shape hung from the shoulders
   BEHIND the body, wider than the silhouette on both sides (sit plan: past the haunches), the trailing side (away from
@@ -642,3 +656,16 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - retro: pico-8 / NES / C64 snapping uses a light 4x4 ordered dither (a pine forest became big diagonal green
   slashes); no forest sun shafts under a console palette.
 - mist keeps some sky colour (sky density x.6 for mist / mood fog: "a misty dawn over a rice field" was beige mono).
+
+## night 2026-11-25/26: critic rounds 2-8 + integration previews (agent critic, shift 1)
+- Fresh rounds 6-8 (out/night/critic/prompts_r6..r8.txt) rendered on a scratch merge of all lane heads (branch critic-integ in the
+  critic worktree, never merged): shows what would ship. Rounds 1-5 re-rendered on the merge: most r1-r5 failures fixed
+  (pair sheets out/night/critic/pair_r{1..5}_integ1.png, 3D pair_r{2,3,4}_3d_integ.png).
+- Merge conflicts the lead will hit: typography/understand.py (characters + language both add a reading-activity skip),
+  compose.py (pixel id_inst vs scene _oid; language condition hook vs scene cracks hook), NOTES.md. Union of both sides works.
+- Crash found (pre-existing since d9e8909): layout.py flyer placement sib.index(it) ValueError for a flyer bound 'above'/'on' a
+  host without .x ("a girl flying on the back of a giant bird", "X flying over Y"); ~1% of random template prompts.
+  bench/critic_crash_sweep.py finds it. 3D: occasional NaN cast at pydraw3d/__init__.py final image (res 64).
+- Independent reviews on FRESH held-out sets (out/night/critic/gen_*.txt) for every lane commit; verdicts on the board.
+  Regressions flagged: owl moon hidden (pixel), lost owl perch when reading (characters), lamp+mushroom split (language, fixed),
+  geese clone bridge (language, fixed), flee pose facing away (characters), snow swooshes (pixel, fixed), dusk city haze (pixel).
