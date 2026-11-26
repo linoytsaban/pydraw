@@ -139,3 +139,12 @@ def test_back_shop_field():
     sc, insts, tr = _lay("a field of tulips")
     ys = sorted({round(i.y) for i in insts if i.h > 1})
     assert len(insts) > 10 and len(ys) >= 4
+
+
+def test_inside_and_seat():
+    sc, insts, tr = _lay("a ship in a bottle")
+    ship, bot = _by(insts, lambda i: i.concept == "boat"), _by(insts, lambda i: i.concept == "bottle")
+    assert ship.bound is bot and ship.h < bot.h and abs(ship.x - bot.x) < 2
+    sc, insts, tr = _lay("a dog wearing goggles driving a red convertible")
+    dog, car = _by(insts, lambda i: i.concept == "dog"), _by(insts, lambda i: i.concept == "car")
+    assert dog.clip_below is not None and car.y - car.h < dog.clip_below < car.y

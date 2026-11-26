@@ -108,6 +108,22 @@ def place(it, obj, host, trace):
         obj.base = c - off - np.array([0, .5 * obj.scale, 0])
         obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
         trace.append("3d: %s mounted on the %s's front (z=%.2f)" % (it.concept, host.name, zf))
+    elif mode == "inside":
+        # rule: a miniature in a bottle / jar stands just behind the front glass (inside the SDF it would be hidden by
+        # the container's own surface): moved along its camera ray to the container's front face
+        zf = front_at(host.parts, 0.0, .3, hasp)
+        if zf is None:
+            return
+        wf = _world(host, (0.0, .3, zf))
+        Zo = obj.base[2]
+        Zc = max(Zo * .5, wf[2] - .02 * host.scale)
+        s_ = Zc / max(1e-6, Zo)
+        O = np.array([0.0, CAM, 0.0])
+        obj.base = O + (obj.base - O) * s_
+        obj.scale *= s_
+        obj.radius *= s_
+        obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
+        trace.append("3d: %s inside the %s, behind its front glass" % (it.concept, host.name))
     elif mode == "intree":
         # rule: an animal in a tree sits in front of the leaves on a branch that runs back into the crown
         Zo = obj.base[2]

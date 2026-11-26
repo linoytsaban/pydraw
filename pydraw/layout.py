@@ -350,7 +350,7 @@ def layout(scene, W, H, rng, trace):
                 continue   # rule: an added table keeps furniture scale
             if (getattr(it, "attrs", None) or {}).get("fixed_scale"):
                 continue   # rule: surreal scale (a tiny dragon on a teacup, a giant snail) is the point; keep it
-            if getattr(it, "attach_kind", None) in ("flag", "sign", "hang", "front", "ladder", "back", "stuffed"):
+            if getattr(it, "attach_kind", None) in ("flag", "sign", "hang", "front", "ladder", "back", "stuffed", "inside"):
                 continue   # rule (night): an attached thing is sized from its host (pydraw/attach.py)
             keep = .6 if it.rel in ("on", "under") or (it.bound is None and any(o.bound is it and o.rel in ("on", "under") for o in insts)) else .42
             new = href * ratio ** keep / _wf
@@ -394,7 +394,7 @@ def layout(scene, W, H, rng, trace):
 
     def stack_h(it):
         # rule: whatever sits on top of a thing counts toward its height when fitting the frame
-        riders = [o for o in insts if o.bound is it and o.rel == "on" and getattr(o, "attach_kind", None) not in ("sign", "hang", "front", "intree", "ladder", "stuffed")]
+        riders = [o for o in insts if o.bound is it and o.rel == "on" and getattr(o, "attach_kind", None) not in ("sign", "hang", "front", "intree", "ladder", "stuffed", "inside")]
         return it.world_h + (max(stack_h(o) for o in riders) if riders else 0)
 
     def need(it):

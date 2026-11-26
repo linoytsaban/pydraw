@@ -399,3 +399,15 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   (more attachments; before = knobs off, identical to master for these prompts). tests/test_attach.py.
 - known: a grey cat in a dark canopy loses contrast in pixel (palette merges it with the leaves); coins spread under a
   dragon are huge discs (the pile sim has 7 coins).
+## night round 2 (scene lane): miniatures in containers, riders in vehicles, natural supports
+- attach.py "inside": "a ship in a bottle", "a lighthouse in a bottle on a shelf" -> a miniature (half the container's
+  height) standing on the container's floor, drawn after it; the container grows to be the picture; a big thing's
+  outdoor setting gives way to the shelf/table. 3D: the miniature moves along its camera ray to just behind the
+  container's front surface (inside the SDF it was hidden).
+- attach.py "seat": an animal / person in or driving a car / bus / truck / tractor / go kart sits in it: placed at the
+  seat (x toward the front, per vehicle) and drawn clipped at the door / window line (compose: inst.clip_below ->
+  cv.clip_y; the sitting-animal sink is skipped for them). "a dog driving a red convertible" now shows the dog in
+  the seat (critic S16) instead of floating above the car.
+- compose (knob snapsup=0): a rider on a natural support (rock, log, stump, haystack, pumpkin, mushroom, hill...) sits
+  on the support's DRAWN top under it (attach.snap_top), not its box top: the mermaid no longer floats over the rock.
+- sheet: out/night/scene/r4_px.png r4_3d.png (before = my knobs off).

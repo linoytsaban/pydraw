@@ -43,6 +43,10 @@ FLAG_ANCHOR = {
     "skyscraper": (0.0, .98, "top", .12), "treehouse": (0.0, .98, "top", .3),
 }
 NOSAIL = ("rowboat", "row boat", "canoe", "kayak", "dinghy", "raft", "motorboat", "speedboat", "fishing boat", "rowing boat", "paddle boat")
+SEAT_VEHICLES = {"car": (-.1, .42, .8), "truck": (.28, .55, .5), "pickup truck": (.25, .5, .55), "bus": (.3, .47, .45),
+                 "tractor": (-.08, .55, .8), "go kart": (0.0, .5, .7), "train": (.35, .55, .35)}   # (seat x toward the front, door line, rider h) as fractions
+CONTAINERS_GLASS = {"bottle", "jar", "snow globe", "snowglobe", "terrarium", "light bulb", "lightbulb", "glass jar", "fishbowl",
+                    "fish bowl", "glass", "vase", "globe", "lantern", "teacup", "cup", "mug"}
 MOUNTABLE = {"clock", "window", "door", "sign", "poster", "painting", "plaque", "mirror", "shield", "wreath", "birdhouse",
              "lamp", "lantern", "horseshoe", "mailbox", "picture", "frame", "banner"}
 WALLS = {"wall", "fence", "brick wall", "stone wall"}
@@ -173,6 +177,25 @@ def relations(scene, trace):
             trace.append("attach: %s poke out of the %s" % (_word(es), _word(eo)))
             changed = True
             continue
+        # "a lighthouse in a bottle", "a ship in a bottle", "a tiny house in a snow globe": a miniature inside
+        if rel == "in_a" and (co in CONTAINERS_GLASS or _word(eo) in CONTAINERS_GLASS) and \
+                CONCEPTS.get(cs, {}).get("height", 0) > CONCEPTS.get(co, {}).get("height", 9) * .8:
+            es["attach"] = "inside"
+            es["size"] = .5 * CONCEPTS[co]["height"] * eo.get("size", 1.0) / max(.05, CONCEPTS[cs]["height"])
+            new.append((s, "on", o))
+            if CONCEPTS.get(co, {}).get("setting") == "table" and scene.get("place") in (None, "beach", "water", "field", "street", "snow"):
+                scene["place"] = "table"   # rule: the miniature's world is the shelf / table the container stands on
+            trace.append("attach: a miniature %s inside the %s" % (_word(es), _word(eo)))
+            changed = True
+            continue
+        # in a vehicle: "a dog driving a red convertible", "a bear driving a bus", "a cat in a car": seated in it
+        if rel in ("in_a", "on", "riding") and co in SEAT_VEHICLES and (CONCEPTS.get(cs, {}).get("animal") or cs == "person") \
+                and es.get("count", 1) <= 2 and CONCEPTS.get(cs, {}).get("height", 9) < CONCEPTS[co]["height"]:
+            es["attach"] = "seat"
+            new.append((s, "on", o))
+            trace.append("attach: the %s sits in the %s" % (_word(es), _word(eo)))
+            changed = True
+            continue
         # ladders: "a treehouse with a rope ladder", "a ladder against a house" -> up the host's front to its floor
         if rel == "next_to" and (co == "ladder" and _ladder_host(cs) or cs == "ladder" and _ladder_host(co)):
             li, hi_ = (o, s) if co == "ladder" else (s, o)
@@ -300,6 +323,10 @@ def layout_rule(insts, scene, W, H, y0, trace):
             _back(it, b, W, H, trace)
         elif kind == "stuffed":
             _stuffed(it, b, insts, W, H, trace)
+        elif kind == "inside":
+            _inside(it, b, W, H, trace)
+        elif kind == "seat":
+            _seat(it, b, insts, W, H, trace)
         elif kind == "ladder":
             _ladder(it, b, W, H, trace)
         elif kind == "front":
@@ -650,5 +677,47 @@ def snap_top(cv, host, r):
     if not tops:
         return
     t = sorted(tops)[len(tops) // 2]
-    sink = .08 if getattr(r, "attach_kind", None) == "back" else .45
+    sink = {"back": .08, "stuffed": .45}.get(getattr(r, "attach_kind", None), .04)
     r.y = t + r.h * sink
+
+
+def _inside(it, b, W, H, trace):
+    """a miniature stands on the container's floor, inside its outline (drawn after it, so it reads through the glass)"""
+    if b.h < H * .42:
+        # rule: the container holding the miniature is the picture: it grows in place (base kept)
+        k = min(H * .5 / b.h, (b.y - H * .04) / b.h)
+        if k > 1:
+            b.h *= k
+            b.w *= k
+    asp = it.w / max(1e-6, it.h)
+    it.h = b.h * .5
+    it.w = it.h * asp
+    if it.w > b.w * .7:
+        it.w = b.w * .7
+        it.h = it.w / asp
+    it.x = b.x
+    it.y = b.y - b.h * .07
+    it.d = b.d
+    it.shadow_skip = True
+    it.attach = ("inside", (0.0, .07))
+    trace.append("attach: %s inside the %s (h=%.0f)" % (it.concept, b.concept, it.h))
+
+
+def _seat(it, b, insts, W, H, trace):
+    """a rider in a vehicle: seated behind the door / under the window line, drawn clipped at that line"""
+    sx, door, rh = SEAT_VEHICLES.get(b.concept, (.1, .5, .5))
+    sib = [o for o in insts if getattr(o, "bound", None) is b and getattr(o, "attach_kind", None) == "seat"]
+    j = sib.index(it) if it in sib else 0
+    f = -1 if b.facing == "left" else 1
+    asp = it.w / max(1e-6, it.h)
+    it.h = b.h * rh
+    it.w = it.h * asp
+    dl = b.y - b.h * door
+    it.x = b.x + f * b.w * (sx - .22 * j)
+    it.y = dl + it.h * .3
+    it.facing = b.facing
+    it.d = b.d
+    it.clip_below = dl
+    it.shadow_skip = True
+    it.attach = ("seat", (f * sx, door))
+    trace.append("attach: %s seated in the %s (clipped at the door line y=%.0f)" % (it.concept, b.concept, dl))
