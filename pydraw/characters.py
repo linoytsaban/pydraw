@@ -1098,6 +1098,50 @@ def apply(scene, trace):
                 eb["pose"] = None
                 eb["expression"] = eb.get("expression") or "happy"
             trace.append("characters: %s cradled in the arms" % eb["concept"])
+    # (wave 13 figures, plean): "an old farmer leaning on a fence", "a woman leaning against a tree": the person leans
+    # back against the thing (it stood beside it, upright). attrs lean_on = the thing; staged in stage().
+    if _night_on("plean"):
+        for i, t in enumerate(toks):
+            if t not in ("leaning", "leans", "lean", "leant", "propped", "resting") or i + 1 >= len(toks):
+                continue
+            if toks[i + 1] not in ("on", "against") and t != "propped":
+                continue
+            if t == "resting" and toks[i + 1] != "against":
+                continue
+            prv = [k for k in range(len(ents)) if pos[k] is not None and pos[k] < i and ents[k]["concept"] == "person"]
+            nxt = [k for k in range(len(ents)) if pos[k] is not None and i < pos[k] <= i + 4 and not is_creature(ents[k])]
+            if not prv or not nxt:
+                continue
+            a_, b_ = max(prv, key=lambda k: pos[k]), min(nxt, key=lambda k: pos[k])
+            if ents[a_].get("count", 1) > 1:
+                continue
+            ents[a_].setdefault("attrs", {})["lean_on"] = b_
+            trace.append("characters: %s leans against the %s" % (ents[a_].get("word") or "person", ents[b_]["concept"]))
+    # (wave 13 figures, pguitar): "a man playing guitar", "a street musician playing the banjo": a person who PLAYS a
+    # guitar / banjo holds it across the body and strums it (it stood on the floor beside him: too tall to be "held").
+    # The person draws it (attrs prop "guitar"); the instrument's own place relations move to the player.
+    if _night_on("pguitar"):
+        for a_, r_, b_ in list(scene["relations"]):
+            if r_ not in ("uses", "toward", "holding", "next_to") or ents[a_]["concept"] != "person":
+                continue
+            if ents[b_]["concept"] not in ("guitar", "banjo") or ents[b_].get("count", 1) > 1 or ents[a_].get("count", 1) > 1:
+                continue
+            at_ = ents[a_].setdefault("attrs", {})
+            if at_.get("action") != "play" and r_ != "holding" and "with" not in toks:
+                continue
+            if at_.get("prop"):
+                continue
+            at_["prop"] = "guitar" if ents[b_]["concept"] == "guitar" else "banjo"
+            if ents[b_].get("color"):
+                at_["prop_color"] = ents[b_]["color"]
+            ents[b_]["worn_on"] = a_
+            rel_ = []
+            for x_, r2, y_ in scene["relations"]:
+                if (x_, y_) in ((a_, b_), (b_, a_)):
+                    continue
+                rel_.append((a_ if x_ == b_ else x_, r2, a_ if y_ == b_ else y_))
+            scene["relations"] = rel_
+            trace.append("characters: %s plays the %s (held across the body)" % (ents[a_].get("word") or "person", ents[b_]["concept"]))
     # (night characters 3, holdwith): "a pirate with a sword", "a girl with a lantern": a person WITH a hand-sized
     # thing holds it (the parser's next_to stood a giant sword in the grass beside the pirate)
     if _night_on("holdwith"):
@@ -1502,6 +1546,65 @@ def stage(scene, insts, W, H, trace):
             trace.append("characters: %s flees from %s (both head %s)" % (it.concept, ch.concept, it.facing))
     if _night_on("inter"):
         _stage_pairs(scene, insts, W, H, trace)
+    if _night_on("pplay"):
+        # (wave 13 figures, pplay): "three children playing in the snow", "kids playing in the park": a group that
+        # plays with nothing named is caught mid-game - one runs, one jumps, one waves - instead of standing in a row
+        groups = {}
+        for it in insts:
+            if it.concept != "person" or not hasattr(it, "x") or getattr(it, "pose", None) not in (None, "standing"):
+                continue
+            e_ = scene["entities"][it.ent] if 0 <= it.ent < len(scene["entities"]) else {}
+            if (e_.get("attrs") or {}).get("action") != "play" or e_.get("count", 1) < 2:
+                continue
+            if any(it.ent in (a2, b2) for a2, r2, b2 in scene["relations"]):
+                continue
+            groups.setdefault(it.ent, []).append(it)
+        for ent_, its in groups.items():
+            its.sort(key=lambda o: o.x)
+            cx_ = sum(o.x for o in its) / len(its)
+            for k_, it in enumerate(its):
+                role_ = ("running", "jumping", "wave")[k_ % 3]
+                if role_ == "wave":
+                    it.play_wave = True
+                else:
+                    it.pose = role_
+                if role_ == "running":
+                    it.facing = "right" if it.x < cx_ else "left"   # running in toward the others
+            trace.append("characters: %d players caught mid-game (run / jump / wave)" % len(its))
+    if _night_on("plean"):
+        for it in insts:
+            at_ = getattr(it, "attrs", None) or {}
+            if at_.get("lean_on") is None or it.concept != "person" or not hasattr(it, "x"):
+                continue
+            T_ = next((o for o in insts if o.ent == at_["lean_on"] and hasattr(o, "x")), None)
+            if T_ is None or T_.h < it.h * .2:
+                continue
+            # the thing is behind the person's back: the person faces away from it, stands right at its edge (narrow
+            # things: trees, posts, lamps) or in front of it (wide things: fences, walls, cars), and the back hand
+            # rests on its top when that is below the shoulders
+            if T_.concept in ("tree", "pine", "palm tree", "oak", "birch") and T_.h < it.h * 2.0:
+                k_ = it.h * 2.3 / T_.h    # a tree you lean on towers over you (size compression made it a shrub)
+                T_.h *= k_
+                T_.w *= k_
+            wide = T_.w > it.w * 1.6 and T_.concept not in ("tree", "pine", "palm tree", "oak", "birch")
+            if wide:
+                it.x = min(max(it.x, T_.x - T_.w * .3), T_.x + T_.w * .3)
+                side = 1 if it.x >= T_.x else -1
+                it.facing = "right" if side > 0 else "left"
+                it.d = min(it.d, T_.d * .98)
+                it.y = max(it.y, T_.y + it.h * .02)
+                contact_x = it.x - (1 if side > 0 else -1) * it.h * .13
+            else:
+                side = 1 if it.x >= T_.x else -1
+                it.facing = "right" if side > 0 else "left"
+                it.x = T_.x + side * (T_.w * .1 + it.h * .1)
+                it.y = T_.y + it.h * .01
+                it.d = min(it.d, T_.d * .98)
+                contact_x = it.x - side * it.h * .1
+            top = T_.y - T_.h * T_.info.get("on_top", 1.0)
+            it.lean = dict(side=side, pt=(contact_x, top) if (it.y - it.h * .78) < top < (it.y - it.h * .35) else None)
+            it.face_target = None
+            trace.append("characters: %s leans back against the %s" % (it.concept, T_.concept))
     if _night_on("ppose"):
         for it in insts:
             at_ = getattr(it, "attrs", None) or {}
@@ -1947,6 +2050,34 @@ def _stage_pairs(scene, insts, W, H, trace):
             left.facing, right.facing = "right", "left"
             right.reach = {"front": (left.x - left.h * .07, left.y - left.h * .76)}
             left.reach = {"front": (right.x + right.h * .03, right.y - right.h * .74)}
+            KIDW = {"child", "kid", "boy", "girl", "son", "daughter", "grandson", "granddaughter", "toddler", "baby",
+                    "children", "kids"}
+
+            def _eh(o):    # drawn height: children are ~.64 of their box (people.py age proportions)
+                e_ = scene["entities"][o.ent] if 0 <= o.ent < len(scene["entities"]) else {}
+                w_ = (e_.get("word") or "").split()[-1:]
+                kid_ = (w_ and w_[0] in KIDW) or (e_.get("attrs") or {}).get("age") == "child" or getattr(o, "age_hint", None) == "child"
+                return o.h * (.64 if kid_ else 1.0)
+            tall, short = (a, b) if _eh(a) >= _eh(b) else (b, a)
+            if _night_on("phug") and _eh(short) < _eh(tall) * .8 and getattr(tall, "pose", None) in (None, "standing"):
+                # (wave 13 figures, phug): an adult hugging a child kneels down to the child's height (her arm shot out
+                # over the child's head at shoulder height) and both reach the other's near shoulder
+                tall.pose = "kneeling"
+                sep = .2 * _eh(short) + .12 * tall.h
+                left.x, right.x = cx - sep / 2, cx + sep / 2
+                kh = tall.h * .72            # a kneeling person's shoulder height ~ .72 of standing
+                for p_, q_ in ((left, right), (right, left)):
+                    qh = kh if q_ is tall else _eh(q_)
+                    sg_ = 1 if p_ is left else -1
+                    p_.reach = {"front": (q_.x + sg_ * q_.h * .04, q_.y - qh * .78)}
+                trace.append("characters: the taller one kneels to hug")
+            elif _night_on("phug"):
+                # (phug) grown-ups hug CLOSE - bodies overlapping, each arm wrapping round the other's back - not two
+                # stiff arms stretched across a gap
+                sep = .1 * (a.h + b.h)
+                left.x, right.x = cx - sep / 2, cx + sep / 2
+                right.reach = {"front": (left.x - left.h * .1, left.y - left.h * .66)}
+                left.reach = {"front": (right.x + right.h * .08, right.y - right.h * .68)}
             trace.append("characters: two people hug")
         elif kind == "hug":
             if small.h < big.h * .72 and small.concept != "person":

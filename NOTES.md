@@ -1923,3 +1923,27 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
   (chosen from the instance number, so other random picks don't shift); groups stop being a row of clones. r4_idle.png.
 - camels use the hoofed leg proportions (Frame.ungulate) - the paw rig gave them dog hocks. r4_cam.png.
 - crash check people: 20 roles x 10 verbs/props at 96 px, 200 renders, 0 errors.
+## wave 13 figures, round 3: bears on the rig, skin keeps its own colour in close-ups
+- qbear (draw_bear): bear legs on the quadruped rig with a plantigrade hind leg (heel low, Frame.plantigrade) and dark
+  paws via leg_mark - walking bears stride, lying bears fold their paws forward. Standing bear slightly less pillar-like
+  than before (mixed). r5_bear.png.
+- pskin (people.py): close-ups always give skin (face, neck, hands) its own pixel id; the per-object cel-band pass
+  clustered the face with a red / orange shirt into the same bands -> red faces on red shirts (seed 7 portraits, all four).
+  Now skin and shirt separate and the outline draws the jaw / collar line. r5_p3.png. Weak: at night a dark-skinned face
+  in a moonlit studio goes nearly navy (the moonlit grade, not the id).
+## wave 13 figures, round 4: playing, leaning, grazing neck, fisherman cap (after critic5's review of 44e6d08)
+- pguitar (characters + people._draw_guitar): "a man playing guitar", "a cowboy playing the banjo", "a girl with a red
+  guitar": the person holds it across the body (figure-eight body with sound hole + bridge on the hip, neck rising
+  forward to the fretting hand, near hand strumming; banjo = round pale drum head), drawn with its own pixel id so it
+  outlines against the shirt. Before: the guitar stood on the floor beside him (too tall to be "held"). r6_gt.png.
+- plean (characters apply + stage + people.py): "an old farmer leaning on a fence", "a woman leaning against a tree",
+  "a boy leaning against a lamp post": the person stands at / in front of it facing away, shoulders tipped back, feet
+  forward with ankles crossed, the back hand on its top when that is within reach; a tree you lean on is at least ~2.3
+  people tall (size compression had made it a shrub). Before: stood upright beside it. r6_lean.png.
+- qgraze neck (critic5: "the grazing neck drops as a short slab"): the horse / zebra grazing neck is a longer tapered
+  arc (Frame.limb, stretch 1.3, head scale compensated). r6_g3.png.
+- prole: fishermen wear a red knit watch cap (navy over a red top); critic5's "no fisherman cue / bald egg". r6_fm.png.
+- pplay (characters.stage + people.py): a counted group of people "playing" with nothing named is caught mid-game -
+  cycling run (toward the others) / jump / wave - instead of a row of identical standing kids. r7_play.png.
+- polar bears get no dark paw pads on the rig (they read as boots).
+- crash check r4: guitar / banjo / lean / grazing prompts x 8 roles, 80 renders at 96 px, 0 errors.

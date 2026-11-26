@@ -218,6 +218,8 @@ class Frame:
         else:
             stifle = (hu + .07 * H, .64 * H)
             hock = (foot_u - (.09 if hoofed else .1) * H, (.36 if hoofed else .29) * H)
+            if getattr(self, "plantigrade", False):
+                hock = (foot_u - .04 * H, .2 * H)   # bears: heel near the ground, a short straight lower leg
             fet = (foot_u - .015 * H, (.12 if hoofed else .1) * H)
             foot = (foot_u + .03 * H, g)
             pts = [hip, stifle, hock, fet, foot]
@@ -512,12 +514,13 @@ def draw_equine(cv, ctx, inst, zebra=False):
         # rule (wave 13 figures, qgraze): grazing = the neck swings down from the chest, muzzle in the grass in front
         # of the forelegs; the head and mane come along (drawn in a bent frame)
         F.blob([("e", -.28, .57, .18 * k, .18 * k), ("e", 0, .545, .34, .17 * k), ("e", .25, .57, .16 * k, .18 * k)], base, pat)
-        F.bend(.2, .6, 1.65, 1.06)
+        F.bend(.2, .6, 1.5, 1.3)
         F._graze = True
+        # critic5: the grazing neck read as a short slab - a longer arched neck that tapers toward the head
+        F.limb([(.2, .6), (.3, .73), (.37, .84), (.43, .92)], [.15 * k, .12 * k, .095, .075], base, pat)
     F.blob([("e", -.28, .57, .18 * k, .18 * k), ("e", 0, .545, .34, .17 * k), ("e", .25, .57, .16 * k, .18 * k),
-            ("c", .25, .6, .32, .74, .14 * k), ("c", .32, .74, .38, .85, .11 * k), ("c", .38, .85, .43, .92, .08)]
-           if not getattr(F, "_graze", False) else [("c", .2, .6, .32, .74, .14 * k), ("c", .32, .74, .38, .85, .11 * k), ("c", .38, .85, .43, .92, .08)],
-           base, pat)   # neck arched, thick at the base
+            ("c", .25, .6, .32, .74, .14 * k), ("c", .32, .74, .38, .85, .11 * k), ("c", .38, .85, .43, .92, .08)],
+           base, pat) if not getattr(F, "_graze", False) else None   # neck arched, thick at the base
     # mane along the crest
     if zebra:
         # rule: zebra mane is short and upright, striped dark/light
@@ -534,7 +537,7 @@ def draw_equine(cv, ctx, inst, zebra=False):
         F.cap(.45, .97, .48, .925, .02, mane)       # forelock
     # head: wedge from poll to muzzle
     if getattr(F, "_graze", False):
-        F.bend(.44, .9, -.75, add=True)   # the head hangs from the poll nearly vertical, muzzle down (not curled back)
+        F.bend(.44, .9, -.65, 1 / 1.3, add=True)   # the head hangs from the poll nearly vertical, muzzle down (not curled back)
     F.ell(.455, .9, .075, .065, base, pattern=pat)
     F.taper([(.45, .91), (.53, .84), (.6, .77)], .062, .046, base, pat)
     F.ell(.605, .77, .048, .043, muzzle)      # rule: a long head ending in a dark soft muzzle
@@ -787,13 +790,21 @@ def draw_bear(cv, ctx, inst):
         muzzle = (150, 115, 85)      # rule: black bears have a tan muzzle
     paw = scale(base, .55) if not polar else (60, 55, 55)
     # far legs (short, massive)
-    F.cap(.25, .4, .27, .08, .085, far)
-    F.cap(-.3, .4, -.32, .08, .09, far)
+    rig = _night_on("qrig") and _night_on("qbear")
+    if rig:
+        # rule (wave 13 figures, qbear): bear legs on the quadruped rig - thick, plantigrade-ish (low hock), so a
+        # walking bear strides instead of sliding on four stumps
+        F.plantigrade = True
+        F.leg((.25, .42), None, .27, .1, .085, far)
+        F.leg((-.3, .42), None, -.31, .11, .088, far)
+    else:
+        F.cap(.25, .4, .27, .08, .085, far)
+        F.cap(-.3, .4, -.32, .08, .09, far)
     # body: rump + long barrel + flat belly + shoulder hump + neck + head as one soft mass
     # rule: the hump above the front legs and a low heavy belly are the bear signature
     F.blob([("e", -.3, .54, .2, .25), ("e", -.04, .55, .4, .24), ("c", -.3, .4, .24, .4, .13),
-            ("e", .14, .67, .22, .23), ("c", .28, .58, .44, .5, .15), ("e", .47, .53, .13, .125),
-            ("c", .3, .42, .32, .07, .09), ("c", -.25, .42, -.23, .07, .1)], base, pat)
+            ("e", .14, .67, .22, .23), ("c", .28, .58, .44, .5, .15), ("e", .47, .53, .13, .125)]
+           + ([] if rig else [("c", .3, .42, .32, .07, .09), ("c", -.25, .42, -.23, .07, .1)]), base, pat)
     F.ell(.43, .66, .045, .045, scale(base, .8))     # far ear
     F.ell(.4, .64, .05, .05, base)
     F.ell(.4, .64, .025, .025, scale(base, .6), lit=False)
@@ -801,7 +812,14 @@ def draw_bear(cv, ctx, inst):
     F.ell(.655, .47, .028, .024, (20, 16, 16))
     F.dot(.52, .57, .014, EYE)
     # near legs with dark paws
-    for u, r in ((.3, .09), (-.25, .1)):
+    if rig:
+        F.leg((.3, .44), None, .32, .105, .088, base, pattern=pat)
+        if not polar:
+            F.leg_mark(paw, .075)
+        F.leg((-.25, .44), None, -.24, .115, .09, base, pattern=pat)
+        if not polar:
+            F.leg_mark(paw, .075)   # (a polar bear's black pads don't show from the side: they read as boots)
+    for u, r in (() if rig else ((.3, .09), (-.25, .1))):
         F.ell(u + .045, .035, r * 1.05, .035, paw)
     F.ell(-.5, .6, .03, .03, base)                   # stub tail
     if getattr(inst, "holding", None) and _night_on("pcatch"):
