@@ -263,6 +263,8 @@ for _k, _v in {"cliff": "mountains", "cliffs": "mountains", "clifftop": "mountai
     if _k not in SETTINGS:
         SETTINGS[_k] = ("place", _v) if _v else ("time", "night")
 SETTINGS = {k: v for k, v in SETTINGS.items() if v}
+from .language import colors_add as _colors_add   # night wave: rare colour names (mauve, ochre, "a rose dress")
+_colors_add(COLORS)
 from .language import settings_add as _settings_add   # night wave: singular / missing setting nouns (hill, market...)
 _settings_add(SETTINGS)
 SETTINGS.pop("golden", None)
@@ -655,6 +657,10 @@ def parse(text, trace):
         trace.append("understand: ignoring quoted text %s (pydraw draws no letters)" % ", ".join(quoted))
         text = re.sub(r'"[^"]*"|\u201c[^\u201d]*\u201d', " ", text)
     text = text.replace("\u2019", "'").replace("\u2018", "'")   # rule: curly apostrophes are apostrophes
+    from . import language as _language
+    if _language.on("accents"):   # night wave: "pi\u00f1ata", "caf\u00e9", "cr\u00e8me br\u00fbl\u00e9e": accented letters are plain letters
+        import unicodedata as _ud
+        text = "".join(c for c in _ud.normalize("NFKD", text) if not _ud.combining(c))
     # rule: a sentence end closes any open relation ("... on a race track. The sloth ..." must not put the track on the sloth)
     text = re.sub(r"[.!?;]+(\s|$)", " zzeos ", text)
     text = text.lower().replace("-", " ").replace("'s", "")

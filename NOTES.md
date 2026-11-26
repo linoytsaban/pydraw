@@ -405,3 +405,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   noun is its modifier ("the robot gardener" stays a robot); "snowy valley / village / hill" keeps the snow place
   (the snowy adjective is the look; "snowy mountains" stays mountains; knob snowy). Regressions vs round 0 on the
   held-out set were checked as BUGS (not tuning): watchinging, robot gardener, lamp-that-looks-like split.
+## night wave, lane "language", round 3
+- colours: 28 of 35 common colour names were dropped ("a burgundy car" = plain car). Added mauve ochre indigo burgundy
+  khaki aqua azure cerulean chartreuse fuchsia vermilion sienna umber taupe periwinkle + sky blue / baby blue / forest
+  green / hot pink / mint green...; words that are also things (rose peach plum olive lavender emerald mint coral...)
+  are colours only right before a noun that is not a compound with them ("a rose dress" yes; "a rose in a vase",
+  "a plum tree", "wine glass" no), stored as "<word>hue" COLORS keys (knob colors).
+- accents: accented letters are folded to plain letters before tokenising (pinata, cafe, creme brulee; knob accents).

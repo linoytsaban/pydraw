@@ -70,3 +70,12 @@ def test_round2_verbs_parts_inside():
     assert parse("birds fly over a lake", [])["entities"][0]["pose"] == "flying"
     assert "torn" in parse("a pirate ship with tattered sails", [])["entities"][0]["attrs"]["cond"]
     assert ents("a dozen candles on a cake")[0]["count"] == 12   # a counted noun is never read as a verb
+
+
+def test_round3_colours_accents():
+    assert ents("a burgundy car")[0]["color"] == "burgundy"
+    assert ents("a sky blue bicycle")[0]["color"] == "skyblue"
+    assert ents("a rose colored balloon")[0]["color"] == "rosehue"
+    assert ents("a rose in a vase")[0]["concept"] == "flower"      # a rose is still a rose
+    assert [e["concept"] for e in ents("a photo of a white wine glass and a brown giraffe")] == ["wine glass", "giraffe"]
+    assert parse("a cat in a café", [])["place"] == "cafe"

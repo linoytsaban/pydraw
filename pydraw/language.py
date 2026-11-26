@@ -35,6 +35,72 @@ GROUP_N = {"trio": 3, "quartet": 4, "quintet": 5, "sextet": 6, "octet": 8, "scor
 SMALL = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
 
 
+# colour names the parser dropped (28 of 35 common ones). Unambiguous words become colours anywhere; words that are also
+# things ("a rose", "a plum", "an olive") only right before another noun ("a rose dress"), as "<word>hue".
+COLOR_PLAIN = {"mauve": (176, 120, 160), "ochre": (204, 140, 40), "indigo": (75, 40, 130), "burgundy": (128, 20, 45),
+               "khaki": (195, 176, 120), "aqua": (60, 210, 210), "azure": (40, 130, 230), "cerulean": (40, 125, 200),
+               "chartreuse": (175, 225, 40), "fuchsia": (225, 50, 180), "vermilion": (225, 60, 35), "sienna": (160, 82, 45),
+               "umber": (110, 70, 40), "taupe": (140, 125, 110), "periwinkle": (140, 150, 235),
+               "skyblue": (125, 190, 235), "babyblue": (160, 205, 240), "forestgreen": (34, 110, 50),
+               "hotpink": (240, 80, 160)}
+COLOR_NOUNY = {"rose": (225, 110, 140), "peach": (250, 185, 140), "plum": (110, 40, 90), "salmon": (245, 135, 115),
+               "olive": (120, 125, 45), "amber": (235, 160, 30), "coral": (245, 120, 100), "mustard": (215, 170, 40),
+               "lavender": (180, 160, 220), "lilac": (195, 160, 215), "mint": (150, 225, 180), "emerald": (30, 160, 90),
+               "ivory": (245, 240, 225), "charcoal": (55, 55, 60), "ruby": (170, 20, 50), "sapphire": (25, 70, 170),
+               "cherry": (190, 20, 45), "lemon": (245, 225, 70), "chocolate": (110, 65, 35), "honey": (225, 165, 50),
+               "wine": (115, 20, 40), "sand": (215, 195, 150), "slate": (95, 110, 125), "steel": (130, 140, 150)}
+# rule: "a plum tree", "peach pie", "lemon juice": the fruit / plant, not its colour
+COLOR_NOT_BEFORE = {"tree", "trees", "bush", "bushes", "blossom", "blossoms", "pie", "pies", "jam", "juice", "sauce", "cake",
+                    "cakes", "tea", "oil", "branch", "branches", "garden", "gardens", "field", "fields", "pit", "seed", "seeds",
+                    "petal", "petals", "orchard", "grove", "slice", "slices", "tart", "bud", "buds", "plant", "plants",
+                    "leaf", "leaves", "ice", "candy", "drop", "drops", "bar", "bars", "milk", "chip", "chips"}
+COLOR_PAIRS = {("sky", "blue"): "skyblue", ("baby", "blue"): "babyblue", ("forest", "green"): "forestgreen",
+               ("hot", "pink"): "hotpink", ("navy", "blue"): "navy", ("lime", "green"): "lime", ("blood", "red"): "crimson",
+               ("royal", "blue"): "sapphirehue", ("mint", "green"): "minthue", ("olive", "green"): "olivehue",
+               ("lemon", "yellow"): "lemonhue", ("cherry", "red"): "cherryhue", ("rose", "pink"): "rosehue"}
+
+
+def _compound(a, b):
+    """'wine glass', 'chocolate cake', 'honey bee': a two-word noun the registry knows"""
+    from .understanding import index
+    return (a, b) in index() or (a + b,) in index()
+
+
+def colors_add(COLORS):
+    if on("colors"):
+        for k, v in COLOR_PLAIN.items():
+            COLORS.setdefault(k, v)
+        for k, v in COLOR_NOUNY.items():
+            COLORS.setdefault(k + "hue", v)
+
+
+def _colors(toks, trace):
+    from .understanding import COLORS
+    out, i, n = [], 0, len(toks)
+    while i < n:
+        t = toks[i]
+        if i + 1 < n and (t, toks[i + 1]) in COLOR_PAIRS and COLOR_PAIRS[(t, toks[i + 1])] in COLORS:
+            out.append(COLOR_PAIRS[(t, toks[i + 1])])
+            trace.append("language: colour '%s %s' -> %s" % (t, toks[i + 1], out[-1]))
+            i += 2
+            continue
+        if t in COLOR_NOUNY and t not in COLOR_PLAIN and i + 1 < n and (toks[i + 1] in ("colored", "coloured", "tinted")
+                                                                       or (_nounish(toks[i + 1]) and toks[i + 1] not in AUX
+                                                                           and toks[i + 1] not in COLOR_NOT_BEFORE)) \
+                and not (out and out[-1] in ("of",)) and t + "hue" in COLORS and not _compound(t, toks[i + 1]):
+            out.append(t + "hue")   # "a rose dress", "an olive jacket"; "a rose in a vase" stays a rose
+            trace.append("language: colour '%s' before a noun -> %s" % (t, out[-1]))
+            i += 1 + (1 if toks[i + 1] in ("colored", "coloured", "tinted") else 0)
+            continue
+        if t in COLOR_PLAIN and i + 1 < n and toks[i + 1] in ("colored", "coloured", "tinted"):
+            out.append(t)
+            i += 2
+            continue
+        out.append(t)
+        i += 1
+    return out
+
+
 def settings_add(SETTINGS):
     if on("setting"):
         for k, v in SETTINGS_ADD.items():
@@ -54,6 +120,8 @@ def pre(toks, trace):
     if not on():
         return toks
     try:
+        if on("colors"):
+            toks = _colors(toks, trace)
         if on("quantity"):
             toks = _quantity(toks, trace)
         if on("clause"):
@@ -191,7 +259,7 @@ def _stable_noun(w):
 
 def _nounish(w):
     from .understanding import index, COLORS, SIZES, NUMBERS
-    if w.isdigit() or w in NUMBERS or w in MANY:
+    if w.isdigit() or w in NUMBERS or w in MANY or w in GAP_BREAK or w in PREP_DET or w in ("and", "or", "zzeos"):
         return False
     if (w,) in index():
         return True
