@@ -410,6 +410,31 @@ def _draw_hand_item(cv, L, kind, hx, hy, h, f, y, col):
         cv.capsule(hx + f * h * .02, hy + h * .05, bx_, by_ - h * .02, max(.4, h * .003), yc)
         lit_ellipse(cv, L, bx_, by_, h * .028, h * .025, yc)
         cv.capsule(bx_ - h * .02, by_ - h * .008, bx_ + h * .02, by_ + h * .006, max(.4, h * .003), scale(yc, .7))
+    elif kind == "bubbles":
+        # rule (night): blowing bubbles = a wand ring held at the lips and a drift of see-through bubbles
+        wx, wy = hx + f * h * .05, hy - h * .1
+        cv.capsule(hx, hy, wx, wy, max(.5, h * .005), (230, 90, 160))
+        cv.ellipse(wx, wy - h * .02, h * .022, h * .022, (230, 90, 160))
+        import random as _r
+        rr = _r.Random(int(hx * 3 + hy))
+        for k_ in range(6):
+            t_ = (k_ + 1) / 6
+            bx_ = wx + f * (h * .1 + t_ * h * .6) + rr.uniform(-h * .04, h * .04)
+            by_ = wy - h * .04 - t_ * h * .42 + rr.uniform(-h * .06, h * .06)
+            br_ = h * (.035 + .04 * rr.random())
+            # thin bright rings (a filled translucent disc posterised into grey lumps), tinted cyan / pink like soap film
+            rc_ = (120, 205, 245) if k_ % 2 == 0 else (235, 140, 210)
+            _ring = [(bx_ + math.cos(a_) * br_, by_ + math.sin(a_) * br_) for a_ in [i_ * math.pi / 7 for i_ in range(15)]]
+            for p0, p1 in zip(_ring, _ring[1:]):
+                cv.capsule(p0[0], p0[1], p1[0], p1[1], max(.45, h * .004), rc_)
+            cv.ellipse(bx_ - br_ * .4, by_ - br_ * .4, max(.6, br_ * .2), max(.6, br_ * .2), (255, 255, 255))
+    elif kind == "lasso":
+        # rule (night): a lasso = a rope loop twirled above the head, its line running down to the hand
+        lx_, ly_ = hx + f * h * .02, y - h * 1.08
+        pts_ = [(lx_ + math.cos(a_) * h * .16, ly_ + math.sin(a_) * h * .05) for a_ in [i_ * math.pi / 8 for i_ in range(17)]]
+        for p0, p1 in zip(pts_, pts_[1:]):
+            cv.capsule(p0[0], p0[1], p1[0], p1[1], max(.5, h * .006), (200, 170, 110))
+        cv.capsule(hx, hy, lx_ + f * h * .12, ly_ + h * .03, max(.5, h * .006), (200, 170, 110))
     elif kind == "pillow":
         # rule (night): a pillow swung overhead + a few feathers drifting around it
         px_, py_ = hx + f * h * .03, hy - h * .06
@@ -1020,8 +1045,9 @@ def draw_person(cv, ctx, inst):
     stoop = h * .03 * f if age == "old" else 0
 
     pose = "sitting" if in_chair else inst.pose
-    if R.get("arms") == "up" and pose in (None, "standing"):
-        pose = "arms_up"
+    dancing_ = pose == "dancing" and _night_on("pdance") and not getattr(inst, "reach", None)
+    if (R.get("arms") == "up" and pose in (None, "standing")) or dancing_:
+        pose = "arms_up"   # night: a dancing person raises both arms in an arch (it stood still)
     stool = bool(getattr(inst, "stool", False)) and pose == "sitting" and _night_on("table")
     seated_on = pose == "sitting" and ((bound is not None and inst.rel == "on") or stool)
     astride = seated_on and bc in ("horse", "camel", "elephant", "donkey", "pony", "bicycle", "motorcycle", "snowmobile", "scooter")
@@ -1173,6 +1199,10 @@ def draw_person(cv, ctx, inst):
                 # rule: walking = scissor legs; the near leg steps forward, the far leg pushes off behind
                 foot = (x + f * h * .1, y - h * .035) if front else (x - f * h * .085, y - h * .045)
                 knee = _knee(hip, foot, l1, l2, f)
+            elif dancing_ and front:
+                # rule (night): the dancing near leg points forward and up on its toe
+                foot = (x + f * h * .15, y - h * .11)
+                knee = _knee(hip, foot, l1, l2, f)
             else:
                 foot = (x + s * h * .05 + (f * h * .012 if front else 0), y - h * .035)
                 knee = _knee(hip, foot, l1, l2, f)
@@ -1303,8 +1333,14 @@ def draw_person(cv, ctx, inst):
             return f * .45, f * 1.25
         if front and hand_item == "rod":
             return f * .5, f * 1.6
+        if not front and getattr(inst, "dance_up", False):
+            return -f * 2.5, -f * 2.9   # a partner dance: the far arm flung up
         if front and hand_item == "pillow":
             return f * 2.6, f * 2.9   # swung up overhead
+        if front and hand_item == "bubbles":
+            return f * .35, f * 2.6   # the wand at the lips
+        if front and hand_item == "lasso":
+            return f * 2.7, f * 3.0
         # rule: relaxed arms hang slightly away from the body, elbows soft, hands a little forward
         if big:
             return s * .04 - f * .03, s * .0 + f * .16   # close up: arms rest nearer the body

@@ -129,6 +129,10 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
             kind = "rod"
         elif t == "pillow" and i + 1 < len(toks) and toks[i + 1] in ("fight", "fights", "fighting"):
             kind = "pillow"
+        elif t in ("blowing", "blows", "blow") and any(w in ("bubbles", "bubble") for w in toks[i + 1:i + 4]):
+            kind = "bubbles"
+        elif t in ("lasso", "lassoing", "lassos", "lariat"):
+            kind = "lasso"
         elif t in ("delivering", "delivers", "deliver", "carrying", "bringing") and any(w in MAIL_WORDS for w in toks[i + 1:i + 3]):
             kind = "mail"
         elif t in MAIL_ROLES:
@@ -139,6 +143,9 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
         if not prv:
             continue
         k = max(prv, key=lambda k: pos[k])
+        if kind in ("lasso", "bubbles", "rod"):   # tools people use: the nearest PERSON before (not the horse)
+            pp = [j for j in prv if ents[j]["concept"] == "person"]
+            k = max(pp, key=lambda j: pos[j]) if pp else k
         e = ents[k]
         at = e.setdefault("attrs", {})
         person = e["concept"] == "person"
@@ -158,6 +165,16 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
                 for x_, o_ in ((a_, b_), (b_, a_)):
                     ents[x_]["attrs"]["inter"] = {"kind": "argue", "with": o_, "lead": x_ == a_}
             trace.append("characters: pillow fight (%d people)" % len(ppl))
+            continue
+        if kind in ("bubbles", "lasso"):
+            if person:
+                at["prop"] = kind
+                for j, e2 in enumerate(ents):   # the named lasso / bubbles are the drawn prop (a lasso was a grey box)
+                    if j != k and (e2.get("word") or e2["concept"]).split()[-1:] in (["lasso"], ["lariat"], ["bubbles"], ["bubble"]):
+                        e2["worn_on"] = k
+                        scene["relations"] = [(a_, r_, b_) for a_, r_, b_ in scene["relations"] if j not in (a_, b_)]
+                        scene["relations"].append((k, "wearing", j))
+            trace.append("characters: %s %s (activity prop)" % (e["concept"], kind))
             continue
         if kind == "rod":
             # "a boy and his grandfather fishing": every person of the and-group fishes
@@ -1168,6 +1185,10 @@ def _stage_pairs(scene, insts, W, H, trace):
             right.d, right.y = d * .995, ga + .5
             left.dance, right.dance = (right, -1), (left, 1)
             left.facing, right.facing = "right", "left"
+            for it_ in (left, right):
+                if it_.concept == "person":   # people: the near hands meet between them, the far arm flung up
+                    it_.reach = {"front": (cx, ga - it_.h * .6)}
+                    it_.dance_up = True
             trace.append("characters: %s and %s dance together" % (left.concept, right.concept))
         elif kind == "table":
             tk = (a.attrs or {}).get("inter", {}).get("table")

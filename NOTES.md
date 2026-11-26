@@ -509,3 +509,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - Sheet: out/night/characters/r11/pairs_px.png
 - r11b: "walking her dog on a leash": the leash noun is absorbed by the walker (it became a box the dog stood on, the
   woman stood on the dog - critic gc5); relations on / above / in between walker and dog are dropped.
+## night characters round 12: dancing people, bubbles, lassos
+- people.py (knob pdance=0): a dancing person raises both arms in an arch and points the near foot (it stood still);
+  a dancing couple (characters stage) holds near hands between them with the far arms flung up.
+- hand items (props): blowing bubbles = a wand at the lips + a drift of thin cyan / pink soap rings with a white glint
+  (a filled translucent disc posterised into grey lumps); lasso / lariat = a rope loop twirled overhead, line to the
+  hand. Tools go to the nearest PERSON before the word (the cowboy, not his horse); the named lasso / bubbles noun is
+  absorbed (the lasso was a grey box).
