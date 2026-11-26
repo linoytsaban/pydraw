@@ -472,3 +472,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 5d) world.vnoise in C (wvc=0 off): same arithmetic (no fast-math, no FMA contraction), bit-identical images
   on the 12-prompt bench; vnoise 3x faster, but that is only ~0.3-0.4 s of an outdoor render (bench sum 58.9 -> 58.5 s,
   within noise).
+## night wave (render3d) round 6a: named rooms are rooms in 3D (indoor2)
+- places the pixel renderer furnishes (throne room, library, classroom, cafe, restaurant, supermarket, garage) were
+  in world.NO_WORLD but not in plot3d's indoor list: 3D drew an empty field under a sky. Now they are rooms (back
+  wall, furniture along it, rug, window, paintings, studio-style light); interior.py had furniture for library /
+  classroom / cafe / restaurant already. Added: throne room (stone block walls, red carpet runner with gold edges,
+  pillars / banner / torch when there is room), library (dark wood panelling), supermarket / garage shelves.
+- sheet: out/night/render3d/rooms_ab_sheet.png (6 prompts, before | after). knob indoor2=0.

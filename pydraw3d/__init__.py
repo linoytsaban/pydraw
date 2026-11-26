@@ -50,6 +50,7 @@ def _extend(parts, extra):
     return parts
 
 
+INDOOR2 = ("throne room", "library", "classroom", "cafe", "restaurant", "supermarket", "garage")
 _HYBRID = [True]   # night wave: knob hybrid=0 = a scene with any untraceable object runs fully in numpy (as before)
 
 
@@ -758,7 +759,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         # rule: a director of photography picks the shot, composes by search and places the key light (pydraw3d/camera.py)
         from . import camera as _camera
         camd = _camera.direct(text, scene, objs, place, tod, upm, R, seed, trace)
-    indoor = place in ("studio", "table", "room", "kitchen", "bedroom", "bathroom", "office") and KX.get("wall", "1") == "1"
+    # night wave rule (indoor2=0 off): the named rooms the pixel renderer furnishes (throne room, library, classroom,
+    # cafe, restaurant, supermarket, garage) are rooms in 3D too (they were an empty field with a sky)
+    _rooms = ("room", "kitchen", "bedroom", "bathroom", "office") + (INDOOR2 if KX.get("indoor2", "1") == "1" else ())
+    indoor = place in ("studio", "table") + _rooms and KX.get("wall", "1") == "1"
     wall_z = None
     if indoor:
         zs = [o.base[2] + o.scale * .6 for o in objs] or [cam * 3]
@@ -812,7 +816,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     sx = program.get("sun_x", sx)
     L = np.array([sx, program.get("sun_y", .55) if tod == "day" else .18, -.45])
     L /= np.linalg.norm(L)
-    studio = place in ("studio", "table") or place in ("room", "kitchen", "bedroom", "bathroom", "office")
+    studio = place in ("studio", "table") or place in _rooms
     if studio:
         back = rng.choice(BACKDROPS)
         if place == "table":

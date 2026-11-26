@@ -18,6 +18,10 @@ ROOM_FURNITURE = {
     "bathroom": [("potted plant", .8, .35)],
     "restaurant": [("potted plant", 1.2, .35), ("floor lamp", 1.6, .3)],
     "cafe": [("potted plant", 1.1, .35), ("bookshelf", 1.7, .2)],
+    # night wave: the other rooms 3D now furnishes (family models where there is no hand model)
+    "throne room": [("pillar", 2.6, .25), ("banner", 2.0, .1), ("pillar", 2.6, .25), ("torch", 1.7, .15)],
+    "supermarket": [("shelf", 1.8, .2), ("shelf", 1.8, .2)],
+    "garage": [("shelf", 1.8, .2), ("toolbox", .6, .3)],
 }
 SKIP_WORDS = {"bookshelf": {"bookshelf", "bookcase", "shelf", "book", "books"},
               "floor lamp": {"lamp", "floor lamp", "light", "lantern", "candle"},
@@ -55,6 +59,7 @@ class Interior:
         self.rug_style = rng.randint(3)
         self.wallpaper = rng.rand() < .4
         kind = scene.get("place") if scene.get("place") in ROOM_FURNITURE else "room"
+        self.kind = kind
         self.objs = []
         placed = []
         for name, h, dwall in ROOM_FURNITURE[kind]:
@@ -145,7 +150,28 @@ class Interior:
                     c = lin((180, 150, 100)) * (.8 + .25 * (np.sin(rr * 60) > 0))[:, None]
                 a_[inside] = c * wool
         wm = wallm & ~win & ~frame
-        if self.wallpaper and wm.any():
+        if self.kind == "throne room" and wm.any():
+            # night wave rule: a throne room has dressed stone walls (offset blocks, pale mortar, a little soot) and
+            # a red carpet runs from the camera to the subjects (gold edges)
+            xx, yy = q[wm, 0] / m, q[wm, 1] / m
+            row = np.floor(yy / .32)
+            u = (xx + (row % 2) * .3) / .6
+            mort = (np.abs(yy / .32 - np.round(yy / .32)) < .05) | (np.abs(u - np.round(u)) < .03)
+            blk = (.78 + .22 * vnoise(np.floor(u) * 3.1, row * 2.7, self.seed + 9))[:, None]
+            a_[wm] = np.where(mort[:, None], lin((150, 145, 135)), lin((122, 118, 112)) * blk)
+        elif self.kind == "library" and wm.any():
+            # a library's walls are dark wood panelling
+            xx, yy = q[wm, 0] / m, q[wm, 1] / m
+            seam = np.abs((xx / .45) - np.round(xx / .45)) < .02
+            grain = (.85 + .2 * vnoise(xx * 30, yy * 2, self.seed + 4))[:, None]
+            a_[wm] = np.where(seam[:, None], lin((60, 38, 24)), lin((112, 70, 42)) * grain)
+        if self.kind == "throne room" and self.rug is not None:
+            cx, cz, rx, rz = self.rug
+            run = floorm & (np.abs(q[:, 0] - cx) < .45 * m) & (q[:, 2] < cz + rz)
+            if run.any():
+                edge = np.abs(np.abs(q[run, 0] - cx) - .4 * m) < .03 * m
+                a_[run] = np.where(edge[:, None], lin((210, 170, 60)), lin((150, 22, 30)) * (.9 + .15 * vnoise(q[run, 0] / m * 40, q[run, 2] / m * 40, self.seed))[:, None])
+        if self.wallpaper and wm.any() and self.kind not in ("throne room", "library"):
             # rule: some rooms have wallpaper: soft vertical stripes with a faint damask
             xx = q[wm, 0] / m
             st = (np.sin(xx * 2 * math.pi / .18) > .3) * .06
