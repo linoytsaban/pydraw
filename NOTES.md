@@ -535,3 +535,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 8b) whale model rebuilt as one smooth tapered body along the arc (the ellipsoid chain looked lumpy and
   worse than the family whale in "a giant whale swimming through the clouds"), pale belly band visible, no built-in
   draft (whales also swim through skies). out/night/render3d/whale_sky_after.png
+- (round 8c) critic3: open sea also for an animal swimming / diving / floating (or "open ocean") in the ocean / sea
+  ("a turtle swimming in the open ocean" was a turtle on grass by a lake).
+- NOTE on A/B hygiene: the scratchpad is shared between agents; my d9e8909 snapshot there was overwritten at 01:49.
+  A/Bs from then on with "base" are invalid; the broad A/B was re-run against the read-only snapshot
+  out/night/render3d/base_d9e8909 (head snapshots used for the r7 sheets were checked: unmodified).
+- (round 8d) critic3 parity items: a snowman / igloo / sled brings winter to the world ("a snowman in a quiet village"
+  was green grass); bare "the sea" / "the ocean" -> open sea (was a pool between two dunes); cozylamp=1: a cozy room at
+  night always gets the warm off-screen practical light (+45% power), even with a small lamp / fire in the scene.

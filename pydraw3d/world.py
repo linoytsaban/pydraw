@@ -331,17 +331,22 @@ def pick_biome(scene, text):
     b = _pick_biome(scene, text)
     import re as _re
     low_ = " " + _re.sub(r"[^a-z ]", " ", text.lower()) + " "
-    if b in ("beach", "lake", None) and any(" %s " % w in low_ for w in OPEN_SEA):
+    if b in ("beach", "lake", None) and any(" %s " % w in low_ for w in OPEN_SEA + ("open ocean",)):
         # night wave rule (knob opensea via snowbiome switch): "a whale jumping out of the ocean", "a ship at sea":
         # nothing in the prompt stands on land -> open water to the horizon (was a sandy beach with dunes)
         from pydraw.registry import CONCEPTS
         ents = scene.get("entities", [])
+        if not ents and _re.search(r"^\W*(the|a|an)? ?(sea|ocean|open sea|open ocean)\W*$", text.lower()):
+            return "opensea"   # a bare "the sea" / "the ocean": the sea itself is the subject
         if ents and all(CONCEPTS.get(e["concept"], {}).get("setting") in ("water", "underwater", "sky")
-                        or CONCEPTS.get(e["concept"], {}).get("flying") for e in ents):
+                        or CONCEPTS.get(e["concept"], {}).get("flying")
+                        or (e.get("pose") in ("swimming", "diving", "floating") or " open " in low_) and CONCEPTS.get(e["concept"], {}).get("animal")
+                        for e in ents):
             return "opensea"
     import re
     low = " " + re.sub(r"[^a-z ]", " ", text.lower()) + " "
-    if b in WINTER and (scene.get("place") in ("snow", "arctic") or scene.get("season") == "winter"
+    snowy_subject = any(e.get("concept") in ("snowman", "igloo", "sled", "sleigh", "snowflake") for e in scene.get("entities", []))
+    if b in WINTER and (scene.get("place") in ("snow", "arctic") or scene.get("season") == "winter" or snowy_subject
                         or any(" %s " % w in low for w in ("snowy", "snow covered", "snowcovered", "winter", "wintry", "frosty"))):
         # night wave rule (knob via PYDRAW3D_EXP snowbiome=0 in make_world): "a snowy forest" was a green summer
         # forest (the word 'forest' picked the biome and the parser's place=snow was ignored)

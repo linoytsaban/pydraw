@@ -864,12 +864,15 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             tobj = max([float(S.length(o.center[None, :] - O[None, :])[0]) + o.radius for o in objs] or [cam]) * 1.2
 
     lights = _light.find_lights(objs) if LIGHT and tod in ("night", "sunset") and KX.get("plights", "1") == "1" else []
-    if LIGHT and studio and tod == "night" and not lights and KX.get("plights", "1") == "1":
+    _cozy = (scene.get("mood") or {}).get("glow", 0) > .5 and KX.get("cozylamp", "1") == "1"
+    if LIGHT and studio and tod == "night" and (not lights or _cozy) and KX.get("plights", "1") == "1":
+        # (night wave, cozylamp=0 off: a COZY room at night always gets the warm practical, even when a small lamp
+        # or fire is in the scene - "a cozy library" was nearly black)
         # rule: a room at night with no lamp in the prompt still has one, off-screen up and to the side (warm practical)
         zc_ = float(np.median([o.base[2] for o in objs])) if objs else 3 * cam
         sc_ = float(np.median([o.scale for o in objs])) if objs else cam
         lights = [(np.array([-L[0] / abs(L[0]) * 1.2 * sc_, 2.2 * sc_, zc_ - 1.0 * sc_]), lin((255, 200, 140)) / lin((255, 200, 140)).max(),
-                   2.2 * sc_ ** 2, -99, .3 * sc_)]
+                   (3.2 if _cozy else 2.2) * sc_ ** 2, -99, .3 * sc_)] + list(lights)
     lgain = float(KX.get("lgain", .7)) * (1.0 if tod == "night" else .35)
     if lights:
         trace.append("3d: %d emissive point light(s) from %s" % (len(lights), ", ".join(sorted({objs[l[3]].name if l[3] >= 0 else "off-screen lamp" for l in lights}))))
