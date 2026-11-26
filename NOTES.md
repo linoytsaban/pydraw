@@ -2002,3 +2002,5 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
   had gone dark inside after r4. Tried lifting flame pixels toward white: flames lost their orange/yellow layers, dropped.
 - shining armour base colour: belongs to figures (people.py armour colour); my gloss adds the streak once it is grey metal.
 - sheet r6/fire_pots.png (master | r6: fireplace, copper pots, campfire).
+| c7f5660 (integ6: world d22806c, form e454690, director 4e8056d, figures 44e6d08) | 11-26 17:20 | pixel | 2.65 | 3.02 | 2.75 | 2.70 | 2.75 | 3.02 | 2.67 | 2.79 |
+| c7f5660 | 11-26 17:20 | 3D | 3.17 | 3.25 | 2.58 | 2.40 | 2.17 | 3.00 | 2.58 | 2.74 |
