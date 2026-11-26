@@ -551,6 +551,25 @@ def _firefly_hint(scene, text, trace):
         trace.append("mood: fireflies -> a swarm of lights, not beetle objects")
 
 
+def _sunset_hint(scene, text, trace):
+    """rule (night pixel2, setsun): "the setting sun / the rising sun / a sunset glow" means a low sun: sunset time
+    unless the prompt names another time ("a couple against the setting sun" was drawn at noon)"""
+    from .pixelcraft import on
+    if not on("setsun") or not on("atmos") or scene.get("time") == "sunset":
+        return
+    low = text.lower()
+    if not re.search(r"\b(setting|sinking|rising) sun\b", low):
+        return
+    toks = set(re.findall(r"[a-z]+", low))
+    from .understanding import SETTINGS
+    if any(SETTINGS.get(t, (None,))[0] == "time" for t in toks - {"sun", "setting", "rising", "sinking"}):
+        return
+    scene["time"] = "sunset"
+    if "rising sun" in low:
+        scene["_dawn"] = True
+    trace.append("mood: a setting / rising sun -> low sun")
+
+
 CANDLE_WORDS = {"candlelight", "candlelit", "lamplight", "lamplit"}
 
 
@@ -617,6 +636,7 @@ def apply(scene, text, trace, renderer="pixel"):
     and store the grade recipe in scene['mood'] for the renderers' finishing passes. Returns the recipe or None."""
     import os
     _night_hint(scene, text, trace)
+    _sunset_hint(scene, text, trace)
     _candle_hint(scene, text, trace)
     _firefly_hint(scene, text, trace)
     _burn_hint(scene, text, trace)

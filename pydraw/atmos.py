@@ -162,6 +162,44 @@ def cast_shadows(A, I, cv, ctx, scene, trace, water):
     return n
 
 
+def silhouettes(A, I, cv, ctx, scene, trace):
+    """rule (night pixel2, silhouette): "silhouetted / backlit / against the sunset" = every thing on the ground is a
+    flat dark shape in the sky's deepest colour (two close tones so its form still reads), with a 1 px warm rim on the
+    side of the light; the ground darkens toward the viewer"""
+    from .scenes import sky_colors
+    H, W = I.shape
+    top, hor = sky_colors(scene)
+    dark = np.array(top, float) * .32 + np.array([6, 4, 14.])
+    dark2 = dark * 1.25 + 4
+    sx = ctx.sun[0] if getattr(ctx, "sun", None) else W / 2
+    rim = np.array(hor, float) * .7 + np.array([255, 200, 120.]) * .3
+    ob = I > 0
+    idc = getattr(cv, "id_concept", None) or {}
+    for k, c in idc.items():
+        if c in MOONS or c in ("sun", "cloud", "star", "stars", "planet", "rainbow", "aurora", "comet", "shooting star"):
+            ob &= I != k   # lights and the sky's own things are not silhouettes
+    if not ob.any():
+        return
+    lum = A @ np.array([.3, .59, .11])
+    A[ob] = np.where((lum[ob] > np.median(lum[ob]))[:, None], dark2, dark)
+    # rim: object pixels whose neighbour toward the light is background
+    side = 1 if sx > W / 2 else -1
+    edge = np.zeros_like(ob)
+    if side > 0:
+        edge[:, :-1] = ob[:, :-1] & ~ob[:, 1:]
+    else:
+        edge[:, 1:] = ob[:, 1:] & ~ob[:, :-1]
+    edge[1:] |= ob[1:] & ~ob[:-1]
+    A[edge] = rim
+    # the ground near the viewer sinks into shadow too
+    y0 = int(ctx.y0)
+    for y in range(y0 + 1, H):
+        t = (y - y0) / max(1.0, H - y0)
+        row = I[y] == 0
+        A[y, row] = A[y, row] * (1 - .55 * t) + dark * .55 * t
+    trace.append("atmos: silhouettes against the light")
+
+
 def neon_signs(A, I, cv, ctx, scene, trace, rng):
     """rule (night pixel2, neonsigns): a neon / cyberpunk street at night hangs glowing tube signs on its facades -
     a bright outline box or vertical blade with abstract glyph strokes inside, a two-step halo of its colour on the
@@ -1500,6 +1538,11 @@ def pre(cv, ctx, scene, rng, trace):
     if not indoor and on("neonsigns") and (night or dusk) and toks(scene) & {"neon", "cyberpunk", "synthwave", "vaporwave"} \
             and scene["place"] in PAVED | {"city", "town", "village"}:
         neon_signs(A, I, cv, ctx, scene, trace, rng)
+    if not indoor and on("silhouette") and scene["time"] in ("sunset", "night") and (
+            toks(scene) & {"silhouette", "silhouettes", "silhouetted", "backlit"}
+            or re.search(r"\bagainst (a|the) (sunset|sunrise|setting sun|rising sun|moon|full moon|glowing sky|evening sky)",
+                         (scene.get("text") or "").lower())):
+        silhouettes(A, I, cv, ctx, scene, trace)
     if on("glowing"):
         glowing(A, I, cv, ctx, scene, trace, indoor)
     if not indoor and on("fireflies") and toks(scene) & {"firefly", "fireflies"} and scene["time"] in ("night", "sunset"):

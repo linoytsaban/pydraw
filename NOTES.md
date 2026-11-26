@@ -540,3 +540,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   signs on the facades (outline box or vertical blade with abstract glyph strokes, dark backing, two-step halo of
   its colour, stamped tube pixels) and broken coloured ripple dashes of each in the road (critic2: "a neon sign
   glowing on a rainy street at night" had no sign). Sheet s_ne.png.
+## night pixel2 round 8: silhouettes, low suns
+- silhouette (atmos.silhouettes): "silhouetted / silhouette / backlit / against the sunset, setting sun, full moon..."
+  at sunset or night = things on the ground become flat dark shapes in the sky's deepest colour (two close tones),
+  a 1 px warm rim toward the light, the near ground sinking into shadow; moons, suns, clouds stay lights.
+- setsun (mood._sunset_hint): "the setting / sinking / rising sun" = a low sun (sunset time; rising = dawn) unless
+  another time is named ("a couple holding hands against the setting sun" was noon).
+- sheet: g_si.png.
