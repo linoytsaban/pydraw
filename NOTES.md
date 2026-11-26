@@ -427,3 +427,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - open-vocab "blob" nouns that WordNet calls a line or mesh (rope, cord, string, clothesline, thread, nets) are not
   drawn instead of a fridge-sized box (critic L26; knob strands). Other blob nouns (abacus, chandelier) stay.
 - sheet: /home/ubuntu/pydraw/out/night/language/r4/sheet_px.png
+## night wave, lane "language", round 5 (fresh dev4: 86.3 -> 90.4%)
+- "in the fork of a tree", "at the top of a hill", "on the edge of a cliff": the word before "of" is a spot on the
+  thing, not a second object (the fork was a dinner fork; knob partof). Not for branch / window / roof (real things).
+- "a wolf howling with its pack / herd / family" = 4 of them (knob quantity); a table verb + a thing ("a snail racing a
+  tortoise") links subject -> object (single subject only; knob transitive); "walking a dog" is not "on" the dog.
+- trade-off logged: dropping blob strands (round 4) loses "a cat on a coil of rope" / "mending nets" on the held-out
+  meter (-1.3 pts); a coil / net model would be the real fix (physics rods could drop a rope coil).

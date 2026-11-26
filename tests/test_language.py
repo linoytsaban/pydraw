@@ -95,3 +95,11 @@ def test_round4_old_pier_strands():
     assert parse("a fisherman on a pier", [])["place"] == "water"
     assert [e["concept"] for e in ents("two dogs playing tug of war with a rope")] == ["dog"]
     assert [e["concept"] for e in ents("an abacus on a desk")] == ["abacus"]
+
+
+def test_round5_partof_pack_transitive():
+    assert [e["concept"] for e in ents("a koala asleep in the fork of a eucalyptus tree")] == ["koala", "tree"]
+    assert ents("a wolf howling with its pack under a full moon")[0]["count"] == 4
+    s = parse("a snail racing a tortoise", [])
+    assert (0, "toward", 1) in s["relations"]
+    assert parse("two people walking a dog on a city street", [])["relations"] == []

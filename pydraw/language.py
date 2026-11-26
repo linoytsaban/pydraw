@@ -177,6 +177,15 @@ def _phrases(toks, trace):
             trace.append("language: '%s' is a verb here -> next to" % toks[i])
             i += 1
             continue
+        if toks[i] in PART_OF and i + 2 < n and toks[i + 1] == "of" and toks[i + 2] in ("a", "an", "the", "this", "that", "its",
+                                                                                      "his", "her", "their", "some") \
+                and out and out[-1] in ("the", "a", "an") and on("partof"):
+            # rule: "in the fork of a tree", "at the top of a hill", "on the edge of a cliff": the place is the tree / hill;
+            # the word before "of" is a spot on it, not a second thing (the fork became a dinner fork)
+            out.pop()
+            trace.append("language: 'the %s of' -> a spot on the next thing" % toks[i])
+            i += 2
+            continue
         if toks[i] in ("flock", "herd") and not (i + 1 < n and toks[i + 1] == "of") and on("quantity"):
             # rule: a bare "flock" / "herd" ("a shepherd with his flock") names its usual animals
             if out and out[-1] in ("a", "an", "the", "his", "her", "their", "its"):
@@ -266,6 +275,9 @@ def _phrases(toks, trace):
     return out
 
 
+PART_OF = {"fork", "top", "edge", "side", "foot", "base", "corner", "middle", "center", "centre", "end", "tip", "bottom",
+           "crown", "rim", "brink", "shore", "bank", "banks", "surface", "peak", "summit",
+           "heart", "depths", "outskirts", "entrance", "doorway"}
 PREP_DET = {"on", "in", "at", "over", "under", "above", "a", "an", "the", "into", "onto", "across", "around", "beside",
             "behind", "near", "along", "through", "from", "toward", "towards"}
 
@@ -858,7 +870,7 @@ def _transitive(scene, toks, pos, i, k, trace):
     if any({a, b} == {k, o} for a, _, b in scene["relations"]):
         return
     lem = (verb_of(toks[i]) or (None, None, toks[i]))[2]
-    if lem in ("cross", "climb", "traverse", "walk", "scale", "mount", "ride"):
+    if lem in ("cross", "climb", "traverse", "scale"):
         rel = "on"   # rule: "geese crossing a bridge" are on it
     elif scene["entities"][k].get("count", 1) > 1:
         return       # rule: several subjects facing one thing made layout clone the thing (critic: a second bridge)
@@ -877,6 +889,20 @@ def _verbs(scene, toks, pos, trace):
         return
     used = set()
     for i, t in enumerate(toks):
+        if t in VERBS and t.endswith("ing") and i + 1 < len(toks) and toks[i + 1] in ("a", "an", "the", "his", "her", "its", "their") \
+                and on("transitive"):
+            # rule: "a snail racing a tortoise": a table verb with a thing after it links subject -> object too
+            prv = [kk for kk in anim if pos[kk] is not None and pos[kk] < i and i - pos[kk] <= 3]
+            if prv:
+                _transitive(scene, toks, pos, i, prv[-1], trace)
+        if t in ("pack", "herd", "flock", "family", "friends", "siblings", "litter") and i > 0 \
+                and toks[i - 1] in ("its", "his", "her", "their") and on("quantity"):
+            # rule: "a wolf howling with its pack": more of the same kind
+            prv = [kk for kk in anim if pos[kk] is not None and pos[kk] < i]
+            if prv and ents[prv[-1]].get("count", 1) < 3:
+                ents[prv[-1]]["count"] = 4
+                trace.append("language: 'with %s %s' -> %d %s" % (toks[i - 1], t, 4, ents[prv[-1]]["concept"]))
+                used.add(t)
         if t not in VERBS and i > 0 and i + 1 < len(toks) and toks[i + 1] in PREP_DET and _nounish(toks[i - 1]) \
                 and (not _stable_noun(t) or _gerund(t, toks[i - 1]) in VERBS
                      or (_animate_word(toks[i - 1]) and verb_of(_gerund(t, toks[i - 1]) or "") is not None)):
