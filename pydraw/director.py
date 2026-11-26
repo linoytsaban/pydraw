@@ -395,6 +395,10 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
         # rule: a creature under / by a big thing (a girl reading under an oak) - the camera frames the creature, the
         # tree's crown may leave the top of the frame (the creature was a 30 px figure under a full-frame tree)
         k = min(H * .5 / subj.h, 2.0)
+        # keep at least ~2/3 of the crown in the frame (a bare trunk is not a tree)
+        crown_top = r.y - r.h
+        if gy1 - crown_top > 1:
+            k = min(k, gy1 / max(1.0, (gy1 - crown_top) - .3 * r.h))
         if k > 1.05:
             for it in g:
                 _xf(it, k, subj.x, gy1)
