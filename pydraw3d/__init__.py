@@ -1214,10 +1214,66 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
 
         return col, idmap, tmap, cmap
 
+    zoom = None
+    if camd is None and place == "table" and KX.get("tzoom", "1") == "1" and insts:
+        # night wave rule (tzoom=0 off): a tabletop still life is framed like a photograph: the camera zooms in (a
+        # window of the layout's view) until the group spans ~72% of the width, the group's base low in the frame
+        # (a row of apples was a thin strip along the bottom of an empty wall)
+        subj = [o for o in objs if o.inst is not None and not getattr(o, "dressing", False)]
+        free = [o for o in subj if getattr(o.inst, "bound", None) is None]
+        if len(free) >= 2 and len(free) == len(subj) and KX.get("tpack", "1") == "1":
+            # rule (still life, tpack=0 off): the things stand close together (gap ~ a fifth of their width); three
+            # stagger the middle one back, four or more form two rows (a cluster, not a parade across the table)
+            free.sort(key=lambda o: o.base[0])
+            for o in free:
+                if not hasattr(o, "pbox"):
+                    _accel.compute_bounds(o)
+            ws = [(.5 * float(o.box[1][0] - o.box[0][0]) * o.scale if getattr(o, "box", None) is not None else .5 * o.radius) for o in free]
+            gap = .18 * float(np.mean(ws))
+            xc = float(np.mean([o.base[0] for o in free]))
+            # four or more: two staggered rows (the back row sits in the front row's gaps)
+            rows = [list(range(len(free)))] if len(free) < 4 else [list(range(0, len(free), 2)), list(range(1, len(free), 2))]
+            for r_, idx in enumerate(rows):
+                tot = sum(2 * ws[j] for j in idx) + gap * (len(idx) - 1)
+                x_ = xc - tot / 2 + (.5 * (2 * float(np.mean(ws)) + gap) if r_ == 1 else 0.0) * (1 if len(rows[0]) == len(idx) else 0)
+                for k_, j in enumerate(idx):
+                    o, w_ = free[j], ws[j]
+                    nb = o.base.copy()
+                    nb[0] = x_ + w_
+                    if len(rows) == 2:
+                        nb[2] = nb[2] + (2.2 * float(np.mean(ws)) if r_ == 1 else 0.0)
+                    elif len(free) == 3 and k_ == 1:
+                        nb[2] = nb[2] + .6 * float(np.mean(ws))
+                    o.center = o.center + (nb - o.base)
+                    o.base = nb
+                    x_ += 2 * w_ + gap
+            trace.append("3d: still life - %d things packed into a cluster" % len(free))
+        # the group's screen box in the layout camera (pinhole: x = R/2 + X f / Z, y = y0 - (Y - cam) f / Z)
+        px = []
+        for o in subj:
+            for dx in (-1, 1):
+                for yy in (o.base[1], o.base[1] + o.scale):
+                    Z_ = max(o.base[2] - .3 * o.radius, 1e-3)
+                    hw_ = .5 * float(o.box[1][0] - o.box[0][0]) * o.scale if getattr(o, "box", None) is not None else .6 * o.radius
+                    px.append((R / 2 + (o.base[0] + dx * hw_) * f / Z_, y0 - (yy - cam) * f / Z_))
+        px = np.array(px) if px else np.zeros((1, 2))
+        gx0, gx1 = px[:, 0].min(), px[:, 0].max()
+        gy0, gy1 = px[:, 1].min(), px[:, 1].max()
+        Wn = max((gx1 - gx0) / .76, (gy1 - gy0) / .55, R * .35)
+        if Wn < R * .97:
+            # (the window may reach below the layout frame: the camera just looks a little lower, more table in front)
+            wx0 = (gx0 + gx1) / 2 - Wn / 2
+            wy0 = gy1 - .8 * Wn
+            zoom = (wx0, wy0, Wn / R)
+            trace.append("3d: tabletop framing - zoom x%.2f on the group" % (R / Wn))
+        trace.append("3d: tabletop group box x %.0f-%.0f y %.0f-%.0f" % (gx0, gx1, gy0, gy1))
+
     def rays(xp, yp):
         if camd is not None:
             Dd = camd.rays(xp, yp, R)
             return Dd.astype(np.float32) if KX.get("f32", "1") == "1" else Dd
+        if zoom is not None:
+            xp, yp = zoom[0] + xp * zoom[2], zoom[1] + yp * zoom[2]
         Dd = np.stack([(xp - R / 2) / f, (y0 - yp) / f, np.ones_like(xp)], -1)
         Dd = Dd / S.length(Dd)[:, None]
         return Dd.astype(np.float32) if KX.get("f32", "1") == "1" else Dd

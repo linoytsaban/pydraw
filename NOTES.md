@@ -443,3 +443,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - cost +~10% on the 12-prompt bench (64.5 -> 70.9 s, same load); pixel change small (mean |diff| <= 2.4 levels).
   Sheet: out/night/render3d/shfit_table_sheet.png. A ring right at the pear's / lemon's base remains with exact
   evaluation too (accel=0): it comes from those models, not from the bounds.
+## night wave (render3d) round 4d: tabletop still lifes (tpack, tzoom)
+- tabletop scenes (place table, layout camera, no director): free-standing things pack into a cluster (gap ~ a fifth
+  of their width; 3 things stagger the middle one back; 4+ form two staggered rows), then the camera frames the
+  group (a window of the layout view sized so the group spans ~76% of the width, its base at 80% height; the window
+  may extend below the layout frame). Only when that zooms in (window < .97 frame).
+- before: "four green apples and a banana on a table" was a thin row of tiny fruit along the bottom of a blank wall.
+  Sheet: out/night/render3d/tzoom_ab_sheet.png (6 tabletop prompts; 2-3 object scenes mostly unchanged).
