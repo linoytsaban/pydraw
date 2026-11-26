@@ -793,3 +793,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   (huddled, family of five, two friends around a campfire) still collapse onto one spot.
 - Reviews (fresh held-out sets): pixel2 5bccd9e BETTER (skyramp neutral-to-better), characters2 514eb62 + bc05309 BETTER,
   render3d 9b77d01 BETTER (small), scene 83dc25d pending.
+
+## night 2026-11-26: critic shift 2, round 3 (agent critic2) + handoff
+- Integration 3 (master 8c34c7c + pixel2 000d382 + scene 83dc25d + render3d 677f259 + characters2 bc05309): 0/300 pixel, 0/40 3D crashes;
+  master 8c34c7c alone still has the flyer-over-host crash (3/300, fixed by scene 996ee44+).
+- Round 12 (prompts_r12.txt, weather / light / time-of-day, pixel vs 3D side by side: pair_r12_px_vs_3d.png).
+- Reviews: pixel2 r6 (volcano) BETTER, r7 (tall grass, graffiti tags) BETTER; scene 83dc25d mostly unchanged; render3d 677f259 + 3dbc304
+  neutral on my set. characters2's 3D pure-sky bug does not reproduce on integration 3.
+- Tools for the next critic: out/night/critic2/ab.sh (A/B render + pair from snapshot trees made with `git archive <sha> | tar -x`),
+  bench/critic_crash_sweep.py N seed pixel|3d. The worktree guard blocks compound git commands: run git one plain command at a time.
