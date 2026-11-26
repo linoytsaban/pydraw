@@ -523,3 +523,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 7e) FIX (my regression since r2c): rest=1 also moved simulated composites that sit "on" a host ("a pile of
   oranges in a wooden bowl": the pile dropped to the bowl's floor and its oranges poked out under the bowl). Sim
   composites place themselves; the rule now skips them (the flag on a pole is back beside its post as in master).
+## night wave (render3d) round 8a: broad check + the moon
+- broad A/B: 150 critic prompts (r1-r6) at 192 px, master d9e8909 vs my head: sheets of the 60+ changed frames in
+  out/night/render3d/broad_changed_{0..5}.png. Most changes are pixel-fallback frames that are 3D now (relief).
+  Where 3D is now weaker than the old pixel fallback: place=moon (3D had no moon - a meadow), "under the stars" /
+  shooting stars (pixel infers night; 3D stays day until pixel2's moonnight rule is merged), attic / "having tea"
+  rooms, flower shop. Moon fixed here; the rest routed on the board.
+- moon3d=1: on the moon the sky is black (stars, the Earth as a shaded blue / green / cloud disc away from the sun),
+  hard white sun, little ambient; grey regolith with craters (dark floors, bright rims, three sizes).
+  out/night/render3d/moon_after.png

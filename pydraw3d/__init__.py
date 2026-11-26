@@ -90,7 +90,8 @@ SKIES = {   # zenith, horizon, sun colour, sun intensity, ambient
 GROUNDS = {"field": ((95, 150, 60), (70, 120, 45)), "park": ((95, 150, 60), (70, 120, 45)), "farm": ((120, 150, 60), (90, 120, 45)),
            "mountains": ((100, 140, 70), (80, 110, 60)), "beach": ((225, 205, 160), (205, 185, 140)),
            "desert": ((225, 180, 120), (200, 150, 100)), "snow": ((240, 245, 252), (215, 225, 240)),
-           "street": ((95, 95, 100), (80, 80, 86)), "savanna": ((200, 170, 90), (170, 140, 70))}
+           "street": ((95, 95, 100), (80, 80, 86)), "savanna": ((200, 170, 90), (170, 140, 70)),
+           "moon": ((150, 150, 152), (112, 112, 116))}
 
 
 _STEPS = {}   # preview knobs (pydraw3d/search.py): fewer march / shadow steps
@@ -804,6 +805,12 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 trace.append("3d: %s worn on the front of %s" % (o.name, host[0].name))
 
     zen, hor, sunc, sun_i, amb = SKIES[tod]
+    moon3d = place == "moon" and KX.get("moon3d", "1") == "1"
+    if moon3d:
+        # night wave rule (moon3d=0 off): on the moon the sky is black at any hour (stars, the Earth hanging in it),
+        # the sun is hard and white, almost no ambient light; the ground is grey regolith with craters (it was a
+        # green meadow under a blue sky once a concept without a 3D model stopped sending the picture to pixel art)
+        zen, hor, sunc, sun_i, amb = (4, 5, 12), (10, 10, 18), (255, 252, 245), 3.2, .22
     zen, hor, sunc = lin(zen), lin(hor), lin(sunc)
     if LIGHT and tod == "night":
         sun_i, amb = .35, .2   # rule: moonlight is dimmer, so lamps, fires and windows carry the picture
@@ -886,7 +893,22 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             # rule: a few soft cumulus clouds high in the sky (fbm on the ray direction)
             cl = S.fbm(np.stack([D[:, 0] / np.maximum(up, .05) * 1.2, D[:, 2] / np.maximum(up, .05) * 1.2, np.zeros(len(D))], -1) * 1.5, 4, seed)
             cov = np.clip((cl - .52) * 4, 0, 1) * np.clip(up * 6, 0, 1)
-            if tod != "night":
+            if moon3d:
+                stars = (S.noise3(D * 300, seed) > .982) * np.clip(up * 6 + .2, 0, 1)
+                sky = sky + stars[:, None] * .7
+                # the Earth: a blue-white disc with cloud swirls, high on the side away from the sun
+                ed = np.array([-np.sign(L[0]) * .45, .42, 1.0])
+                ed /= np.linalg.norm(ed)
+                ca = D @ ed
+                er = np.sqrt(np.maximum(1 - ca * ca, 0))
+                disc = (ca > 0) & (er < .07)
+                if disc.any():
+                    cl_ = S.fbm(D[disc] * 40, 3, seed + 9) > .55
+                    land_ = S.fbm(D[disc] * 25, 3, seed + 11) > .58
+                    ec = np.where(cl_[:, None], lin((240, 245, 250)), np.where(land_[:, None], lin((90, 140, 80)), lin((40, 90, 190))))
+                    shade_ = np.clip(.25 + ((D[disc] - ed) @ L) * 12, .15, 1.2)[:, None]
+                    sky[disc] = ec * shade_ * 1.2
+            elif tod != "night":
                 cloud = hor * .4 + sunc * .9
                 sky = sky * (1 - cov[:, None] * .85) + cloud * cov[:, None] * .85
             else:
@@ -1044,6 +1066,20 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                     fine = S.noise3(q * 60 / max(upm, 1e-3), seed + 3)[:, None]
                     alb[g] = lin(c1) * (1 - m) + lin(c2) * m
                     alb[g] *= (0.85 + .3 * fine)
+                    if moon3d:
+                        # regolith: craters = dark floors with a bright rim (hashed cells, several sizes)
+                        gg = alb[g]
+                        for cs_, k_ in ((.9, 0), (.35, 1), (.15, 2)):
+                            cs = cs_ * upm
+                            ci = np.floor(q[:, [0, 2]] / cs).astype(np.int64)
+                            hsh = S._hash(ci[:, 0], ci[:, 1], np.zeros(len(ci), np.int64) + 21 + k_, seed)
+                            fr = q[:, [0, 2]] / cs - ci - .5
+                            rr = np.sqrt((fr ** 2).sum(-1))
+                            has = hsh > .6
+                            rad = .2 + .2 * S._hash(ci[:, 0], ci[:, 1], np.zeros(len(ci), np.int64) + 31 + k_, seed)
+                            gg = np.where((has & (rr < rad * .8))[:, None], gg * .72, gg)
+                            gg = np.where((has & (np.abs(rr - rad) < .06))[:, None], gg * 1.25, gg)
+                        alb[g] = gg
                     if place in ("field", "park", "farm", "mountains") and tod != "night" and KX.get("flowers", "1") == "1":
                         # rule: a meadow has scattered small flowers (hashed cells; a few colours)
                         cs = .06 * upm
