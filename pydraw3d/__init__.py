@@ -853,9 +853,11 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         sun_i, amb = 2.4, 1.1
         if tod == "night" and LIGHT:
             # rule: a room at night is dark: dim walls, faint cool moonlight; its lamps, candles and screens light it
-            back = back * .16
+            _cz = (scene.get("mood") or {}).get("glow", 0) > .5 and KX.get("cozylamp", "1") == "1"
+            # (night wave: a COZY room at night is lamp-lit, not dark: brighter warm walls, more ambient)
+            back = back * (.3 if _cz else .16) * (np.array([1.15, 1.0, .8]) if _cz else 1.0)
             hor, zen = back, back * .7
-            sunc, sun_i, amb = lin((150, 170, 225)), .35, .45
+            sunc, sun_i, amb = lin((150, 170, 225)), .35, (.75 if _cz else .45)
     rimk = float(KX.get("rim", "0"))
     if camd is not None:
         L, rimk = _camera.key_light(camd, tod, studio, trace)

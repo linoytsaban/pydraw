@@ -1215,3 +1215,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   aspect 2.3 (its flukes reached past the declared 2.0). Not solved: "a sea turtle gliding through the ocean" - the
   layout lifts the turtle into the sky ("gliding" = flying pose), so it hovers (language / layout).
   Sheet out/night/render3d/swim_ab_sheet.png
+- (round 9e) cozy rooms at night: walls x.3 (was x.16) with a warm tint and ambient .75 (cozylamp knob). Sheet
+  out/night/render3d/cozy_ab_sheet.png (cozy living room clearly warmer; the cabin kitchen is still dim - its giant
+  loaf is a scene/size issue, S62).
