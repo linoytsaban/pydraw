@@ -1868,6 +1868,17 @@ def sky_ramp(A, cv, trace):
     rows = np.nonzero(m.sum(1) > W * .2)[0]
     if len(rows) < 6:
         return A
+    F = np.ones((H, W))
+    vp = getattr(cv, "vig_params", None)
+    if vp and vp[0]:
+        # the mood's stepped vignette darkened rings of the sky: undo it here and put the same rings back on the bands
+        # (otherwise a ring arc showed where ramped and un-ramped sky pixels met)
+        k, e0, e1, e2 = vp
+        yy, xx = np.mgrid[0:H, 0:W].astype(float)
+        d = ((xx - W / 2) ** 2 + (yy - H / 2) ** 2) / ((W / 2) ** 2 * 2)
+        step = np.select([d < e0, d < e1, d < e2], [0, 1, 2], 3)
+        F = 1 - k * step / 3
+    P = P / F[..., None]
     med = np.array([np.median(P[y][m[y]], axis=0) for y in rows])
     # pixels still on the plain sky after weather / glow passes (rain streaks, stars, halos keep their own colour)
     mm = m.copy()
@@ -1884,7 +1895,7 @@ def sky_ramp(A, cv, trace):
     g = cols.mean(-1, keepdims=True)
     cols = np.clip(g + (cols - g) * 1.15, 0, 255)   # pixel-art skies are a touch more saturated than the gradient
     for i, y in enumerate(rows):
-        A[y][mm[y]] = np.round(cols[band[i]])
+        A[y][mm[y]] = np.round(cols[band[i]][None] * F[y][mm[y]][:, None])
     trace.append("atmos: sky = %d flat bands from its own gradient" % K)
     return A
 

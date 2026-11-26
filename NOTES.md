@@ -560,3 +560,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - nightroom (atmos.night_room, scenes.room records ctx.room_window): a room at night with no lamp / fire / candle is
   moonlit - walls and floor cool to blue-violet and the window lays a pale blue patch with its cross shadow on the
   floor (it was flat olive-grey); a TV / monitor / laptop / screen casts a cool blue glow. Sheet s_in.png.
+- skyramp + vignette: the mood's stepped vignette rings are divided out before the sky bands are built and put back
+  on them (a ring arc showed in the sky where ramped and un-ramped pixels met, "a boat stranded on a sandbar").
+- note: before-renders made between ~01:49 and 02:05 from scratchpad/base used a tree another agent had overwritten
+  (master 8c34c7c); held-out pairs s_held.png were re-rendered from a private e306063 copy.

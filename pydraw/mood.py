@@ -851,6 +851,7 @@ def grade_px(cv, scene, skip=(), y0=None):
         if scene.get("place") in _IN and _on("vigroom"):
             k = 0.0
         e0, e1, e2 = .38, .6, .8
+        cv.vig_params = (k, e0, e1, e2)   # night pixel2: atmos.sky_ramp re-applies the same rings to its sky bands
         for y in range(H):
             row = cv.px[y]
             for x in range(W):
