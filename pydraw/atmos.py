@@ -986,6 +986,24 @@ def night_room(A, I, cv, ctx, scene, trace):
         trace.append("atmos: %d screens glow blue" % n)
 
 
+def caustics(A, I, cv, ctx, scene, trace):
+    """rule (night pixel2, caustics): under water the sea floor is laced with bright caustic light - a net of thin
+    wavy lines (two crossing wave fields, where they meet), squashed by perspective, fading with depth"""
+    H, W = I.shape
+    y0 = ctx.y0
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    t = np.clip((yy - y0) / max(1.0, H - y0), 0, 1)
+    z = 1 / (t + .15)
+    X = (xx - W / 2) / W * z * 9
+    Z = z * 6
+    f1 = np.abs(np.sin(X + np.sin(Z * .9) * 1.3))
+    f2 = np.abs(np.sin(X * .7 - Z + np.sin(X * .6) * 1.1))
+    net = (np.minimum(f1, f2) < .12) & (I == 0) & (yy > y0 + 2)
+    a = .38 * (.4 + .6 * t)
+    A[net] = A[net] * (1 - a[net][:, None]) + np.array([235, 250, 255.]) * a[net][:, None]
+    trace.append("atmos: caustic light on the sea floor")
+
+
 def _sparkle(A, st, x, y, c, big, H, W):
     """a 4-point pixel sparkle: bright core, arms (stamped so the cleanup keeps it)"""
     pts = [(0, 0, 1.0)] + [(dx, dy, .75) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
@@ -1844,6 +1862,8 @@ def pre(cv, ctx, scene, rng, trace):
     if not indoor and on("beams") and (night or dusk or scene.get("weather") == "fog"):
         light_beams(A, I, cv, ctx, scene, trace, rng)
     tk = toks(scene)
+    if on("caustics") and scene["place"] == "underwater" and scene["time"] != "night":
+        caustics(A, I, cv, ctx, scene, trace)
     if on("magic") and tk & {"enchanted", "magical", "magic", "fairy", "fairies", "mystical", "fairytale", "spell",
                              "spells", "sparkling", "sparkles", "wand", "pixie", "pixies", "enchanting", "dreamy", "whimsical"}:
         magic_motes(A, I, cv, ctx, scene, trace, rng, tk)

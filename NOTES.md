@@ -578,3 +578,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - bats (atmos.bats): haunted / spooky / creepy / halloween / eerie at night or dusk = bat silhouettes, placed against
   the brightest sky first (moon, pale clouds) so they read.
 - sheet: s_r11.png (L = HEAD before this round).
+- caustics (atmos.caustics): under water by day the sea floor gets a net of thin bright caustic lines (two crossing
+  wave fields in perspective, fading with depth). Tried and dropped: a heat-mirage band for hot deserts (the dune row
+  sits on the horizon, so the mirror showed nothing). Sheet s_uw.png (L = caustics=0).
