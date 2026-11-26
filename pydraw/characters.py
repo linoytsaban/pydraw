@@ -699,6 +699,7 @@ def apply(scene, trace):
             if k is not None:
                 ents[k]["expression"] = ents[k].get("expression") or "happy"
                 ents[k].setdefault("expr_word", t)
+                ents[k]["body_emotion"] = True   # (integ5) shown by the whole body: no face close-up, mood camera stays
         if t in EXPR_WORDS:
             k = near(i)
             if k is not None and _night_on("body"):
@@ -1282,6 +1283,7 @@ def apply(scene, trace):
             trace.append("characters: %s stays a separate %s (its wearer has no character drawing)" % (e_["concept"], e_["concept"]))
     shown = [e for e in ents if e.get("worn_on") is None]
     if len(shown) == 1 and shown[0]["concept"] == "person" and shown[0]["count"] == 1 and shown[0].get("expression") \
+            and not shown[0].get("body_emotion") \
             and not scene.get("framing") and not scene.get("place") \
             and not [r_ for r_ in scene["relations"] if ents[r_[2]].get("worn_on") is None]:
         # rule: a lone person whose point is a face (an expression, now that worn things are absorbed) is a close-up

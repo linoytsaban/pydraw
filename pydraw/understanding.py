@@ -1628,6 +1628,7 @@ def parse(text, trace):
             del e[k]
     ents_ = scene["entities"]
     if len(ents_) == 1 and ents_[0]["concept"] == "person" and ents_[0]["count"] == 1 and ents_[0].get("expression") \
+            and not ents_[0].get("body_emotion") \
             and not scene.get("framing") and not scene.get("place") and not scene["relations"]:
         # rule: a lone person whose point is an emotion ("an angry man") is shown close up, or the face is a few pixels
         scene["framing"] = "close"
