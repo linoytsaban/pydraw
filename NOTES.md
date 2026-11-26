@@ -1207,3 +1207,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   maps the mountains world to snow (WINTER). Sheet out/night/render3d/mtn_ab_sheet.png (5 prompts vs d9e8909).
 - (round 9b) cityview=1: a street with nothing big in it puts the facade row 26 m back instead of 9 m ("a city" was one
   grey wall filling the frame; now buildings with sky above). Sheet out/night/render3d/city_ab_sheet.png
+- (round 9c) wxpost=1: rain / snow particles for outdoor scenes without a procedural world (streets): "a rainy city
+  street at night" and "a clown in the rain" had no rain in 3D. Same streak / flake look as world.post, dimmer at
+  night. Sheet out/night/render3d/wx_ab_sheet.png

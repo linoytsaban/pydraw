@@ -435,3 +435,33 @@ def beams(col, D, O, tm, objs, tod, trace, gain=1.0):
         col = col + A * .9 * np.exp(-(dl / (.06 * o.scale)) ** 2)[:, None] * warm
     trace.append("3d: lighthouse beams at %s" % tod)
     return col
+
+
+def weather_post(img, weather, seed=0, night=False):
+    """night wave rule (knob wxpost=0): rain / snow particles for outdoor scenes WITHOUT a procedural world (streets,
+    the moon...) - the world draws its own; streets in the rain had no rain at all. Same look as world.post."""
+    from PIL import Image, ImageDraw, ImageFilter
+    n = img.shape[0]
+    rng = np.random.RandomState(seed + 7)
+    if weather in ("rain", "storm"):
+        ov = Image.new("L", (n, n), 0)
+        dr = ImageDraw.Draw(ov)
+        ang = rng.uniform(-.25, .1)
+        for _ in range(int(n * 1.6)):
+            x, y = rng.uniform(-.1, 1.1) * n, rng.uniform(0, 1) * n
+            ln = rng.uniform(.02, .07) * n
+            dr.line([x, y, x + ang * ln, y + ln], fill=int(rng.uniform(40, 110) * (.7 if night else 1)), width=1)
+        a = np.asarray(ov.filter(ImageFilter.GaussianBlur(.6))).astype(float)[..., None] / 255
+        lum = img.mean(-1, keepdims=True)
+        img = img * .82 + lum * .18
+        img = img * (1 - a) + (.6 if night else .85) * a
+    elif weather == "snow":
+        ov = Image.new("L", (n, n), 0)
+        dr = ImageDraw.Draw(ov)
+        for _ in range(int(n * .9)):
+            x, y = rng.uniform(0, 1) * n, rng.uniform(0, 1) * n
+            r = rng.uniform(.6, 1.0) ** 6 * n * .008 + .6
+            dr.ellipse([x - r, y - r, x + r, y + r], fill=int(rng.uniform(150, 255)))
+        a = np.asarray(ov.filter(ImageFilter.GaussianBlur(.8))).astype(float)[..., None] / 255
+        img = img * (1 - a) + .97 * a
+    return img

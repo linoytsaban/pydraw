@@ -1464,6 +1464,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = _camera.finish(np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), tm.reshape(n, n), camd, place, tod, hor, seed, trace).reshape(-1, 3)
     if world is not None:
         out = world.post(np.clip(out, 0, 1).reshape(n, n, 3), tm.reshape(n, n), idm.reshape(n, n), None).reshape(-1, 3)
+    elif LIGHT and wall_z is None and scene.get("weather") in ("rain", "storm", "snow") and KX.get("wxpost", "1") == "1":
+        out = _light.weather_post(np.clip(out, 0, 1).reshape(n, n, 3), scene.get("weather"), seed, tod == "night").reshape(-1, 3)
+        trace.append("3d: %s particles (no world)" % scene.get("weather"))
     if KX.get("simfx", "1") == "1":
         # wave 12: smoke / steam puffs and lightning from the simulators (pydraw3d/sim/post.py)
         from .sim.post import post3d as _simpost
