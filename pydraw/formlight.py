@@ -30,10 +30,13 @@ _EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") 
 LUM = np.array([.3, .59, .11])
 
 
+OFF_BY_DEFAULT = {"fl_room"}   # critic5 16:03: the lamplit-room falloff read as a disc laid over the room
+
+
 def on(name="formlight"):
     if _EXP.get("craft", "1") == "0" or _EXP.get("formlight", "1") == "0":
         return False
-    return _EXP.get(name, "1") != "0"
+    return _EXP.get(name, "0" if name in OFF_BY_DEFAULT else "1") != "0"
 
 
 def knob(name, default):
@@ -281,6 +284,17 @@ def apply(A, I, cv, trace, smooth=False):
         y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
         sub = I[y0:y1, x0:x1] == oid
         kind = kind_of(it, sub)
+        if int(oid) in (getattr(cv, "glow_ids", None) or ()):
+            kind = "emissive"   # a glowing thing is the brightest value around it: no shadow side
+        if kind == "emissive" and it is not None and it.concept in LIGHTS and pts and on("fl_glow"):
+            # rule (lit lamp body): at night a lantern / lamp's own glass is lit - its light panes go warm and bright
+            reg = out[y0:y1, x0:x1]
+            X = reg[sub]
+            lum = X @ LUM
+            hi_ = lum >= np.percentile(lum, 60)
+            X[hi_] = X[hi_] * .35 + np.array([255, 214, 140.]) * .65
+            reg[sub] = X
+            continue
         if kind in ("emissive", "flat"):
             continue
         s, pl, (nx, ny, nz) = _object_light(cv, I, oid, sub, y0, x0, it, kind, key_d, pts)
@@ -316,6 +330,8 @@ def apply(A, I, cv, trace, smooth=False):
             # rule: a building / box keeps its drawn planes (walls, roof, side face are the concept's): no bands
             band = np.full(len(sv), 2)
         soft = 1 - .6 * agree    # agreeing shading: the bands only nudge it
+        if night and not indoor:
+            soft *= knob("fl_nightsoft", .45)   # rule: under the moon a subject keeps its value mass (owl went dark on navy)
         G = np.ones((len(sv), 3))
         G[band == 2] = 1 - knob("fl_midk", .07) * soft * (kind in ("round", "slab"))
         G[band == 1] = 1 + (sh_g * .92 - 1) * soft

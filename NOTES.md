@@ -1634,3 +1634,21 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - fl_white (compose.grade): near-white low-chroma pixels (snow, ice, white fur) keep most of their white under the warm
   sunset grade - sunset snow is pink-white (as atmos.golden_snow paints it) instead of peach sand (critic4 P3, penguins).
   Sheet r3/snow.png (off | on).
+## wave 13, form lane, round 4: night planes in the palette
+- fl_darkpal (pixelcraft.split_palette, subjects group only): two dark shades merge at a lower threshold than two
+  light ones (thr * clamp(mean lum / 110, .45, 1)). The fixed merge collapsed a cabin at night into one brown (89% of
+  its pixels one colour) and a brown horse into grey-black; now the horse stays brown and the cabin keeps its log
+  shades (still blotchy - the wood texture, not planes). Day scenes change < 4% of pixels.
+- tried and dropped: stronger sunset key tint on the lit band (fl_warm .9: no visible change), shadows thrown onto
+  walls behind a figure (too small to read at 192 px).
+- sheets: r4/night.png (fl_darkpal off | on), r4/dev_darkpal.png.
+- critic5 16:03 (MIXED-BETTER) acted on: (1) lamplit rooms read as a disc laid over the room -> fl_room is OFF by
+  default (a smooth x-falloff variant posterised the walls into blocky columns - worse; kept the code behind the knob).
+  (2) owl at night darker brown, lost its value mass on navy -> outdoors at night the bands are softened
+  (fl_nightsoft .45): the owl is the readable grey mass again, deer / wolf keep a light side. Sheet r4/z_night.png
+  (master | r3 | r4).
+- glow round 2 (critic5 16:03 addendum): the stepped concentric-ring halo was the main glow artefact. objects2.glow (used by
+  street lamps, jellyfish, lanterns, windows...) in pixel art is now 3 small discs fading by 3/4 of the radius (was 7
+  stacked discs -> a big stepped disc); firelight's ground pool is 3 faint steps; a glowing thing (atmos.glowing) is
+  emissive for the light pass (the jellyfish had got a dark orange shadow side); a lamp / lantern's own glass is lit
+  warm at night (the lantern body was unlit grey). Sheet r4/glow2.png (master | form).

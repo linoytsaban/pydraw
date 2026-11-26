@@ -569,6 +569,9 @@ def firelight(A, I, cv, scene, trace):
         gy = bb[1]   # the pool lies on the ground under the light, flattened by perspective
         d = np.hypot((xx - cx) / R, (yy - gy) / (R * .42))
         g = np.where(d < .5, .26, np.where(d < 1.0, .12, 0.0))
+        from . import formlight as _fl
+        if _fl.on("fl_glow"):   # wave 13 (form): a softer pool - three faint steps, the outer ones barely there
+            g = np.where(d < .4, .2, np.where(d < .7, .1, np.where(d < 1.0, .04, 0.0)))
         g[yy < gy - R * .12] = 0   # the pool does not climb the far ground like a dome
         # objects near the light catch it whatever their height (warmer: they face it)
         d2 = np.hypot((xx - cx) / (R * 1.3), (yy - cy) / (R * 1.3))
@@ -1401,6 +1404,7 @@ def glowing(A, I, cv, ctx, scene, trace, indoor):
         if bb is None:
             continue
         from . import formlight as _fl
+        cv.glow_ids = getattr(cv, "glow_ids", set()) | {int(k)}   # wave 13 (form): emissive, the light pass skips it
         lamp = _fl.on("fl_glow") and str(getattr(it, "concept", "")) in (FIRES | _fl.LIGHTS)
         if lamp:
             # wave 13 (form, glow shape): a lamp post / lantern glows at its bulb, not along its whole pole - the
