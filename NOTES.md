@@ -1205,3 +1205,5 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - massif=1: a prompt naming a mountain (mountains / snow / valley / glacier worlds) gets one big ridged massif, a
   little off-axis, ~2 km behind the subjects (critic3 r17: "a mountain" was a meadow with pines). "a snowy mountain"
   maps the mountains world to snow (WINTER). Sheet out/night/render3d/mtn_ab_sheet.png (5 prompts vs d9e8909).
+- (round 9b) cityview=1: a street with nothing big in it puts the facade row 26 m back instead of 9 m ("a city" was one
+  grey wall filling the frame; now buildings with sky above). Sheet out/night/render3d/city_ab_sheet.png
