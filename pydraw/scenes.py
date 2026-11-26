@@ -127,6 +127,8 @@ def sky_colors(scene):
         return (78, 76, 106), (176, 150, 150)
     if p == "volcanic":   # rule: volcanic skies are ash-laden: smoky orange by day, blood red at sunset, ember-lit at night
         return {"day": ((120, 108, 108), (222, 164, 112)), "sunset": ((60, 30, 52), (232, 96, 52)), "night": ((14, 8, 18), (92, 34, 26))}[t]
+    if t == "night" and scene.get("bluehour"):
+        return (22, 36, 104), (98, 122, 196)   # wave 13 (world): blue hour = deep cobalt above, a pale blue glow low
     if t == "night":
         return (12, 16, 46), (46, 58, 108)
     if t == "sunset":
@@ -387,6 +389,9 @@ def field(cv, ctx, scene, rng, trace):
         snow_ground(cv, ctx)   # rule (night pixel round 3): a snowy field is snow, not grass
     else:
         ground_plane(cv, ctx, (60, 112, 46) if not autumn else (120, 110, 50), (125, 180, 84) if not autumn else (175, 160, 80), grain=.25)
+        if scene.get("crop") and cv.ss == 1:
+            from .world import crop_rows   # wave 13 (world): lavender / wheat / sunflower ... rows to a vanishing point
+            crop_rows(cv, ctx, scene, rng, trace)
     trace.append("scene: field -> sky, layered hills, distant woods, grass")
 
 
@@ -439,6 +444,9 @@ def mountains(cv, ctx, scene, rng, trace):
     else:
         hills(cv, ctx, rng, (90, 140, 80), layers=((-.01, .02, .25),))
         ground_plane(cv, ctx, (60, 110, 48), (120, 170, 84), grain=.25)
+        if scene.get("crop") and cv.ss == 1:
+            from .world import crop_rows   # wave 13 (world): tea / vines / lavender rows below the range
+            crop_rows(cv, ctx, scene, rng, trace)
     trace.append("scene: mountains -> two shaded ranges with snowcaps")
 
 
@@ -2338,6 +2346,11 @@ def farm(cv, ctx, scene, rng, trace):
         cv.capsule(bx - dw / 2 + .7 * u, by - bh * .7 + .7 * u, bx + dw / 2 - .7 * u, by, .35 * u, white)
         cv.capsule(bx + dw / 2 - .7 * u, by - bh * .7 + .7 * u, bx - dw / 2 + .7 * u, by, .35 * u, white)
     hills(cv, ctx, rng, g, layers=((-.008, .01, .1),))
+    if scene.get("crop") and cv.ss == 1:
+        from .world import crop_rows   # wave 13 (world): a named crop fills the farm's ground with its rows
+        if crop_rows(cv, ctx, scene, rng, trace):
+            trace.append("scene: farm -> far red barn + silo, %s rows" % scene["crop"])
+            return
     fy = y0 + (H - y0) * .2
     gold = rng.random() < .5
 

@@ -170,6 +170,8 @@ def finish(cv, outline_ids, trace, dither=6.0):
         A = np.asarray(cv.px, float)
         I = np.asarray(cv.ids, np.int64)
         A = pc.smooth_bands(A, I, trace)
+        from .matpx import paint_all as _mat   # wave 13 (world): material marks in each object's own ramp
+        A = _mat(cv, A, I, trace)
         A = pc.bgpop(A, I, trace)
         A, I = pc.silhouette(A, I, trace)
         O = pc.outline_mask(I, outline_ids)

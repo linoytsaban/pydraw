@@ -1574,3 +1574,37 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - wornfix also turns a thing held in an animal's mouth to the side the animal finally faces ("a dog bringing a stick
   to its owner": the holding pass ran before the dog turned to its owner, the stick was behind its tail).
 - sheet: /home/ubuntu/pydraw/out/night/characters3/r5/r4a.png (knobs off | on), r5/foxc.png.
+## wave 13 world, round 1: material marks, crop rows, light words, scale words
+- matpx (pydraw/matpx.py, knob mat=0; per material mat_wood=0 ...): a shared material vocabulary for the pixel finish.
+  Marks are painted after the cel bands (hook after pc.smooth_bands in pixelart.finish) in the object's OWN ramp
+  relative to the pixel under it (seam = next band down, bevel / lit edge = next band up; a step that would jump into
+  another hue family is synthesised instead), so they inherit the light and keep the palette tight. Materials: wood
+  (boards + seams + lit bevel + butt joints + knots + grain dashes), stone (ashlar courses, mortar, lit top edges),
+  brick, foliage (leaf clumps: lit cap toward the light, dark crescent below), bark (broken furrows), straw, rockface,
+  metal (streak + dark reflection), glass (two glints). Applied by CONCEPT_MAT (barn walls, tree crown + trunk, table,
+  crate, chest, boat hull, castle/tower/bridge/well stone, haystack...) on the part whose hue family matches
+  (domc = main coloured family: a barn's red walls, not its grey roof), by "made of / wooden / stone" adjectives
+  (materials.py now recolours wood/stone flat in pixel so the marks are the texture, no fbm smudges), or by
+  matpx.request(cv, oid, name) from any concept. Rules learned by looking: never texture a surface that already
+  has drawn lines (thin-line density test; pyramid blocks, fireplace bricks, igloo, barrels skip), only the big
+  connected pieces of a colour family (stump ring lines, gold trim edges stay clean). Reads formlight.light(cv, oid)
+  when the form lane's pass exists.
+- rows (pydraw/world.py, knob rows=0): a field-of-rows generator for any crop (lavender, wheat/barley/rye, rapeseed,
+  sunflower, tulip, corn, vineyard, tea, rice paddy, cabbage, strawberry): rows converge on one off-centre vanishing
+  point on the horizon, ridges lit on the sun side with a shaded furrow, near rows break into plants (rounded bush
+  ends, lavender spikes, wheat ears leaning with the wind, sunflower heads, tulip colour stripes, vine posts, flooded
+  rice furrows mirroring the sky), far rows merge into the crop colour. Triggered by "<crop> field/farm/rows/...",
+  "field of <crop>", cornfield, vineyard, paddy; drawn by field / farm / mountains backgrounds; grass tufts and
+  flower scatter skip it; the crop noun is not also drawn as a standing object. "a wheat field under a dramatic
+  stormy sky" was place=sky (now field).
+- lightwords (knob lightwords=0): "blue hour" = time night + scene bluehour (cobalt sky, pale blue horizon glow, lit
+  windows); "golden / magic hour" = sunset; the hour's colour word is taken off the noun it attached to (critic4 L7:
+  a BLUE cabin at noon).
+- scalewords (knob scalewords=0): "A towering / looming / rising over B", "A dwarfing B", "B dwarfed by A": the
+  'over' parse (A stacked ON B) is dropped, A is >= 2.4x B's height and both keep it through the size compression
+  (fixed_scale); a back-row B (house, castle) steps forward so the pair stands level (critic4 L3 giant sunflower).
+- sheets (192 px, off | on): out/wave13_world/{m1,z3}.png (materials), c1.png + z4.png (crops, light words),
+  s1.png (scale words), g1.png (ordinary prompts), q1.png (QUALITY set, changed tiles only: 7/48) - all under
+  /home/ubuntu/pydraw/.claude/worktrees/agent-a56ae54cf4ff8e736/.
+- still weak: metal streak on robots reads as a seam; wood on "wooden boat" also hits the sail when materials.py
+  recolours the whole boat; tree/stump bark barely visible at 192; crop rows moire near the horizon on tulips.
