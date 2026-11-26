@@ -229,11 +229,40 @@ def moonlit_late(cv, trace):
     A = np.asarray(cv.px, float)
     I = np.asarray(cv.ids, np.int64)
     moonlit(A, I, cv, hits, trace)
+    _merge_close(A, I)
     glow = getattr(cv, "fire_glow", None)
     if glow is not None:
         ob = (I > 0) & (glow > 0)
         A[ob] = A[ob] * (1 - glow[ob][:, None]) + np.array([255, 168, 84.]) * glow[ob][:, None]
     cv.px = [[list(p) for p in row] for row in A.tolist()]
+
+
+def _merge_close(A, I, thr=10.0):
+    """inside each object, cel bands that ended up nearly the same colour merge into the more common one (cooled
+    low-contrast noise bands otherwise snap to different palette entries: camouflage blotches on a roof)"""
+    for k in np.unique(I):
+        if k == 0:
+            continue
+        m = I == k
+        X = A[m]
+        cols, inv, cnt = np.unique(X.round(1), axis=0, return_inverse=True, return_counts=True)
+        if len(cols) < 2 or len(cols) > 40:
+            continue
+        inv = inv.ravel()
+        order = np.argsort(-cnt)
+        target = np.arange(len(cols))
+        kept = []
+        for j in order:
+            for i in kept:
+                d = cols[j] - cols[i]
+                if cols[j] @ np.array([.3, .59, .11]) < 55:
+                    continue   # dark bands are real shading (a ship's sails), not noise
+                if (2 * d[0] ** 2 + 4 * d[1] ** 2 + 3 * d[2] ** 2) ** .5 / 3 < thr:
+                    target[j] = i
+                    break
+            else:
+                kept.append(j)
+        A[m] = cols[target[inv]]
 
 
 def moonlit(A, I, cv, hits, trace):
@@ -701,6 +730,36 @@ def spring_petals(A, I, cv, ctx, scene, trace, rng):
     trace.append("atmos: spring petals drifting")
 
 
+def autumn_tint(A, I, cv, ctx, scene, trace, rng):
+    """rule (autumnbg): in autumn every green of the backdrop turns: foliage above the horizon into patches of
+    orange / gold / red (picked by a coarse noise field, so a treeline reads as many turned trees), grass below it
+    into dry gold-olive; brightness is kept so the drawn shading survives. Plus fallen leaf flecks on the ground."""
+    from .shading import fbm
+    H, W = I.shape
+    y0 = ctx.y0
+    r, g, b = A[..., 0], A[..., 1], A[..., 2]
+    mx, mn = A.max(-1), A.min(-1)
+    green = (I == 0) & (g >= r) & (g > b + 8) & ((mx - mn) > 18)
+    if not green.any():
+        return
+    lum = A @ np.array([.3, .59, .11])
+    ys, xs = np.nonzero(green)
+    pal = np.array([(226, 120, 40), (238, 176, 52), (196, 64, 38), (206, 146, 60)], float)
+    N = np.array([[fbm(x * .09 * 128 / W, y * .09 * 128 / H, 131) for x in range(0, W, 4)] for y in range(0, H, 4)])
+    pick = np.clip((N[ys // 4, xs // 4] - .3) / .4 * 3.99, 0, 3.99).astype(int)
+    above = ys < y0 + 1
+    tgt = np.where(above[:, None], pal[pick], np.array([176, 152, 78.]))
+    # keep the pixel's own brightness: scale the target colour to the pixel's luminance (+ a little lift)
+    tl = tgt @ np.array([.3, .59, .11])
+    k = (lum[ys, xs] * 1.08 + 6) / np.maximum(tl, 1)
+    A[ys, xs] = np.clip(tgt * k[:, None], 0, 255)
+    from .scenes import leaf_litter
+    cv.px = A.tolist()
+    leaf_litter(cv, ctx, rng)
+    A[:] = np.asarray(cv.px, float)
+    trace.append("atmos: autumn turns the backdrop's greens")
+
+
 # ------------------------------------------------------------------------------------------------------------------
 def pre(cv, ctx, scene, rng, trace):
     """light passes (before falling weather): window glow, moonlight, cast shadows, reflections, snow caps.
@@ -744,6 +803,9 @@ def pre(cv, ctx, scene, rng, trace):
     if on("rays") and scene["time"] in ("day", "sunset") and scene["place"] in ("forest",) and scene.get("weather") in (None, "fog"):
         god_rays(A, I, cv, ctx, scene, trace, rng)
     from .scenes import _dawn
+    if not indoor and on("autumnbg") and scene.get("season") == "autumn" and scene["place"] not in ("forest",) \
+            and not snowy(scene):
+        autumn_tint(A, I, cv, ctx, scene, trace, rng)
     if not indoor and on("petals") and scene.get("weather") is None and scene["time"] != "night" and (
             scene.get("season") == "spring" or toks(scene) & {"blossom", "blossoms", "blossoming", "sakura"}):
         spring_petals(A, I, cv, ctx, scene, trace, rng)

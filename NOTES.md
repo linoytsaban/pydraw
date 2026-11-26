@@ -422,3 +422,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - snowcool grade: a snowy day with a warm / neutral variation grade is graded cool (the day grade's warm highlights
   made snow cream); pixel snow drifts are long gentle swells with a lighter shade (one big lavender V wedge before).
 - sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_r3_pairs.png (16 fresh prompts, before = d9e8909).
+## night pixel round 4: critic review fixes (autumn everywhere, snow at night, sunny snow days, roof blotches)
+- autumnbg: in autumn every green of the backdrop turns (foliage above the horizon -> orange / gold / red patches by a
+  coarse noise field, grass -> dry gold-olive, brightness kept) + leaf litter; parks, farms, fields, not only forests.
+- night snow (snowcool): moonlit snow is a quiet pale blue-grey (the night ground tint made violet swooshes).
+- sunnysnow: "sunny / clear / bluebird" snow days = blue sky, sun, no snowfall; a warm mood grade on a snow day is
+  set neutral (sunny -> joyful warm turned the snow to sand).
+- moonlit: after the cooling, an object's cel bands that ended up within 10 of each other merge (lighter bands only;
+  dark bands are real shading) - the cabin roof under the aurora had camouflage blotches again.

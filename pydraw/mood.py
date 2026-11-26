@@ -541,6 +541,11 @@ def apply(scene, text, trace, renderer="pixel"):
     if m is None:
         return None
     scene["mood"] = m
+    if renderer == "pixel" and m.get("warm", 0) > 0:
+        from .pixelcraft import on as _on
+        from .atmos import snowy as _snowy
+        if _on("atmos") and _on("snowcool") and _snowy(scene) and scene.get("time") == "day":
+            m["warm"] = 0.0   # rule: a warm mood grade on a snow day turns the snow to sand: keep it neutral
     trace.append("mood: %s" % ", ".join("%s->%s%s" % (w, p, "" if how == "hand" else "(%s)" % how) for w, p, _, how in m["words"]))
     if scene.get("unknown"):
         mw = {w for w, _, _, _ in m["words"]}

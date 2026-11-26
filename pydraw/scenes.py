@@ -60,6 +60,17 @@ def milky_way(cv, ctx, scene, rng):
                 keep.add((yy, xx))
 
 
+def _sunny(scene):
+    """rule (night pixel round 3, sunnysnow): "sunny / clear / bluebird" snow days get a blue sky, sun and no
+    snowfall (the snow setting was always overcast and snowing)"""
+    v = scene.get("_sunny")
+    if v is None:
+        from .atmos import on, toks
+        v = scene["_sunny"] = bool(on("sunnysnow") and scene.get("time") != "night" and not scene.get("weather")
+                                   and toks(scene) & {"sunny", "clear", "sunshine", "sunlit", "bluebird", "cloudless"})
+    return v
+
+
 def _dawn(scene):
     """rule (night pixel round 3, dawn): low sun in the morning (dawn / sunrise / daybreak / morning) is not a sunset -
     paler, cooler sky (periwinkle -> blush -> pale gold) and a low mist on the ground. Cached on the scene."""
@@ -93,6 +104,8 @@ def sky_colors(scene):
         return (118, 140, 140), (198, 208, 188)
     if p == "arctic":   # rule: polar sky is crisp and pale, bluer than overcast "snow"
         return (84, 146, 214), (216, 234, 246)
+    if p == "snow" and not w and _sunny(scene):
+        return (84, 146, 214), (216, 234, 246)   # rule: a sunny snow day has a crisp blue sky
     if p == "snow" or w in ("rain", "fog"):
         return (140, 152, 172), (205, 212, 222)
     if p == "desert":
@@ -133,7 +146,7 @@ def cloud_palette(scene):
     t, w = scene["time"], scene.get("weather")
     if w == "rain" and t == "day" and _storm(scene):
         return (156, 160, 172), (112, 118, 134), (74, 80, 98)
-    if w == "rain" or (scene["place"] == "snow" and t == "day") or w == "fog":
+    if w == "rain" or (scene["place"] == "snow" and t == "day" and not _sunny(scene)) or w == "fog":
         return (205, 208, 216), (178, 183, 196), (140, 146, 162)
     if t == "sunset":
         return (255, 222, 170), (246, 170, 150), (170, 110, 145)
@@ -183,7 +196,7 @@ def draw_sky(cv, ctx, scene, rng, trace):
     sx, sy = ctx.sun
     u = H / 128.0
     night = scene["time"] == "night"
-    overcast = scene["place"] == "snow" or scene.get("weather") in ("rain", "fog")
+    overcast = (scene["place"] == "snow" and not _sunny(scene)) or scene.get("weather") in ("rain", "fog")
     if night:
         from .atmos import on as _aon, toks as _toks
         if cv.ss == 1 and _aon("milky") and _toks(scene) & {"starry", "stars", "milky", "galaxy", "constellations", "starlit"}:
@@ -447,11 +460,15 @@ def snow_ground(cv, ctx):
     """snow drifts as the ground (shared by the snow setting and snowy forests / fields)"""
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     shade = (186, 198, 228) if _snow_hi(cv)[0] > 240 else (204, 214, 236)
+    night_snow = _snow_hi(cv)[0] < 240 and ctx.time == "night"
 
     def drift(x, y):
         t = (y - y0) / (H - y0)
         r = math.sin((y - y0) / (H * (.035 + .07 * t)) + _snow_bend(cv) * math.sin(x / W * 5 + 1))
-        return L.ground(mix(_snow_hi(cv), shade, .2 + .6 * max(0, r) * (.4 + .6 * t) - .1 * t))
+        k_ = .2 + .6 * max(0, r) * (.4 + .6 * t) - .1 * t
+        if night_snow:   # rule (snowcool): moonlit snow is pale blue-grey, quiet drifts (the night tint made violet)
+            return mix((132, 146, 188), (104, 118, 166), .3 + .5 * k_)
+        return L.ground(mix(_snow_hi(cv), shade, k_))
     cv.poly([(0, y0 + 1), (W, y0 - 1), (W, H), (0, H)], drift)
 
 
@@ -554,12 +571,16 @@ def snow(cv, ctx, scene, rng, trace):
     treeline(cv, ctx, rng, (70, 90, 105), y0 - H * .045, H * .03, .35)
     hills(cv, ctx, rng, (236, 240, 248), layers=((-.02, .022, .15), (-.004, .015, .0)))
     shade = (186, 198, 228) if _snow_hi(cv)[0] > 240 else (204, 214, 236)
+    night_snow = _snow_hi(cv)[0] < 240 and ctx.time == "night"
 
     def drift(x, y):
         t = (y - y0) / (H - y0)
         # rule: long soft drift bands (sin ridges stretched by perspective), lit on top, shaded below
         r = math.sin((y - y0) / (H * (.035 + .07 * t)) + _snow_bend(cv) * math.sin(x / W * 5 + 1))
-        return L.ground(mix(_snow_hi(cv), shade, .2 + .6 * max(0, r) * (.4 + .6 * t) - .1 * t))
+        k_ = .2 + .6 * max(0, r) * (.4 + .6 * t) - .1 * t
+        if night_snow:   # rule (snowcool): moonlit snow is pale blue-grey, quiet drifts (the night tint made violet)
+            return mix((132, 146, 188), (104, 118, 166), .3 + .5 * k_)
+        return L.ground(mix(_snow_hi(cv), shade, k_))
     cv.poly([(0, y0 + 1), (W, y0 - 1), (W, H), (0, H)], drift)
     trace.append("scene: snow -> pale hills, frosted treeline, drifts")
 
@@ -2693,7 +2714,7 @@ def weather(cv, ctx, scene, rng, trace):
             kinds.add("fog")
         if atmos.toks(scene) & atmos.WINDY and scene.get("weather") is None and scene["place"] not in INDOOR and atmos.on("wind"):
             kinds.add("wind")
-    if scene["place"] == "snow" or scene.get("weather") == "snow":
+    if (scene["place"] == "snow" and not _sunny(scene)) or scene.get("weather") == "snow":
         for _ in range(int(W * H / (500 * u * u))):
             r = rng.choice([.5, .6, .8, 1.0]) * u
             cv.ellipse(rng.uniform(0, W), rng.uniform(0, H), r, r, (255, 255, 255), alpha=rng.uniform(.5, .9))
