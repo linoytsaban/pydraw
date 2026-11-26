@@ -624,6 +624,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     cam = 1.0
     y0 = min(max(y0, 2.0), R - 2.0)
 
+    from . import models_indoor as _mi
+    _mi.CUR_SCENE[0] = (scene.get("time") or "day", scene.get("weather")) if KX.get("winmodel", "1") == "1" else None
     # ---- back-project the 2D layout into world space (same pinhole as the layout) ----
     placed, objs = {}, []
     order = sorted(insts, key=lambda it: (it.bound is not None, getattr(it, "d", 0)))

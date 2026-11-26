@@ -1222,3 +1222,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 9g) massif also behind lakes / rivers / meadows / forests / villages when the prompt names a mountain ("a
   deer in front of a mountain lake"); "mountain goat / lion / bike" do not count. Streets with big things keep the
   facades at 16 m (was 9). Sheet out/night/render3d/r9g_ab_sheet.png
+- (round 10a) "window" hand model (winmodel=0 = family lattice): four-pane sash window whose glass shows the outside
+  in the scene's time / weather (rain streaks + drops, snow, night stars, sunset), slightly emissive. Sheet
+  out/night/render3d/window_ab_sheet.png. Still: layout puts "a rainy window" small and high on the wall; "a window
+  with snow outside" stands outdoors (scene).
