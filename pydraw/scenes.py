@@ -127,6 +127,8 @@ def sky_colors(scene):
         return (78, 76, 106), (176, 150, 150)
     if p == "volcanic":   # rule: volcanic skies are ash-laden: smoky orange by day, blood red at sunset, ember-lit at night
         return {"day": ((120, 108, 108), (222, 164, 112)), "sunset": ((60, 30, 52), (232, 96, 52)), "night": ((14, 8, 18), (92, 34, 26))}[t]
+    if t == "night" and scene.get("bluehour"):
+        return (30, 54, 140), (128, 152, 216)   # wave 13 (world): blue hour = deep cobalt above, a pale blue glow low
     if t == "night":
         return (12, 16, 46), (46, 58, 108)
     if t == "sunset":
@@ -371,6 +373,9 @@ def treeline(cv, ctx, rng, color, base_y, height, hz):
 
 
 def field(cv, ctx, scene, rng, trace):
+    if scene.get("setting2") == "garden" and cv.ss == 1:
+        from .world import garden   # wave 13 (world): hedge, beds, striped lawn, gravel path
+        return garden(cv, ctx, scene, rng, trace)
     draw_sky(cv, ctx, scene, rng, trace)
     W, H, y0 = cv.w, cv.h, ctx.y0
     autumn = scene.get("season") == "autumn"
@@ -387,6 +392,12 @@ def field(cv, ctx, scene, rng, trace):
         snow_ground(cv, ctx)   # rule (night pixel round 3): a snowy field is snow, not grass
     else:
         ground_plane(cv, ctx, (60, 112, 46) if not autumn else (120, 110, 50), (125, 180, 84) if not autumn else (175, 160, 80), grain=.25)
+        if scene.get("lake") and cv.ss == 1 and not scene.get("crop"):
+            from .world import lake   # wave 13 (world): a meadow lake
+            lake(cv, ctx, scene, rng, trace)
+        if scene.get("crop") and cv.ss == 1:
+            from .world import crop_rows   # wave 13 (world): lavender / wheat / sunflower ... rows to a vanishing point
+            crop_rows(cv, ctx, scene, rng, trace)
     trace.append("scene: field -> sky, layered hills, distant woods, grass")
 
 
@@ -436,13 +447,22 @@ def mountains(cv, ctx, scene, rng, trace):
     if _snowy(scene) and _aon("snowground"):
         hills(cv, ctx, rng, (225, 232, 245), layers=((-.01, .02, .25),))
         snow_ground(cv, ctx)
+    elif scene.get("lake") and cv.ss == 1:
+        from .world import lake   # wave 13 (world): a lake mirroring the range
+        lake(cv, ctx, scene, rng, trace)
     else:
         hills(cv, ctx, rng, (90, 140, 80), layers=((-.01, .02, .25),))
         ground_plane(cv, ctx, (60, 110, 48), (120, 170, 84), grain=.25)
+        if scene.get("crop") and cv.ss == 1:
+            from .world import crop_rows   # wave 13 (world): tea / vines / lavender rows below the range
+            crop_rows(cv, ctx, scene, rng, trace)
     trace.append("scene: mountains -> two shaded ranges with snowcaps")
 
 
 def forest(cv, ctx, scene, rng, trace):
+    if scene.get("setting2") == "forest2" and cv.ss == 1:
+        from .world import forest_interior   # wave 13 (world): trunks in depth, canopy, floor, light shafts
+        return forest_interior(cv, ctx, scene, rng, trace)
     draw_sky(cv, ctx, scene, rng, trace)
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     sd = 1 if ctx.sun[0] > W / 2 else -1
@@ -471,6 +491,9 @@ def forest(cv, ctx, scene, rng, trace):
         leaf_litter(cv, ctx, rng)
     else:
         ground_plane(cv, ctx, (50, 90, 40), (95, 140, 65), grain=.25)
+        if scene.get("lake") and cv.ss == 1:
+            from .world import lake   # wave 13 (world): a forest lake mirroring the pines
+            lake(cv, ctx, scene, rng, trace)
     # rule: "in a forest" frames the scene with big dark pines at both edges (you're among the trees)
     W_, H_, y0_, L_ = cv.w, cv.h, ctx.y0, ctx.L
     if cv.ss == 1 and _aon("pines2"):
@@ -651,6 +674,9 @@ def dunes(cv, ctx, rng, color, by, amp, hz):
 
 
 def desert(cv, ctx, scene, rng, trace):
+    if scene.get("setting2") == "canyon" and cv.ss == 1:
+        from .world import canyon   # wave 13 (world): canyon walls with strata
+        return canyon(cv, ctx, scene, rng, trace)
     draw_sky(cv, ctx, scene, rng, trace)
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     # rule: desert = dune layers fading into the haze, crests catching the light, then rippled sand
@@ -721,12 +747,18 @@ def water(cv, ctx, scene, rng, trace, insts=()):
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     hills(cv, ctx, rng, mix((80, 125, 75), (70, 110, 150), .3), layers=((-.035, .03, .45),))
     treeline(cv, ctx, rng, (45, 95, 60), y0 + 1, H * .025, .3)
+    from . import world as _world
+    _wr = cv.ss == 1 and _world.on("settings2") and not scene.get("_frozen")
+    if _wr and scene.get("harbour"):
+        _world.harbour_town(cv, ctx, scene, rng, trace)   # wave 13 (world): a town on the far shore
     top, hor = sky_colors(scene)
     wf, wn = water_colors(scene)
     cv.rows(y0 + 1, H, lambda x, y: L.ground(mix(wf, wn, ((y - y0) / (H - y0)) ** .8)))
     u = H / 128
     # rule: the far shore is mirrored as a soft dark band on the water right under it
     cv.rows(y0 + 1, y0 + 1 + H * .025, lambda x, y: L.ground(mix(mix((45, 95, 60), hor, .3), wf, .55)))
+    if _wr and _world.on("reflect"):
+        _world.reflect(cv, ctx, scene, rng, y0 + 1, H)   # wave 13 (world): still water mirrors the shore and sky
     sx = ctx.sun[0]
     from . import pixeltex
     _ptex_ripple = pixeltex.active(cv, "ripple")
@@ -756,6 +788,9 @@ def water(cv, ctx, scene, rng, trace, insts=()):
 
 
 def street(cv, ctx, scene, rng, trace):
+    if scene.get("setting2") in ("market", "square") and cv.ss == 1:
+        from .world import square   # wave 13 (world): old-town square / market stalls / quay
+        return square(cv, ctx, scene, rng, trace)
     draw_sky(cv, ctx, scene, rng, trace)
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     u = H / 128.0
@@ -868,6 +903,9 @@ def warm_night(cv, y1, keep=None):
 
 
 def room(cv, ctx, scene, rng, trace, kind="living"):
+    if scene.get("setting2") == "shop" and cv.ss == 1:
+        from .world import shop   # wave 13 (world): bakery / florist / art studio ... shelves full of goods
+        return shop(cv, ctx, scene, rng, trace)
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     ctx.haze_color = (200, 195, 190)
     wall = rng.choice(WALLS)
@@ -1034,6 +1072,10 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
                     p_ = row[x]
                     p_[0] = min(255, p_[0] * 1.22 + 14); p_[1] = min(255, p_[1] * 1.18 + 10); p_[2] = min(255, p_[2] * 1.08 + 2)
             trace.append("scene: a sun patch from the window on the floor")
+    if cv.ss == 1:
+        from . import world as _world
+        if _world.on("dress"):
+            _world.dress_room(cv, ctx, scene, rng, trace, kind, (wx, wy, ww, wh))   # wave 13 (world): pictures, shelf, plant
     if night:
         warm_night(cv, H, (wx, wy, wx + ww, wy + wh))
     ctx.L.ambient += .05
@@ -2338,6 +2380,11 @@ def farm(cv, ctx, scene, rng, trace):
         cv.capsule(bx - dw / 2 + .7 * u, by - bh * .7 + .7 * u, bx + dw / 2 - .7 * u, by, .35 * u, white)
         cv.capsule(bx + dw / 2 - .7 * u, by - bh * .7 + .7 * u, bx - dw / 2 + .7 * u, by, .35 * u, white)
     hills(cv, ctx, rng, g, layers=((-.008, .01, .1),))
+    if scene.get("crop") and cv.ss == 1:
+        from .world import crop_rows   # wave 13 (world): a named crop fills the farm's ground with its rows
+        if crop_rows(cv, ctx, scene, rng, trace):
+            trace.append("scene: farm -> far red barn + silo, %s rows" % scene["crop"])
+            return
     fy = y0 + (H - y0) * .2
     gold = rng.random() < .5
 
@@ -2449,6 +2496,9 @@ def rooftop(cv, ctx, scene, rng, trace):
         n = fbm(x * .2 * 128 / W / (t + .3), y * .4 * 128 / H / (t + .3), 101)
         return L.ground(mix((128, 126, 128), (96, 94, 100), t * .6 + (n - .5) * .5))
     cv.rows(y0 + 1, H, roof)
+    if scene.get("setting2") == "roofgarden" and cv.ss == 1:
+        from .world import roof_garden   # wave 13 (world): planters, a pergola, string lights at dusk
+        roof_garden(cv, ctx, scene, rng, trace)
     trace.append("scene: rooftop -> skyline from roof level, water towers, parapet, gravel roof")
 
 
@@ -2734,6 +2784,9 @@ def features(cv, ctx, scene, rng, trace):
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     u = H / 128.0
     fs = scene.get("features", [])
+    if scene.get("village") and cv.ss == 1:
+        from .world import village   # wave 13 (world): a cluster of houses, not three cottages in a row
+        village(cv, ctx, scene, rng, trace, has_church=any(e["concept"] == "church" for e in scene.get("entities", [])))
     if "cracks" in fs or "dunes" in fs:
         from .physics2 import ground_fx   # wave 12: simulated ground (drying cracks, Werner dunes)
         ground_fx(cv, ctx, scene, trace)

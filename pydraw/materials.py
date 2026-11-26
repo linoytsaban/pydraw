@@ -75,11 +75,14 @@ def apply(cv, oid, material, trace, concept="", color=None):
     x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
     bw, bh = max(1, x1 - x0), max(1, y1 - y0)
     u = cv.h / 128.0
+    from . import matpx as _mp
+    # wave 13 (world): in pixel art the drawn marks (pydraw/matpx.py) are the texture, so the recolour stays flat
+    flat = getattr(cv, "ss", 2) == 1 and _mp.on() and material in ("wood", "stone", "marble")
     for x, y in pts:
         p = px[y][x]
         l = lum(p)
         if material == "wood":
-            g = math.sin((y - y0) / (bh * .06) + fbm(x * .08 / u, y * .3 / u, 3) * 5)
+            g = 0.0 if flat else math.sin((y - y0) / (bh * .06) + fbm(x * .08 / u, y * .3 / u, 3) * 5)
             c = mix((95, 58, 30), (190, 130, 75), l * .9 + .1 * g)
         elif material == "brick":
             row = int((y - y0) / (3.2 * u))
@@ -102,7 +105,7 @@ def apply(cv, oid, material, trace, concept="", color=None):
         elif material == "bronze":
             c = mix((90, 50, 25), (215, 145, 80), max(0, min(1, l * 1.2)))
         elif material == "stone":
-            n = fbm(x * .2 / u, y * .2 / u, 17)
+            n = .5 if flat else fbm(x * .2 / u, y * .2 / u, 17)
             c = mix((85, 85, 90), (190, 188, 182), l * .7 + n * .3)
         elif material == "marble":
             v = math.sin((x + y) * .25 / u + fbm(x * .1 / u, y * .1 / u, 5) * 8)

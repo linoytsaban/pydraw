@@ -1580,3 +1580,139 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
 |---|---|---|---|---|---|---|---|---|---|---|
 | decb488 | 11-26 14:50 | pixel | 2.48 | 3.00 | 2.48 | 2.30 | 2.65 | 3.02 | 2.38 | 2.61 |
 | decb488 | 11-26 14:50 | 3D | 3.17 | 3.25 | 2.58 | 2.40 | 2.17 | 3.00 | 2.58 | 2.74 |
+## wave 13 world, round 1: material marks, crop rows, light words, scale words
+- matpx (pydraw/matpx.py, knob mat=0; per material mat_wood=0 ...): a shared material vocabulary for the pixel finish.
+  Marks are painted after the cel bands (hook after pc.smooth_bands in pixelart.finish) in the object's OWN ramp
+  relative to the pixel under it (seam = next band down, bevel / lit edge = next band up; a step that would jump into
+  another hue family is synthesised instead), so they inherit the light and keep the palette tight. Materials: wood
+  (boards + seams + lit bevel + butt joints + knots + grain dashes), stone (ashlar courses, mortar, lit top edges),
+  brick, foliage (leaf clumps: lit cap toward the light, dark crescent below), bark (broken furrows), straw, rockface,
+  metal (streak + dark reflection), glass (two glints). Applied by CONCEPT_MAT (barn walls, tree crown + trunk, table,
+  crate, chest, boat hull, castle/tower/bridge/well stone, haystack...) on the part whose hue family matches
+  (domc = main coloured family: a barn's red walls, not its grey roof), by "made of / wooden / stone" adjectives
+  (materials.py now recolours wood/stone flat in pixel so the marks are the texture, no fbm smudges), or by
+  matpx.request(cv, oid, name) from any concept. Rules learned by looking: never texture a surface that already
+  has drawn lines (thin-line density test; pyramid blocks, fireplace bricks, igloo, barrels skip), only the big
+  connected pieces of a colour family (stump ring lines, gold trim edges stay clean). Reads formlight.light(cv, oid)
+  when the form lane's pass exists.
+- rows (pydraw/world.py, knob rows=0): a field-of-rows generator for any crop (lavender, wheat/barley/rye, rapeseed,
+  sunflower, tulip, corn, vineyard, tea, rice paddy, cabbage, strawberry): rows converge on one off-centre vanishing
+  point on the horizon, ridges lit on the sun side with a shaded furrow, near rows break into plants (rounded bush
+  ends, lavender spikes, wheat ears leaning with the wind, sunflower heads, tulip colour stripes, vine posts, flooded
+  rice furrows mirroring the sky), far rows merge into the crop colour. Triggered by "<crop> field/farm/rows/...",
+  "field of <crop>", cornfield, vineyard, paddy; drawn by field / farm / mountains backgrounds; grass tufts and
+  flower scatter skip it; the crop noun is not also drawn as a standing object. "a wheat field under a dramatic
+  stormy sky" was place=sky (now field).
+- lightwords (knob lightwords=0): "blue hour" = time night + scene bluehour (cobalt sky, pale blue horizon glow, lit
+  windows); "golden / magic hour" = sunset; the hour's colour word is taken off the noun it attached to (critic4 L7:
+  a BLUE cabin at noon).
+- scalewords (knob scalewords=0): "A towering / looming / rising over B", "A dwarfing B", "B dwarfed by A": the
+  'over' parse (A stacked ON B) is dropped, A is >= 2.4x B's height and both keep it through the size compression
+  (fixed_scale); a back-row B (house, castle) steps forward so the pair stands level (critic4 L3 giant sunflower).
+- sheets (192 px, off | on): out/wave13_world/{m1,z3}.png (materials), c1.png + z4.png (crops, light words),
+  s1.png (scale words), g1.png (ordinary prompts), q1.png (QUALITY set, changed tiles only: 7/48) - all under
+  /home/ubuntu/pydraw/.claude/worktrees/agent-a56ae54cf4ff8e736/.
+- still weak: metal streak on robots reads as a seam; wood on "wooden boat" also hits the sail when materials.py
+  recolours the whole boat; tree/stump bark barely visible at 192; crop rows moire near the horizon on tulips.
+## wave 13 world, round 2: settings with structure and content (knob settings2=0)
+- canyon (world.canyon, desert background when "canyon / gorge / ravine"): you stand on the floor; two walls of
+  buttress columns recede to one vanishing point, each column its own rim height (stepped mesa line) with an end
+  facet where it stands proud; thick level strata (ledge line + lit lip on some bands), desert-varnish streaks; the
+  sun-side wall warm, the other cool violet; far buttes, sandy wash, a talus of boulders. Was an empty peach plane.
+- square / market / quay (world.square from the street background): "market / bazaar / souk / market stall",
+  "cobblestone / piazza / plaza / old town / town square": a row of gabled / stepped-gable townhouses (pastel walls,
+  window grid lit at night, shop doors, lit edge), perspective cobbles (rounded stones in receding rows, lit top edge,
+  joints; far rows flat), awninged stalls receding along both sides with goods piles (produce / fish / flowers),
+  bunting; at a harbour ("fish market at the harbor") the far side is water, moored boats and a quay edge. The
+  cobblestones are the ground, not a walkway object. Was: three cottages on an asphalt road / an empty sea.
+- roof garden (rooftop background + "garden / plants / flowers"): a perspective wooden deck (boards to the vanishing
+  point, butt joints, lit board edges), raised planters of leaf clumps and flowers along the parapet, two framing
+  planters at the near corners, string lights at dusk / night. "rooftop" now wins over "in the city" (was a street).
+- shops (world.shop from the room background): bakery, florist, toy shop, candy shop, pottery studio, art studio,
+  apothecary / tea shop, wine shop / tavern, music shop, bookshop / antique shop: shelves FULL of the shop's goods
+  (loaves + baguettes, potted flowers, balls / blocks / teddies, sweet jars, pots, bottles, guitars, book spines,
+  canvases hung on the wall), a shop window on the sun side, a counter across the mid ground, pendant lamps; the art
+  studio gets hung canvases, an easel and paint spots. The shop word and its shelves are not objects. Was: a brick
+  building exterior on a street for "a bakery", a blue void for "an artist's studio".
+- sheets (192 px, off | on): out/wave13_world/r2a.png (+ zooms z6 canyon, z7/z8 market, quay, roof garden),
+  r3a.png (shops), q2.png (QUALITY set changed tiles 9/48: bakery and art studio are the big ones), b0on.png (the
+  18 round-0 prompts after rounds 1+2; compare base0.png).
+- still weak: canyon walls are a bit architectural (straight floor lines, regular columns); market stalls are small
+  at 192 and named things (3 village houses) stand in front of them; shop counters read as a low wall; toy shop at
+  night is too dark.
+## wave 13 world, round 3: still water mirrors the world (knob reflect=0; harbour / lake under settings2)
+- reflect (world.reflect, called by the water background and by lakes): each water row shows the background row as
+  far above the shoreline as it is below it (sky, hills, mountains, the harbour town, a sunset), a little darker and
+  tinted by the water; far water mirrors more (grazing view), near water shows more of its own colour; the mirror is
+  broken into 1-4 px horizontal slivers shifted by ripples (wider toward the viewer, calmer for "calm / still /
+  reflecting / serene"); a light line where the water meets the far shore. Rain / storm / rough / waves: no mirror.
+  Objects' own reflections stay with atmos (unchanged); ripple dashes are still drawn on top.
+- lake (world.lake): "lake / pond / loch / tarn / reservoir" in a mountain / forest / meadow scene = water from the
+  horizon to a curving grassy bank with a sandy lip, mirroring the range or pines; "a mountain lake" on the water
+  place moves to the mountains background when nothing in it floats. Grass tufts and flowers start at the bank.
+  Was: "a lake reflecting the mountains" = mountains over a meadow, no water.
+- harbour (world.harbour_town): "harbour / port / marina / quay / wharf / fishing village" on the water = a little
+  town of gabled houses with a church tower and a quay wall on the far shore (windows lit at night), mirrored in the
+  water; "a harbour town" moves from the street to the water. (A jetty on posts was tried and dropped: at 192 px it
+  read as a brown smear in the corner.)
+- sheets: out/wave13_world/r4a.png (12 water prompts, off | on), z9.png / z10.png zooms.
+## wave 13 world, round 4: forest interiors and villages
+- forest2 (world.forest_interior, knob forest2=0): "in a forest / the woods" (not a clearing, edge, meadow, lake,
+  river, hills or a view from above) = you are among the trees: a hazy far wall of thin trunks, a mid plane of
+  medium trunks (never in the middle third), one to three thick near trunks framing the sides (near scenery:
+  ctx.near_bg, like the framing pines), root flares, bark furrows, pine branch stubs; a canopy overhead (leafy
+  clumps with lit caps, or one dark needle band with drooping saw-tooth tips for pines) with sky gaps; a mossy floor
+  with ferns, leaf litter in autumn, snow when snowy; slanting light shafts by day (not for dark / gloomy / spooky
+  woods, fog, rain, snow); moonlit trunk edges at night. Birch = white trunks with black marks, redwood = red-brown.
+  Was: a hazy treeline band and two framing pines over a meadow.
+- village (world.village from scenes.features, knob village=0): a cluster of 20-40 small houses in three depth rows
+  on the mid ground (a mound under it for hill / mountain villages), far rows hazier, shaded end walls, roofs from a
+  local palette (blue / white on the coast), snow on the roofs in winter, windows lit at dusk / night, chimney smoke
+  on cold evenings, a steeple unless the prompt names its own church; "a mountain village" moves to the mountains
+  background. When something else is the subject, the three implicit cottages the parser adds for "village" are
+  dropped (the cluster replaces the lineup); when the village is the whole prompt they stay in front of it.
+- sheets: out/wave13_world/r5a.png (forests, off | on) + z11.png, r6a.png (villages), q4.png (QUALITY set tiles
+  changed by rounds 3-4: mountain lake at sunrise, pine forest in autumn, misty forest gain their settings; the moonlit
+  village is master + houses behind after a fix; z12.png).
+## wave 13 world, round 5: critic5's review of round 1 acted on
+- foliage: no fish-scale grid - the crown is 3-4 leaf MASSES (lit cap on the sun-top side, dark underside), plus a
+  few small clumps of varied size only in the masses' lit halves.
+- wood: planks only where the surface is wide across the boards (run length >= 4u); thin legs / posts / rails keep
+  plain bands (table legs read as bamboo).
+- tulips: three colours (or the named one), not the rainbow; near rows stay green and carry individual cup blooms
+  on stems (lit side, notch); far rows are colour blocks (were a brown mixed band).
+- corn: tall stalks with alternating arching leaves and a pale tassel along the near rows; vineyard: leafy vine
+  bushes on a wire with a post every third plant (were brown furrows).
+- blue hour (light_hook, one line in compose.py after make_light): a cool twilight key with much less ground
+  darkening and a brighter cobalt sky (was near-black navy); forest interiors treat blue hour as twilight.
+- sheet: out/wave13_world/cv.png (corn, vineyard, tulips, oak, table, cornfield at dusk), bh.png (blue hour).
+- dress (world.dress_room from the room background, knob dress=0): the wall away from the window gets one or two
+  framed pictures (tiny landscapes, a shadow under the frame), a short wall shelf (books + a small plant; jars in a
+  kitchen, bottles in a bathroom) and a corner plant (living room, bedroom, office); bathroom = a mirror, office = a
+  wall clock. Anything the prompt names (painting, bookshelf, plant, mirror, clock) is not added again.
+  Sheet: out/wave13_world/r7a.png (8 interiors, off | on).
+## wave 13 world, round 6: orchards and falling petals
+- orchard rows (crop "orchard": orchard, olive / orange / lemon / citrus grove): the rows generator with fruit trees
+  standing in the rows at regular steps (trunk lit on the sun side, crown of leaf masses, fruit dots, crown shadow on
+  the grass), wider row spacing; kind from the words: cherry / almond / peach / plum in spring or "blossom" = pink
+  blossom crowns, olive = grey-green, citrus = dark green with oranges, apple = green with red dots, autumn = orange.
+- petals (scene petals, with blossom orchards or "petals"): falling petals are particles - pink 1-2 px flecks drifting
+  through the air and lying on the grass; the petal entities are dropped (critic4 L8: two giant petal objects).
+- sheet: out/wave13_world/r8a.png (off | on).
+- garden (world.garden from the field background, knob garden=0): "garden(s)" (not vegetable / zen / herb) = a clipped
+  hedge with a lit scalloped top closing the back and round tree crowns above it, a dense flower border at its foot,
+  oval beds packed with bushes and 2x2 bloom clusters left and right (near + mid), a mown lawn with soft light / dark
+  stripes converging to the vanishing point, a gravel path curving away through the middle. The named flower (roses,
+  tulips, lavender, daisies, poppies...) colours the beds and its two giant stems are dropped; tufts, meadow flowers
+  and the flower-field scatter skip the lawn. "vegetable garden / patch / plot" = rows of greens (crop rows).
+  Sheet: out/wave13_world/r10a.png + z14.png.
+- shops generalised (critic5 r2 review; knob shops=0): one rule for "X shop / store / boutique / workshop / emporium"
+  and trade nouns: X (or the trade's goods) found as a drawable concept fills the shelves as small repeated copies of
+  that concept's own drawing (clocks, cheeses, hats, shoes, candles, bicycles, teapots, statues for a sculptor ...;
+  world._mini draws the concept at shelf size as background), named kinds keep their custom goods (bread, jars, pots,
+  bottles, books, guitars, canvases, toys), butcher = hanging hams, grocer = fruit piles, unknown X = parcels / boxes.
+  Trades (baker, butcher, fishmonger, florist, clockmaker, hatter, cobbler, sculptor, tailor, jeweller, potter ...)
+  name their shop; outdoors with a street / harbour / market word they get a market stall scene instead
+  ("a fishmonger at the harbour" = fish stalls on the quay); "<anything> stall" = the market. Coffee / ice cream /
+  pizza shops keep their cafe backgrounds. The counter now stands in front of the shelves (it read as a wainscot).
+  Sheet: out/wave13_world/r11a.png (12 fresh shop prompts, off | on), z15.png, z16.png.

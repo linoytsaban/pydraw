@@ -44,6 +44,8 @@ def _word_pos(text, e):
 
 def pre(scene, trace):
     """'X facing Y' between two animate things -> X turned toward Y (the parser keeps no relation for 'facing')"""
+    from .world import pre as _world_pre   # wave 13 (world): crop fields, light words
+    _world_pre(scene, trace)
     if not enabled():
         return
     ents = scene["entities"]
