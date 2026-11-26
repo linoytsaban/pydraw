@@ -30,7 +30,13 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     scene = parse(text, trace)
     import os as _os
     _ev = dict(kv.split("=") for kv in _os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
-    vary(scene, trace, random.Random(seed * 7919 + 13), float(_ev.get("vary", variation)))
+    _vseed = seed * 7919 + 13
+    if _ev.get("varytext", "1") != "0" and _ev.get("atmos", "1") != "0" and _ev.get("craft", "1") != "0":
+        # rule (night pixel2, varytext): the open choices (breed, time, light, setting, mood) are drawn from the seed AND
+        # the prompt, so different prompts at the same seed don't all get the same noon meadow (critic3 round 17)
+        import zlib as _zlib
+        _vseed += _zlib.crc32(" ".join(text.lower().split()).encode()) % 100003
+    vary(scene, trace, random.Random(_vseed), float(_ev.get("vary", variation)), light=True)
     from . import mood as _mood
     _mood.apply(scene, text, trace)   # wave 12: visual rhetoric (mood words -> time, weather, camera, framing, grade)
     pstyle = scene.get("style")

@@ -596,3 +596,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   rises from it (a factory drawn by the sim itself smokes from its own stack). Sheet g_ch.png.
 - spotlight (atmos.spotlight): "spotlight / spotlit / limelight" = one hard cone of light from above onto the main
   subject with a bright floor oval, everything else sunk into shadow (critic3 S64 ballerina). Sheet g_sp.png.
+- tried and dropped: cloud shadows on sunny open ground (dark soft patches read as dirt or as stray object shadows).
+## night pixel2 round 13: bare prompts are not all the same noon meadow (critic3 round 17)
+- varytext (pydraw.plot): the variation rng is seeded by seed AND a crc of the prompt, so at seed 0 different prompts
+  draw different breeds / colours / light / settings / moods (every prompt used to get the same draws at a seed).
+- barelight (variation.vary, light=True from the pixel plot only; 3D untouched): a prompt naming no time, weather,
+  place or colour gets its light from noon / golden hour / misty dawn / moonlit night (about 48 / 14 / 12 / 14 %).
+- sheet: /home/ubuntu/pydraw/out/night/pixel2/s_bare.png (critic3's 16 bare prompts; L = varytext=0,barelight=0).

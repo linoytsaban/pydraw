@@ -39,7 +39,7 @@ VARY_COLOR = {
 OUTDOOR = {"field", "park", "farm", "mountains", "forest", "beach", "snow", "desert", "savanna", "water", "street", "sky", "jungle"}
 
 
-def vary(scene, trace, rng, strength=1.0, off=None):
+def vary(scene, trace, rng, strength=1.0, off=None, light=False):
     """Decide the open choices up front (before layout) and record them in the scene.
     off: set of switches to disable (v variants, c colours, t time, s season, p place, f framing, m mood)."""
     if strength <= 0:
@@ -71,6 +71,22 @@ def vary(scene, trace, rng, strength=1.0, off=None):
     # rule: time of day, only if the prompt names none (mostly day, sometimes golden hour)
     if "t" not in off and not named_colour and not explicit_time and scene.get("style") not in ("neon", "silhouette") and rng.random() < .25 * strength:
         v["time"] = "sunset"
+    # rule (night pixel2, barelight; pixel only): a prompt that names no time, weather, place or colour gets its light
+    # from a pleasant set - noon, golden hour, misty dawn, moonlit night - instead of noon three times in four
+    if light and "t" not in off and not named_colour and not explicit_time and not explicit_place and not scene.get("weather") \
+            and not scene.get("style") and strength > 0:
+        from .pixelcraft import on as _pc_on
+        if _pc_on("atmos") and _pc_on("barelight"):
+            r = rng.random()
+            if r < .14:
+                v["time"] = "night"
+            elif r < .26:
+                v["time"] = "sunset"
+                scene["_dawn"] = True
+            elif r < .4:
+                v["time"] = "sunset"
+            elif r < .52:
+                v.pop("time", None)
     # rule: season, only outdoors and only if unnamed
     if "s" not in off and not explicit_season and rng.random() < .15 * strength:
         v["season"] = "autumn"
