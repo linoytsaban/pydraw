@@ -1582,3 +1582,8 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
 | decb488 | 11-26 14:50 | 3D | 3.17 | 3.25 | 2.58 | 2.40 | 2.17 | 3.00 | 2.58 | 2.74 |
 | c7f5660 (integ6: world d22806c, form e454690, director 4e8056d, figures 44e6d08) | 11-26 17:20 | pixel | 2.65 | 3.02 | 2.75 | 2.70 | 2.75 | 3.02 | 2.67 | 2.79 |
 | c7f5660 | 11-26 17:20 | 3D | 3.17 | 3.25 | 2.58 | 2.40 | 2.17 | 3.00 | 2.58 | 2.74 |
+| 577aec8 (+ figures c4f1071, world c119588, director 4b3293d, form f6f125a) | 11-26 17:40 | pixel | 2.68 | 3.05 | 2.76 | 2.70 | 2.81 | 3.02 | 2.69 | 2.82 |
+| 577aec8 | 11-26 17:40 | 3D | 3.17 | 3.25 | 2.58 | 2.40 | 2.17 | 3.00 | 2.58 | 2.74 |
+Wave 13 net (pixel): keep 2.38 -> 2.69, comp 2.48 -> 2.76, fig 2.30 -> 2.70; light and palette flat; 3D untouched. No tile reached keep 4.
+Weakest after wave 13: still lifes (containers drawn empty, tablecloth = cushions), prompt light/weather words ignored (blue sky, storm,
+rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour base colour, symmetric bookend staging.
