@@ -357,7 +357,7 @@ def layout(scene, W, H, rng, trace):
                 continue   # rule: an added table keeps furniture scale
             if (getattr(it, "attrs", None) or {}).get("fixed_scale"):
                 continue   # rule: surreal scale (a tiny dragon on a teacup, a giant snail) is the point; keep it
-            if getattr(it, "attach_kind", None) in ("flag", "sign", "hang", "front", "ladder", "back", "stuffed", "inside"):
+            if getattr(it, "attach_kind", None) in ("flag", "sign", "hang", "front", "ladder", "back", "stuffed", "inside", "ballsupport", "shelter"):
                 continue   # rule (night): an attached thing is sized from its host (pydraw/attach.py)
             keep = .6 if it.rel in ("on", "under") or (it.bound is None and any(o.bound is it and o.rel in ("on", "under") for o in insts)) else .42
             new = href * ratio ** keep / _wf
@@ -697,7 +697,7 @@ def layout(scene, W, H, rng, trace):
                         it.y = b.y - b.h * b.info["on_top"]
                         trace.append("layout: %s spreads under the %s (x%.1f)" % (b.concept, it.concept, k))
                     continue
-                if it.h > b.h * 1.2 and not getattr(it, "riding", False):   # rule: a rider can't dwarf what it sits on (except real riders)
+                if it.h > b.h * 1.2 and not getattr(it, "riding", False) and getattr(b, "attach_kind", None) != "ballsupport":   # rule: a rider can't dwarf what it sits on (except real riders)
                     s = b.h * 1.2 / it.h
                     it.h *= s
                     it.w *= s

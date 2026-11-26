@@ -474,3 +474,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   and a tree with no room word moves a defaulted room outdoors; "an otter floating on its back holding a starfish" ->
   on the water (not in the sky), and "on its back" only means "carried on the back" when the thing is named before it.
 - layout: the night pre/post passes are each wrapped so a rule error can never take a picture down (trace says which).
+## night round 8 (scene lane): shelters, circus balls, airborne "through the clouds"
+- attach.py: "a bunny under a mushroom", "a frog sheltering under a leaf" -> the little shelter becomes a roof: ~1.5x
+  the creature's height, standing right behind it (drawn first), cap over its head (critic2 S52). "an elephant
+  balancing on a ball" -> stands on a big circus ball (.55 of its height; the "rider can't dwarf its support" rule and
+  the size compression skip it; pixel snaps the feet to the ball's drawn top) - "a dog balancing a ball on its nose"
+  is untouched (critic2 S58).
+- stage.py (knob airborne=0): "through / among / above the clouds", "in the sky" -> the subject flies even when the
+  scene is not a sky place ("a whale swimming through the clouds above a village", critic2 S56).

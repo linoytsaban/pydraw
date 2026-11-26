@@ -52,6 +52,8 @@ TOPPERS = {"weather vane", "weathervane", "antenna", "satellite dish", "star", "
 NESTS = {"bird nest", "nest", "birds nest", "bird's nest"}
 PEGS = {"coat rack", "hook", "peg", "nail", "hat stand", "coat hook", "hanger", "clothesline", "washing line"}
 OVER_HOSTS = {"dining table", "table", "desk", "bed", "counter", "kitchen table", "pool table", "bar", "crib", "piano", "stove"}
+SHELTERS = {"mushroom", "toadstool", "leaf", "umbrella", "lily pad", "giant leaf"}
+BALLS = {"ball", "beach ball", "soccer ball", "football", "basketball", "circus ball", "yarn ball"}
 CONTAINERS_GLASS = {"bottle", "jar", "snow globe", "snowglobe", "terrarium", "light bulb", "lightbulb", "glass jar", "fishbowl",
                     "fish bowl", "glass", "vase", "globe", "lantern", "teacup", "cup", "mug"}
 MOUNTABLE = {"clock", "window", "door", "sign", "poster", "painting", "plaque", "mirror", "shield", "wreath", "birdhouse",
@@ -211,6 +213,25 @@ def relations(scene, trace):
             es["attach"] = "seat"
             new.append((s, "on", o))
             trace.append("attach: the %s sits in the %s" % (_word(es), _word(eo)))
+            changed = True
+            continue
+        # "a bunny under a mushroom", "a frog sheltering under a leaf": the little shelter becomes a roof over the creature
+        if rel in ("under", "below") and (co in SHELTERS or _word(eo).split()[-1] in SHELTERS) and \
+                (CONCEPTS.get(cs, {}).get("animal") or cs == "person"):
+            eo["attach"] = "shelter"
+            new.append((o, "on", s))   # (bound to the creature so the layout keeps them together)
+            trace.append("attach: the %s is a roof over the %s" % (_word(eo), _word(es)))
+            changed = True
+            continue
+        # "an elephant balancing on a ball": standing ON a big circus ball (not holding a small one)
+        if rel in ("holding", "on", "toward", "next_to") and (co in BALLS or _word(eo).split()[-1] in BALLS) and \
+                CONCEPTS.get(cs, {}).get("animal") and re.search(r"\b(?:balanc\w*|stand\w*|roll\w*|on top)\s+(?:on|upon|atop)\s+(?:a|an|the)?\s*(?:\w+\s+)?ball", text):
+            eo["attach"] = "ballsupport"
+            eo["size"] = .55 * CONCEPTS[cs]["height"] * es.get("size", 1.0) / max(.05, CONCEPTS[co]["height"])
+            new.append((s, "on", o))
+            if es.get("attrs", {}).get("action") in ("carry", "balance", "hold"):
+                es["attrs"].pop("action", None)
+            trace.append("attach: the %s balances on a big %s" % (_word(es), _word(eo)))
             changed = True
             continue
         # "a birdhouse on a pole with a bird": the "with" phrase belongs to the subject on top, so the bird perches on it
@@ -509,6 +530,8 @@ def layout_rule(insts, scene, W, H, y0, trace):
             _over(it, b, W, H, y0, trace)
         elif kind == "climb":
             _climb(it, b, W, H, y0, trace)
+        elif kind == "shelter":
+            _shelter(it, b, W, H, trace)
         elif kind == "ladder":
             _ladder(it, b, W, H, trace)
         elif kind == "front":
@@ -873,6 +896,8 @@ def snap_top(cv, host, r):
     if len(tops) == 3 and tops[0] < t:   # a thin host (a post, a mast): the centre column is the top it rests on
         t = tops[0]
     sink = {"back": .08, "stuffed": .45, "topper": .06}.get(getattr(r, "attach_kind", None), .04)
+    if getattr(host, "attach_kind", None) == "ballsupport":
+        sink = .14   # (a quadruped's drawn feet sit a little above its box bottom)
     r.y = t + r.h * sink
 
 
@@ -1016,3 +1041,18 @@ def _peek_window(scene, trace):
     scene["place"] = "field"
     scene["room"] = None
     trace.append("attach: the %s looks in at a window of a house, from outside" % ents[tall[0]]["concept"])
+
+
+def _shelter(it, b, W, H, trace):
+    """a little shelter (mushroom, leaf) grows into a roof over the creature: its cap just above the creature's head,
+    standing right behind it"""
+    asp = it.w / max(1e-6, it.h)
+    it.h = b.h * 1.55
+    it.w = max(it.h * asp, b.w * 1.3)
+    it.x = b.x
+    it.y = b.y - max(1.0, H * .006)
+    it.d = b.d * 1.0001 + 1e-6
+    it.rel = "behind_host"
+    it.shelter_of = b
+    it.attach = ("shelter", (0.0, 0.0))
+    trace.append("attach: %s roof over the %s (h=%.0f)" % (it.concept, b.concept, it.h))
