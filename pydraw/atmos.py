@@ -418,7 +418,7 @@ def fog2(A, I, cv, ctx, scene, trace, rng):
     dens = np.where(yy >= y0, np.select([below < .18, below < .42, below < .7], [.72, .5, .3], .12),
                     np.select([above < .25, above < .55], [.7, .55], .42))
     # rule (moodfog): a lonely / gloomy mood's fog is a light haze, not a fog bank
-    lite = .3 if scene.get("weather_src") == "mood" and on("moodfog") else 1.0
+    lite = {"mood": .3, "mist": .55}.get(scene.get("weather_src"), 1.0) if on("moodfog") else 1.0
     dens = dens * lite
     near = getattr(ctx, "near_bg", None)
     bg = I == 0
@@ -629,6 +629,45 @@ def god_rays(A, I, cv, ctx, scene, trace, rng):
     trace.append("atmos: %d sun shafts" % n)
 
 
+def snow_cover(A, I, cv, ctx, scene, trace):
+    """rule (snowstreet): a snowy street / park / farm: the ground is snow-covered (two darker wheel tracks on a
+    street), and the backdrop's roofs (first non-sky pixel of each column above the horizon) carry a snow line"""
+    from .scenes import sky_at
+    H, W = I.shape
+    y0 = int(ctx.y0)
+    u = H / 128.0
+    night = scene["time"] == "night"
+    hi = np.array((132, 146, 188) if night else (232, 240, 255), float)
+    lo = np.array((108, 120, 164) if night else (200, 212, 236), float)
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    g = (I == 0) & (yy > y0 + 1)
+    t = (yy - y0) / max(1.0, H - y0)
+    col = hi[None, None] * (1 - t[..., None] * .4) + lo[None, None] * (t[..., None] * .4)
+    if scene["place"] in PAVED:
+        # wheel tracks converging to the vanishing point
+        for off in (-.2, -.1, .1, .2):
+            cx = W / 2 + off * W * (t + .05) * 2
+            tr = g & (np.abs(xx - cx) < (.4 + 1.2 * t) * u) & (t > .15)
+            col[tr] = lo * .96
+    keep = A.copy()
+    A[g] = keep[g] * .12 + col[g] * .88
+    # roofs: snow on the first non-sky pixel of each column of the backdrop
+    n = 0
+    for x in range(W):
+        for y in range(int(y0 * .2), y0):
+            if I[y, x]:
+                break
+            ref = sky_at(scene, y, ctx.y0)
+            p = A[y, x]
+            if abs(p[0] - ref[0]) + abs(p[1] - ref[1]) + abs(p[2] - ref[2]) > 70 and p.sum() < 600:
+                for dy in range(int(max(1, u))):
+                    if y + dy < H and I[y + dy, x] == 0:
+                        A[y + dy, x] = hi
+                n += 1
+                break
+    trace.append("atmos: snow-covered ground%s, %d roof columns capped" % (" with wheel tracks" if scene["place"] in PAVED else "", n))
+
+
 PAVED = {"street", "alley", "rooftop", "station", "airport", "stadium", "court"}
 
 
@@ -772,6 +811,8 @@ def pre(cv, ctx, scene, rng, trace):
     I = np.asarray(cv.ids, np.int64)
     night = scene["time"] == "night"
     m = scene.get("mood") or {}
+    if not indoor and on("snowstreet") and snowy(scene) and scene["place"] in PAVED | {"park", "farm"}:
+        snow_cover(A, I, cv, ctx, scene, trace)   # first: lamp pools and shadows then fall on the snow
     grim = {w[1] for w in m.get("words", ())} & {"eerie", "scary", "abandoned", "apocalyptic", "gloomy", "lonely", "sad", "dystopian_mood"}
     dusk = scene["time"] == "sunset" and bool(toks(scene) & {"dusk", "evening", "twilight", "nightfall", "gloaming"})
     if (night or dusk) and not indoor and on("nightwin") and -.3 < m.get("glow", 0) < .3 and not grim:

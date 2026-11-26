@@ -520,7 +520,20 @@ def _fog_hint(scene, text, trace, renderer):
     toks = set(re.findall(r"[a-z]+", text.lower()))
     if toks & {"misty", "foggy", "fog", "mist", "fogbound", "hazy"}:
         scene["weather"] = "fog"
+        if not toks & {"foggy", "fog", "fogbound"}:
+            scene["weather_src"] = "mist"   # rule: mist / haze is a lighter fog than "foggy" (atmos.fog2)
         trace.append("mood: misty / foggy -> fog weather")
+
+
+def _season_hint(scene, text, trace):
+    """rule (night pixel round 3, leafseason=0): fallen / autumn leaves, fall foliage, pumpkins in a field = autumn"""
+    from .pixelcraft import on
+    if not on("leafseason") or not on("atmos") or scene.get("season"):
+        return
+    t = text.lower()
+    if re.search(r"(fallen|autumn|fall|falling|dry|dead|red|orange|golden) leaves|fall foliage|autumn foliage|pumpkin patch", t):
+        scene["season"] = "autumn"
+        trace.append("mood: fallen leaves -> autumn")
 
 
 def apply(scene, text, trace, renderer="pixel"):
@@ -529,6 +542,7 @@ def apply(scene, text, trace, renderer="pixel"):
     import os
     _night_hint(scene, text, trace)
     _fog_hint(scene, text, trace, renderer)
+    _season_hint(scene, text, trace)
     if renderer == "pixel" and (scene.get("vary") or {}).get("mood", "neutral") in ("warm", "neutral"):
         from .pixelcraft import on as _on
         from .atmos import snowy as _snowy

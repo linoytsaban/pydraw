@@ -436,3 +436,9 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   4 greens; others nearest colour after a 1.7x saturation boost - without it muted greens all snapped to NES grey;
   CGA with a 2x2 ordered dither). Sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_retro.png
 - dawn mist: 20% veil, thinner band, background only (critic: a 25% veil on objects greyed a red barn).
+## night pixel round 6: snowy streets, mist vs fog, fallen leaves
+- snowstreet: a snowy street / alley / park / farm = snow-covered ground (thin converging wheel tracks on streets),
+  drawn first so lamp pools and shadows fall on the snow; roof lines of the backdrop get a snow line where found.
+- mist: "misty / mist / hazy" is fog weather at .55 density ("foggy / fog" stays full); mood-voted fog .3.
+- leafseason (mood._season_hint): fallen / autumn / dry leaves, fall foliage, pumpkin patch = autumn season.
+- sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_r6_pairs.png (16 fresh prompts, before = d9e8909).
