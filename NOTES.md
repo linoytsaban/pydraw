@@ -1981,3 +1981,24 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
 - flank (knob flank): two creatures next_to one thing on either side (kids either side of a snowman / tent / campfire, dogs
   either side of a doghouse) stood as a mirror image; the one that is not the subject steps back (x.84 toward the horizon,
   18% toward the thing) so the group has a front and a back. Sheet out/wave13_director/ab18.png (L flank=0 | R on).
+- fl_plane: buildings / unknown man-made things keep their drawn planes, but the planes drawn lighter than the object's
+  median take the key colour (sunset +7% warm, day +3%) and the darker ones cool toward the sky - hue only. A white
+  farmhouse at sunset has a golden lit wall, castle stones warm (r5/plane.png off | on).
+## wave 13, form lane, round 5: specular, sunset rim, shining armour (critic5 16:30)
+- fl_gloss: metal / glass / glazed things (formlight.GLOSS concepts, metal or glass materials, a person in armour) get one
+  small sharp highlight where the surface mirrors the key (half-vector, top ~2% of the object), applied after the cel
+  bands so the k-means can't average it away. Copper pots now glint (r5/gloss.png off | on).
+- fl_rim: at sunset every lit rounded thing outdoors gets a warm 1-3 px rim on its sun side and top (after the bands):
+  bear, couple, car read as lit by the sunset sky instead of noon cut-outs on an orange backdrop.
+- fl_shiny (atmos._glow_targets): 'shining / gleaming / glittering / polished' before armour / sword / coins / metal ... is
+  shiny, not a light source, and 'in glowing X' does not make the wearer glow. 'a knight in shining armor' was turned into
+  a glowing pale-lavender ghost with a halo disc (QUALITY 3); now a lit knight with a sunset rim.
+- lamp glass lighting is limited to lamps / lanterns / bulbs (formlight.LAMPS): a fireplace's light bricks had turned
+  into cream blotches.
+## wave 13, form lane, round 6 (critic5 16:52)
+- specular mark is ONE clean shape at the brightest point - a 1x4 vertical streak on a big thing, a 2x2 dot on a small one
+  (the top-k pixel set drew a tick / hook that read as a logo on the copper pots).
+- fires keep the old big warm glow (objects2.glow tight halo only for lamps / lanterns / jellyfish etc.): the fireplace
+  had gone dark inside after r4. Tried lifting flame pixels toward white: flames lost their orange/yellow layers, dropped.
+- shining armour base colour: belongs to figures (people.py armour colour); my gloss adds the streak once it is grey metal.
+- sheet r6/fire_pots.png (master | r6: fireplace, copper pots, campfire).

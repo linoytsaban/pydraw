@@ -67,6 +67,8 @@ GLOSS = {"car", "bus", "truck", "pickup truck", "ambulance", "police cruiser", "
          "teapot", "trophy", "crown", "helmet", "bowling ball", "crystal ball", "apple", "cherry", "tomato", "bottle",
          "wine glass", "vase", "bell", "trumpet", "tuba", "saxophone", "spaceship", "rocket", "robot", "submarine",
          "sphere", "frying pan", "cooking pot", "soda can", "plum", "eggplant", "bell pepper", "ufo"}
+LAMPS = {"lamp", "lantern", "street lamp", "streetlight", "lamppost", "floor lamp", "oil lamp", "jack-o-lantern", "lightbulb",
+         "light bulb"}   # things with a glass / paper body that lights up (not a fireplace's bricks)
 ROUND = {"apple", "pear", "orange", "banana", "lemon", "peach", "plum", "cherry", "tomato", "pumpkin", "watermelon", "melon",
          "coconut", "avocado", "mango", "kiwi", "onion", "potato", "eggplant", "bell pepper", "garlic", "radish", "carrot",
          "broccoli", "lettuce", "cucumber", "corn", "egg", "bread", "croissant", "bagel", "donut", "cupcake", "muffin",
@@ -257,7 +259,8 @@ def apply(A, I, cv, trace, smooth=False):
     LT = np.full((H, W), np.nan, np.float32)
     BD = np.full((H, W), -1, np.int8)
     AO = np.ones((H, W))
-    cv.form_ao, cv.form_key = AO, key_d
+    SP = np.zeros((H, W), bool)
+    cv.form_ao, cv.form_key, cv.form_spec = AO, key_d, SP
     cv.form_light, cv.form_band = LT, BD
     ids, cnt = np.unique(I, return_counts=True)
     n_obj = 0
@@ -286,7 +289,7 @@ def apply(A, I, cv, trace, smooth=False):
         kind = kind_of(it, sub)
         if int(oid) in (getattr(cv, "glow_ids", None) or ()):
             kind = "emissive"   # a glowing thing is the brightest value around it: no shadow side
-        if kind == "emissive" and it is not None and it.concept in LIGHTS and pts and on("fl_glow"):
+        if kind == "emissive" and it is not None and it.concept in LAMPS and pts and on("fl_glow"):
             # rule (lit lamp body): at night a lantern / lamp's own glass is lit - its light panes go warm and bright
             reg = out[y0:y1, x0:x1]
             X = reg[sub]
@@ -329,6 +332,18 @@ def apply(A, I, cv, trace, smooth=False):
         if kind in ("box", "bldg", "keep"):
             # rule: a building / box keeps its drawn planes (walls, roof, side face are the concept's): no bands
             band = np.full(len(sv), 2)
+            if on("fl_plane") and t in ("sunset", "day") and c > 200 and not indoor:
+                # rule (planes take the key colour): the planes the concept drew lighter are the ones facing the
+                # light - at sunset they warm, the darker planes cool toward the sky; value unchanged, hue only
+                med = np.median(lum)
+                k_ = .07 if t == "sunset" else .03
+                up = lum > med * 1.08
+                dn = lum < med * .88
+                warm_v = np.array([1 + k_, 1, 1 - 1.4 * k_])
+                cool_v = np.array([1 - k_, 1 - .5 * k_, 1 + k_])
+                X = X.copy()
+                X[up] = X[up] * warm_v
+                X[dn] = X[dn] * cool_v
         soft = 1 - .6 * agree    # agreeing shading: the bands only nudge it
         if night and not indoor:
             soft *= knob("fl_nightsoft", .45)   # rule: under the moon a subject keeps its value mass (owl went dark on navy)
@@ -388,6 +403,27 @@ def apply(A, I, cv, trace, smooth=False):
         if low is not None:
             feat = np.abs(lum - low) > knob("fl_feat", 45)
             Y[feat] = X[feat]
+        # specular: metal / glass / glazed things get one small sharp highlight where the surface mirrors the key
+        if on("fl_gloss") and kind in ("round", "slab") and _glossy(it):
+            hv = key_d + np.array([0, 0, 1.0])
+            hv = hv / np.linalg.norm(hv)
+            spec = (nx[sub] * hv[0] + ny[sub] * hv[1] + nz[sub] * hv[2])
+            Xs = Y if it.concept != "person" else X
+            mx_, mn_ = Xs.max(1), Xs.min(1)
+            cand = spec > .8
+            if it.concept == "person":   # armour: only on the grey metal, not the face or the tabard
+                cand &= ((mx_ - mn_) < 75) & (Xs @ LUM > 80)
+            if cand.sum() >= 1:
+                # one clean mark at the brightest point: a short vertical streak on a big thing, a 2x2 dot on a small
+                # one (the top-k pixel set came out as a tick / hook shape - read as a logo, critic5 16:52)
+                yy_, xx_ = np.nonzero(sub)
+                j = int(np.argmax(np.where(cand, spec, -9)))
+                py_, px_ = yy_[j], xx_[j]
+                shape = ((0, 0), (1, 0), (2, 0), (3, 0)) if c > 900 else ((0, 0), (1, 0), (0, 1), (1, 1))
+                for dy_, dx_ in shape:
+                    qy, qx = py_ + dy_, px_ + dx_
+                    if 0 <= qy < sub.shape[0] and 0 <= qx < sub.shape[1] and sub[qy, qx]:
+                        SP[qy + y0, qx + x0] = True
         reg[sub] = np.clip(Y, 0, 255)
         LT[y0:y1, x0:x1][sub] = np.maximum(light, plv)
         BD[y0:y1, x0:x1][sub] = band
@@ -412,6 +448,65 @@ def contact(A, I, cv, trace, smooth=False):
         A = _occlusion(A, I, BD >= 0, cv.form_key, getattr(cv, "id_inst", None) or {})
     if not smooth:
         A = footprints(A, I, cv, trace)
+    SP = getattr(cv, "form_spec", None)
+    if SP is not None and SP.any():
+        # the highlight goes on after the cel bands, so the k-means can't average it away
+        L = getattr(cv, "light", None)
+        kc = np.array(L.key if L is not None else (1, 1, 1)) * 255
+        kc = np.clip(kc * .5 + 255 * .5, 0, 255)
+        A = A.copy()
+        A[SP] = A[SP] * .2 + kc * .8
+        trace.append("formlight: %d px of specular highlight on metal / glass" % int(SP.sum()))
+    A = sun_rim(A, I, cv, trace)
+    return A
+
+
+def _glossy(it):
+    if it is None:
+        return False
+    mat = str(getattr(it, "material", None) or "")
+    if mat in ("bronze", "gold", "golden", "silver", "steel", "iron", "copper", "metal", "metallic", "chrome", "glass",
+               "brass", "tin", "aluminium", "aluminum", "porcelain", "ceramic", "crystal", "ice"):
+        return True
+    if it.concept in GLOSS:
+        return True
+    if it.concept == "person":
+        for o in ((getattr(it, "attrs", None) or {}).get("outfit") or ()):
+            if isinstance(o, dict) and o.get("kind") in ("armor", "armour", "spacesuit"):
+                return True
+    return False
+
+
+def sun_rim(A, I, cv, trace):
+    """rule (sunset rim): at sunset / sunrise the low sun puts a warm rim of light on the sun side of every rounded
+    thing standing against the sky glow - 1-2 px along its sun-side and top edges - so a bear or a couple reads as lit by
+    THAT sky, not as a noon cut-out pasted on an orange backdrop"""
+    if not on("fl_rim") or getattr(cv, "time", "day") != "sunset":
+        return A
+    place = getattr(cv, "place", None)
+    if place in ("studio", "table", "room", "kitchen", "bathroom", "bedroom", "office", "underwater", "space"):
+        return A
+    BD = getattr(cv, "form_band", None)
+    if BD is None:
+        return A
+    H, W = I.shape
+    sun = getattr(cv, "sun", (W, 0))
+    sd = 1 if sun[0] > W / 2 else -1
+    lit = BD >= 0
+    rim = np.zeros((H, W), bool)
+
+    def nb(dy, dx):
+        o = np.full((H, W), 1 << 30, np.int64)
+        ys0, ys1 = max(0, -dy), min(H, H - dy)
+        xs0, xs1 = max(0, -dx), min(W, W - dx)
+        o[ys0:ys1, xs0:xs1] = I[ys0 + dy:ys1 + dy, xs0 + dx:xs1 + dx]
+        return o
+    for dy, dx, w in ((0, sd, 1), (-1, sd, 1), (0, 2 * sd, 2), (0, 3 * sd, 3), (-1, 0, 1), (-2, sd, 2)):
+        rim |= lit & (nb(dy, dx) < I)
+    warm = np.array([255, 196, 128.])
+    A = A.copy()
+    A[rim] = A[rim] * (1 - knob("fl_rim", .6)) + warm * knob("fl_rim", .6)
+    trace.append("formlight: warm sunset rim on %d px" % int(rim.sum()))
     return A
 
 
