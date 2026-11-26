@@ -340,7 +340,8 @@ def pick_biome(scene, text):
             return "opensea"   # a bare "the sea" / "the ocean": the sea itself is the subject
         if ents and all(CONCEPTS.get(e["concept"], {}).get("setting") in ("water", "underwater", "sky")
                         or CONCEPTS.get(e["concept"], {}).get("flying")
-                        or (e.get("pose") in ("swimming", "diving", "floating") or " open " in low_) and CONCEPTS.get(e["concept"], {}).get("animal")
+                        or (e.get("pose") in ("swimming", "diving", "floating") or " open " in low_
+                            or any(" %s " % v in low_ for v in ("gliding", "swimming", "swims", "diving", "surfacing"))) and CONCEPTS.get(e["concept"], {}).get("animal")
                         for e in ents):
             return "opensea"
     import re
@@ -1707,6 +1708,16 @@ def make_world(scene, text, objs, upm, cam, seed, tod, L, trace, KX):
         # rule: amphibious animals (frogs, turtles, crocodiles...) stand on the bank; boats, birds on water and
         # sea animals are in the water
         o.floats = c.get("setting") in ("water", "underwater") and o.base[1] < .1 * o.scale + 1e-6 and o.name not in AMPHIBIOUS
+    if biome == "opensea" and KX.get("seadraft", "1") == "1":
+        # night wave rule: in the open sea an animal (not flying, not a bird on the water) swims IN it - lowered by a
+        # third of its height (a sea turtle hovered above the water)
+        for o in objs:
+            c = CONCEPTS.get(o.name, {})
+            if c.get("animal") and not c.get("flying") and o.base[1] < .1 * o.scale + 1e-6 and o.name not in ("duck", "swan", "goose", "whale"):
+                dy = o.base[1] + .33 * o.scale
+                o.base = o.base - np.array([0, dy, 0])
+                o.center = o.center - np.array([0, dy, 0])
+                o.floats = True
     lift = 0.0
     if biome == "underwater":
         # rule: swimmers hover above the seabed (the seabed is lowered under them); things that live on the bottom

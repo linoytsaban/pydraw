@@ -1210,3 +1210,8 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 9c) wxpost=1: rain / snow particles for outdoor scenes without a procedural world (streets): "a rainy city
   street at night" and "a clown in the rain" had no rain in 3D. Same streak / flake look as world.post, dimmer at
   night. Sheet out/night/render3d/wx_ab_sheet.png
+- (round 9d) seadraft=1: in the open sea a grounded non-flying animal swims IN the water (lowered by a third of its
+  height); "gliding / swimming / diving / surfacing" in the text count as swimming for the open-sea rule. Whale model
+  aspect 2.3 (its flukes reached past the declared 2.0). Not solved: "a sea turtle gliding through the ocean" - the
+  layout lifts the turtle into the sky ("gliding" = flying pose), so it hovers (language / layout).
+  Sheet out/night/render3d/swim_ab_sheet.png

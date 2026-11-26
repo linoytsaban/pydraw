@@ -662,7 +662,7 @@ def m_teddy(col, inst=None):
 
 
 # ---------------- night wave (render3d) ----------------
-@model("whale", aspect=2.0)
+@model("whale", aspect=2.3)
 def m_whale(col, inst=None):
     """critic R24: the whale was a thin flat disc (generator family). A whale: a long tapered body (a smooth chain of
     ellipsoids), a pale grooved belly, long pectoral flippers, a small dorsal hump, wide horizontal flukes, a small
