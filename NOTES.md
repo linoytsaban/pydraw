@@ -423,3 +423,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   Used by the relief fallback (silhouette distance + depth tables) and the brain coral's reaction-diffusion grooves.
   Parts that only read tables keep the strict numeric verification.
 - relief prompts (16): byte-identical images, 147 -> 88 s; coral reef 41-55 -> ~10-14 s.
+## night wave (render3d) round 4a: winter worlds
+- snowbiome=1 (world.pick_biome): a world word (forest / woods / meadow / park / farm / village / cornfield) used to
+  pick a SUMMER biome even when the parser said place=snow ("a snowy forest", "the woods in winter" were green). Now
+  winter (place snow / arctic, season winter, or snowy / snow covered / winter / wintry / frosty) maps them to
+  snowforest (dense snow pines on snow), snowvillage (houses on snow) or snow.
+- snowy worlds: house roofs carry snow (up-facing slopes); golden-hour sun stays near-white over snow (the existing
+  place=snow rule, now also for snow biomes reached through world words).
+- sheet: out/night/render3d/snow_ab_sheet.png (6 prompts; the two non-winter forest prompts are byte-identical).

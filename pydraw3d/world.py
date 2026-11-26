@@ -222,6 +222,8 @@ BIOMES = {
     "desert": dict(ground="sand", relief=0, far=130, far0=900, style="mesa", trees=None, dunes=26),
     "savanna": dict(ground="savanna", relief=3, far=160, far0=900, trees=("acacia", .05, 50, 24), haze=1600, hero=("acacia", "acacia")),
     "snow": dict(ground="snow", relief=6, far=380, far0=450, trees=("snowpine", .22, 40, 8), snowline=-1e9),
+    "snowforest": dict(ground="snow", relief=4, far=200, far0=450, trees=("snowpine", .92, 9, 5.5), haze=1200, snowline=-1e9),
+    "snowvillage": dict(ground="snow", relief=5, far=160, far0=500, trees=("snowpine", .12, 40, 13), houses=1, snowline=-1e9),
     "glacier": dict(ground="ice", relief=4, far=560, far0=300, trees=None, snowline=-1e9, crevasses=1),
     "arctic": dict(ground="snow", relief=1, far=220, far0=900, trees=None, snowline=-1e9, water="sea_ice"),
     "beach": dict(ground="sand", relief=0, far=170, far0=600, trees=None, water="sea", headlands=1),
@@ -258,7 +260,22 @@ WORLD_WORDS = [
 ]
 
 
+WINTER = {"forest": "snowforest", "meadow": "snow", "park": "snow", "farm": "snow", "village": "snowvillage", "cornfield": "snow"}
+
+
 def pick_biome(scene, text):
+    b = _pick_biome(scene, text)
+    import re
+    low = " " + re.sub(r"[^a-z ]", " ", text.lower()) + " "
+    if b in WINTER and (scene.get("place") in ("snow", "arctic") or scene.get("season") == "winter"
+                        or any(" %s " % w in low for w in ("snowy", "snow covered", "snowcovered", "winter", "wintry", "frosty"))):
+        # night wave rule (knob via PYDRAW3D_EXP snowbiome=0 in make_world): "a snowy forest" was a green summer
+        # forest (the word 'forest' picked the biome and the parser's place=snow was ignored)
+        return WINTER[b]
+    return b
+
+
+def _pick_biome(scene, text):
     import re
     low = " " + re.sub(r"[^a-z ]", " ", text.lower()) + " "
     place = scene.get("place")
@@ -1131,6 +1148,10 @@ class World:
             if self.b.get("barns"):
                 wc = np.where((hsh < .6)[:, None], lin((160, 50, 40)), wc)
             rc = rpal[(hsh * 13).astype(int) % 4] * (.85 + .2 * (np.sin(ym[wm] * 25) > 0))[:, None]
+            if self.b.get("ground") == "snow":
+                # night wave rule: in a snowy world the roofs carry snow (slopes facing up), eaves keep a dark edge
+                sn = np.clip(smooth(.35, .6, N[wm][:, 1]), 0, 1)[:, None]
+                rc = rc * (1 - sn) + lin((235, 240, 248)) * sn
             lat = np.where(np.abs(N[wm][:, 0]) > np.abs(N[wm][:, 2]), zm[wm], xm[wm])
             wx = (lat / 2.4) % 1.0
             wy = ((ym[wm] - (topy - 6.2)) / 2.9) % 1.0
@@ -1562,7 +1583,7 @@ def make_world(scene, text, objs, upm, cam, seed, tod, L, trace, KX):
     place = scene.get("place")
     if place in NO_WORLD:
         return None
-    biome = pick_biome(scene, text)
+    biome = pick_biome(scene, text) if KX.get("snowbiome", "1") == "1" else _pick_biome(scene, text)
     ents = scene.get("entities", [])
     if biome in ("lake", "beach") and ents and all(CONCEPTS[e["concept"]]["setting"] == "underwater" or
                                                    e["concept"].endswith("fish") for e in ents):

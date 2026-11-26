@@ -807,6 +807,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         if world is not None:
             world.build()
             zen, hor, sunc, sun_i, amb = world.light(zen, hor, sunc, sun_i, amb)
+            if world.b.get("ground") == "snow" and tod == "sunset" and place not in ("snow", "mountains"):
+                sunc = sunc * .35 + lin((255, 240, 225)) * .65   # (same rule as above: snow stays white at golden hour)
             objs.extend(world.hero_objects(Obj, objs))
             sc.world = world
             sc_obj = Scene3D(objs, ground=False)
