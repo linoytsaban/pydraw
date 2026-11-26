@@ -1652,3 +1652,17 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   stacked discs -> a big stepped disc); firelight's ground pool is 3 faint steps; a glowing thing (atmos.glowing) is
   emissive for the light pass (the jellyfish had got a dark orange shadow side); a lamp / lantern's own glass is lit
   warm at night (the lantern body was unlit grey). Sheet r4/glow2.png (master | form).
+- fl_plane: buildings / unknown man-made things keep their drawn planes, but the planes drawn lighter than the object's
+  median take the key colour (sunset +7% warm, day +3%) and the darker ones cool toward the sky - hue only. A white
+  farmhouse at sunset has a golden lit wall, castle stones warm (r5/plane.png off | on).
+## wave 13, form lane, round 5: specular, sunset rim, shining armour (critic5 16:30)
+- fl_gloss: metal / glass / glazed things (formlight.GLOSS concepts, metal or glass materials, a person in armour) get one
+  small sharp highlight where the surface mirrors the key (half-vector, top ~2% of the object), applied after the cel
+  bands so the k-means can't average it away. Copper pots now glint (r5/gloss.png off | on).
+- fl_rim: at sunset every lit rounded thing outdoors gets a warm 1-3 px rim on its sun side and top (after the bands):
+  bear, couple, car read as lit by the sunset sky instead of noon cut-outs on an orange backdrop.
+- fl_shiny (atmos._glow_targets): 'shining / gleaming / glittering / polished' before armour / sword / coins / metal ... is
+  shiny, not a light source, and 'in glowing X' does not make the wearer glow. 'a knight in shining armor' was turned into
+  a glowing pale-lavender ghost with a halo disc (QUALITY 3); now a lit knight with a sunset rim.
+- lamp glass lighting is limited to lamps / lanterns / bulbs (formlight.LAMPS): a fireplace's light bricks had turned
+  into cream blotches.

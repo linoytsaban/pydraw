@@ -1357,14 +1357,27 @@ GLOW_WORDS = {"glowing", "glow", "glows", "luminous", "bioluminescent", "radiant
               "phosphorescent", "neon", "lit", "lighted", "illuminated", "fluorescent", "gleaming"}
 
 
+SHINY_SURFACES = {"armor", "armour", "sword", "swords", "shield", "helmet", "boots", "shoes", "coin", "coins", "car", "cars",
+                  "metal", "steel", "silver", "gold", "brass", "copper", "chrome", "pots", "pot", "kettle", "trophy",
+                  "medal", "crown", "knife", "blade", "blades", "spoon", "mirror", "floor", "floors"}
+
+
 def _glow_targets(scene):
     """words named right after a glow adjective ("glowing crystals", "a luminous jellyfish")"""
     w = re.findall(r"[a-z]+", (scene.get("text") or "").lower())
     out = set()
     for i, t in enumerate(w):
         if t in GLOW_WORDS:
+            from . import formlight as _fl
+            if _fl.on("fl_shiny") and t in ("shining", "gleaming", "glittering", "polished") and i + 1 < len(w) \
+                    and w[i + 1] in SHINY_SURFACES:
+                continue   # wave 13 (form): "a knight in shining armor" is shiny metal, not a light source
+            if _fl.on("fl_shiny") and i > 0 and w[i - 1] in ("in", "with", "wearing"):
+                pre = []   # "in glowing X": the glow belongs to X, not to whoever wears it
+            else:
+                pre = w[max(0, i - 2):i]
             # the noun before ("a crystal ball glowing on a table") as well as after ("glowing crystals")
-            for n in w[max(0, i - 2):i]:
+            for n in pre:
                 if n not in ("a", "an", "the", "is", "are", "and"):
                     out |= {n, n[:-1] if n.endswith("s") else n}
             for n in w[i + 1:i + 4]:
