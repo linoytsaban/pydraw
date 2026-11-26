@@ -1606,3 +1606,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   people are not one template.
 - medium push-back only when the subject is its group's root (a cat next to a fireplace shrank).
 - sheets: out/wave13_director/ab10.png (copies), ab11.png (under / by), ab8.png (mixed 12), seeds.png (4 seeds of a person).
+## wave 13, director lane, round 3: horizon on a third, scenery is never the hero, a tent under the stars
+- horizon3 (knob horizon3): an outdoor horizon near the middle (+-.07 H) moves to a third: .62 H (head and shoulders
+  against the sky) for people / tall subjects / wide shots, .38 H (more ground) for low animals and groups; never
+  through the head, never within .08 H of anyone's feet; camera words / mood camera keep theirs.
+- hero: a creature next to big scenery (row "back": a princess by a castle) no longer scales the scenery up as if it
+  were the subject; herounder only crops trees / bushes; a person in a boat (vehicle) still gets the camera moving in.
+- skyover (stage.py, knob skyover; critic4 S8): in a sky scene a ground thing named after "over / above / under" ("a night
+  sky full of shooting stars over a tent") stays on the ground instead of floating among the stars.
+- sheets: out/wave13_director/q48a_r3.png, q48b_r3.png (L master | R r3), ab13.png (r2 | r3 horizon), sky.png.

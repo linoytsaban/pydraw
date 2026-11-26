@@ -349,8 +349,10 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
                                                         or getattr(it, "worn_by", None) is not None for it in g)
     full = False
     alive = subj.info.get("animal") or subj.concept == "person"
-    if alive and r is not subj and (r.info.get("row") == "back" or float(r.info.get("height", 1) or 1) > 2.6) \
-            and subj.h < H * .42 and on("herounder"):
+    if alive and r is not subj and r.info.get("row") == "back" and r.concept not in VEHICLES:
+        treey = any(w in r.concept for w in ("tree", "pine", "palm", "oak", "willow", "birch", "maple", "bush", "cactus"))
+        if subj.h >= H * .42 or not on("herounder") or not treey:
+            return   # (a princess by a castle: the castle must not be blown up as if it were the subject)
         # rule: a creature under / by a big thing (a girl reading under an oak) - the camera frames the creature, the
         # tree's crown may leave the top of the frame (the creature was a 30 px figure under a full-frame tree)
         k = min(H * .5 / subj.h, 2.0)
@@ -503,6 +505,24 @@ def post(insts, scene, W, H, y0, trace):
             it.x += dx
         trace.append("director: subject on the %s third (moved %+.0f px), facing %s" % ("left" if side == "L" else "right", dx, subj.facing))
     trace.append("director: score %.2f %s" % (s, " ".join("%s=%.2f" % kv for kv in sorted(pen.items()))))
+    # rule: the horizon sits on a third, not across the middle of the frame: low (.62 H, the figure's head and shoulders
+    # against the sky) for people and tall subjects, high (.38 H, more ground, depth staging visible) for low animals and
+    # groups; never so low that something's feet reach it
+    if on("horizon3") and place not in NO_HORIZON_MOVE and place in OUTDOOR_OPEN and subj.pose != "flying" \
+            and scene.get("camera") not in ("high", "low") and abs(y0 - H * .5) < H * .07:
+        grounded_ = [it for it in placed if it.pose != "flying" and it.rel != "on"]
+        feet = min((it.y for it in grounded_), default=H)
+        top = subj.y - subj.h
+        tall = subj.concept == "person" or top < H * .22 or shot == "wide"
+        cands = [H * .62, H * .38] if tall else [H * .38, H * .62]
+        for ny in cands:
+            if ny > feet - H * .08:
+                continue
+            if top - H * .02 < ny < subj.y - subj.h * .7:
+                continue   # through the head
+            trace.append("director: horizon on a third (%.0f -> %.0f)" % (y0, ny))
+            y0 = ny
+            break
     # rule: the horizon never runs through the subject's head (tangent); nudge it below the chin line or above the head
     if on("horizon") and place not in NO_HORIZON_MOVE and subj.pose != "flying" and place in OUTDOOR_OPEN:
         top, chin = subj.y - subj.h, subj.y - subj.h * .7

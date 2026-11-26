@@ -104,6 +104,11 @@ def post(insts, scene, W, H, y0, trace):
     if scene.get("place") == "sky" or (_air and _EXP.get("airborne", "1") != "0"):
         for it in insts:
             # rule: in a sky scene ("a whale swimming through the clouds") an unsupported subject is airborne, not on a lawn
+            _w = (scene["entities"][it.ent].get("word") or it.concept) if it.ent < len(scene["entities"]) else it.concept
+            if _EXP.get("skyover", "1") != "0" and not it.info.get("flying") and re.search(
+                    r"\b(?:over|above|on top of|beneath|below|under)\s+(?:a|an|the|my|our|his|her|their)?\s*(?:\w+\s+)?%s\b" % re.escape(_w),
+                    (scene.get("text") or "").lower()):
+                continue   # rule (wave 13 director, critic4 S8): "a sky full of stars over a tent" - the tent stays on the ground
             if it.pose != "flying" and getattr(it, "bound", None) is None and hasattr(it, "x") and it.ent == 0:
                 it.pose = "flying"
                 it.y = H * .5 + it.h * .5 if scene.get("place") == "sky" else min(H * .5 + it.h * .5, y0 - H * .03)
