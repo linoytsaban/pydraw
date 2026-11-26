@@ -914,3 +914,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - Rounds 14 (prompts_r14.txt) and 15 (prompts_r15.txt, odd / long phrasing) on integ2: sheet_r14_integ2*.png, sheet_r15_integ2*.png.
 - 3D whole check master vs integ2 (pair_gm1_integ2_3d.png): pixel-fallback frames now real 3D; astronaut-on-moon regression at 056f103
   fixed by b6f5a7c; snowman village has no snow in 3D; lighthouse keeper missing in 3D.
+
+## night 2026-11-26: critic shift 3, round 3 (agent critic3)
+- integ3 (scratch critic3-integ2 368c340 = integ2 + render3d b6f5a7c + pixel2 5bf6ec4). Rounds 16 (jobs / still lifes / animal stories),
+  17 (bare one-word prompts: 12/16 frames were the same noon-meadow template -> pixel2 varytext + barelight), 18 (pixel vs 3D side by side).
+- Held-out check critic2 r10+r11 (48) master vs integ3: no regressions (pair_h1011_integ3.png).
+- Reviews: pixel2 5bf6ec4 BETTER (verified fixes), 86703fa BETTER (chimney plume; campfire smoke still a slab), 21c9179 BETTER (bare
+  prompts varied; night horse too dark, city band behind rural animals, "a village" still empty); language2 69401c6 BETTER (planet /
+  sand-island / fridge-box lookalikes fixed; net = dome, kids on top of the blanket fort).
