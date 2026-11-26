@@ -642,3 +642,28 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - retro: pico-8 / NES / C64 snapping uses a light 4x4 ordered dither (a pine forest became big diagonal green
   slashes); no forest sun shafts under a console palette.
 - mist keeps some sky colour (sky density x.6 for mist / mood fog: "a misty dawn over a rice field" was beige mono).
+## night characters 2, round 1: restore the better looks (shift one's mixed items), puddles
+- doze2 (characters asleep rule + animals.Frame.dot + compose sink): a sleeping bear / fox / wolf / lion / deer ...
+  (quadruped, concept height >= .3, not in a container, no expression) keeps its side view lying sunk in the grass; the
+  eye dot of a sleeping side-view animal is drawn shut (downward arc) with z's rising from the head; long-legged
+  sleepers sink deeper (deer .4, horse .42, lion .4 ... of the box) so the belly rests on the ground. Before (shift one)
+  they all sat up as dozing teddies; small ones (hamster in a teacup) still do.
+- duckboots (characters + animals2.draw_duck): a duck that only wears boots stays the side-view mallard with chunky
+  wellies on its legs (prompt colour, default yellow); as a sit character it had become a brown penguin.
+- sit2 (core.quad + characters + compose): dogs and cats get a real side-view sitting pose - haunch on the ground,
+  chest up on straight front legs, head high, tail along the ground (a cat's curls round the paws). "a black cat
+  sitting on a fence" keeps its sleek profile (it had become a front-facing blob); a cat on a window / shelf (the
+  layout makes such riders "flying") still becomes the sit character. Dressed / expressive pets stay characters.
+- flatsup (layout, the "rider can't dwarf its support" rule): flat ground things (aspect >= 2.5, on_top <= .5: rug,
+  puddle, lily pad) don't shrink what stands on them; a lily pad / puddle grows to 1.4x its stander's width instead
+  ("a frog playing guitar on a lily pad": big frog on a big pad, was a speck far out on the water).
+- puddle (new concept objects4.puddle + characters + physics2.h_splash skip + imagine skip + compose after_riders hook):
+  a flat lens of water (sky colour, brown when muddy) with a wet lip and glints; a creature in / splashing in it stands
+  in the middle with ripple rings, a splasher throws a crown of drops drawn in front of it; the puddle is sized to its
+  stander. Before: an open-vocab white box beside the animal.
+- sheets: /home/ubuntu/pydraw/out/night/characters2/m1/{sheet,sl,pu,si}.png (before = same tree with the knobs off).
+- 3D: puddle model (models.m_puddle: wet lip + glossy water disc, drops when splashing; without it a puddle prompt fell
+  back to the pixel renderer); leash3d (interact.extras, called once after the object loop in plot3d): the walker's
+  leash is a slack red line from the hand anchor to the dog's collar (below its head anchor); hands3d
+  (models_person "join" arm pose): holding hands in 3D, the inner arm reaches out to the partner's hand.
+  Sheet: /home/ubuntu/pydraw/out/night/characters2/r2/a/00_3d.png, 02_3d.png, m1/d3/.

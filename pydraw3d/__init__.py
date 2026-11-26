@@ -614,6 +614,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             objs[-1].target = None   # rule: a metal's colour lives in its reflections; the colour check would flatten them
         interact.place(it, objs[-1], trace)   # wave 11: held things in hand / mouth / beak, riders on the saddle
         trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
+    objs += interact.extras(objs, Obj, trace)   # night characters 2: leashes joining two placed objects
     camd = None
     import re as _re
     _framing = bool(_re.search(r"close[- ]?up|portrait|macro|wide shot|establishing|aerial|from above|top view|bird'?s[- ]eye|from below|low angle|high angle|isometric|eye level", text.lower()))

@@ -149,11 +149,24 @@ def quad(cv, ctx, inst, P):
         # rule (night, sleep2): a sleeping dog / cat rests its head low and forward on its paws (it used to lie with
         # its head up, eyes open - "awake")
         hu, hv = bl + hr * .9 + .05, vb + bt * .15
+    sit = inst.pose == "sitting" and _night_on("sit2") and not asleep
+    if sit:
+        # rule (night characters 2, sit2): a sitting dog / cat in side view - haunch down on the ground, chest up on
+        # straight front legs, head high, tail laid along the ground (it used to stand, or became a front-facing
+        # sit character that lost the sleek profile: "a black cat sitting on a fence")
+        Hu, Hv = -bl * .42, bt * 1.2
+        Cu, Cv = bl * .38, lg + bt * .55
+        hu, hv = Cu + hr * .55 + (.02 if not cat else 0), lg + bt * 2.0 + (.08 if cat else .1)
+        tu, tv = Hu - bt * .9, bt * .6
+        vb = bt * .7          # belly / stripe bands of the coat pattern follow the low haunch
     eh = P.get("ear_h", .2 if cat else .1)
     # rule: auto-fit: the skeleton is measured and scaled so ears, tail and nose stay inside the box
     top = max(hv + hr + (eh if P["ears"] in ("up", "cat") else .02), tv + (.42 if cat else .3))
     front = hu + max(sn + snr, hr)
     back = -tu + (.22 if P["tail"] in ("wag", "plume", "thin") else .12 if cat else .08)
+    if sit:
+        top = hv + hr + (eh if P["ears"] in ("up", "cat") else .02)
+        back = -Hu + bt * 1.3 + (.12 if cat else .1)
     run = inst.pose in ("running", "jumping") and _night_on("run2")
     if run:
         # rule (night, run2): a running dog / cat is drawn in the flying gallop - front legs reaching forward, hind
@@ -260,6 +273,15 @@ def quad(cv, ctx, inst, P):
         F.ell(tu + .02, tv + .02, .04, .035, base, pattern=pattern)
     elif tail == "stub_up":
         F.taper([(tu + .02, tv), (tu - .01, tv + .1), (tu - .02, tv + .15)], .035, .025, base, pattern)
+    elif sit and tail != "curl":
+        # sitting: the tail lies along the ground; a cat's curls forward round the paws
+        if cat:
+            F.taper([(tu + .04, tv + .02), (tu - .06, tv - .04), (tu - .04, .025), (tu + .08, .018), (Cu + .02, .02)],
+                    .03, .026, base, pattern)
+        elif tail in ("stub", "stub_up", "pom"):
+            F.ell(tu + .02, tv, .04, .035, base, pattern=pattern)
+        else:
+            F.taper([(tu + .04, tv + .02), (tu - .08, tv - .02), (tu - .17, .03)], .034, .024, base, pattern)
     elif tail == "cat" and asleep:
         F.taper([(tu + .02, tv - .02), (tu - .12, tv - .07), (tu - .24, tv - .08), (tu - .31, tv - .03)], .032, .026, base, pattern)
     elif tail == "cat" and run:
@@ -274,6 +296,14 @@ def quad(cv, ctx, inst, P):
     # --- legs: (hip, knee, foot_u) far pair first (darker), near pair after the body
     def legs(du, col, near):
         r = lr * (1 if near else .95)
+        if sit:
+            fu = Cu + .03 + du * .6
+            F.cap(Cu + du * .6, Cv - bt * .4, fu, .04, r * 1.1, col, legpat if near else None)
+            pc = WHITE if (near and sock_h > 0) else col
+            F.ell(fu + .022, .022, r * 1.3, .024, pc if near else scale(pc, .9))
+            if near:   # the hind paw peeks out in front of the haunch
+                F.ell(Hu + bt * .9, .024, r * 1.4, .026, scale(base, .92))
+            return
         if run:
             ph = 0 if near else .05   # the far pair a beat behind
             hind = [(-bl + .02 + du, vb - .02), (-bl - .1 + du - ph, lg * .62), (-bl - .3 + du + ph, lg * .3)]
@@ -308,7 +338,11 @@ def quad(cv, ctx, inst, P):
     parts = [("e", -bl, vb + .02, bt * .98, bt * .95), ("c", -bl + .02, vb + bt * .2, bl * .2, vb + bt * .05, bt * .75),
              ("e", bl * .3, vb - bt * .05, bl * .75, bt * .95), ("e", bl, vb, bt * 1.08 * ck, bt * 1.12 * ck),
              ("c", bl + .02, vb + .05, hu - .02, hv - .04, nr), ("e", hu, hv, hr * 1.04, hr * .96)]
-    if marks == "poodle":
+    if sit:
+        parts = [("e", Hu, Hv, bt * 1.25, bt * 1.2), ("c", Hu + .02, Hv + .03, Cu, Cv, bt * .88),
+                 ("e", Cu, Cv, bt * .95 * ck, bt * 1.12 * ck), ("c", Cu + .01, Cv + .04, hu - .02, hv - .04, nr),
+                 ("e", hu, hv, hr * 1.04, hr * .96)]
+    if marks == "poodle" and not sit:
         parts[0] = ("e", -bl, vb + .01, bt * 1.0, bt * .9)
     if sn > 0:
         parts.append(("c", hu + .02, hv - hr * .35, hu + sn, hv - hr * .4, snr))
@@ -391,7 +425,7 @@ def quad(cv, ctx, inst, P):
     # --- collar (rule: pet dogs wear a red collar; red dogs get a blue one so it still reads)
     if P.get("collar") and not cat:
         cc = (205, 40, 50) if inst.color not in ("red", "pink", "orange") else (40, 90, 200)
-        a = (bl + .02, vb + .05)
+        a = (bl + .02, vb + .05) if not sit else (Cu + .01, Cv + .04)
         bpt = (hu - .02, hv - .04)
         t = .42
         mx, my = a[0] + (bpt[0] - a[0]) * t, a[1] + (bpt[1] - a[1]) * t

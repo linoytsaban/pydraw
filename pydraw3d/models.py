@@ -232,3 +232,26 @@ def load_all():
 def fallback(col, aspect):
     col = col or (150, 150, 160)
     return [Part(lambda p: S.rbox(p, V(0, .5, 0), (.5 * aspect, .5, .3), .08), col, rough=.6)]
+
+
+@model("puddle", aspect=4.2)
+def m_puddle(col, inst=None):
+    """night characters 2 (puddle): a flat lens of water on the ground - a dark wet lip, a glossy sky-mirroring
+    surface (brown when muddy); a splasher throws a ring of drops (attrs splash, set by pydraw.characters)."""
+    at = (getattr(inst, "attrs", None) or {}) if inst is not None else {}
+    muddy = at.get("muddy") or "mud" in (getattr(inst, "word", "") or "")
+    water = col or ((110, 82, 55) if muddy else (120, 150, 185))
+    lip = (70, 52, 38) if muddy else (60, 64, 70)
+    parts = [Part(lambda p: S.ellipsoid(p, V(0, 0, 0), (2.1, .09, 1.05)), lip, rough=.8),
+             Part(lambda p: S.ellipsoid(p, V(0, .01, 0), (1.95, .1, .95)), water, spec=1.0, rough=.06)]
+    if at.get("splash"):
+        drops = [(x * 1.4, .6 + .5 * (1 - abs(x)), z) for x, z in ((-1, .2), (-.7, -.4), (-.4, .5), (.4, .45), (.7, -.35), (1, .15), (-.15, -.6), (.15, .6))]
+
+        def d_(p):
+            d = None
+            for x, y, z in drops:
+                e = S.sphere(p, V(x, y, z), .09)
+                d = e if d is None else np.minimum(d, e)
+            return d
+        parts.append(Part(d_, (150, 115, 80) if muddy else (215, 230, 245), spec=.9, rough=.1))
+    return parts

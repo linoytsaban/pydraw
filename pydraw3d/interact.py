@@ -216,3 +216,63 @@ def place(it, obj, trace):
             obj.base = w.copy()
         obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
         trace.append("3d: %s rides on %s's back" % (it.concept, b.concept))
+
+
+def _night_on(name):
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
+def extras(objs, Obj, trace):
+    """night characters 2 (leash3d): things that join two placed objects, built in world space once all objects
+    exist - a walker's leash runs from the hand to the dog's collar in a slack curve (pixel drew it, 3D had none).
+    Returns new dressing Obj's."""
+    out = []
+    if not _night_on("leash3d"):
+        return out
+    from .models import Part
+    from pydraw.registry import CONCEPTS
+    by_inst = {id(o.inst): o for o in objs if getattr(o, "inst", None) is not None}
+    for o in objs:
+        dog = getattr(getattr(o, "inst", None), "leash_to", None)
+        if dog is None or id(dog) not in by_inst:
+            continue
+        d_obj = by_inst[id(dog)]
+        _, a = _anchor(o, "hand", "held")
+        if a is None:
+            continue
+        p0 = world_pt(o, a)
+        _, b = _anchor(d_obj, "collar", "head")
+        if b is not None:   # the collar: a little below the top of the head
+            p1 = world_pt(d_obj, b) - np.array([0, d_obj.scale * .24, 0])
+        else:   # a hand-made side-view dog: head end at +x in the model frame, the collar below the head
+            asp = float(CONCEPTS.get(dog.concept, {}).get("aspect", 1.5))
+            p1 = world_pt(d_obj, (asp * .3, .62, 0.0))
+        span = float(np.linalg.norm(p1 - p0))
+        if span < 1e-3:
+            continue
+        sag = span * .1
+        pts = []
+        for i in range(11):
+            t = i / 10
+            q = p0 * (1 - t) + p1 * t
+            q[1] -= sag * 4 * t * (1 - t)
+            pts.append(q)
+        lo = np.min(pts, 0)
+        base = np.array([(p0[0] + p1[0]) / 2, lo[1], (p0[2] + p1[2]) / 2])
+        L = span
+        loc = [((q - base) / L).astype(np.float32) for q in pts]
+        r = .0045 * o.scale / L
+
+        def fn(p, loc=loc, r=r):
+            d = None
+            for i in range(len(loc) - 1):
+                e = S.capsule(p, loc[i], loc[i + 1], r)
+                d = e if d is None else np.minimum(d, e)
+            return d
+        lo_ = Obj([Part(fn, (200, 40, 50), spec=.3, rough=.55)], base, L, 0.0, "leash", 1.2)
+        lo_.col, lo_.target, lo_.cname = (200, 40, 50), None, None
+        out.append(lo_)
+        trace.append("3d: leash from %s's hand to the %s's collar" % (o.inst.concept, dog.concept))
+    return out

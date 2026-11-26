@@ -148,10 +148,16 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             ctx.organic_ids.add(oid[0])   # read by pixelcraft.form_shadow (organic forms only)
         sink = 0
         if it.info.get("animal") and it.concept not in ("person", "bird", "butterfly", "fish", "snake", "duck", "owl", "penguin") \
-                and it.pose in ("lying", "sleeping", "sitting", "resting") and getattr(it, "worn_by", None) is None:
+                and it.pose in ("lying", "sleeping", "sitting", "resting") and getattr(it, "worn_by", None) is None \
+                and not (it.pose == "sitting" and it.concept in ("dog", "cat") and EXP.get("sit2", "1") != "0"):
             # rule: a lying / sitting animal is drawn sunk into the ground with everything below the ground clipped,
             # so the legs fold out of sight
             sink = it.h * (.3 if it.pose != "sitting" else .2)
+            if it.pose == "sleeping" and EXP.get("doze2", "1") != "0":
+                # rule (night characters 2, doze2): long-legged sleepers sink until the belly rests on the ground
+                # (a sleeping deer / lion stood knee-deep in the grass)
+                sink = it.h * {"deer": .4, "horse": .42, "zebra": .42, "cow": .4, "lion": .4, "tiger": .4, "wolf": .38,
+                               "goat": .4, "sheep": .36, "giraffe": .3, "camel": .42, "llama": .42}.get(it.concept, .3)
             cv.clip_y = it.y
             it.y += sink
         if getattr(it, "perch", False):
@@ -201,6 +207,9 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                     r.y = hand[1] + (r.h * .06 if r.concept == "umbrella" else r.h * .45)
                 draw(r)
                 draw_riders(r)
+        fn = host.__dict__.pop("after_riders", None)   # night characters 2: e.g. a puddle's splash over the splasher
+        if fn:
+            fn()
     if scene["place"] in INDOOR:
         # rule: things resting on a flying / hung thing are drawn after it
         for it in sorted(flying, key=lambda i: (1 if i.bound is not None and i.bound in flying else 0, i.h)):

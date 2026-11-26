@@ -530,6 +530,18 @@ def _worn_item(e, toks, at):
     return None
 
 
+def _hung_support(scene, k):
+    """(night characters 2, sit2) True when entity k sits on a wall-hung / flying thing (a window, a shelf): the layout
+    turns such riders into 'flying' riders, so the side-view sitting pose is lost there - keep the sit character."""
+    from .registry import CONCEPTS
+    for a_, r_, b_ in scene["relations"]:
+        if a_ == k and r_ in ("on", "in", "in_a"):
+            cb = scene["entities"][b_]["concept"]
+            if CONCEPTS.get(cb, {}).get("flying") or cb in ("window", "shelf", "windowsill"):
+                return True
+    return False
+
+
 def apply(scene, trace):
     """the character post-pass (see the module doc)"""
     from .registry import CONCEPTS
@@ -826,9 +838,41 @@ def apply(scene, trace):
         for k, e in enumerate(ents):
             if e.get("pose") == "sleeping" and e["concept"] not in ("dog", "cat", "person") and family_of(e["concept"]) in \
                     ("quadruped", "primate", "bird") and not (e.get("attrs") or {}).get("char"):
+                # (night characters 2, doze2): a bigger four-legged animal (bear, fox, wolf, deer, lion ...) on the
+                # ground keeps its side-view drawing lying sunk in the grass (eyes shut + z's drawn by Frame.dot); it
+                # read better than a dozing teddy sitting up. Small ones / ones in a container still sit and doze.
+                from .registry import CONCEPTS
+                held = any(a_ == k and r_ in ("in", "in_a", "inside") for a_, r_, b_ in scene["relations"])
+                if _night_on("doze2") and family_of(e["concept"]) == "quadruped" and not held and \
+                        CONCEPTS.get(e["concept"], {}).get("height", 0) >= .3 and not e.get("expression"):
+                    trace.append("characters: %s sleeps lying down (side view, eyes shut)" % e["concept"])
+                    continue
                 e["expression"] = "asleep"
                 e["pose"] = "sitting"
                 trace.append("characters: %s dozes (asleep, sitting character)" % e["concept"])
+    # rule (night characters 2, puddle): "a duck in a puddle", "a dog splashing in a muddy puddle": the creature stands
+    # in the middle of the puddle (ripple rings), a splasher throws up a crown of drops (it stood beside a white box)
+    if _night_on("puddle"):
+        for j, (a_, r_, b_) in enumerate(scene["relations"]):
+            if ents[b_]["concept"] == "puddle" and r_ in ("in", "in_a", "into", "on", "next_to", "toward") and is_creature(ents[a_]):
+                scene["relations"][j] = (a_, "on", b_)
+                atp = ents[b_].setdefault("attrs", {})
+                atp["stood_in"] = True
+                if set(toks) & {"splashing", "splashes", "splash", "jumping", "jumps", "stomping", "stomps", "playing", "plays"}:
+                    atp["splash"] = True
+                    if ents[a_].get("pose") in (None, "standing", "jumping"):
+                        ents[a_]["pose"] = None
+                    (ents[a_].get("attrs") or {}).pop("action", None)
+                if "muddy" in toks or "mud" in toks:
+                    atp["muddy"] = True
+                from .registry import CONCEPTS
+                ca, cb = CONCEPTS[ents[a_]["concept"]], CONCEPTS["puddle"]
+                wa = max(ca["height"] * ca["aspect"], ca["height"] * .6) * ents[a_].get("size", 1)
+                ents[b_]["size"] = max(.5, min(3.0, 1.25 * wa / (cb["height"] * cb["aspect"])))   # sized to its stander
+                atp["fixed_scale"] = True   # (illustration-scale compression blew a puddle up to the stander's size)
+                ents[a_].setdefault("attrs", {})["fixed_scale"] = True
+                trace.append("characters: %s stands in the puddle%s" % (ents[a_]["concept"], " (splashing)" if atp.get("splash") else ""))
+                break
     # rule (night, cradle): "a boy holding a puppy", "a girl with a cat in her arms", "a man carrying a lamb": the pet is
     # cradled at the chest as a small sitting character (it stood beside the person, as big as a calf)
     if _night_on("cradle"):
@@ -864,8 +908,16 @@ def apply(scene, trace):
         at = e.setdefault("attrs", {})
         if at.get("anthro"):
             at["char"] = "biped"
+        elif _night_on("duckboots") and e["concept"] == "duck" and not e.get("expression") and at.get("wear") and \
+                all(w_["item"] == "boots" for w_ in at["wear"]) and e.get("count", 1) <= 3:
+            # (night characters 2, duckboots): a duck that only wears boots stays the side-view mallard with the boots
+            # drawn on its legs (draw_duck); as a sit character it lost every duck cue (a brown penguin)
+            at["profile_boots"] = True
+            trace.append("characters: duck keeps its side view, boots on its legs")
+            continue
         elif (e.get("expression") or at.get("wear") or at.get("chibi")
-              or (e.get("pose") == "sitting" and fam == "quadruped" and _night_on("sitchar"))) \
+              or (e.get("pose") == "sitting" and fam == "quadruped" and _night_on("sitchar")
+                  and not (e["concept"] in ("dog", "cat") and _night_on("sit2") and not _hung_support(scene, k)))) \
                 and e.get("pose") in (None, "standing", "sitting") and not at.get("action") and e.get("count", 1) <= (6 if (at.get("wear") and _night_on("crowd")) else 3):
             # (night, sitchar): a sitting four-legged animal is drawn as the sitting character - the side-view
             # drawers had no sitting pose (a sitting dog stood, sunk into the grass)
@@ -886,7 +938,7 @@ def apply(scene, trace):
         if a_ is None:
             continue
         w8 = ents[a_]
-        keep = (w8.get("attrs") or {}).get("char") or (w8["concept"] == "person" and (e_["concept"] != "backpack" or _night_on("pbackpack")))
+        keep = (w8.get("attrs") or {}).get("char") or (w8.get("attrs") or {}).get("profile_boots") or (w8["concept"] == "person" and (e_["concept"] != "backpack" or _night_on("pbackpack")))
         # (night, pbackpack): a person's worn backpack is drawn by people.py on the back (the layout anchor put it at
         # head height on a child)
         if not keep:

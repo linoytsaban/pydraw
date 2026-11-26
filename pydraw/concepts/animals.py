@@ -54,6 +54,18 @@ class Frame:
         # rule: eyes and nostrils never shrink below one pixel or they vanish in pixel art
         X, Y = self.P(u, v)
         rr = max(r * self.s, .6 * self.px)
+        if col == EYE and getattr(self.inst, "pose", None) == "sleeping" and _night_on("doze2"):
+            # rule (night characters 2, doze2): a sleeping side-view animal (bear, fox, deer ...) lies sunk in the grass
+            # with its eye shut - a little downward arc - and z's rising from the head (it lay there wide awake)
+            er = max(r * 1.25, .7 * self.px / self.s)
+            w = max(.006, er * .32)
+            self.cap(u - er * 1.2, v + er * .2, u, v - er * .35, w, EYE, lit=False)
+            self.cap(u, v - er * .35, u + er * 1.1, v + er * .1, w, EYE, lit=False)
+            if not getattr(self.inst, "_zzz", False):
+                self.inst._zzz = True
+                from .core import zzz
+                zzz(self, u - .02, v + .1, night=self.ctx.time == "night")
+            return
         self.cv.ellipse(X, Y, rr, rr, col)
 
     def leg(self, hip, knee, foot_u, r0, r1, col, hoof=None, hoof_h=.03, pattern=None):
