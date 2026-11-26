@@ -106,6 +106,9 @@ def post(insts, scene, W, H, y0, trace):
             # rule: in a sky scene ("a whale swimming through the clouds") an unsupported subject is airborne, not on a lawn
             _w = (scene["entities"][it.ent].get("word") or it.concept) if it.ent < len(scene["entities"]) else it.concept
             if _EXP.get("skyover", "1") != "0" and not it.info.get("flying") and re.search(
+                    r"\bunder\s+(?:a|an|the)?\s*(?:\w+\s+){0,2}sky\b", (scene.get("text") or "").lower()):
+                continue   # rule (wave 13 director): "wildflowers under a blue sky" grow on the ground, the sky is above them
+            if _EXP.get("skyover", "1") != "0" and not it.info.get("flying") and re.search(
                     r"\b(?:over|above|on top of|beneath|below|under)\s+(?:a|an|the|my|our|his|her|their)?\s*(?:\w+\s+)?%s\b" % re.escape(_w),
                     (scene.get("text") or "").lower()):
                 continue   # rule (wave 13 director, critic4 S8): "a sky full of stars over a tent" - the tent stays on the ground

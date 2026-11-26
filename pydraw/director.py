@@ -290,8 +290,10 @@ def pre(scene, trace):
     "table"), instead of a whole small table standing in a room with the things as specks on it (the same rule as
     3D's "things on a table" close-up). Only when the table has no colour of its own, nothing alive is in the picture,
     every other thing is a tabletop thing that stands ON the table, and no room is named."""
-    if not on("tabletop"):
-        return
+    ev = _ev()
+    if not on() or ev.get("tabletop", "0") == "0":
+        return   # (off by default - critic5 16:14: the close-up showed an EMPTY bowl on a floor-coloured band; needs the
+                 # table's front lip + objects overlapping first. PYDRAW_EXP tabletop=1 to try)
     try:
         ents = scene["entities"]
         tab = [i for i, e in enumerate(ents) if e["concept"] in TABLES]
@@ -374,6 +376,8 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
             return
         if any(r.pose == "flying" or getattr(r, "wall_hung", False) or r.implicit for r, g in cast):
             return
+        if any(it.concept.startswith("sim ") for r, g in cast for it in g):
+            return   # (critic5: a composite stand-in - "smoking a pipe" -> a grey box + smoke - must not become the hero)
         allg = [it for r, g in cast for it in g]
         if any(getattr(it, "attach_kind", None) or getattr(it, "perch", False) for it in allg):
             return
@@ -413,6 +417,8 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
         return
     if any(getattr(it, "attach_kind", None) or getattr(it, "perch", False) for it in g):
         return
+    if any(it.concept.startswith("sim ") and it is not r for it in g):
+        return   # (a composite stand-in held / worn by the subject - a pipe drawn as a box of smoke - is not blown up)
     gx0, gy0 = min(it.x - it.w / 2 for it in g), min(it.y - it.h for it in g)
     gx1, gy1 = max(it.x + it.w / 2 for it in g), max(it.y for it in g)
     gw, gh = gx1 - gx0, gy1 - gy0

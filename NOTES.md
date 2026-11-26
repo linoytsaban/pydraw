@@ -1639,3 +1639,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - lead room: a big side-view animal's centre of interest is its body (offset <= .12 W + 8 px), not its snout - the fox
   walking right was pushed so its head sat on the right third with the body behind.
 - sheets: out/wave13_director/q48a_r6.png, q48b_r6.png (L master | R r6), ab17.png (under a tree / fox walking).
+## wave 13, director lane, round 7: critic5 16:14 acted on
+- tabletop close-up now OFF by default (tabletop=1): as drawn the table vanished and an empty bowl filled a brown band.
+  Needs the table's front lip, overlapping objects at .5-.6 H and the containers' contents (critic5) before it helps.
+- hero / hero2 never blow up a composite stand-in ("sim ..." concept) held by or standing with the subject ("an old sailor
+  smoking a pipe" = a grey smoke box twice as big).
+- stage.py skyover: "under a (blue) sky" keeps ground things on the ground ("a field of wildflowers under a blue sky":
+  the flowers floated in the sky scene; now receding rows on the ground strip). The sky is still sunset there (vary /
+  light lane: "blue sky" should pin day).
