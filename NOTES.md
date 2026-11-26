@@ -466,3 +466,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   simulation rebuilt by each preview reuses its grid). Grid contents identical (min over the same lists).
 - wprev=1: a search preview (72 px) builds the world on a 1/3-size column grid (208 x 240).
 - ivy sign search: 2 previews at 5.6 s -> 12 previews at 0.69 s in the same budget. Normal renders unaffected.
+- (round 5c) keepcloth=1 (imagine.apply_skin): a hard material skin (wood, metal, stone, gold...) leaves thin pale
+  sheets on the model alone (sails, flags, awnings): "a wooden boat" had a wooden sail. 8 material prompts: only the
+  boat changes (out/night/render3d/mat_ab_sheet.png).
