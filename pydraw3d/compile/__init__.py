@@ -36,7 +36,7 @@ _PART_CACHE = {}  # id(fn) -> (fn, body or None, err, node count, speculative)
 
 import re as _re
 _SIMRE = _re.compile(r"SIMKEY\d+")
-_SIMKIND = {"sphere": 0, "tube": 1, "tri": 2, "inst": 3, "mls": 4}
+_SIMKIND = {"sphere": 0, "tube": 1, "tri": 2, "inst": 3, "mls": 4, "tab": 5}
 
 OS_, PS_ = 20, 9
 SP_N = 17
@@ -242,7 +242,8 @@ class CompiledScene:
             self.ok = False
             return
         funcs = []
-        self.simfid = {fid for body, fid in bodies.items() if _SIMRE.search(body)}
+        # (parts reading only exact tables - lerp2 - keep the strict numeric check)
+        self.simfid = {fid for body, fid in bodies.items() if any(self.sims[slots[k_]]["kind"] != "tab" for k_ in _SIMRE.findall(body))}
         for body, fid in bodies.items():
             body = _SIMRE.sub(lambda m: str(slots[m.group(0)]), body)
             funcs.append(body.replace("PARTFN", "part_%d" % fid, 1))
@@ -351,9 +352,11 @@ class CompiledScene:
                     rs = np.random.RandomState(1)
                     ex = []
                     for g in self.sims:
+                        if g["kind"] == "tab":
+                            continue
                         ii = rs.randint(0, len(g["ec"]), 400)
                         ex.append(g["ec"][ii] + rs.normal(0, 1, (400, 3)) * g["er"][ii, None])
-                    q2 = np.ascontiguousarray(np.concatenate(ex), float)
+                    q2 = np.ascontiguousarray(np.concatenate(ex), float) if ex else np.zeros((0, 3))
                     with np.errstate(all="ignore"):
                         r2 = np.asarray(pt.fn(q2), float).reshape(-1)
                     g2 = np.empty(len(q2))
@@ -364,7 +367,7 @@ class CompiledScene:
                     # sim fields: C (grid cells) is exact below M; numpy (k nearest) is exact near the surface and a
                     # looser lower bound elsewhere (checked offline: bench/simgrid_check.py). numpy is always a lower
                     # bound, so where C is below M (exact) numpy must not exceed it; C must not exceed numpy far above
-                    Mmin = min(g["M"] for g in self.sims)
+                    Mmin = min([g["M"] for g in self.sims if g["kind"] != "tab"] or [0.0])
                     low = fin & (got < .5 * Mmin) & (ref > got + 1e-6 * np.maximum(1, np.abs(got)))
                     if low.sum() > max(2, .01 * fin.sum()):
                         return (o.name, j, "verify: sim field below a numpy bound at %d of %d points" % (low.sum(), fin.sum()))
@@ -375,7 +378,7 @@ class CompiledScene:
                 if e > TOL:
                     return (o.name, j, "verify: max rel err %.2e" % e)
                 if fp is not None and not light:
-                    if fp not in VERIFIED:
+                    if fp not in VERIFIED and fp in _FP_CACHE:
                         VERIFIED.add(fp)
                         _disk_put(fp, _FP_CACHE[fp], verified=True)
         STATS["verify_s"] += time.time() - t0

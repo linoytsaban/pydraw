@@ -107,12 +107,13 @@ def relief_parts(it, scene, col=None):
 
     def fn(q):
         u, v = uv(q)
-        d = look(d2, u, v)
+        from .sim.fields import lerp2   # (traceable: reliefs compile to C)
+        d = lerp2(d2, u, v)
         # outside the padded grid: add the distance to the grid rectangle (the field there is a lower bound)
         ox = np.maximum(np.maximum(-(u * unit), (u - (Wn - 1)) * unit), 0)
         oy = np.maximum(np.maximum(-(v * unit), (v - (Hn - 1)) * unit), 0)
         d = d + np.hypot(ox, oy)
-        z = np.abs(q[:, 2]) - look(zt, u, v)
+        z = np.abs(q[:, 2]) - lerp2(zt, u, v)
         # rule: the rounded union of the 2D field and the depth (a soft pillow edge, Lipschitz-safe scale)
         a, b = np.maximum(d, 0), np.maximum(z, 0)
         out = np.where((d > 0) & (z > 0), np.hypot(a, b), np.maximum(d, z))

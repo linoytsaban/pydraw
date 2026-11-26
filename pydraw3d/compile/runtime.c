@@ -51,7 +51,7 @@ static double eval_part(int fid, double x, double y, double z);
  * of a traced part) over a uniform grid. Each cell lists every element whose bounding sphere comes within M of the
  * cell, so the min over the list is EXACT wherever it is < M; unlisted elements are >= M away and >= a bound blended
  * from the corner lower bounds lb (a lower bound, safe for marching). Outside the grid box (padded by pad >= M): box distance + pad. Data set from python by pd_sim_set. */
-enum { SK_SPHERE, SK_TUBE, SK_TRI, SK_INST, SK_MLS };
+enum { SK_SPHERE, SK_TUBE, SK_TRI, SK_INST, SK_MLS, SK_TAB };
 typedef struct {
     int kind, stride;
     const double *el;
@@ -135,6 +135,15 @@ static inline double sim_elem(const SimField *f, int64_t i, double px, double py
 
 static double pd_sim(int slot, double px, double py, double pz) {
     const SimField *f = &SIMF[slot];
+    if (f->kind == SK_TAB) {   /* fields.lerp2: bilinear T[v, u], u / v clamped to the table (pz unused) */
+        int64_t nx = f->nc[0], ny = f->nc[1];
+        double u = pd_clip(px, 0, nx - 1.001), v = pd_clip(py, 0, ny - 1.001);
+        int64_t iu = (int64_t)u, iv = (int64_t)v;
+        double fu = u - iu, fv = v - iv;
+        const double *T = f->el;
+        return T[iv * nx + iu] * (1 - fu) * (1 - fv) + T[iv * nx + iu + 1] * fu * (1 - fv) + T[(iv + 1) * nx + iu] * (1 - fu) * fv
+               + T[(iv + 1) * nx + iu + 1] * fu * fv;
+    }
     double ox = pd_max(pd_max(f->lo[0] - px, px - f->hi[0]), 0), oy = pd_max(pd_max(f->lo[1] - py, py - f->hi[1]), 0),
            oz = pd_max(pd_max(f->lo[2] - pz, pz - f->hi[2]), 0);
     if (ox > 0 || oy > 0 || oz > 0) return sqrt(ox * ox + oy * oy + oz * oz) + f->pad;

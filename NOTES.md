@@ -418,3 +418,8 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   points were asked, and blocked tracing); now `top / 2` (the rim's mean over the angle). 11.8 -> 5.7 s, tiny shape change.
 - flag on a pole: with rest=1 the flag now stands on the post it is "on" (it stood beside it).
 - sheet: out/night/render3d/cloth_ab_sheet.png. Still numpy: coral reef brain dome (table lookup).
+## night wave (render3d) round 3b: baked 2D tables compile (fields.lerp2) -> reliefs and the coral reef in C
+- fields.lerp2(T, u, v): bilinear table lookup (u, v clamped); traced it is one sim node of kind "tab" (runtime.c).
+  Used by the relief fallback (silhouette distance + depth tables) and the brain coral's reaction-diffusion grooves.
+  Parts that only read tables keep the strict numeric verification.
+- relief prompts (16): byte-identical images, 147 -> 88 s; coral reef 41-55 -> ~10-14 s.

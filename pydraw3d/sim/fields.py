@@ -113,6 +113,44 @@ def _sim_attach(fn, kind, make):
     fn._sim = (kind, make)
 
 
+class _Tab:
+    """a 2D table read by lerp2 (compiled as a sim slot of kind 'tab')"""
+
+
+_TABS = {}
+
+
+def lerp2(T, u, v):
+    """bilinear lookup T[v, u] (2D float table) with u, v clamped to [0, size - 1.001]; traced to C as one node
+    (pd_sim kind tab), so models that read baked tables (reliefs, the brain coral's grooves) compile"""
+    if _traced(u) or _traced(v):
+        from ..compile import tracer as T_
+        h = _TABS.get(id(T))
+        if h is None or h.T is not T:
+            h = _Tab()
+            h.T = T
+            _sim_attach(h, "tab", None)
+            Tc = np.ascontiguousarray(T, float)
+            h._simgrid = dict(kind="tab", stride=1, el=Tc.reshape(-1), box=np.zeros(6), h=0.0, M=0.0, pad=0.0,
+                              nc=np.array([Tc.shape[1], Tc.shape[0], 1], np.int64), start=np.zeros(2, np.int64),
+                              items=np.zeros(1, np.int64), lb=np.zeros(1), fns=[], prm=np.zeros(4), ec=np.zeros((1, 3)),
+                              er=np.ones(1))
+            _TABS[id(T)] = h
+        _SIMREG[h._simkey] = h
+        un = T_._tof(u.c.reshape(())[()]) if isinstance(u, T_.TA) else T_.G.const(float(u))
+        vn = T_._tof(v.c.reshape(())[()]) if isinstance(v, T_.TA) else T_.G.const(float(v))
+        n = T_.G.mk("sim", (un, vn, T_.G.const(0.0)), h._simkey, "f")
+        a = np.empty((), object)
+        a[()] = n
+        return T_.TA(a)
+    ny, nx = T.shape
+    u = np.clip(u, 0, nx - 1.001)
+    v = np.clip(v, 0, ny - 1.001)
+    iu, iv = u.astype(int), v.astype(int)
+    fu, fv = u - iu, v - iv
+    return T[iv, iu] * (1 - fu) * (1 - fv) + T[iv, iu + 1] * fu * (1 - fv) + T[iv + 1, iu] * (1 - fu) * fv + T[iv + 1, iu + 1] * fu * fv
+
+
 def sim_grid(fn):
     """-> dict for the C runtime (built once per field): kind, stride, el, box, h, M, nc, start, items, lb, fns
     rule: cell size ~ half the median element radius (floor: the longest box side / 160, at most ~2M cells); M = h"""
