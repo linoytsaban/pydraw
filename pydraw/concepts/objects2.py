@@ -78,6 +78,14 @@ def ring(cv, cx, cy, rx, ry, r, col, n=16, L=None):
 
 def glow(cv, x, y, r, col=WARM, k=1.0):
     """Soft unlit halo: concentric translucent discs (rule: emitted light ignores the scene light and haze)."""
+    if cv.ss == 1:
+        from .. import formlight as _fl
+        if _fl.on("fl_glow"):
+            # wave 13 (form): in pixel art 7 stacked discs became a big stepped disc round every lamp (critic5); the
+            # halo is a tight inner glow that fades out by 3/4 of the radius - the light's colour, not a target
+            for f, a in ((.75, .045), (.5, .07), (.3, .1)):
+                cv.ellipse(x, y, r * f, r * f, col, alpha=min(1.0, a * k))
+            return
     for i in range(7):
         f = 1.0 - i * .12
         cv.ellipse(x, y, r * f, r * f, col, alpha=min(1.0, .055 * k))

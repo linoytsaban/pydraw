@@ -1716,3 +1716,81 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
   ("a fishmonger at the harbour" = fish stalls on the quay); "<anything> stall" = the market. Coffee / ice cream /
   pizza shops keep their cafe backgrounds. The counter now stands in front of the shelves (it read as a wainscot).
   Sheet: out/wave13_world/r11a.png (12 fresh shop prompts, off | on), z15.png, z16.png.
+## wave 13, form lane, round 1: one light pass for every object (pydraw/formlight.py)
+- formlight.apply (pixel finish, before the cel bands; replaces pixelcraft.form_shadow; knob formlight=0 = master):
+  per object id, pseudo-normals from its own silhouette (distance transform + Hildebrand local thickness, blended 45/55
+  with a body-level profile so a head is not its own little ball), lit by ONE key light from the scene (side key of
+  the sun / moon, sunset low and warm). Form kinds: round (creatures, people, fruit, plants, pots, balls... table
+  ROUND) -> directional bands; slab (vehicles, sofas, beds, appliances, chests) -> per-column top-lit / underside
+  shade; bldg / keep (buildings and every unknown man-made thing) -> no bands, keep their drawn planes; flat (rugs,
+  signs, paths) and emissive / sky things -> untouched.
+- Bands: lit = value up with chroma kept (+ key tint), mid, terminator (richer), core shadow hue-shifted toward the sky
+  colour; down-facing shadow picks up the ground colour (bounce). The concept's own shading is NOT flattened
+  (fl_flat=0: flattening destroyed good hand shading - portrait lost its yellow key, owl lost its eyes); instead the
+  bands are softened by how well the drawn shading already agrees with the key (correlation), and small features
+  (|lum - local mean| > 45: eyes, buttons) keep their drawn colour.
+- Point lights (fl_point): a lamp / lantern / candle / fire in the frame at night or dusk lights each nearby object on
+  the side facing it (falloff), and those pixels are kept out of the moonlight cooling: tent face glows toward the
+  campfire, pumpkin lit on the lantern side.
+- Contact (fl_foot): the generic shadow ellipse (compose.shadow, pixel only) is replaced by a footprint shadow from
+  the drawn silhouette squashed by the key (front: b*h, side offset away from the sun; behind the contact line too
+  for high / indoor light so it shows between table / horse legs), sky-tinted, darkest at contact. AO band (fl_ao) on
+  the bottom 2-4 px of grounded things; 1px occlusion on a far object where a nearer one overlaps it (fl_occ).
+- Window light (fl_winpool): each lit window throws its own warm patch on the ground (atmos.window_pool's single
+  ellipse read as a plate the house floated on).
+- Interface (agreed with world on the board): cv.form_light (HxW 0..1 key light, NaN outside) and cv.form_band
+  (-1 / 0 shadow / 1 terminator / 2 mid / 3 lit) after the pass; instance hints it.form_kind / it.form_skip;
+  cv.nbuf (HxWx3 normals) blended 60/40 when a concept paints it.
+- Tried and dropped: flatten + relight (pillow / lost markings), bevelled boxes (dark notches on castle towers), lit
+  band lifted toward white (desaturated yellows), tables as slabs (table top turned grey).
+- Known weak: k-means cel bands re-cluster after any change, so a wooden cabin at night still collapses to one brown
+  blob (also on master); sunset key tint is mild.
+- Smooth renderer (fl_smooth): the same pass as continuous ramps (compose.finish, before weather / grade); the
+  ellipse shadow stays there. Effect is small (painterly styles already blur the bands).
+- Sheets: /home/ubuntu/pydraw/out/wave13_form/r1/sheet_dev.png (16 dev prompts, master | formlight), r1/g.png
+  (grounding), r1/p1 vs p0 (point lights), r1/qa.png + r1/qb.png (critic5 QUALITY 48, master m0 | formlight; looked,
+  not tuned on), r2/sm.png (smooth).
+## wave 13, form lane, round 2: lamplit rooms, contact after the bands
+- room falloff (fl_room, atmos.night_room hook): a room at night lit by a lamp / fire / candle falls off in three wide
+  flat steps from the light (warm near, dimmer, dark and cool in the far corners); far objects dim with it. Was: an
+  evenly lit olive room with a lamp in it. Rings are wide (half the room) - watch for halo reads.
+- contact passes (AO at the base, overlap occlusion, footprints) now run AFTER the cel bands (formlight.contact):
+  a few darker base pixels before the k-means re-seeded a wooden table's bands into dark blotches.
+- a thing resting ON another (cup on a table, bowl, rider) darkens the 1-2 host rows under it instead of the side
+  occlusion band (plates and bowls left dark notches on the table top).
+- indoor footprints keep the under-body part at sunset too (table shadow on the rug was missing).
+- faces: the half-face split is drawn by the people.py head (side key); a skin-lift inside it.head repainted caps and
+  lavender shadows, dropped. Suggested to figures: shade the face ellipse with a frontal copy of the light.
+- sheets: r2/sheet_dev.png (master | form), r2/sheet_fresh.png, r2/rm.png (lamplit rooms, fl_room off | on), r2/face.png,
+  r2/qa.png + r2/qb.png (QUALITY 48 m0 | form; qb rendered before the contact-after-bands fix).
+- point-light shadows: next to a campfire / lantern (night, outdoors) a grounded thing's footprint shadow points away
+  from that light; the near side of the dog / girl / tent is fire-lit, the far side moon-cool (r2/p2 vs r1/p0).
+## wave 13, form lane, round 3: glow shapes (critic4 lamp-post halo 4/4 seeds, jellyfish sticker halo)
+- fl_glow: a glowing lamp / lantern / street lamp glows at its bulb, not along its body: atmos.glowing centres the
+  light on the bright head (top 15% luminance pixels), sizes the halo by the head (3 soft steps) and keeps the post's
+  own colours; condition_px 'glowing' does the same for light objects. Was: a huge pale disc over the post and the
+  street plus a tall pale capsule round the whole pole; a 'glowing lantern' turned whitish-grey.
+- other glowing things (jellyfish, crystals, mushrooms): the halo is round about the thing's centre in 3 soft steps
+  (.18 / .30 / .45) instead of two strong rings offset from the outline (read as a sticker border).
+- sheets: r3/lamp.png (lamp post seed 1 master | form, seed 2 master | form), r3/glow.png (fl_glow off | on).
+- fl_white (compose.grade): near-white low-chroma pixels (snow, ice, white fur) keep most of their white under the warm
+  sunset grade - sunset snow is pink-white (as atmos.golden_snow paints it) instead of peach sand (critic4 P3, penguins).
+  Sheet r3/snow.png (off | on).
+## wave 13, form lane, round 4: night planes in the palette
+- fl_darkpal (pixelcraft.split_palette, subjects group only): two dark shades merge at a lower threshold than two
+  light ones (thr * clamp(mean lum / 110, .45, 1)). The fixed merge collapsed a cabin at night into one brown (89% of
+  its pixels one colour) and a brown horse into grey-black; now the horse stays brown and the cabin keeps its log
+  shades (still blotchy - the wood texture, not planes). Day scenes change < 4% of pixels.
+- tried and dropped: stronger sunset key tint on the lit band (fl_warm .9: no visible change), shadows thrown onto
+  walls behind a figure (too small to read at 192 px).
+- sheets: r4/night.png (fl_darkpal off | on), r4/dev_darkpal.png.
+- critic5 16:03 (MIXED-BETTER) acted on: (1) lamplit rooms read as a disc laid over the room -> fl_room is OFF by
+  default (a smooth x-falloff variant posterised the walls into blocky columns - worse; kept the code behind the knob).
+  (2) owl at night darker brown, lost its value mass on navy -> outdoors at night the bands are softened
+  (fl_nightsoft .45): the owl is the readable grey mass again, deer / wolf keep a light side. Sheet r4/z_night.png
+  (master | r3 | r4).
+- glow round 2 (critic5 16:03 addendum): the stepped concentric-ring halo was the main glow artefact. objects2.glow (used by
+  street lamps, jellyfish, lanterns, windows...) in pixel art is now 3 small discs fading by 3/4 of the radius (was 7
+  stacked discs -> a big stepped disc); firelight's ground pool is 3 faint steps; a glowing thing (atmos.glowing) is
+  emissive for the light pass (the jellyfish had got a dark orange shadow side); a lamp / lantern's own glass is lit
+  warm at night (the lantern body was unlit grey). Sheet r4/glow2.png (master | form).

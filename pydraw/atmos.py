@@ -569,6 +569,9 @@ def firelight(A, I, cv, scene, trace):
         gy = bb[1]   # the pool lies on the ground under the light, flattened by perspective
         d = np.hypot((xx - cx) / R, (yy - gy) / (R * .42))
         g = np.where(d < .5, .26, np.where(d < 1.0, .12, 0.0))
+        from . import formlight as _fl
+        if _fl.on("fl_glow"):   # wave 13 (form): a softer pool - three faint steps, the outer ones barely there
+            g = np.where(d < .4, .2, np.where(d < .7, .1, np.where(d < 1.0, .04, 0.0)))
         g[yy < gy - R * .12] = 0   # the pool does not climb the far ground like a dome
         # objects near the light catch it whatever their height (warmer: they face it)
         d2 = np.hypot((xx - cx) / (R * 1.3), (yy - cy) / (R * 1.3))
@@ -678,6 +681,9 @@ def window_pool(A, I, cv, hits):
     """a soft warm pool of light on the ground under lit windows"""
     if not hits:
         return
+    from . import formlight as _fl
+    if _fl.on("fl_winpool"):
+        return _fl.window_patches(A, I, cv, hits)   # wave 13 (form): each window throws its own patch, no ellipse plate
     H, W = I.shape
     by = {}
     for x, y in hits:
@@ -967,6 +973,10 @@ def night_room(A, I, cv, ctx, scene, trace):
                         continue
                     A[y, x] = A[y, x] * .7 + np.array([150, 170, 230.]) * .3
         trace.append("atmos: moonlit room (cool walls, window patch)")
+    else:
+        from . import formlight as _fl
+        if _fl.on("fl_room"):
+            _fl.room_falloff(A, I, cv, trace)   # wave 13 (form): the lamp / fire lights the room, its far corners fall dark
     n = 0
     for k, c in idc.items():
         if c not in SCREENS:
@@ -1393,17 +1403,40 @@ def glowing(A, I, cv, ctx, scene, trace, indoor):
         bb = _bbox(m)
         if bb is None:
             continue
-        c = A[m].mean(0)
-        c = c - c.min() * .5
-        c = np.clip(c * (250.0 / max(1.0, c.max())), 0, 255)   # bright, saturated version of its colour
-        A[m] = A[m] * .5 + c * .5
-        core = m & (A.sum(-1) > np.percentile(A[m].sum(-1), 70))
-        A[core] = A[core] * .5 + np.array([255, 255, 245.]) * .5
-        cy, cx = (bb[0] + bb[1]) / 2, (bb[2] + bb[3]) / 2
-        h = bb[1] - bb[0] + 1
-        R = min(H * .3, max(10 * u, 1.3 * h))   # a tight halo (2x height read as a spotlight disc)
-        d = np.hypot((xx - cx) / R, (yy - cy) / R)
-        g = np.where(d < .6, .42, np.where(d < 1.0, .2, 0.0)) * gain
+        from . import formlight as _fl
+        cv.glow_ids = getattr(cv, "glow_ids", set()) | {int(k)}   # wave 13 (form): emissive, the light pass skips it
+        lamp = _fl.on("fl_glow") and str(getattr(it, "concept", "")) in (FIRES | _fl.LIGHTS)
+        if lamp:
+            # wave 13 (form, glow shape): a lamp post / lantern glows at its bulb, not along its whole pole - the
+            # light centre is the bright head, the halo is sized by the head, and the post keeps its own colours
+            # (a glowing street lamp was a huge pale disc over the post and the street, 4/4 seeds)
+            lum = A[..., 0] * .3 + A[..., 1] * .59 + A[..., 2] * .11
+            bright = m & (lum >= np.percentile(lum[m], 85))
+            ys_, xs_ = np.nonzero(bright)
+            c = A[bright].mean(0)
+            c = c - c.min() * .5
+            c = np.clip(c * (250.0 / max(1.0, c.max())), 0, 255)
+            A[bright] = A[bright] * .5 + np.array([255, 250, 225.]) * .5
+            cy, cx = ys_.mean(), xs_.mean()
+            ext = max(ys_.max() - ys_.min(), xs_.max() - xs_.min(), 2)
+            R = min(H * .2, max(7 * u, 3.0 * ext))
+            d = np.hypot((xx - cx) / R, (yy - cy) / R)
+            g = np.where(d < .35, .3, np.where(d < .65, .15, np.where(d < 1.0, .06, 0.0))) * gain
+        else:
+            c = A[m].mean(0)
+            c = c - c.min() * .5
+            c = np.clip(c * (250.0 / max(1.0, c.max())), 0, 255)   # bright, saturated version of its colour
+            A[m] = A[m] * .5 + c * .5
+            core = m & (A.sum(-1) > np.percentile(A[m].sum(-1), 70))
+            A[core] = A[core] * .5 + np.array([255, 255, 245.]) * .5
+            cy, cx = (bb[0] + bb[1]) / 2, (bb[2] + bb[3]) / 2
+            h = bb[1] - bb[0] + 1
+            R = min(H * .3, max(10 * u, 1.3 * h))   # a tight halo (2x height read as a spotlight disc)
+            d = np.hypot((xx - cx) / R, (yy - cy) / R)
+            if _fl.on("fl_glow"):   # three soft steps instead of two strong ones (the jellyfish "sticker" halo)
+                g = np.where(d < .45, .3, np.where(d < .75, .15, np.where(d < 1.0, .06, 0.0))) * gain
+            else:
+                g = np.where(d < .6, .42, np.where(d < 1.0, .2, 0.0)) * gain
         g[m] = 0
         A[:] = A * (1 - g[..., None]) + c * g[..., None]
         n += 1

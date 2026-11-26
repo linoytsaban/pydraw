@@ -508,14 +508,20 @@ def snap_to(A, mask, pal):
 
 
 # ---------------------------------------------------------------- palette
-def _merge(cols, cnt, thr):
+def _merge(cols, cnt, thr, dark=False):
     order = np.argsort(-cnt)
     target = np.arange(len(cols))
     kept = []
+    lum = cols @ LUM
     for j in order:
         for i in kept:
             d = cols[j] - cols[i]
-            if (2 * d[0] ** 2 + 4 * d[1] ** 2 + 3 * d[2] ** 2) ** .5 / 3 < thr:
+            t = thr
+            if dark:
+                # rule (wave 13, form: night planes): two dark shades are told apart by a smaller step than two light
+                # ones - a cabin's roof, walls and logs at night merged into one brown blob at the fixed threshold
+                t = thr * min(1.0, max(.45, (lum[i] + lum[j]) / 2 / 110.0))
+            if (2 * d[0] ** 2 + 4 * d[1] ** 2 + 3 * d[2] ** 2) ** .5 / 3 < t:
                 target[j] = i
                 break
         else:
@@ -550,7 +556,8 @@ def split_palette(A, I, colors, thr, trace):
         keys, inv, cnt = np.unique((qi[:, 0] << 16) | (qi[:, 1] << 8) | qi[:, 2], return_inverse=True, return_counts=True)
         inv = inv.ravel()
         cols = np.stack([(keys >> 16) & 255, (keys >> 8) & 255, keys & 255], -1).astype(float)
-        tgt = _merge(cols, cnt, thr)
+        from . import formlight as _fl
+        tgt = _merge(cols, cnt, thr, dark=(gi == 1 and _fl.on("fl_darkpal")))
         cols = cols[tgt]
         if gi == 1 and pal_bg is not None and len(pal_bg):
             # near-identical subject colours snap to the backdrop's (shared ramps), others stay the subject's own
