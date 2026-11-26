@@ -695,6 +695,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         mat3 = _light.apply_materials(parts, fn, it.concept, e, cname, it, col) if LIGHT else None
         if mat3:
             trace.append("3d: %s rendered as %s" % (it.concept, mat3))
+        if (e.get("attrs") or {}).get("cond") or (e.get("attrs") or {}).get("absent"):   # night wave (language): tattered / rusty / gleaming / gnarled... on any model
+            from .condition3d import apply as _cond3d
+            parts = _cond3d(parts, e, trace, seed=getattr(it, "k", 0))
         asp_r = max(aspect, getattr(parts, "aspect", None) or 0, getattr(parts, "height", 1.0) or 1.0)   # a posed model's real extent
         box_a = it.info["aspect"]   # (== CONCEPTS aspect unless a carrier of writing overrides it)
         aw = max(aspect, getattr(parts, "aspect", None) or 0) if getattr(parts, "fit_width", False) else aspect
@@ -755,6 +758,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                         o_.base = nb
                         trace.append("3d: %s rests on the top of %s" % (it.concept, it.bound.concept))
         trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
+    objs += interact.extras(objs, Obj, trace)   # night characters 2: leashes joining two placed objects
     camd = None
     import re as _re
     _framing = bool(_re.search(r"close[- ]?up|portrait|macro|wide shot|establishing|aerial|from above|top view|bird'?s[- ]eye|from below|low angle|high angle|isometric|eye level", text.lower()))
@@ -1512,6 +1516,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         im = im.filter(ImageFilter.GaussianBlur(float(KX.get("soft"))))   # rule: a touch of lens softness
     if scene.get("mood"):
         im = _mood.post_image(im, scene)   # wave 12: dutch angle
+    from pydraw.frames import apply_pil as _frame   # language shift 2: "a postcard of X"
+    im = _frame(scene, im, trace)
     _NAT.ON = False
     if _COMPILE[0]:
         trace.extend(_cmp.LOG)

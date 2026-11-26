@@ -138,6 +138,8 @@ def resolve(word, CONCEPTS, trace=None, strict=False):
     _CACHE[key] = None
     if not re.fullmatch(r"[a-z][a-z \-]{2,}", word) or word in STOP or word.split(" ")[-1] in STOP:
         return None
+    if word.endswith("s") and word[:-1] in STOP and __import__("os").environ.get("PYDRAW_LANG_OFF", "").find("stopplural") < 0:
+        return None   # rule (language shift 2): "wooden floors" / "walls" are framing words too, plural or not
     wn = _wn()
     if wn is None:
         return None

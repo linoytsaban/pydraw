@@ -206,7 +206,7 @@ def h_splash(scene, toks, text, trace):
     if not any(t in ("splash", "splashing", "splashes", "raindrop") for t in toks):
         return
     i, e = _find(scene, toks, concepts={"puddle", "pond"}, words={"puddle"})
-    if e is None:
+    if e is None or (e.get("attrs") or {}).get("stood_in"):   # night characters 2: someone splashing IN the puddle
         return
     name = composite("splash", dict(seed=0), e["concept"], trace, setting="street")
     if name:
@@ -308,12 +308,29 @@ def draw_bolt(cv, ctx, scene, rng, W, y0, u):
     ox = rng.uniform(.3, .7) * W - 45 * sx
     P = [(c[1] * sx + ox, c[0] * sx) for c in cells]
     ms = set(main)
+    from pydraw.atmos import on as _aon
+    # rule (night pixel round 3, bolt2): on a grey day-storm sky the wide glow read as a smoke worm: thin it
+    day = scene.get("time") == "day" and getattr(cv, "ss", 2) == 1 and _aon("bolt2")
     for i, p in enumerate(parent):
-        if p >= 0 and i in ms:
+        if p >= 0 and i in ms and not day:
             cv.capsule(P[p][0], P[p][1], P[i][0], P[i][1], 2.2 * u, (170, 180, 255), alpha=.35)
     for i, p in enumerate(parent):
         if p >= 0:
-            cv.capsule(P[p][0], P[p][1], P[i][0], P[i][1], (.7 if i in ms else .3) * u, (255, 255, 235) if i in ms else (215, 220, 255))
+            cv.capsule(P[p][0], P[p][1], P[i][0], P[i][1], (.7 if i in ms else .3) * u, ((235, 242, 255) if day else (255, 255, 235)) if i in ms else (215, 220, 255))
+    if day:
+        # the pixel palette had no near-white for a few bolt pixels on a grey storm sky (it came out yellow-green):
+        # the main channel is stamped back after the pixel finish, like writing (typography.restamp)
+        st = getattr(cv, "text_stamps", None)
+        if st is None:
+            st = cv.text_stamps = []
+        for i, p in enumerate(parent):
+            if p >= 0 and i in ms:
+                (ax, ay), (bx, by) = P[p], P[i]
+                n = int(max(abs(bx - ax), abs(by - ay))) + 1
+                for k in range(n + 1):
+                    x, y = int(ax + (bx - ax) * k / n), int(ay + (by - ay) * k / n)
+                    if 0 <= x < cv.w and 0 <= y < cv.h and not cv.ids[y][x]:
+                        st.append((x, y, (240, 246, 255), 0))
 
 
 def ground_fx(cv, ctx, scene, trace):

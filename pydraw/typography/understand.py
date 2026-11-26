@@ -81,6 +81,13 @@ STYLE_ADJ = r"(?:big|large|small|tiny|bold|thick|thin|fancy|elegant|curly|cursiv
             r"lowercase|serif|sans|serif|gothic|retro|vintage|glowing|shiny|sparkly|bright|dark|light|" + "|".join(COLOR_WORDS) + r")"
 
 
+
+def _readact():
+    """night knob (PYDRAW_EXP readact=0 restores the old reading-as-writing rule)"""
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get("readact", "1") != "0"
+
 def _style_from(words, spec, colors=True):
     """read writing-style words ("in red cursive letters", "handwritten", "in gold") into the spec"""
     w = " ".join(words).lower()
@@ -129,6 +136,14 @@ def _carrier_before(text, pos):
                 best = (ph[:-1], CARRIERS[ph[:-1]])
                 break
         if best:
+            if best[1] == "generic" and _lang_on("carrier"):
+                # night wave (language): "a sign above a door that says X" - a real carrier a little further back wins
+                # over a generic surface right before the verb
+                for i2 in range(i - 1, max(-1, i - 7), -1):
+                    for n2 in (2, 1):
+                        ph2 = " ".join(words[max(0, i2 - n2 + 1):i2 + 1])
+                        if ph2 in CARRIERS and CARRIERS[ph2] != "generic":
+                            return (ph2, CARRIERS[ph2])
             return best
         if len(words) - i > 9:
             break
@@ -185,6 +200,11 @@ def _leadin_start(text, qs):
         i = m.start(1)
 
 
+def _lang_on(rule):
+    from ..language import on
+    return on(rule)
+
+
 def extract(text, trace=None):
     """-> (text with writing removed, [spec]). spec: text, kind, noun, material, face, color, case, span"""
     specs = []
@@ -214,12 +234,31 @@ def extract(text, trace=None):
         rest = work[m.end():]
         toks = re.findall(r"[A-Za-z0-9'!?&$#%]+|[,.;:]", rest)
         words = []
+        caps = bool(toks) and toks[0].isupper() and len(toks[0]) > 1
         for t in toks:
+            if caps and t.isupper() and words and _lang_on("capsrun"):
+                words.append(t)   # night wave: "DONT FORGET THE MILK" - an all-caps run is one piece of writing
+                continue
             if t in ",.;:" or (t.lower() in STOP and words) or (t.lower() in ("a", "an", "the") and words):
                 break
             words.append(t)
         if not words or (words[0].lower() in ("a", "an", "the") and len(words) == 1):
             continue
+        if re.match(r"\s*(?:(?:that|which)\s+)?(?:reads|reading|read)\b", m.group(0), re.I) and words[0].lower() in STOP \
+                and _lang_on("reading"):
+            continue   # night wave (language): "a girl reading in her bedroom" - a preposition after reading is not writing
+        if re.match(r"\s*(?:(?:that|which)\s+)?(?:reads|reading|read)\b", m.group(0), re.I) and not words[0][:1].isupper() \
+                and not words[0][:1].isdigit() and not _carrier_before(work, m.start()) and _lang_on("reading"):
+            continue   # night wave (language): "a fox reading a book", "a reading nook" = the activity, not writing
+        trig = m.group(0).lower().split()
+        if trig and trig[-1] == "reading" and re.search(r"\b(?:a|an|the|my|his|her|their|our)\s+$", work[:m.start()], re.I) and _readact():
+            continue   # rule (night): "a reading lamp / reading glasses / a reading nook" - an adjective, not writing
+        READABLE = {"book", "books", "newspaper", "newspapers", "magazine", "map", "letter", "comic", "comics", "novel",
+                    "poem", "story", "stories", "storybook", "scroll", "manga", "paper", "note"}
+        if trig and trig[-1] in ("read", "reads", "reading") and words[0].lower() in ("a", "an", "the", "his", "her", "its",
+                                                                                   "their", "my", "some", "this") \
+                and (not _carrier_before(work, m.start()) or any(w.lower() in READABLE for w in words[1:3])) and _readact():
+            continue   # rule (night): "a girl reading a book" is the activity of reading, not writing that reads "a book"
         if m.group(0).lower().strip().endswith(("the word", "with the word")):
             words = words[:1]   # rule: "the word X" = one word
         endpos = m.end() + len(" ".join(words))

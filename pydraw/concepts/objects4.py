@@ -577,6 +577,61 @@ def draw_rug(cv, ctx, inst):
             cv.capsule(a[0], a[1], a[0] + s * w * .03, a[1], lw(cv, h * .015, .45), (245, 240, 225))
 
 
+@concept("puddle", height=.2, aspect=4.2, row="front", setting="field", on_top=.05, shadow=False,
+         synonyms=["mud puddle", "rain puddle", "muddy puddle", "mud hole"])
+def draw_puddle(cv, ctx, inst):
+    """rule (night characters 2, puddle): a puddle is a flat lens of water on the ground in perspective - a darker
+    wet lip, the sky colour inside (brown when muddy), a pale glint band and two thin ripple rings round whoever stands
+    in it; a splashing one throws a crown of drops. It used to be the open-vocab white box."""
+    x, y, w, h = inst.x, inst.y, inst.w, inst.h
+    muddy = "mud" in (inst.word or "") or bool((getattr(inst, "attrs", None) or {}).get("muddy"))
+    night = ctx.time == "night"
+    if inst.color:
+        water = color_of(inst)
+    elif muddy:
+        water = (118, 88, 58)
+    else:
+        water = (60, 72, 110) if night else (150, 184, 214)
+    lip = darker(water, .55) if not muddy else (78, 58, 40)
+    cy, rx, ry = y - h * .42, w * .5, h * .4
+    # lip, then water a little inside it, lobed so it is not a perfect ellipse
+    cv.ellipse(x, cy + ry * .12, rx, ry * 1.05, lip)
+    cv.ellipse(x - rx * .35, cy - ry * .1, rx * .55, ry * .7, lip)
+    cv.ellipse(x, cy + ry * .08, rx * .93, ry * .86, water)
+    cv.ellipse(x - rx * .33, cy - ry * .1, rx * .5, ry * .6, water)
+    hi = lighter(water, .35) if not night else lighter(water, .2)
+    cv.capsule(x - rx * .55, cy - ry * .35, x - rx * .1, cy - ry * .45, lw(cv, h * .04, .5), hi)
+    cv.capsule(x + rx * .2, cy + ry * .1, x + rx * .55, cy + ry * .05, lw(cv, h * .03, .5), hi, .7)
+    at = getattr(inst, "attrs", None) or {}
+    if at.get("stood_in"):
+        for k, a in ((.28, .8), (.42, .5)):   # ripple rings round the one standing in it (placed at the middle)
+            cv.ellipse(x, cy + ry * .1, rx * k, ry * k * 1.3, hi, 0, a * .55)
+            cv.ellipse(x, cy + ry * .1, rx * k - lw(cv, h * .04, .5), ry * k * 1.3 - lw(cv, h * .03, .5), water, 0, a * .55)
+    if at.get("splash"):
+        def _splash():
+            # a crown of drops thrown up and out round the feet, drawn after the splasher so it shows in front
+            import random
+            rng = random.Random(7)
+            drop = mix(water, (255, 255, 255), .6) if not muddy else (150, 112, 78)
+            for i in range(14):
+                t = (i / 13) * 2 - 1
+                side = 1 if t >= 0 else -1
+                dx = side * rx * (.45 + .45 * abs(t)) * rng.uniform(.85, 1.05)
+                dy = -(1.15 - abs(t)) * h * 1.6 * rng.uniform(.6, 1.0)
+                r = lw(cv, h * rng.uniform(.07, .11), .7)
+                cv.ellipse(x + dx, cy + dy, r, r * 1.3, drop)
+        if _night_on_pud():
+            inst.after_riders = _splash
+        else:
+            _splash()
+
+
+def _night_on_pud():
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get("puddle", "1") != "0"
+
+
 @concept("pillow", height=.3, aspect=1.4, row="front", setting="room", on_top=.8,
          synonyms=["cushion", "throw pillow", "bed pillow", "sofa cushion"], default_color=(235, 230, 220))
 def draw_pillow(cv, ctx, inst):

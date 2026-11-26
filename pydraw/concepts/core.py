@@ -104,6 +104,28 @@ CAT_BREEDS = [
 ]
 
 
+def _night_on(name):
+    """night-wave knob (PYDRAW_EXP name=0 turns the rule off)"""
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
+def zzz(F, u, v, night=False, k=1.0):
+    """rule (night, sleep2): sleep reads from a trail of z's rising from the head, small to big (a comic convention)"""
+    c = (70, 60, 120) if not night else (225, 225, 245)
+    for i, (du, dv, r) in enumerate(((0, 0, .035), (-.06, .08, .05), (-.14, .19, .068))):
+        r *= k
+        a, b = F.P(u + du * k - r, v + dv * k + r)
+        c2, d2 = F.P(u + du * k + r, v + dv * k + r)
+        e, g = F.P(u + du * k - r, v + dv * k - r)
+        h2, i2 = F.P(u + du * k + r, v + dv * k - r)
+        w = max(.5, r * F.s * .28)
+        F.cv.capsule(a, b, c2, d2, w, c)
+        F.cv.capsule(c2, d2, e, g, w, c)
+        F.cv.capsule(e, g, h2, i2, w, c)
+
+
 def quad(cv, ctx, inst, P):
     """Side-view dog/cat: one soft body blob (haunch, barrel, chest, neck, head, snout) on two-segment legs."""
     cat = P.get("cat", False)
@@ -122,15 +144,40 @@ def quad(cv, ctx, inst, P):
     hu = bl + (.12 if not cat else .1) + (.02 if P.get("puppy") else 0)
     hv = vb + bt + (.17 if not cat else .13) + (-.02 if P.get("puppy") else 0)
     tu, tv = -bl - bt * .75, vb + bt * .45     # tail root
+    asleep = inst.pose == "sleeping" and _night_on("sleep2")
+    if asleep:
+        # rule (night, sleep2): a sleeping dog / cat rests its head low and forward on its paws (it used to lie with
+        # its head up, eyes open - "awake")
+        hu, hv = bl + hr * .9 + .05, vb + bt * .15
+    sit = inst.pose == "sitting" and _night_on("sit2") and not asleep
+    if sit:
+        # rule (night characters 2, sit2): a sitting dog / cat in side view - haunch down on the ground, chest up on
+        # straight front legs, head high, tail laid along the ground (it used to stand, or became a front-facing
+        # sit character that lost the sleek profile: "a black cat sitting on a fence")
+        Hu, Hv = -bl * .42, bt * 1.2
+        Cu, Cv = bl * .38, lg + bt * .55
+        hu, hv = Cu + hr * .55 + (.02 if not cat else 0), lg + bt * 2.0 + (.08 if cat else .1)
+        tu, tv = Hu - bt * .9, bt * .6
+        vb = bt * .7          # belly / stripe bands of the coat pattern follow the low haunch
     eh = P.get("ear_h", .2 if cat else .1)
     # rule: auto-fit: the skeleton is measured and scaled so ears, tail and nose stay inside the box
     top = max(hv + hr + (eh if P["ears"] in ("up", "cat") else .02), tv + (.42 if cat else .3))
     front = hu + max(sn + snr, hr)
     back = -tu + (.22 if P["tail"] in ("wag", "plume", "thin") else .12 if cat else .08)
+    if sit:
+        top = hv + hr + (eh if P["ears"] in ("up", "cat") else .02)
+        back = -Hu + bt * 1.3 + (.12 if cat else .1)
+    run = inst.pose in ("running", "jumping") and _night_on("run2")
+    if run:
+        # rule (night, run2): a running dog / cat is drawn in the flying gallop - front legs reaching forward, hind
+        # legs stretched back, all four off the ground - so its box must hold the longer silhouette
+        front, back = front + .16, back + .2
     half = inst.w / inst.h / 2 * .97
     fit = min(1.0, 1.0 / top, half * 2 / (front + back))
     F.s = inst.h * P["sc"] * fit
     F.x = inst.x - F.f * (front - back) / 2 * F.s     # rule: centre the measured silhouette in the box
+    if run:
+        F.y -= lg * (.22 if inst.pose == "running" else .7) * F.s   # airborne: the shadow stays on the ground below
     fz = .14 if marks != "poodle" else .3
 
     def furp(px, py, b):
@@ -203,6 +250,8 @@ def quad(cv, ctx, inst, P):
 
     # --- tail (behind everything)
     tail = P["tail"]
+    if "tail" in ((getattr(inst, "attrs", None) or {}).get("absent") or ()):
+        tail = None   # night wave (language): "a cat with no tail" (attrs from pydraw/language.py)
     tcol = base
     if tail == "wag":
         F.taper([(tu, tv), (tu - .08, tv + .1), (tu - .13, tv + .2), (tu - .14, tv + .27)], .035, .022, tcol, pattern)
@@ -226,6 +275,19 @@ def quad(cv, ctx, inst, P):
         F.ell(tu + .02, tv + .02, .04, .035, base, pattern=pattern)
     elif tail == "stub_up":
         F.taper([(tu + .02, tv), (tu - .01, tv + .1), (tu - .02, tv + .15)], .035, .025, base, pattern)
+    elif sit and tail != "curl":
+        # sitting: the tail lies along the ground; a cat's curls forward round the paws
+        if cat:
+            F.taper([(tu + .04, tv + .02), (tu - .06, tv - .04), (tu - .04, .025), (tu + .08, .018), (Cu + .02, .02)],
+                    .03, .026, base, pattern)
+        elif tail in ("stub", "stub_up", "pom"):
+            F.ell(tu + .02, tv, .04, .035, base, pattern=pattern)
+        else:
+            F.taper([(tu + .04, tv + .02), (tu - .08, tv - .02), (tu - .17, .03)], .034, .024, base, pattern)
+    elif tail == "cat" and asleep:
+        F.taper([(tu + .02, tv - .02), (tu - .12, tv - .07), (tu - .24, tv - .08), (tu - .31, tv - .03)], .032, .026, base, pattern)
+    elif tail == "cat" and run:
+        F.taper([(tu + .02, tv - .02), (tu - .1, tv + .04), (tu - .2, tv + .1), (tu - .29, tv + .17)], .032, .026, base, pattern)
     elif tail == "cat":
         # rule: a cat holds its tail high with a question-mark hook at the tip
         k = 1.0 if not P.get("puppy") else .75
@@ -236,6 +298,24 @@ def quad(cv, ctx, inst, P):
     # --- legs: (hip, knee, foot_u) far pair first (darker), near pair after the body
     def legs(du, col, near):
         r = lr * (1 if near else .95)
+        if sit:
+            fu = Cu + .03 + du * .6
+            F.cap(Cu + du * .6, Cv - bt * .4, fu, .04, r * 1.1, col, legpat if near else None)
+            pc = WHITE if (near and sock_h > 0) else col
+            F.ell(fu + .022, .022, r * 1.3, .024, pc if near else scale(pc, .9))
+            if near:   # the hind paw peeks out in front of the haunch
+                F.ell(Hu + bt * .9, .024, r * 1.4, .026, scale(base, .92))
+            return
+        if run:
+            ph = 0 if near else .05   # the far pair a beat behind
+            hind = [(-bl + .02 + du, vb - .02), (-bl - .1 + du - ph, lg * .62), (-bl - .3 + du + ph, lg * .3)]
+            fore = [(bl - .01 + du, vb - .03), (bl + .14 + du - ph, lg * .58), (bl + .3 + du - ph * 2, lg * .45)]
+            for (h_, k_, f_), r0 in ((hind, r * 1.35), (fore, r * 1.15)):
+                F.cap(h_[0], h_[1], k_[0], k_[1], r0, col, legpat if near else None)
+                F.cap(k_[0], k_[1], f_[0], f_[1], r * .9, col, legpat if near else None)
+                pc = WHITE if (near and sock_h > 0) else col
+                F.ell(f_[0] + (.012 if f_ is fore[2] else -.012), f_[1], r * 1.25, r * 1.0, pc if near else scale(pc, .9))
+            return
         # hind leg: thigh back-down to the hock, then down to the paw
         F.leg((-bl + .02 + du, vb - .02), (-bl - .05 + du, lg * .45), -bl - .01 + du, r * 1.35, r * .9, col,
               pattern=legpat if near else None)
@@ -260,7 +340,11 @@ def quad(cv, ctx, inst, P):
     parts = [("e", -bl, vb + .02, bt * .98, bt * .95), ("c", -bl + .02, vb + bt * .2, bl * .2, vb + bt * .05, bt * .75),
              ("e", bl * .3, vb - bt * .05, bl * .75, bt * .95), ("e", bl, vb, bt * 1.08 * ck, bt * 1.12 * ck),
              ("c", bl + .02, vb + .05, hu - .02, hv - .04, nr), ("e", hu, hv, hr * 1.04, hr * .96)]
-    if marks == "poodle":
+    if sit:
+        parts = [("e", Hu, Hv, bt * 1.25, bt * 1.2), ("c", Hu + .02, Hv + .03, Cu, Cv, bt * .88),
+                 ("e", Cu, Cv, bt * .95 * ck, bt * 1.12 * ck), ("c", Cu + .01, Cv + .04, hu - .02, hv - .04, nr),
+                 ("e", hu, hv, hr * 1.04, hr * .96)]
+    if marks == "poodle" and not sit:
         parts[0] = ("e", -bl, vb + .01, bt * 1.0, bt * .9)
     if sn > 0:
         parts.append(("c", hu + .02, hv - hr * .35, hu + sn, hv - hr * .4, snr))
@@ -277,6 +361,8 @@ def quad(cv, ctx, inst, P):
 
     # --- ears
     ears = P["ears"]
+    if "ears" in ((getattr(inst, "attrs", None) or {}).get("absent") or ()):
+        ears = None   # night wave (language): "a dog with no ears"
     if ears in ("up", "cat"):
         for k, sh in ((-1, .78), (1, 1.0)):
             o = hr * (.38 if k < 0 else 0) * -1
@@ -303,7 +389,18 @@ def quad(cv, ctx, inst, P):
     # --- face
     eye = P.get("eye", (60, 36, 20))
     ex, ey = hu + hr * .4, hv + hr * .22
-    if cat:
+    if asleep:
+        # closed eye = a little downward arc, and a "z z Z" drifting up from the head
+        er = .03 if P.get("puppy") else .024
+        F.cap(ex - er * 1.2, ey + er * .2, ex, ey - er * .35, max(.006, er * .3), EYE, lit=False)
+        F.cap(ex, ey - er * .35, ex + er * 1.1, ey + er * .1, max(.006, er * .3), EYE, lit=False)
+        if cat:
+            F.dot(hu + hr * .98, hv - hr * .22, .014, PINK if inst.color != "pink" else (150, 60, 80))
+        else:
+            nx, ny = (hu + sn + snr * .55, hv - hr * .32) if sn > .05 else (hu + hr * 1.02 + snr * .2, hv - hr * .3)
+            F.dot(nx, ny, max(snr * .55, .02), NOSE)
+        zzz(F, hu - hr * .2, hv + hr * 1.3, night=ctx.time == "night")
+    elif cat:
         er = .028 if P.get("puppy") else .022
         glow = ctx.time == "night"
         ec = (215, 255, 120) if glow else (eye if inst.color != "black" else (232, 200, 50))
@@ -332,7 +429,7 @@ def quad(cv, ctx, inst, P):
     # --- collar (rule: pet dogs wear a red collar; red dogs get a blue one so it still reads)
     if P.get("collar") and not cat:
         cc = (205, 40, 50) if inst.color not in ("red", "pink", "orange") else (40, 90, 200)
-        a = (bl + .02, vb + .05)
+        a = (bl + .02, vb + .05) if not sit else (Cu + .01, Cv + .04)
         bpt = (hu - .02, hv - .04)
         t = .42
         mx, my = a[0] + (bpt[0] - a[0]) * t, a[1] + (bpt[1] - a[1]) * t
@@ -343,6 +440,20 @@ def quad(cv, ctx, inst, P):
         F.dot(mx + qx * .9 + .01, my + qy * .9 - .025, .016, (235, 195, 60))
     # --- near legs
     legs(0, base, True)
+    if getattr(inst, "holding", None) and _night_on("mouth2"):
+        # rule (night): a dog / cat holds things in its MOUTH - report the mouth as the "hand" so the held thing
+        # (a leash, a bone, a stick) is drawn there instead of floating in front of the chest
+        inst.hand = F.P(hu + hr * .7 + (sn * .7 if sn > .05 else hr * .2), hv - hr * .62)
+    if run:
+        # rule (night, run2): speed lines streak behind a runner and dust puffs where its feet left the ground
+        sl = mix(ctx.sky_col if hasattr(ctx, "sky_col") else (240, 240, 235), WHITE, .5)
+        for k, dv in enumerate((bt * .6, 0, -bt * .55)):
+            u0 = -bl - bt - .06 - .03 * k
+            F.cap(u0, vb + dv, u0 - .22 + .05 * (k % 2), vb + dv, max(.008, .55 * F.px / F.s), sl, lit=False, alpha=.75)
+        dust = (214, 200, 172)
+        for k, (du_, r_) in enumerate(((-.42, .05), (-.55, .04), (-.66, .028))):
+            X, Y = F.P(-bl + du_, 0)
+            cv.ellipse(X, Y + lg * .22 * F.s - r_ * F.s * .5, r_ * F.s * 1.3, r_ * F.s, dust, 0, .8)
 
 
 def draw_dog(cv, ctx, inst):
@@ -484,6 +595,20 @@ def draw_tree(cv, ctx, inst):
     trunk = hazed(ctx, inst, {"birch": (236, 232, 222), "cherry": (88, 60, 56)}.get(kind, (104, 70, 44)), .9)
     seed = inst.k * 7 + 3
     snow = ctx.place == "snow"
+    _at = getattr(inst, "attrs", None) or {}
+    # night wave (language): "a gnarled oak" = crooked thick trunk + lumpy broken canopy; "a tree without leaves" /
+    # "a dead / withered tree" = bare branches (attrs from pydraw/language.py; PYDRAW_LANG_OFF=tree turns this off)
+    from ..language import on as _lang_on
+    gnarled = "twisted" in _at.get("cond", ()) and _lang_on("tree")
+    bare = ("leaves" in _at.get("absent", ()) or "branches" not in _at.get("absent", ()) and ("withered" in _at.get("cond", ()) or "bare" in _at.get("cond", ()))) \
+        and _lang_on("tree")
+    if gnarled or bare:
+        _crooked_tree(F, rng, inst, trunk, gnarled, bare, leaf, seed)
+        if bare:
+            return
+        gnarled_canopy = True
+    else:
+        gnarled_canopy = False
 
     def leafpat(px, py, b):
         u, v = F.uv(px, py)
@@ -513,7 +638,9 @@ def draw_tree(cv, ctx, inst):
             return b
         return scale(b, .88 + .2 * fbm(u * 40, v * 6, seed + 6))
     # --- trunk + branches
-    if kind == "birch":
+    if gnarled_canopy:
+        pass   # trunk and limbs already drawn by _crooked_tree
+    elif kind == "birch":
         F.taper([(0, 0), (.005, .3), (-.01, .6), (0, .8)], .042, .026, trunk, barkpat)
         F.taper([(.0, .02), (.06, .3), (.1, .55)], .026, .016, trunk, barkpat)       # rule: birches grow in clumps
     elif kind == "willow":
@@ -553,6 +680,10 @@ def draw_tree(cv, ctx, inst):
         lobes = crown(0, .68, .27, .2, 10, .36)
     else:
         lobes = crown(0, .64, .25, .25, 10, .38)
+    if gnarled_canopy:
+        # rule: an old gnarled tree's crown is broken into separate clumps on the ends of its limbs
+        lobes = [("e", u_, v_, r_, r_ * .8) for u_, v_, r_ in ((-.2, .66, .13), (.17, .72, .14), (-.02, .84, .12),
+                                                              (.26, .58, .09), (-.3, .56, .08))]
     lobes = [(p[0], j(p[1]) if p[0] == "e" else p[1], p[2], j(p[3]), j(p[4]), *p[5:]) if p[0] == "e" else p
              for p in lobes]
     # rule: clamp the canopy inside the box width
@@ -564,13 +695,15 @@ def draw_tree(cv, ctx, inst):
         for i in range(14):
             u = -.3 + .6 * i / 13
             F.cap(u, .6, u * 1.03, .25 + .08 * abs(math.sin(i * 2.1)), .006, strand, lit=False, alpha=.7)
-    if kind == "apple":
+    fruit = _at.get("fruit")   # night wave (language): "a plum / lemon / pear tree" carries that fruit
+    if kind == "apple" or fruit:
         # rule: apple tree = round canopy dotted with red apples (a couple fallen on the grass)
+        fc = tuple(fruit) if fruit else (215, 35, 35)
         for i in range(9):
             a, r = rng.uniform(0, 2 * math.pi), math.sqrt(rng.random())
-            F.dot(math.cos(a) * r * .25, .7 + math.sin(a) * r * .17, .022, (215, 35, 35))
-        F.dot(.14, .015, .02, (200, 35, 35))
-        F.dot(-.1, .012, .02, (200, 35, 35))
+            F.dot(math.cos(a) * r * .25, .7 + math.sin(a) * r * .17, .022, fc)
+        F.dot(.14, .015, .02, scale(fc, .92))
+        F.dot(-.1, .012, .02, scale(fc, .92))
     if kind == "cherry" and not snow:
         for i in range(10):     # falling petals
             F.ell(rng.uniform(-.35, .35), rng.uniform(.02, .5), .012, .008, mix(leaf, WHITE, .3), lit=False)
@@ -578,6 +711,36 @@ def draw_tree(cv, ctx, inst):
         for p in lobes:
             if p[0] == "e" and p[2] > .76:
                 F.ell(p[1], p[2] + p[4] * .62, p[3] * .7, p[4] * .32, (242, 246, 252), lit=False, alpha=.92)
+
+
+def _crooked_tree(F, rng, inst, trunk, gnarled, bare, leaf, seed):
+    """crooked trunk with knots and bent limbs (gnarled), or a full bare branch skeleton (no leaves)"""
+    import math as _m
+    w0 = .085 if gnarled else .06
+    sway = (1 if inst.k % 2 else -1)
+    pts = [(0, 0), (.04 * sway, .12), (-.035 * sway, .26), (.03 * sway, .4), (-.01 * sway, .52)] if gnarled else \
+          [(0, 0), (.005, .2), (-.01, .4), (0, .5)]
+    F.taper(pts, w0, w0 * .6, trunk)
+    F.ell(0, .02, w0 * 1.5, .025, trunk)                           # flared roots
+    if gnarled:
+        for v_ in (.18, .34):                                      # knots
+            F.ell(.02 * sway, v_, .022, .028, scale(trunk, .65), lit=False)
+
+    def limb(u, v, ang, ln, r, depth):
+        # rule: each limb bends a little and forks in two, thinner each time
+        pts_ = [(u, v)]
+        for _ in range(3):
+            ang += rng.uniform(-.35, .35) if gnarled else rng.uniform(-.15, .15)
+            u, v = u + _m.cos(ang) * ln / 3, v + _m.sin(ang) * ln / 3
+            pts_.append((u, v))
+        F.taper(pts_, r, r * .7, trunk)
+        if depth > 0:
+            for d_ in (-1, 1):
+                limb(u, v, ang + d_ * rng.uniform(.35, .7), ln * .68, r * .62, depth - 1)
+    top = pts[-1]
+    depth = 3 if bare else 1
+    for ang, ln in ((1.15, .24), (1.95, .24), (1.55, .3)) if bare else ((.75, .22), (2.4, .2)):
+        limb(top[0], top[1], ang, ln, w0 * .55, depth)
 
 
 def draw_pine(cv, ctx, inst):

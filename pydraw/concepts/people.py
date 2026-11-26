@@ -26,6 +26,34 @@ SKIN_TONES = {"dark": [(118, 76, 52), (88, 58, 42)], "brown": [(198, 140, 98), (
               "light": [(255, 219, 186), (241, 194, 160)]}
 
 
+
+def _night_on(name):
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
+def _reach(sho, tgt, l1, l2):
+    """(upper, fore) bone angles (0 = down, +pi/2 = +x) so a two-bone arm from sho ends at tgt (or points at it)"""
+    dx, dy = tgt[0] - sho[0], tgt[1] - sho[1]
+    d = math.hypot(dx, dy) or 1e-6
+    base = math.atan2(dx, dy)
+    if d >= l1 + l2 * .98:
+        return base, base
+    c1 = max(-1.0, min(1.0, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)))
+    t1 = math.acos(c1)
+    sg = 1 if dx >= 0 else -1
+    a1 = base - sg * t1          # the elbow drops (toward "down" = 0)
+    ex, ey = sho[0] + math.sin(a1) * l1, sho[1] + math.cos(a1) * l1
+    return a1, math.atan2(tgt[0] - ex, tgt[1] - ey)
+
+
+def _cape2():
+    """night knob: PYDRAW_EXP cape2=0 restores the old cape rules"""
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get("cape2", "1") != "0"
+
 def _named(col):
     """Colour name from the parser -> rgb (None stays None)."""
     if not col:
@@ -81,6 +109,10 @@ ROLES = {
                     vest=(120, 80, 45), boots=True, shoes=(110, 65, 35), belt=True, main="top", gender="f"),
     "ninja": dict(top=BLACK, bottom=BLACK, sleeves=True, hat="ninja", shoes=BLACK, belt="red", main="top",
                   hand="ninja_sword", gender="m"),
+    # night characters 2 (critic C21): samurai = dark red lamellar armour laced in rows, dark wide hakama, a topknot,
+    # a katana in the hand (it was a generic person in a coat)
+    "samurai": dict(top=(150, 36, 42), bottom=(42, 42, 58), sleeves=True, stripes="lamellar", belt=True, hair="bun",
+                    hair_col=BLACK, shoes=(60, 45, 35), hand="ninja_sword", main="top", gender="m"),
     "clown": dict(top=(240, 200, 40), bottom=(40, 120, 210), sleeves=True, hat="clown", face="clown", dots=True,
                   shoes=(220, 40, 40), big_shoes=True, neck="ruff", main="top"),
     "farmer": dict(top=(200, 55, 50), bottom=(60, 95, 160), sleeves=False, hat="straw", overalls=True, plaid=True,
@@ -102,6 +134,8 @@ ROLES = {
     "dancer": dict(top=(245, 160, 195), bottom=(250, 205, 215), sleeves=False, dress="tutu", hair="bun",
                    arms="up", shoes=(245, 160, 195), main="top", gender="f"),
 }
+# rule (night): a generic "superhero" wears the superman suit + flowing cape (it used to be a plain red outfit)
+ROLES["superhero"] = {k: v for k, v in ROLES["superman"].items() if k not in ("gender", "hair_col")}
 
 WORD_ROLE = {
     "chef": "chef", "cook": "chef", "baker": "chef",
@@ -113,14 +147,14 @@ WORD_ROLE = {
     "king": "king", "queen": "queen", "princess": "princess", "prince": "prince",
     "knight": "knight",
     "wizard": "wizard", "sorcerer": "wizard", "mage": "wizard", "witch": "witch",
-    "pirate": "pirate", "cowboy": "cowboy", "cowgirl": "cowgirl", "ninja": "ninja", "clown": "clown",
+    "pirate": "pirate", "cowboy": "cowboy", "cowgirl": "cowgirl", "ninja": "ninja", "samurai": "samurai", "ronin": "samurai", "clown": "clown",
     "farmer": "farmer", "scientist": "scientist", "chemist": "scientist",
     "businessman": "business", "businesswoman": "business", "businessperson": "business",
     "student": "student", "schoolboy": "student", "schoolgirl": "student",
     "athlete": "athlete", "runner": "athlete", "jogger": "athlete", "sprinter": "athlete",
     "dancer": "dancer", "ballerina": "dancer", "ballet dancer": "dancer",
     "politician": "business", "senator": "business", "mayor": "business",
-    "superman": "superman", "spiderman": "spiderman", "spider man": "spiderman", "batman": "batman",
+    "superman": "superman", "superhero": "superhero", "superheroine": "superhero", "spiderman": "spiderman", "spider man": "spiderman", "batman": "batman",
 }
 # word -> (age, gender)
 WORD_AGE = {
@@ -149,6 +183,12 @@ _IRREG = {"men": "man", "women": "woman", "children": "child", "people": "person
           "businessmen": "businessman", "businesswomen": "businesswoman", "gentlemen": "gentleman",
           "babies": "baby", "grannies": "granny", "witches": "witch", "princesses": "princess"}
 # rule: bare "baby" is NOT registered: it is a size word ("baby elephant") and would steal those prompts
+if _night_on("props"):
+    # night: mail carriers are people in a blue uniform (the word used to be unknown: "a postman" drew nothing);
+    # characters._activity_props adds the satchel, cap and letter
+    ROLES["postman"] = dict(top=(70, 110, 180), bottom=(40, 50, 85), sleeves=True, main="top")
+    WORD_ROLE.update({"postman": "postman", "mailman": "postman", "postwoman": "postman", "mailwoman": "postman",
+                      "mail carrier": "postman"})
 ROLE_SYNONYMS = sorted((set(WORD_ROLE) | set(WORD_AGE)) - {"baby"})
 
 
@@ -177,7 +217,13 @@ def _singular(word):
 def _role_age(word):
     w = _singular(word)
     role = WORD_ROLE.get(w)
-    age, gender = WORD_AGE.get(w, ("adult", None))
+    if role is None and w not in WORD_AGE and " " in w and _night_on("roleword"):
+        # night characters 2 (roleword, critic C27): "sad clown", "brave knight", "tired chef" - an adjective left in
+        # the word hid the role; the last word alone still names it
+        role = WORD_ROLE.get(w.split()[-1])
+    if role == "superhero" and not _cape2():
+        role = None
+    age, gender = WORD_AGE.get(w, WORD_AGE.get(w.split()[-1], ("adult", None)) if w and _night_on("roleword") else ("adult", None))
     return w, role, age, gender
 
 
@@ -357,6 +403,91 @@ def _draw_hand_item(cv, L, kind, hx, hy, h, f, y, col):
         cv.poly([(fx - h * .035, fy + h * .03), (fx + h * .035, fy + h * .03), (fx + h * .01, fy - h * .03),
                  (fx - h * .01, fy - h * .03)], (110, 225, 110))
         cv.capsule(fx, fy - h * .03, fx, fy - h * .06, max(.6, h * .01), (200, 225, 230))
+    elif kind == "knitting":
+        # rule (night): knitting = two needles crossing at the hands, a knitted swatch hanging below, a strand of
+        # yarn running down to a ball on the ground
+        yc = col if col and sum(col) < 600 and col != (240, 240, 235) else (200, 70, 90)
+        yc = (205, 75, 95) if sum(yc) < 200 else yc
+        cv.poly([(hx - h * .03, hy + h * .005), (hx + h * .03, hy + h * .005), (hx + h * .026, hy + h * .06), (hx - h * .026, hy + h * .06)],
+                L.shade(yc, 0, 0, .9))
+        for k in range(3):
+            cv.capsule(hx - h * .026, hy + h * (.018 + k * .016), hx + h * .026, hy + h * (.018 + k * .016), max(.4, h * .003), scale(yc, .75))
+        for s_ in (-1, 1):
+            cv.capsule(hx - s_ * h * .045, hy - h * .035, hx + s_ * h * .04, hy + h * .025, max(.45, h * .005), (205, 190, 150))
+        bx_, by_ = hx + f * h * .1, y - h * .025
+        cv.capsule(hx + f * h * .02, hy + h * .05, bx_, by_ - h * .02, max(.4, h * .003), yc)
+        lit_ellipse(cv, L, bx_, by_, h * .028, h * .025, yc)
+        cv.capsule(bx_ - h * .02, by_ - h * .008, bx_ + h * .02, by_ + h * .006, max(.4, h * .003), scale(yc, .7))
+    elif kind == "bubbles":
+        # rule (night): blowing bubbles = a wand ring held at the lips and a drift of see-through bubbles
+        wx, wy = hx + f * h * .05, hy - h * .1
+        cv.capsule(hx, hy, wx, wy, max(.5, h * .005), (230, 90, 160))
+        cv.ellipse(wx, wy - h * .02, h * .022, h * .022, (230, 90, 160))
+        import random as _r
+        rr = _r.Random(int(hx * 3 + hy))
+        for k_ in range(6):
+            t_ = (k_ + 1) / 6
+            bx_ = wx + f * (h * .1 + t_ * h * .6) + rr.uniform(-h * .04, h * .04)
+            by_ = wy - h * .04 - t_ * h * .42 + rr.uniform(-h * .06, h * .06)
+            br_ = h * (.035 + .04 * rr.random())
+            # thin bright rings (a filled translucent disc posterised into grey lumps), tinted cyan / pink like soap film
+            rc_ = (120, 205, 245) if k_ % 2 == 0 else (235, 140, 210)
+            _ring = [(bx_ + math.cos(a_) * br_, by_ + math.sin(a_) * br_) for a_ in [i_ * math.pi / 7 for i_ in range(15)]]
+            for p0, p1 in zip(_ring, _ring[1:]):
+                cv.capsule(p0[0], p0[1], p1[0], p1[1], max(.45, h * .004), rc_)
+            cv.ellipse(bx_ - br_ * .4, by_ - br_ * .4, max(.6, br_ * .2), max(.6, br_ * .2), (255, 255, 255))
+    elif kind == "lasso":
+        # rule (night): a lasso = a rope loop twirled above the head, its line running down to the hand
+        lx_, ly_ = hx + f * h * .02, y - h * 1.08
+        pts_ = [(lx_ + math.cos(a_) * h * .16, ly_ + math.sin(a_) * h * .05) for a_ in [i_ * math.pi / 8 for i_ in range(17)]]
+        for p0, p1 in zip(pts_, pts_[1:]):
+            cv.capsule(p0[0], p0[1], p1[0], p1[1], max(.5, h * .006), (200, 170, 110))
+        cv.capsule(hx, hy, lx_ + f * h * .12, ly_ + h * .03, max(.5, h * .006), (200, 170, 110))
+    elif kind == "pillow":
+        # rule (night): a pillow swung overhead + a few feathers drifting around it
+        px_, py_ = hx + f * h * .03, hy - h * .06
+        lit_ellipse(cv, L, px_, py_, h * .1, h * .065, (246, 244, 240), rot=f * .3)
+        cv.capsule(px_ - h * .07, py_ - h * .03, px_ + h * .07, py_ + h * .03, max(.4, h * .004), (215, 210, 205))
+        import random as _r
+        rr = _r.Random(int(hx * 7 + hy))
+        for k_ in range(5):
+            fx_, fy_ = px_ + rr.uniform(-h * .25, h * .25), py_ + rr.uniform(-h * .2, h * .15)
+            cv.capsule(fx_ - h * .012, fy_, fx_ + h * .012, fy_ - h * .008, max(.5, h * .006), (250, 250, 250))
+    elif kind == "jumprope":
+        # rule (night): jumping rope = a rope loop from the near hand, swung down under the lifted feet and back up
+        ax_, ay_ = hx, hy
+        bx_ = hx - f * h * .18
+        pts_ = [(ax_ + (bx_ - ax_) * t_, ay_ + math.sin(t_ * math.pi) * (y - ay_ + h * .16)) for t_ in [k_ / 12 for k_ in range(13)]]
+        for a_, b_ in zip(pts_, pts_[1:]):
+            cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.5, h * .006), (220, 60, 90))
+        for e_ in (ax_, bx_):
+            cv.capsule(e_, ay_ - h * .015, e_, ay_ + h * .03, max(.6, h * .012), (240, 200, 60))
+    elif kind == "paperplane":
+        # rule (night): a paper airplane = a small white folded dart held up, about to be thrown
+        tx_, ty_ = hx + f * h * .09, hy - h * .05
+        cv.poly([(hx - f * h * .02, hy - h * .01), (tx_, ty_), (hx, hy - h * .05)], (248, 248, 244))
+        cv.poly([(hx - f * h * .02, hy - h * .01), (tx_, ty_), (hx + f * h * .01, hy + h * .015)], (220, 222, 228))
+    elif kind == "rod":
+        # rule (night): fishing = a long thin rod angled up and out from the hand, the line dropping from its tip
+        tx, ty = hx + f * h * .42, hy - h * .38
+        cv.capsule(hx - f * h * .03, hy + h * .03, tx, ty, max(.5, h * .007), (110, 80, 55))
+        cv.capsule(hx, hy, hx + f * h * .04, hy - h * .02, max(.6, h * .012), (60, 60, 64))
+        lx_, ly_ = tx + f * h * .06, y - h * .02
+        cv.capsule(tx, ty, lx_, ly_, max(.4, h * .003), (235, 235, 235))
+        cv.ellipse(lx_, ly_ - h * .01, max(.6, h * .012), max(.6, h * .012), (220, 50, 50))
+    elif kind == "ladle":
+        # rule (night): stirring = a long wooden spoon / ladle reaching down from the hand into the pot
+        tx, ty = hx + f * h * .1, hy + h * .14
+        cv.capsule(hx - f * h * .02, hy - h * .03, tx, ty, max(.6, h * .009), (150, 105, 60))
+        cv.ellipse(tx, ty, h * .02, h * .012, (125, 85, 50))
+    elif kind == "letter":
+        # rule (night): a letter held up = a white envelope with the flap's V and a red stamp
+        ex, ey = hx + f * h * .02, hy - h * .02
+        cv.poly([(ex - h * .045, ey - h * .03), (ex + h * .045, ey - h * .03), (ex + h * .045, ey + h * .03), (ex - h * .045, ey + h * .03)],
+                (246, 244, 236))
+        cv.capsule(ex - h * .042, ey - h * .027, ex, ey + h * .002, max(.4, h * .004), (180, 175, 165))
+        cv.capsule(ex, ey + h * .002, ex + h * .042, ey - h * .027, max(.4, h * .004), (180, 175, 165))
+        cv.ellipse(ex + f * h * .03, ey - h * .015, h * .009, h * .009, (210, 50, 50))
     elif kind == "briefcase":
         bx, by = hx, hy + h * .05
         cv.capsule(bx - h * .015, hy + h * .01, bx + h * .015, hy + h * .01, max(.5, h * .006), (60, 40, 30))
@@ -697,9 +828,14 @@ def draw_person(cv, ctx, inst):
     if in_chair:
         f = -1 if bound.facing == "left" else 1   # rule: a person in a wheelchair sits in it, facing its way
     if bound is not None and inst.rel == "on" and bc in ("horse", "bicycle", "motorcycle", "camel", "elephant", "snowmobile",
-                                                          "donkey", "pony", "scooter"):
+                                                          "donkey", "pony", "scooter") + \
+            (("unicorn", "zebra", "deer", "reindeer", "llama", "cow", "ostrich", "dragon", "bear", "lion", "tiger", "dog")
+             if _night_on("astride") else ()):
         f = -1 if bound.facing == "left" else 1   # rule: a rider faces where the mount/vehicle faces
     word, role_name, age, gender = _role_age(getattr(inst, "word", ""))
+    age = (getattr(inst, "attrs", None) or {}).get("age", age)   # night wave (language): "an old fisherman"
+    if getattr(inst, "age_hint", None):
+        age = inst.age_hint   # night characters 2 (group): the children of "a family of four"
     inst.hand = (x + f * inst.w * .35, y - H * .45)   # fallback; replaced by the drawn near hand below
     R = ROLES.get(role_name, {})
     skin = rng.choice(SKINS)
@@ -796,10 +932,27 @@ def draw_person(cv, ctx, inst):
             R = dict(R, top=gc or WHITE, bottom=gc or WHITE, sleeves=True, boots=True, shoes=(200, 200, 205), main="top")
         elif k in ("shirt", "sweater") and gc:
             R = dict(R, top=gc, main="top", sleeves=(k == "sweater") or R.get("sleeves"))
+        elif k == "apron" and _night_on("outfit2"):
+            # rule (night): "a woman in an apron" wears it (the outfit kind had no rule and was dropped)
+            R = dict(R, apron=gc or (248, 246, 240), apron_default=gc is None)
+        elif k == "cape" and _cape2():
+            # rule (night): "a man in a cape" / "a girl in a red cape" wears the cape (it used to be dropped)
+            R = dict(R, cape=gc or R.get("cape") or (200, 35, 40))
+            if gc:
+                R["main"] = "cape"
     first_col = next((g.get("kind") for g in outfit if g.get("color") and g.get("slot") != "bottom"), None)
     if first_col and R:
         # rule: the prompt colour (= the first coloured garment) goes on that garment, not on a later coat or vest
-        R["main"] = "coat" if first_col in ("jacket", "coat", "labcoat") and R.get("coat") else "dress" if R.get("dress") and first_col in ("dress", "gown", "robe") else "top"
+        R["main"] = "cape" if first_col == "cape" and R.get("cape") and _cape2() else "coat" if first_col in ("jacket", "coat", "labcoat") and R.get("coat") else "dress" if R.get("dress") and first_col in ("dress", "gown", "robe") else "top"
+    if _night_on("outfit2"):
+        for wi in A.get("wear") or []:
+            if wi.get("item") == "boots":
+                # rule (night): worn boots = the boot rule (shoe colour up the shin), brown unless coloured
+                R = dict(R, boots=True, shoes=tuple(wi["color"]) if wi.get("color") else (95, 62, 40))
+            elif wi.get("item") == "backpack" and _night_on("pbackpack"):
+                R = dict(R, backpack=tuple(wi["color"]) if wi.get("color") else True)
+            elif wi.get("item") == "mittens":
+                R = dict(R, mittens=tuple(wi["color"]) if wi.get("color") else (200, 50, 55))
     if A.get("face") == "eyepatch":
         R = dict(R, face="eyepatch")              # rule: "with an eye patch" = the pirate eyepatch
 
@@ -880,6 +1033,8 @@ def draw_person(cv, ctx, inst):
     if role_name == "princess" and rng.random() < .6 and skin[0] >= 170:
         hair = HAIRS[4]
     hand_item = R.get("hand")
+    if (getattr(inst, "attrs", None) or {}).get("prop") and _night_on("props"):
+        hand_item = inst.attrs["prop"]            # night: what the activity verb puts in the hand (knitting, ladle, letter)
     holding = getattr(inst, "holding", None)      # optional hint from the layout: what the near hand holds
     if holding:
         hand_item = None                          # rule: a held prompt object replaces the role's default prop
@@ -919,10 +1074,19 @@ def draw_person(cv, ctx, inst):
     stoop = h * .03 * f if age == "old" else 0
 
     pose = "sitting" if in_chair else inst.pose
-    if R.get("arms") == "up" and pose in (None, "standing"):
-        pose = "arms_up"
-    seated_on = pose == "sitting" and bound is not None and inst.rel == "on"
-    astride = seated_on and bc in ("horse", "camel", "elephant", "donkey", "pony", "bicycle", "motorcycle", "snowmobile", "scooter")
+    ppose = _night_on("ppose")
+    if ppose and pose == "jumping":
+        y -= h * .12   # rule (night): a jumping person is off the ground (knees tucked below)
+    if ppose and pose == "meditating":
+        pose = "sitting"   # cross-legged on the ground, hands on the knees (legs drawn as sitting)
+    dancing_ = pose == "dancing" and _night_on("pdance") and not getattr(inst, "reach", None)
+    if (R.get("arms") == "up" and pose in (None, "standing")) or dancing_:
+        pose = "arms_up"   # night: a dancing person raises both arms in an arch (it stood still)
+    stool = bool(getattr(inst, "stool", False)) and pose == "sitting" and _night_on("table")
+    seated_on = pose == "sitting" and ((bound is not None and inst.rel == "on") or stool)
+    astride = seated_on and bc in ("horse", "camel", "elephant", "donkey", "pony", "bicycle", "motorcycle", "snowmobile", "scooter") + \
+        (("unicorn", "zebra", "deer", "reindeer", "llama", "cow", "ostrich", "dragon", "bear", "lion", "tiger", "dog")
+         if _night_on("astride") else ())   # night: any mount is ridden astride (a girl lay on a unicorn's back)
     handlebar = seated_on and bc in ("bicycle", "motorcycle", "snowmobile", "scooter")
     far = lambda c: scale(c, .76)                # rule: limbs on the far side are darker, giving 3/4 depth
     if dress and pose == "sitting":
@@ -937,15 +1101,26 @@ def draw_person(cv, ctx, inst):
     def skin_ids(on):
         cv.cur_id = skin_id if on else base_id
 
+    if _night_on("paleskin") and min(shirt) > 215 and .3 * skin[0] + .59 * skin[1] + .11 * skin[2] > 200 \
+            and not R and pcol is None:
+        # rule (night): pale skin above a white top washes into one grey-white figure in the pixel palette (a seated
+        # old lady read as a ghost) - such a person gets a coloured top
+        shirt = [c_ for c_ in SHIRTS if min(c_) < 200][int(rng.random() * 997) % max(1, len([c_ for c_ in SHIRTS if min(c_) < 200]))]
     # ---- skeleton (top-down): head top at y - h, so worn hats/sunglasses anchored by the layout still fit
     ry = h * .082 * headk
     rx = h * .071 * headk
     neck_len = h * (.03 if age != "child" else .022)
     torso_len = h * (1 - legk) - 2 * ry - neck_len
+    kneel = pose == "kneeling" and _night_on("kneel")
     if pose == "sitting":
-        hip_y = y if seated_on else y - h * .06
+        hip_y = (y - h * .27 if stool else y) if seated_on else y - h * .06
         sh_y = hip_y - torso_len
         torso_x = x - f * h * .04
+    elif kneel:
+        # rule (night): kneeling on one knee - the hips drop to about a thigh's length above the ground
+        hip_y = y - h * legk * .55
+        sh_y = hip_y - torso_len
+        torso_x = x
     else:
         hip_y = y - h * legk
         sh_y = hip_y - torso_len
@@ -979,13 +1154,38 @@ def draw_person(cv, ctx, inst):
         cb = (hip_y + h * .02) if pose == "sitting" else y - h * (.02 if dress else .12)
         cw0, cw1 = sw * 1.0, h * (.2 if dress else .16)
         cx0 = scx - f * h * .02
-        cv.poly([(cx0 - cw0, sh_y + h * .01), (cx0 + cw0, sh_y + h * .01), (cx0 + cw1, cb), (cx0 - cw1, cb)],
-                lambda px, py: L.shade(cape, (px - cx0) / (cw1 * 2), .1, .85))
+        if _cape2() and pose != "sitting":
+            # rule (night, cape2): the cape flows - the trailing side (away from the facing) lifts and flares out,
+            # the hem is scalloped, folds run down from the shoulders and the lifted hem shows the darker lining
+            import math as _m
+            top_, H_ = sh_y + h * .01, cb - sh_y
+            lb, tb = (cx0 + f * cw1 * 1.05, cb), (cx0 - f * (cw1 * 1.55 + h * .05), cb - H_ * .16)
+            hem = []
+            for i in range(1, 15):
+                t = i / 15
+                hem.append((lb[0] + (tb[0] - lb[0]) * t, lb[1] + (tb[1] - lb[1]) * t ** 1.6 - abs(_m.sin(t * _m.pi * 3)) * h * .012))
+            tm = (cx0 - f * (cw1 * 1.3 + h * .03), top_ + H_ * .5)
+            cpx, cpy = 2 * tm[0] - (tb[0] + cx0 - f * cw0) / 2, 2 * tm[1] - (tb[1] + top_) / 2
+            trail = [((1 - t) ** 2 * tb[0] + 2 * (1 - t) * t * cpx + t * t * (cx0 - f * cw0), (1 - t) ** 2 * tb[1] + 2 * (1 - t) * t * cpy + t * t * top_)
+                     for t in [i / 8 for i in range(9)]]
+            cv.poly([(cx0 + f * cw0, top_), lb] + hem + trail, lambda px, py: L.shade(cape, (px - cx0) / (cw1 * 2.4), .05, .9))
+            far_ = [q for q in hem if (q[0] - cx0) * -f > cw1 * .5]
+            if len(far_) >= 2:
+                up = [(q[0], q[1] - h * .02) for q in far_]
+                cv.poly(far_ + [tb] + up[::-1], _tone(cape, .55))
+            for k in (1, 2, 3):
+                t = k / 3.0 - 1 / 6.0
+                cv.capsule(cx0 + f * cw0 * (.6 - 1.2 * t), top_ + H_ * .2, lb[0] + (tb[0] - lb[0]) * t,
+                           lb[1] + (tb[1] - lb[1]) * t ** 1.6 - h * .01, max(.5, h * .004), _tone(cape, .72))
+        else:
+            cv.poly([(cx0 - cw0, sh_y + h * .01), (cx0 + cw0, sh_y + h * .01), (cx0 + cw1, cb), (cx0 - cw1, cb)],
+                    lambda px, py: L.shade(cape, (px - cx0) / (cw1 * 2), .1, .85))
         if role_name in ("king", "queen"):
             # rule: royal robe = red cape with a white fur (ermine) hem with black flecks
             cv.capsule(cx0 - cw1, cb - h * .015, cx0 + cw1, cb - h * .015, h * .022, (245, 245, 240))
             for k in range(-2, 3):
                 cv.ellipse(cx0 + k * cw1 * .4, cb - h * .015, max(.5, h * .007), max(.5, h * .009), BLACK)
+    sat = next((w for w in (A.get("wear") or []) if w.get("item") == "satchel"), None) if _night_on("props") else None
     bpc = None
     if R.get("backpack") is not None:
         bpc = R["backpack"] if R["backpack"] is not True else (pcol if pcol and main != "top" else (60, 110, 190))
@@ -1021,6 +1221,13 @@ def draw_person(cv, ctx, inst):
                 # rule: sitting on the ground = knees drawn up, feet flat in front
                 foot = (hip[0] + f * h * .32 + s * h * .02, y - h * .02)
                 knee = _knee(hip, foot, l1, l2, f)
+        elif kneel:
+            if front:   # the near knee is up: thigh forward, shin straight down to a flat foot
+                knee = (hip[0] + f * l1 * .92, hip[1] - h * .01)
+                foot = (knee[0] + f * h * .01, y - h * .03)
+            else:       # the far knee is on the ground, the shin lies back along it
+                knee = (hip[0] - f * h * .01, y - h * .035)
+                foot = (knee[0] - f * l2 * .9, y - h * .03)
         else:
             if pose == "running":
                 # rule: running = near leg reaches forward with a bent knee, far leg kicks up behind
@@ -1032,6 +1239,25 @@ def draw_person(cv, ctx, inst):
             elif pose == "walking":
                 # rule: walking = scissor legs; the near leg steps forward, the far leg pushes off behind
                 foot = (x + f * h * .1, y - h * .035) if front else (x - f * h * .085, y - h * .045)
+                knee = _knee(hip, foot, l1, l2, f)
+            elif ppose and pose == "kicking" and front:
+                # rule (night): kicking = the near leg swung forward, foot up at the ball
+                foot = (x + f * h * .24, y - h * .14)
+                knee = _knee(hip, foot, l1, l2, f)
+            elif ppose and pose == "yoga" and front:
+                # rule (night): yoga tree pose = the near foot pressed to the other knee, knee pointing out
+                knee = (hip[0] + f * h * .13, hip[1] + l1 * .55)
+                foot = (hip[0] + f * h * .01, hip[1] + l1 * .95)
+            elif ppose and pose == "climbing":
+                # rule (night): climbing = one knee drawn up high, the other leg reaching down for a foothold
+                foot = (x + f * h * .07, y - h * .25) if front else (x - f * h * .02, y - h * .02)
+                knee = _knee(hip, foot, l1, l2, f) if not front else (hip[0] + f * h * .13, hip[1] + l1 * .3)
+            elif ppose and pose == "jumping":
+                foot = (x + s * h * .04 - f * h * .06, y - h * .06)
+                knee = (hip[0] + f * h * .1, hip[1] + l1 * .7)
+            elif dancing_ and front:
+                # rule (night): the dancing near leg points forward and up on its toe
+                foot = (x + f * h * .15, y - h * .11)
                 knee = _knee(hip, foot, l1, l2, f)
             else:
                 foot = (x + s * h * .05 + (f * h * .012 if front else 0), y - h * .035)
@@ -1056,8 +1282,29 @@ def draw_person(cv, ctx, inst):
         _shoe(cv, L, foot[0], foot[1], foot_u, f, sc, bs)
         return knee, foot
 
+    pb = getattr(inst, "picnic_blanket", None)
+    if pb is not None and _night_on("picnic"):
+        # rule (night): a picnic = a red-and-white checked blanket on the grass under everyone (drawn first)
+        bx0, bx1, by_, bd = pb
+        top_, bot_ = by_ - bd * .5, by_ + bd * .5
+        sk_ = (bx1 - bx0) * .08
+        nx_, ny_ = 8, 3
+        for i_ in range(nx_):
+            for j_ in range(ny_):
+                u0, u1 = i_ / nx_, (i_ + 1) / nx_
+                v0, v1 = j_ / ny_, (j_ + 1) / ny_
+                def P_(u, v):
+                    return (bx0 + sk_ * (1 - v) + (bx1 - bx0 - sk_ * (1 - v) * 2) * u, top_ + (bot_ - top_) * v)
+                c_ = (205, 50, 55) if (i_ + j_) % 2 == 0 else (246, 240, 232)
+                cv.poly([P_(u0, v0), P_(u1, v0), P_(u1, v1), P_(u0, v1)], c_)
     if pose == "sitting":
-        _ground_shadow(cv, x + f * h * .05, y if not seated_on else y + h * .02, h * .16, h * .025)
+        _ground_shadow(cv, x + f * h * .05, y if (not seated_on or stool) else y + h * .02, h * .16, h * .025)
+        if stool:
+            # rule (night): at a table with no chair named, a person sits on a plain wooden stool
+            wc = (150, 105, 65)
+            for s_ in (-1, 1):
+                cv.capsule(torso_x + s_ * h * .055, hip_y + h * .04, torso_x + s_ * h * .07, y - h * .005, max(.6, h * .011), scale(wc, .8))
+            lit_ellipse(cv, L, torso_x, hip_y + h * .035, h * .085, h * .018, wc)
     else:
         _ground_shadow(cv, x, y, h * .15, h * .024)
     leg(-f, False)
@@ -1149,6 +1396,34 @@ def draw_person(cv, ctx, inst):
             return f * .3, f * .45
         if front and hand_item == "briefcase":
             return f * .05, f * .05
+        if hand_item == "knitting":
+            return (f * .25, f * 1.95) if front else (f * .15, f * 1.8)   # both hands together in front of the chest
+        if front and hand_item == "letter":
+            return f * .55, f * 2.2
+        if front and hand_item == "ladle":
+            return f * .45, f * 1.25
+        if front and hand_item == "rod":
+            return f * .5, f * 1.6
+        if hand_item == "jumprope":
+            return (f * .35 + s * .5, s * .9) if True else None
+        if front and hand_item == "paperplane":
+            return -f * .3, f * 2.8   # cocked back over the shoulder
+        if ppose and pose == "kicking":
+            return (f * .5, f * .9) if not front else (-f * .45, -f * .2)   # arms swing against the kick
+        if ppose and pose in ("climbing",):
+            return (s * .6 + f * 2.5, s * .2 + f * 2.8) if front else (f * 2.7, f * 3.0)   # both hands up on the trunk
+        if ppose and pose == "yoga":
+            return s * 2.85, -s * 2.6   # palms together above the head
+        if ppose and inst.pose == "meditating":
+            return s * .35 + f * .15, s * 1.2 + f * .3   # hands resting on the knees
+        if not front and getattr(inst, "dance_up", False):
+            return -f * 2.5, -f * 2.9   # a partner dance: the far arm flung up
+        if front and hand_item == "pillow":
+            return f * 2.6, f * 2.9   # swung up overhead
+        if front and hand_item == "bubbles":
+            return f * .35, f * 2.6   # the wand at the lips
+        if front and hand_item == "lasso":
+            return f * 2.7, f * 3.0
         # rule: relaxed arms hang slightly away from the body, elbows soft, hands a little forward
         if big:
             return s * .04 - f * .03, s * .0 + f * .16   # close up: arms rest nearer the body
@@ -1163,6 +1438,11 @@ def draw_person(cv, ctx, inst):
             col_skin = BLACK
         a1, a2 = arm_angles(s, front)
         sho = (scx + s * (sw - ar * 1.05), sh_y + h * .012 + ar)
+        rch = (getattr(inst, "reach", None) or {}).get("front" if front else "back")
+        if rch is not None and _night_on("inter"):
+            # rule (night): reaching for a point (handing something over, an arm round a friend): two-bone IK,
+            # elbow dropping below the line
+            a1, a2 = _reach(sho, rch, ua, fa + ar * .75)
         elb = _seg(sho, ua, a1)
         wri = _seg(elb, fa, a2)
         wide = 1.3 if dress == "robe" else 1.0
@@ -1183,6 +1463,8 @@ def draw_person(cv, ctx, inst):
             _taper(cv, L, mid[0], mid[1], elb[0], elb[1], ar * .98, ar * .9, col_skin)
             _taper(cv, L, sho[0], sho[1], mid[0], mid[1], ar * 1.16, ar * 1.08, col_sleeve)
         hand_c = col_skin if role_name != "knight" else scale(metal, .8)
+        if R.get("mittens"):
+            hand_c = R["mittens"] if front else far(R["mittens"])
         hx2, hy2 = _seg(wri, ar * .75, a2)
         skin_ids(True)
         lit_ellipse(cv, L, hx2, hy2, ar * 1.0, ar * 1.12, hand_c, rot=a2 * -.3)
@@ -1218,6 +1500,10 @@ def draw_person(cv, ctx, inst):
         if stripes == "pirate":
             # rule: pirate = bold horizontal red/white stripes on the shirt
             base = shirt if int((py - sh_y) / max(1.2, h * .035)) % 2 == 0 else (200, 40, 45)
+        elif stripes == "lamellar" and int((py - sh_y) / max(1.5, h * .032)) % 2 == 1 and py - sh_y > h * .02:
+            # rule (night characters 2): lamellar armour = rows of plates, every other row a shade darker, gold lacing
+            u_ = (px - tcx(py)) / max(1.5, h * .045)
+            base = (205, 165, 70) if abs(u_ - round(u_)) < .12 else scale(shirt, .72)
         elif stripes == "reflect" and abs((py - sh_y) - h * .2) < h * .018:
             base = (235, 235, 210)               # rule: firefighter coat = reflective silver band round the middle
         elif stripes == "jersey" and abs((px - tcx(py)) - f * h * .0) < h * .012:
@@ -1291,10 +1577,34 @@ def draw_person(cv, ctx, inst):
         if big:   # collar edge
             for s_ in (-1, 1):
                 cv.capsule(tx0 + s_ * rx * .5, sh_y - h * .004, tx0 + f * h * .005, sh_y + h * .045, max(.5, h * .004), scale(shirt, .78))
+    if R.get("apron") and pose != "sitting":
+        # rule (night): an apron = a bib from mid chest to the knees over the clothes, neck strap, waist tie, a pocket
+        ac = R["apron"]
+        if R.get("apron_default") and sum(shirt) > 600:
+            ac = (205, 90, 75)   # a white apron vanishes on a white top: default to a red one there
+        at_, ab_ = sh_y + h * .07, y - h * .25
+        aw0, aw1 = tw * .75, hw * 1.15
+        cv.poly([(tx0 - aw0, at_), (tx0 + aw0, at_), (torso_x + aw1, ab_), (torso_x - aw1, ab_)],
+                lambda px, py: L.shade(ac, (px - tx0) / (aw1 * 2.4), 0, .95))
+        for s_ in (-1, 1):
+            cv.capsule(tx0 + s_ * aw0 * .8, at_, tx0 + s_ * rx * .45, sh_y - h * .004, max(.5, h * .006), scale(ac, .8))
+        cv.capsule(torso_x - hw * 1.05, waist_y, torso_x + hw * 1.05, waist_y, max(.5, h * .008), scale(ac, .8))
+        cv.poly([(torso_x - aw1 * .45, waist_y + h * .05), (torso_x + aw1 * .45, waist_y + h * .05),
+                 (torso_x + aw1 * .43, waist_y + h * .1), (torso_x - aw1 * .43, waist_y + h * .1)], scale(ac, .9))
     if R.get("buttons"):
         for k in range(3):                         # chef's double-breasted buttons
             for s in (-1, 1):
                 cv.ellipse(tx0 + f * h * .01 + s * h * .025, sh_y + h * (.08 + k * .07), max(.5, h * .007), max(.5, h * .007), (150, 150, 150))
+    if sat is not None:
+        # rule (night): a mail satchel = a strap across the chest from the far shoulder and a flap bag at the near hip
+        sc_ = tuple(sat["color"]) if sat.get("color") else (125, 82, 45)
+        cv.capsule(tx0 - f * sw * .75, sh_y + h * .01, torso_x + f * hw * .95, hip_y - h * .02, max(.6, h * .011), scale(sc_, .8))
+        bx_, by_ = torso_x + f * hw * 1.05, hip_y + h * .02
+        lit_box(cv, L, bx_ - h * .05, by_ - h * .035, bx_ + h * .05, by_ + h * .04, h * .008, sc_, side=f)
+        cv.poly([(bx_ - h * .05, by_ - h * .035), (bx_ + h * .05, by_ - h * .035), (bx_ + h * .05, by_ + h * .005), (bx_ - h * .05, by_ + h * .005)],
+                scale(sc_, .85))
+        cv.poly([(bx_ - h * .03, by_ - h * .045), (bx_ + h * .03, by_ - h * .045), (bx_ + h * .025, by_ - h * .025), (bx_ - h * .025, by_ - h * .025)],
+                (246, 244, 236))
     belt = R.get("belt")
     if belt and pose != "sitting":
         bcol = (200, 40, 40) if belt == "red" else (50, 38, 30)
@@ -1340,6 +1650,26 @@ def draw_person(cv, ctx, inst):
     near_hand = arm(f, True)
     skin_ids(True)
     inst.hand = near_hand
+    dog_ = getattr(inst, "leash_to", None)
+    if dog_ is not None and _night_on("leash"):
+        # rule (night): the leash = a slack line from the walker's hand to the dog's collar (dog drawn first)
+        side_ = 1 if dog_.x >= x else -1
+        cx_, cy_ = dog_.x + side_ * dog_.w * .3, dog_.y - dog_.h * .72
+        hx_, hy_ = near_hand
+        pts_ = [(hx_ + (cx_ - hx_) * t, hy_ + (cy_ - hy_) * t + math.sin(t * math.pi) * h * .05) for t in [k_ / 8 for k_ in range(9)]]
+        for a_, b_ in zip(pts_, pts_[1:]):
+            cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.5, h * .006), (190, 40, 45))
+    hp = getattr(inst, "hug_hand_on", None)
+    if hp is not None and _night_on("inter"):
+        # rule (night): an arm round a friend drawn in front of this person: the hand shows on its far shoulder
+        hc_, hr_, base_ = (skin if role_name not in ("knight", "ninja") else scale(metal, .8)), ar * 1.15, cv.cur_id
+
+        def _hand(p=hp[1], hc_=hc_, hr_=hr_, base_=base_):
+            old = cv.cur_id
+            cv.cur_id = base_
+            lit_ellipse(cv, L, p[0], p[1], hr_, hr_ * 1.1, hc_)
+            cv.cur_id = old
+        hp[0].__dict__.setdefault("after_draw", []).append(_hand)
 
     if role_name == "knight":
         # rule: knight = closed steel great-helm (rounded box) with a dark visor slit and a coloured plume
@@ -1394,9 +1724,12 @@ def draw_person(cv, ctx, inst):
         face = R.get("face")
         _face(cv, L, head_cx, head_cy, rx, ry, f, skin, hair, eye_c, age == "old", fem,
               smile=face not in ("beard", "beard_long"))
-        if getattr(inst, "expression", None) and ry >= 4.6:
+        if getattr(inst, "expression", None) in ("surprised", "scared") and ry >= 6 and _night_on("pexpr"):
+            from ..character2d import person_expr   # night: eyes-first surprised / scared faces
+            person_expr(cv, head_cx, head_cy, rx, ry, f, skin, hair, inst.expression)
+        elif getattr(inst, "expression", None) and ry >= 4.6:
             _expression(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
-            if inst.expression in ("sleepy", "winking"):
+            if inst.expression in ("sleepy", "winking", "asleep"):
                 from ..character2d import expression_extra   # wave 12
                 expression_extra(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
         inst.head = (head_cx, head_cy, rx, ry, f)   # wave 12: anchor for worn hats / glasses / neckwear
@@ -1773,7 +2106,18 @@ def draw_kite(cv, ctx, inst):
             cv.poly([(px + bw, py - bw * .6), (px, py), (px + bw, py + bw * .6)], second if i % 4 else c)
         prev = (px, py)
     # string trailing down-and-sideways out of frame (rule: a line to the ground says "flying kite")
-    if inst.pose == "flying":
+    hb = getattr(inst, "bound", None)
+    if inst.pose == "flying" and hb is not None and getattr(hb, "hand", None) and _night_on("inter"):
+        # rule (night): a held kite's string runs to the flyer's hand, sagging a little (it used to run past
+        # the girl to the ground - critic C6)
+        hx_, hy_ = hb.hand
+        pts = []
+        for i in range(9):
+            t = i / 8
+            pts.append((C[0] + (hx_ - C[0]) * t, C[1] + h * .05 + (hy_ - C[1] - h * .05) * t + math.sin(t * math.pi) * h * .25))
+        for a_, b_ in zip(pts, pts[1:]):
+            cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.4, h * .005), (245, 245, 245), alpha=.6)
+    elif inst.pose == "flying":
         sx = 1 if x < cv.w / 2 else -1
         cv.capsule(C[0], C[1] + h * .05, C[0] + sx * h * 1.2, C[1] + h * 2.5, max(.4, h * .005), (245, 245, 245), alpha=.45)
 
@@ -2001,6 +2345,12 @@ def draw_tennis_racket(cv, ctx, inst):
 
 
 # ---------------------------------------------------------------- registry
+def _draw_person_then(cv, ctx, inst):
+    draw_person(cv, ctx, inst)
+    from ..character2d import run_after   # night: what a partner drawn earlier puts over this person (a hugging arm)
+    run_after(inst)
+
+
 concept("person", height=1.75, aspect=.38, row="front", setting="street", on_top=.55, default_color=None,
         synonyms=["man", "woman", "boy", "girl", "child", "kid", "guy", "lady", "pedestrian", "human", "adult",
                   "teenager", "student", "player", "tourist"] + ROLE_SYNONYMS,
@@ -2009,7 +2359,7 @@ concept("person", height=1.75, aspect=.38, row="front", setting="street", on_top
                  "fireman": "firemen", "firewoman": "firewomen", "businessman": "businessmen",
                  "businesswoman": "businesswomen", "gentleman": "gentlemen", "old man": "old men",
                  "old woman": "old women", "elderly man": "elderly men", "elderly woman": "elderly women",
-                 "baby boy": "baby boys"})(draw_person)
+                 "baby boy": "baby boys"})(_draw_person_then)
 concept("umbrella", height=1.0, aspect=1.15, row="front", setting="beach", on_top=1.0, default_color=(215, 50, 60),
         synonyms=["parasol", "beach umbrella"])(draw_umbrella)
 concept("tie", height=.42, aspect=.38, row="front", setting="table", default_color=(170, 30, 45),
