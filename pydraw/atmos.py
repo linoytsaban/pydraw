@@ -255,7 +255,11 @@ def moonlit(A, I, cv, hits, trace):
     # rule: creatures (the subjects) are cooled more gently than buildings and things, so a brown owl stays a brown
     # owl at night instead of a black hole on navy (critic r1 review)
     gain = np.where(org[m][:, None], np.array([.9, .93, 1.03]), np.array([.78, .84, 1.02]))
+    # rule: dark things only shift hue, they don't get darker (a dark ship went pure black on the night sea)
+    kd = np.clip((l - 30) / 60, 0, 1)[:, None]
+    gain = 1 + (gain - 1) * kd
     X *= gain
+    X[:, 2] += 8 * (1 - kd[:, 0])
     A[m] = X
     trace.append("atmos: objects cooled to moonlight")
 
@@ -633,6 +637,70 @@ def wet_reflect(A, I, cv, ctx, scene, trace):
     trace.append("atmos: wet pavement mirrors the street%s" % (" + light streaks" if night else ""))
 
 
+def dawn_mist(A, I, cv, ctx, scene, trace, rng):
+    """rule (dawn): a dawn landscape has a low pale mist - one flat layer lying on the far ground with a wavy top and
+    two long wisps; things standing in the near half stay clear"""
+    H, W = I.shape
+    y0 = ctx.y0
+    u = H / 128.0
+    fc = np.array((246, 226, 214.))
+    top = np.array([y0 - 1.5 * u + math.sin(x / W * 8 + 1) * u for x in range(W)])
+    bot = y0 + (H - y0) * .22 + np.array([math.sin(x / W * 5 + 2) * 2 * u for x in range(W)])
+    yy = np.arange(H)[:, None].astype(float)
+    band = (yy > top[None]) & (yy < bot[None])
+    insts = getattr(cv, "id_inst", None) or {}
+    m = band & (I == 0)
+    near = getattr(ctx, "near_bg", None)
+    if near is not None:
+        m &= ~near
+    A[m] = A[m] * .7 + fc * .3
+    for k, it in insts.items():
+        r = _root(it)
+        if r.pose != "flying" and _ground_y(r) < y0 + (H - y0) * .3:
+            mk = band & (I == k)
+            A[mk] = A[mk] * .75 + fc * .25
+    for _ in range(2):
+        cy = y0 + rng.uniform(.05, .3) * (H - y0)
+        cx, ln, th = rng.uniform(.2, .8) * W, rng.uniform(.4, .7) * W, rng.uniform(1.0, 1.8) * u
+        for y in range(max(0, int(cy - th)), min(H, int(cy + th) + 1)):
+            w = ln / 2 * math.sqrt(max(0.0, 1 - ((y - cy) / th) ** 2))
+            x0, x1 = max(0, int(cx - w)), min(W, int(cx + w))
+            ok = I[y, x0:x1] == 0
+            A[y, x0:x1][ok] = A[y, x0:x1][ok] * .72 + fc * .28
+    trace.append("atmos: dawn mist on the far ground")
+
+
+def spring_petals(A, I, cv, ctx, scene, trace, rng):
+    """rule (petals): spring (or cherry / apple blossom) = a few blossom petals drifting through the air - 2 px pink
+    or white flecks, more near blossoming trees, over the background only"""
+    H, W = I.shape
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    idc = getattr(cv, "id_concept", None) or {}
+    trees = [k for k, c in idc.items() if c in ("tree", "cherry tree", "apple tree")]
+    cent = []
+    for k in trees:
+        bb = _bbox(I == k)
+        if bb is not None:
+            cent.append(((bb[2] + bb[3]) / 2, (bb[0] + bb[1]) / 2, (bb[3] - bb[2]) / 2 + 6))
+    cols = [np.array(c, float) for c in ((250, 186, 206), (255, 232, 240), (240, 150, 182))]
+    n = int(W * H / (500 if cent else 900))
+    for i in range(n):
+        if cent and i % 3:
+            cx, cy, r = cent[rng.randrange(len(cent))]
+            x, y = int(rng.gauss(cx + r * .4, r)), int(rng.gauss(cy + r * .3, r * .8))
+        else:
+            x, y = int(rng.uniform(0, W)), int(rng.uniform(0, H * .9))
+        c = cols[rng.randrange(3)]
+        for dx, dy in ((0, 0), (1, 0) if rng.random() < .5 else (0, 1)):
+            xx, yy = x + dx, y + dy
+            if 0 <= xx < W and 0 <= yy < H and I[yy, xx] == 0:
+                A[yy, xx] = c
+                keep.add((yy, xx))
+    trace.append("atmos: spring petals drifting")
+
+
 # ------------------------------------------------------------------------------------------------------------------
 def pre(cv, ctx, scene, rng, trace):
     """light passes (before falling weather): window glow, moonlight, cast shadows, reflections, snow caps.
@@ -657,7 +725,7 @@ def pre(cv, ctx, scene, rng, trace):
     if night and not indoor and on("moonlit") and scene["place"] not in ("space", "moon", "underwater"):
         cv.moonlit_skip = list(st["hits"])   # applied after the cel bands (pixelart.finish -> moonlit_late): before them
         # the cooled low-contrast noise of a roof split into camouflage blotches
-    if night and not indoor and on("firelight"):
+    if night and on("firelight"):
         cv.fire_glow = firelight(A, I, cv, scene, trace)
         if cv.fire_glow is not None and getattr(cv, "moonlit_skip", None) is None:
             g = cv.fire_glow
@@ -675,6 +743,12 @@ def pre(cv, ctx, scene, rng, trace):
         wet_reflect(A, I, cv, ctx, scene, trace)
     if on("rays") and scene["time"] in ("day", "sunset") and scene["place"] in ("forest",) and scene.get("weather") in (None, "fog"):
         god_rays(A, I, cv, ctx, scene, trace, rng)
+    from .scenes import _dawn
+    if not indoor and on("petals") and scene.get("weather") is None and scene["time"] != "night" and (
+            scene.get("season") == "spring" or toks(scene) & {"blossom", "blossoms", "blossoming", "sakura"}):
+        spring_petals(A, I, cv, ctx, scene, trace, rng)
+    if not indoor and _dawn(scene) and scene.get("weather") is None and scene["place"] not in ("space", "underwater", "sky", "water", "beach"):
+        dawn_mist(A, I, cv, ctx, scene, trace, rng)
     if not indoor and on("cast") and scene["place"] not in ("space", "underwater", "sky"):
         cast_shadows(A, I, cv, ctx, scene, trace, water)
     if not indoor and on("snowcap") and snowy(scene):

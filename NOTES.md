@@ -413,3 +413,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   pixel finish - the palette turned a few near-white pixels on a grey storm sky into a yellow-green worm).
 - snow: a snowman / sled / igloo in a field, park, forest... stands in snow (snowy hills + frosted treeline too);
   snowcool: pixel snow is blue-white (230,239,255) - the warm day grade had turned white snow into cream sand.
+## night pixel round 3: dawn is not sunset, spring petals, indoor candlelight, snow that looks like snow
+- dawn: low sun with dawn / sunrise / daybreak / morning words (and no sunset words) = periwinkle -> blush -> pale
+  gold sky (scenes._dawn, cached on the scene) + a low pale mist layer on the far ground with two wisps (atmos.dawn_mist).
+- petals: spring / blossom = a few 2 px pink / white petals drifting, denser around trees (sparse: confetti was noise).
+- firelight indoors too (candles / lantern / fireplace at night warm the sill, wall and table).
+- moonlit: dark things only shift hue at night, they don't get darker (a pirate ship went pure black).
+- snowcool grade: a snowy day with a warm / neutral variation grade is graded cool (the day grade's warm highlights
+  made snow cream); pixel snow drifts are long gentle swells with a lighter shade (one big lavender V wedge before).
+- sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_r3_pairs.png (16 fresh prompts, before = d9e8909).

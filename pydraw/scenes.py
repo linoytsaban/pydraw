@@ -60,6 +60,18 @@ def milky_way(cv, ctx, scene, rng):
                 keep.add((yy, xx))
 
 
+def _dawn(scene):
+    """rule (night pixel round 3, dawn): low sun in the morning (dawn / sunrise / daybreak / morning) is not a sunset -
+    paler, cooler sky (periwinkle -> blush -> pale gold) and a low mist on the ground. Cached on the scene."""
+    v = scene.get("_dawn")
+    if v is None:
+        from .atmos import on, toks
+        v = scene["_dawn"] = bool(on("dawn") and scene.get("time") == "sunset"
+                                  and toks(scene) & {"dawn", "sunrise", "daybreak", "morning", "sunup"}
+                                  and not toks(scene) & {"sunset", "dusk", "evening", "twilight"})
+    return v
+
+
 def _storm(scene):
     from .atmos import stormy
     return stormy(scene)
@@ -74,6 +86,8 @@ def sky_colors(scene):
     if t == "night":
         return (12, 16, 46), (46, 58, 108)
     if t == "sunset":
+        if _dawn(scene):
+            return (92, 116, 182), (255, 222, 168)   # rule (dawn): a cool periwinkle top over a pale gold horizon
         return (58, 56, 130), (255, 178, 104)
     if p == "swamp":   # rule: swamp air is humid: a hazy grey-green sky
         return (118, 140, 140), (198, 208, 188)
@@ -91,7 +105,7 @@ def sky_at(scene, y, y0):
     top, hor = sky_colors(scene)
     if scene["time"] == "sunset":
         # rule: sunset sky = indigo -> rose -> amber, three stops
-        mid = (232, 120, 120)
+        mid = (232, 120, 120) if not _dawn(scene) else (238, 178, 186)
         k = y / (y0 * .62)
         return mix(top, mid, k) if k < 1 else mix(mid, hor, (y - y0 * .62) / (y0 * .38))
     if scene["time"] == "night":
@@ -424,14 +438,19 @@ def _snow_hi(cv):
     return (250, 251, 255)
 
 
+def _snow_bend(cv):
+    """pixel snow drifts are long gentle swells (a strong bend made one big V-shaped lavender wedge)"""
+    return 2.2 if _snow_hi(cv)[0] > 240 else .9
+
+
 def snow_ground(cv, ctx):
     """snow drifts as the ground (shared by the snow setting and snowy forests / fields)"""
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
-    shade = (186, 198, 228)
+    shade = (186, 198, 228) if _snow_hi(cv)[0] > 240 else (204, 214, 236)
 
     def drift(x, y):
         t = (y - y0) / (H - y0)
-        r = math.sin((y - y0) / (H * (.035 + .07 * t)) + 2.2 * math.sin(x / W * 5 + 1))
+        r = math.sin((y - y0) / (H * (.035 + .07 * t)) + _snow_bend(cv) * math.sin(x / W * 5 + 1))
         return L.ground(mix(_snow_hi(cv), shade, .2 + .6 * max(0, r) * (.4 + .6 * t) - .1 * t))
     cv.poly([(0, y0 + 1), (W, y0 - 1), (W, H), (0, H)], drift)
 
@@ -534,12 +553,12 @@ def snow(cv, ctx, scene, rng, trace):
     hills(cv, ctx, rng, (200, 212, 232), layers=((-.06, .04, .45),))
     treeline(cv, ctx, rng, (70, 90, 105), y0 - H * .045, H * .03, .35)
     hills(cv, ctx, rng, (236, 240, 248), layers=((-.02, .022, .15), (-.004, .015, .0)))
-    shade = (186, 198, 228)
+    shade = (186, 198, 228) if _snow_hi(cv)[0] > 240 else (204, 214, 236)
 
     def drift(x, y):
         t = (y - y0) / (H - y0)
         # rule: long soft drift bands (sin ridges stretched by perspective), lit on top, shaded below
-        r = math.sin((y - y0) / (H * (.035 + .07 * t)) + 2.2 * math.sin(x / W * 5 + 1))
+        r = math.sin((y - y0) / (H * (.035 + .07 * t)) + _snow_bend(cv) * math.sin(x / W * 5 + 1))
         return L.ground(mix(_snow_hi(cv), shade, .2 + .6 * max(0, r) * (.4 + .6 * t) - .1 * t))
     cv.poly([(0, y0 + 1), (W, y0 - 1), (W, H), (0, H)], drift)
     trace.append("scene: snow -> pale hills, frosted treeline, drifts")

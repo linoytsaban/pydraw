@@ -529,6 +529,12 @@ def apply(scene, text, trace, renderer="pixel"):
     import os
     _night_hint(scene, text, trace)
     _fog_hint(scene, text, trace, renderer)
+    if renderer == "pixel" and (scene.get("vary") or {}).get("mood", "neutral") in ("warm", "neutral"):
+        from .pixelcraft import on as _on
+        from .atmos import snowy as _snowy
+        if _on("atmos") and _on("snowcool") and _snowy(scene) and scene.get("time") == "day":
+            scene.setdefault("vary", {})["mood"] = "cool"   # rule: the warm day grade turns snow into sand; snow days grade cool
+            trace.append("mood: snowy day -> cool grade (not warm)")
     if os.environ.get("PYDRAW_MOOD", "1") == "0":
         return None
     m = compose_mood(text, renderer)
