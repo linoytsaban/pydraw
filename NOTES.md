@@ -479,3 +479,26 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   on the flat wall ("a cozy kitchen in the morning").
 - duskfire: lanterns / lamps / fires light their pools at dusk / evening too, not only at night.
 - sheet: /home/ubuntu/pydraw/out/night/pixel2/sheet_r2_pairs.png (before = master e306063), s_glow.png, s_sea.png.
+## night pixel2 round 3: sky ramps
+- skyramp (atmos.sky_mask / sky_ramp_pre / sky_ramp, hooked in pixelart.finish before sky_dither): the plain sky
+  pixels (still holding the drawn gradient after weather / glow passes) are repainted after the palette snap as
+  3-6 flat bands of equal colour step taken from the graded gradient itself, 15% more saturated. The snap had turned
+  clear day skies into blue / grey-violet / grey-teal / blue stripes and night skies grey. Stars, rain, moon, sun,
+  aurora, rainbow, fireworks keep their pixels. Sheet: /home/ubuntu/pydraw/out/night/pixel2/s_sky.png (L = skyramp=0).
+- floorfar (scenes._floor_far): far floor planks / kitchen tiles narrower than ~8 px (at 192) are drawn as one plain
+  tone: converging seams had turned the floor next to the back wall into a band of streak noise. Sheet s_fl.png.
+- nightsnow (atmos.night_snow): a snowfield at night (snow place, or snowy field / forest / hills) gets 3-4 tapered
+  drift swells in perspective (1 px moonlit crest, 2-step blue lee shadow) and sparse frost glints (stamped so the
+  orphan cleanup keeps them); it was one flat blue plane. Sheet g_sn.png.
+## night pixel2 round 4: rain on the glass, autumn without trees
+- rainpane (scenes.room): rain / snow indoors shows on the window glass - slanted streaks and beads a little lighter
+  than the glass (flakes for snow); "watching the rain" had a plain grey window.
+- autumnleaves (atmos.autumn_tint / air_leaves): a place with no foliage to turn (street, plaza) still gets fallen
+  leaves on the ground and a few drifting in the air in autumn (it had no autumn cue at all).
+- critic2 345fe63 review items: galesky (gale / hurricane / typhoon / squall / storm named by day = dark slate overcast
+  sky, storm clouds, no sun, even without rain: "a tugboat in rough seas during a gale" had a clear sky);
+  rainsunset (rain at dusk = dim grey-violet overcast, no long sunset shadows; "a sleepy panda eating bamboo in the
+  rain" was a clear rose sunset); thaw also for "warm / hot" + "sun" ("a snowman losing its carrot nose in the warm
+  sun"), muddy wet rim on the thaw patches; glowing also takes the noun before the word ("a crystal ball glowing on
+  a table"); candle rings in gentler steps.
+- sheets: /home/ubuntu/pydraw/out/night/pixel2/sheet_r3_pairs.png, sheet_r4_pairs.png (before = master e306063).

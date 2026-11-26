@@ -78,7 +78,8 @@ def _thaw(scene):
     from .atmos import toks
     t = toks(scene)
     return bool(t & {"melting", "melts", "melt", "thaw", "thawing", "melted"}) or (
-        scene.get("season") in ("spring", "summer") and bool(t & {"sun", "sunny", "sunshine", "warm"}))
+        scene.get("season") in ("spring", "summer") and bool(t & {"sun", "sunny", "sunshine", "warm"})) or (
+        bool(t & {"warm", "hot"}) and bool(t & {"sun", "sunshine", "sunny"}))
 
 
 def _dawn(scene):
@@ -98,10 +99,22 @@ def _storm(scene):
     return stormy(scene)
 
 
+def _rain_dusk_on():
+    from .atmos import on
+    return on("rainsunset")
+
+
 def sky_colors(scene):
     t, p, w = scene["time"], scene["place"], scene.get("weather")
-    if w == "rain" and t == "day" and _storm(scene):
-        return (56, 62, 80), (126, 132, 146)   # rule (night pixel round 3): a storm sky is dark slate, not drizzle grey
+    from .atmos import on as _aon
+    from .atmos import storm_named as _sn
+    if t == "day" and ((w == "rain" and _storm(scene)) or (_aon("galesky") and _sn(scene))):
+        # rule (night pixel round 3): a storm sky is dark slate, not drizzle grey; (night pixel2, galesky) also when
+        # the storm is named without rain ("a tugboat in rough seas during a gale" had a clear sky and a sun)
+        return (56, 62, 80), (126, 132, 146)
+    if w == "rain" and t == "sunset" and not _dawn(scene) and _aon("rainsunset"):
+        # rule (night pixel2, rainsunset): rain at dusk is a dim grey-violet overcast, not a clear sunset
+        return (78, 76, 106), (176, 150, 150)
     if p == "volcanic":   # rule: volcanic skies are ash-laden: smoky orange by day, blood red at sunset, ember-lit at night
         return {"day": ((120, 108, 108), (222, 164, 112)), "sunset": ((60, 30, 52), (232, 96, 52)), "night": ((14, 8, 18), (92, 34, 26))}[t]
     if t == "night":
@@ -126,7 +139,7 @@ def sky_colors(scene):
 def sky_at(scene, y, y0):
     """Sky colour at row y (shared by draw_sky, windows and cloud edge tests)."""
     top, hor = sky_colors(scene)
-    if scene["time"] == "sunset":
+    if scene["time"] == "sunset" and not (scene.get("weather") == "rain" and not _dawn(scene) and _rain_dusk_on()):
         # rule: sunset sky = indigo -> rose -> amber, three stops
         mid = (232, 120, 120) if not _dawn(scene) else (238, 178, 186)
         k = y / (y0 * .62)
@@ -154,7 +167,8 @@ def glint(scene):
 def cloud_palette(scene):
     """rule: clouds are three flat tones (light rim, body, shadowed belly) tinted by the time of day."""
     t, w = scene["time"], scene.get("weather")
-    if w == "rain" and t == "day" and _storm(scene):
+    from .atmos import on as _aon, storm_named as _sn
+    if t == "day" and ((w == "rain" and _storm(scene)) or (_aon("galesky") and _sn(scene))):
         return (156, 160, 172), (112, 118, 134), (74, 80, 98)
     if w == "rain" or (scene["place"] == "snow" and t == "day" and not _sunny(scene)) or w == "fog":
         return (205, 208, 216), (178, 183, 196), (140, 146, 162)
@@ -207,6 +221,9 @@ def draw_sky(cv, ctx, scene, rng, trace):
     u = H / 128.0
     night = scene["time"] == "night"
     overcast = (scene["place"] == "snow" and not _sunny(scene)) or scene.get("weather") in ("rain", "fog")
+    if scene["time"] == "day":
+        from .atmos import on as _aon, storm_named as _sn
+        overcast = overcast or (_aon("galesky") and _sn(scene))
     if night:
         from .atmos import on as _aon, toks as _toks
         if cv.ss == 1 and _aon("milky") and _toks(scene) & {"starry", "stars", "milky", "galaxy", "constellations", "starlit"}:
@@ -879,6 +896,21 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
         cv.rows(0, y0 * .32, lambda x, y: scale(cab, .78 if (x % (W * .2)) < max(1, u) else .92 + .06 * (y / (y0 * .32))))
         cv.rows(y0 * .32 - max(1, u), y0 * .32, lambda x, y: scale(cab, .6))
     window(cv, ctx, scene, k, wx, wy, ww, wh, blinds=kind == "office")
+    if scene.get("weather") in ("rain", "snow") and getattr(cv, "ss", 2) == 1:
+        from .atmos import on as _aon
+        if _aon("rainpane"):
+            # rule (night pixel2, rainpane): the rain stays outside but shows on the glass - slanted streaks and
+            # beads in the window (snow: flakes); "watching the rain" had a plain grey window
+            for _ in range(int(ww * wh / (11 * u * u))):
+                x, y = rng.uniform(wx + 1, wx + ww - 1), rng.uniform(wy + 1, wy + wh - 2 * u)
+                b = cv.px[min(cv.h - 1, int(y))][min(cv.w - 1, int(x))]
+                c = (min(255, b[0] + 30), min(255, b[1] + 32), min(255, b[2] + 38))   # a little lighter than the glass
+                if scene["weather"] == "snow":
+                    cv.ellipse(x, y, .5 * u, .5 * u, scale((250, 252, 255), k))
+                elif rng.random() < .7:
+                    cv.capsule(x, y, x - .4 * u, y + 3.2 * u, .35 * u, c, alpha=.85)
+                else:
+                    cv.ellipse(x, y, .45 * u, .55 * u, c)
     if kind in ("living", "bedroom"):
         # rule: soft curtains hang either side of the window (cosy, and part of the wall, not a free object)
         cur = scale(rng.choice([(190, 90, 80), (110, 140, 170), (200, 170, 110), (140, 160, 120)]), k)
@@ -894,10 +926,14 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
     if kind in ("kitchen", "bathroom"):
         fc = (210, 210, 215) if kind == "bathroom" else (180, 150, 120)
 
+        _far = _floor_far(cv)
+
         def fl(x, y):
             t = (y - y0) / (H - y0)
             a = int((x - W / 2) / (t + .05) / (W * .08))
             b = int((y - y0) / (H * .05))
+            if _far and W * .08 * (t + .05) < _far:
+                return scale(fc, k * .91 * (.85 + .22 * t))   # far tiles too small to draw: their average
             return scale(fc, k * (.84 + .14 * ((a + b) % 2)) * (.85 + .22 * t))
     else:
         floor = rng.choice([(165, 115, 75), (186, 142, 98), (146, 100, 68)])
@@ -906,13 +942,19 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
         from .pixeltex import active as _pt_active, wood_tone
         _plank = _pt_active(cv, "plank")
 
+        _far = _floor_far(cv)
+
         def fl(x, y):
             t = (y - y0) / (H - y0)
             uu = (x - W / 2) / (t + .08)
             pw = W * .12
             idx = math.floor(uu / pw)
             seam = (uu - idx * pw) < pw * .07 / (t + .3)
-            if _plank:
+            if _far and pw * (t + .08) < _far:
+                # far floor: planks narrower than a few pixels are one plain tone (no seams / grain noise)
+                tone = .95
+                seam = False
+            elif _plank:
                 tone = .94 + .04 * ((idx * 7) % 3) / 2
                 tone *= wood_tone(idx, (uu - idx * pw) / pw, (y - y0) / (H * .04 * (t + .3)), False) / .93
             else:
@@ -1300,6 +1342,16 @@ def _wall_steps(cv):
         if on("flatwall") and on("wallsteps"):
             return lambda y, y0: .9 if y < y0 * .07 else .96
     return None
+
+
+def _floor_far(cv):
+    """rule (night pixel2, floorfar): in pixel art, plank seams converging toward the back wall turned the far floor
+    into a band of streak noise; planks narrower than ~5 px on screen are drawn as plain floor"""
+    if getattr(cv, "ss", 2) == 1:
+        from .atmos import on
+        if on("floorfar"):
+            return 8.0 * cv.h / 192.0
+    return 0.0
 
 
 def _has(scene, *names):

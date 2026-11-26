@@ -41,8 +41,13 @@ def stormy(scene):
     if not on("storm"):
         return False
     m = scene.get("mood") or {}
-    return bool(toks(scene) & {"thunderstorm", "thunderstorms", "thunder", "storm", "stormy", "tempest", "lightning"}) \
-        or any(w[1] == "stormy" for w in m.get("words", ()))
+    return storm_named(scene) or any(w[1] == "stormy" for w in m.get("words", ()))
+
+
+def storm_named(scene):
+    """the prompt names a storm itself (not a mood word voting for one)"""
+    return on("storm") and bool(toks(scene) & {"thunderstorm", "thunderstorms", "thunder", "storm", "stormy", "tempest", "lightning"}
+                | (toks(scene) & {"gale", "gales", "hurricane", "typhoon", "squall"} if on("galesky") else set()))
 
 
 def snowy(scene):
@@ -102,7 +107,7 @@ def _sunny_s(scene):
 
 def cast_shadows(A, I, cv, ctx, scene, trace, water):
     t = scene["time"]
-    if t == "sunset":
+    if t == "sunset" and not (scene.get("weather") in ("rain", "fog") and on("rainsunset")):
         a_len, b, k = 1.45, .3, .5
         tint = np.array([.52, .46, .72])
     elif t == "night" and not scene.get("weather"):
@@ -397,8 +402,8 @@ def candle_room(A, I, cv, ctx, scene, trace):
     yy, xx = np.mgrid[0:H, 0:W].astype(float)
     R = H * .62
     d = np.hypot((xx - cx) / R, (yy - fy) / (R * .9))
-    L = np.select([d < .3, d < .6, d < .9], [1.05, .92, .8], .68)
-    warm = np.select([d < .3, d < .6, d < .9], [.3, .22, .15], .1)
+    L = np.select([d < .3, d < .6, d < .9], [1.05, .95, .86], .78)   # gentle steps: the rings read as big circles
+    warm = np.select([d < .3, d < .6, d < .9], [.28, .21, .15], .11)
     warm = np.where(I > 0, warm * .45, warm)   # things keep their own colour (a blue robe went grey)
     flame = (np.abs(xx - cx) < 1.2 * u) & (yy > fy - 3 * u) & (yy < fy)
     L[flame] = 1.0
@@ -746,6 +751,10 @@ def _glow_targets(scene):
     out = set()
     for i, t in enumerate(w):
         if t in GLOW_WORDS:
+            # the noun before ("a crystal ball glowing on a table") as well as after ("glowing crystals")
+            for n in w[max(0, i - 2):i]:
+                if n not in ("a", "an", "the", "is", "are", "and"):
+                    out |= {n, n[:-1] if n.endswith("s") else n}
             for n in w[i + 1:i + 4]:
                 if n in ("a", "an", "the", "and", "with", "of", "in", "on"):
                     break
@@ -863,6 +872,55 @@ def storm_sea(A, I, cv, ctx, scene, trace, wr, rng):
     trace.append("atmos: storm sea - perspective swell in 4 tones, %d foam px at the hulls" % n)
 
 
+def night_snow(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, nightsnow): a snowfield under the moon is not one flat blue plane - long drift swells
+    cross it in perspective (a pale moonlit crest line, a two-step blue shadow on the lee side) and a few frost glints
+    catch the moonlight, denser near the viewer"""
+    H, W = I.shape
+    y0 = ctx.y0
+    u = H / 128.0
+    g = (I == 0)
+    g[:int(y0) + 2] = False
+    if g.sum() < W * 4:
+        return
+    base = np.median(A[g], axis=0)
+    hi = np.clip(base * 1.12 + np.array([10, 12, 18.]), 0, 255)
+    sh1 = base * .86 + np.array([0, 0, 8.])
+    sh2 = base * .74 + np.array([0, 0, 12.])
+    n = 0
+    for k in range(rng.randint(3, 5)):
+        t = (k + rng.uniform(.3, .8)) / 5.0
+        yc = y0 + (H - y0) * t ** 1.4
+        amp = (.6 + 2.5 * t) * u
+        ph, fr = rng.uniform(0, 6.3), rng.uniform(.6, 1.4)
+        depth = (1.2 + 4 * t) * u
+        L = rng.uniform(.35, .75) * W
+        cx = rng.uniform(.15, .85) * W
+        for x in range(max(0, int(cx - L / 2)), min(W, int(cx + L / 2))):
+            e = max(0.0, 1 - (2 * (x - cx) / L) ** 2) ** .5   # a drift tapers to nothing at both ends
+            yy = yc + amp * math.sin(x / W * fr * 6.28 + ph) - e * depth * .3
+            y_ = int(yy)
+            if 0 <= y_ < H and g[y_, x] and e > .25:
+                A[y_, x] = hi
+            for dy in range(1, int(depth * e) + 1):
+                y2 = y_ + dy
+                if y2 >= H or not g[y2, x]:
+                    break
+                A[y2, x] = sh2 if dy < depth * e * .45 else sh1
+        n += 1
+    ys, xs = np.nonzero(g)
+    if len(ys):
+        idx = np.array([i for i in range(len(ys)) if rng.random() < .004 * (.3 + (ys[i] - y0) / max(1.0, H - y0))], int)
+        if len(idx):
+            A[ys[idx], xs[idx]] = (236, 242, 255)
+            st = getattr(cv, "text_stamps", None)
+            if st is None:
+                st = cv.text_stamps = []
+            for y_, x_ in zip(ys[idx].tolist(), xs[idx].tolist()):
+                st.append((x_, y_, (236, 242, 255), 0))   # glints survive the orphan cleanup
+    trace.append("atmos: night snowfield - %d moonlit drift swells + frost glints" % n)
+
+
 def thaw_patches(A, I, cv, ctx, scene, trace):
     """rule (night pixel2, thaw): in a thaw the snow ground opens into flat patches of new grass (and a few bare
     earth spots), shaped by a coarse noise field squashed by perspective; a 1 px wet grey-blue rim on the snow side"""
@@ -872,7 +930,7 @@ def thaw_patches(A, I, cv, ctx, scene, trace):
     grass = np.array((118, 158, 84.))
     grass2 = np.array((96, 136, 70.))
     earth = np.array((128, 104, 80.))
-    rim = np.array((176, 188, 206.))
+    rim = np.array((150, 140, 124.))   # wet, muddy edge of the melting snow
     yy0 = int(y0) + 2
     if yy0 >= H:
         return
@@ -1005,6 +1063,15 @@ def autumn_tint(A, I, cv, ctx, scene, trace, rng):
     mx, mn = A.max(-1), A.min(-1)
     green = (I == 0) & (g >= r) & (g > b + 8) & ((mx - mn) > 18)
     if not green.any():
+        if on("autumnleaves"):
+            # rule (night pixel2, autumnleaves): a street / plaza in autumn has no foliage to turn - it still gets
+            # fallen leaves on the pavement and a few in the air ("a bicycle leaning on a fence in autumn")
+            from .scenes import leaf_litter
+            cv.px = A.tolist()
+            leaf_litter(cv, ctx, rng)
+            A[:] = np.asarray(cv.px, float)
+            air_leaves(A, I, cv, ctx, rng)
+            trace.append("atmos: autumn leaves on a place without foliage")
         return
     lum = A @ np.array([.3, .59, .11])
     ys, xs = np.nonzero(green)
@@ -1024,6 +1091,27 @@ def autumn_tint(A, I, cv, ctx, scene, trace, rng):
     trace.append("atmos: autumn turns the backdrop's greens")
 
 
+def air_leaves(A, I, cv, ctx, rng):
+    """a few leaves drifting down: 2 px flecks in fall colours over the background, tumbling at random angles"""
+    from .scenes import AUTUMN
+    H, W = I.shape
+    u = H / 128.0
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    for _ in range(int(14 * W / 128)):
+        x, y = int(rng.uniform(0, W)), int(rng.uniform(H * .08, H * .9))
+        c = rng.choice(AUTUMN)
+        pts = [(0, 0), (1, 0)] if rng.random() < .5 else [(0, 0), (1, 1)]
+        if u > 1.4:
+            pts += [(0, 1)]
+        for dx, dy in pts:
+            xx, yy = x + dx, y + dy
+            if 0 <= xx < W and 0 <= yy < H and I[yy, xx] == 0:
+                A[yy, xx] = c
+                keep.add((yy, xx))
+
+
 # ------------------------------------------------------------------------------------------------------------------
 def pre(cv, ctx, scene, rng, trace):
     """light passes (before falling weather): window glow, moonlight, cast shadows, reflections, snow caps.
@@ -1039,6 +1127,8 @@ def pre(cv, ctx, scene, rng, trace):
         cv.sky_y0 = ctx.y0   # read by sky_dither at the end of pixelart.finish
     A = np.asarray(cv.px, float)
     I = np.asarray(cv.ids, np.int64)
+    if not indoor and scene["place"] not in ("space", "underwater", "cave") and on("skyramp") and on("skydither"):
+        sky_mask(A, I, cv, ctx, scene)
     night = scene["time"] == "night"
     m = scene.get("mood") or {}
     if not indoor and on("snowstreet") and snowy(scene) and scene["place"] in PAVED | {"park", "farm"}:
@@ -1086,6 +1176,9 @@ def pre(cv, ctx, scene, rng, trace):
         spring_petals(A, I, cv, ctx, scene, trace, rng)
     if not indoor and _dawn(scene) and scene.get("weather") is None and scene["place"] not in ("space", "underwater", "sky", "water", "beach"):
         dawn_mist(A, I, cv, ctx, scene, trace, rng)
+    if not indoor and night and on("nightsnow") and (scene["place"] == "snow" or (
+            snowy(scene) and scene["place"] in ("field", "forest", "mountains", "farm", "park", "meadow", "hill"))):
+        night_snow(A, I, cv, ctx, scene, trace, rng)
     from .scenes import _thaw
     if not indoor and on("thaw") and scene["place"] == "snow" and _thaw(scene):
         thaw_patches(A, I, cv, ctx, scene, trace)
@@ -1163,6 +1256,62 @@ def fog_fringe(A, I, cv, ctx, scene, trace, rng):
                 continue
             A[y, xx] = mid if (y < y1 and (xx + y) % 3 == 0) else dark
     trace.append("atmos: dark foreground grass fringe in the mist")
+
+
+def sky_mask(A, I, cv, ctx, scene):
+    """the plain sky pixels (background above the horizon still holding the drawn sky gradient colour)"""
+    from .scenes import sky_at
+    H, W = I.shape
+    y1 = min(H, int(ctx.y0))
+    if y1 < 8:
+        return
+    ref = np.array([sky_at(scene, y, ctx.y0) for y in range(y1)], float)
+    m = np.zeros((H, W), bool)
+    m[:y1] = (I[:y1] == 0) & (np.abs(A[:y1] - ref[:, None]).sum(-1) < 10)
+    if m.sum() > W * y1 * .25:
+        cv.sky_mask = m
+
+
+def sky_ramp_pre(cv):
+    """at the start of pixelart.finish (after the mood grade, fog and rain): remember the graded sky colours"""
+    m = getattr(cv, "sky_mask", None)
+    if m is None:
+        return
+    cv.sky_pre = np.asarray(cv.px, float)
+
+
+def sky_ramp(A, cv, trace):
+    """rule (night pixel2, skyramp): the sky is a hand-picked ramp of flat bands. The palette snap turned the smooth
+    gradient into muddy in-between bands (a clear blue day sky came out blue / grey-violet / grey-teal / blue). The
+    sky's own graded colours are split into 3-6 bands of equal colour step (more for a long gradient), each band one
+    flat colour taken from the gradient itself; sky_dither then interlocks the band edges."""
+    m = getattr(cv, "sky_mask", None)
+    P = getattr(cv, "sky_pre", None)
+    if m is None or P is None:
+        return A
+    H, W = m.shape
+    rows = np.nonzero(m.sum(1) > W * .2)[0]
+    if len(rows) < 6:
+        return A
+    med = np.array([np.median(P[y][m[y]], axis=0) for y in rows])
+    # pixels still on the plain sky after weather / glow passes (rain streaks, stars, halos keep their own colour)
+    mm = m.copy()
+    for i, y in enumerate(rows):
+        mm[y] &= np.abs(P[y] - med[i]).sum(-1) < 12
+    mm[[y for y in range(H) if y not in set(rows.tolist())]] = False
+    step = np.r_[0, np.cumsum(np.abs(np.diff(med, axis=0)).sum(-1))]
+    total = step[-1]
+    K = int(min(6, max(3, round(total / 22))))
+    if total < 10:
+        K = 1
+    band = np.minimum(K - 1, (step / max(total, 1e-6) * K).astype(int))
+    cols = np.array([med[band == b].mean(0) if (band == b).any() else med[0] for b in range(K)])
+    g = cols.mean(-1, keepdims=True)
+    cols = np.clip(g + (cols - g) * 1.15, 0, 255)   # pixel-art skies are a touch more saturated than the gradient
+    for i, y in enumerate(rows):
+        A[y][mm[y]] = np.round(cols[band[i]])
+    trace.append("atmos: sky = %d flat bands from its own gradient" % K)
+    return A
 
 
 def sky_dither(A, I, y0, trace):
