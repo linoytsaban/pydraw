@@ -1685,3 +1685,28 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   kitchen, bottles in a bathroom) and a corner plant (living room, bedroom, office); bathroom = a mirror, office = a
   wall clock. Anything the prompt names (painting, bookshelf, plant, mirror, clock) is not added again.
   Sheet: out/wave13_world/r7a.png (8 interiors, off | on).
+## wave 13 world, round 6: orchards and falling petals
+- orchard rows (crop "orchard": orchard, olive / orange / lemon / citrus grove): the rows generator with fruit trees
+  standing in the rows at regular steps (trunk lit on the sun side, crown of leaf masses, fruit dots, crown shadow on
+  the grass), wider row spacing; kind from the words: cherry / almond / peach / plum in spring or "blossom" = pink
+  blossom crowns, olive = grey-green, citrus = dark green with oranges, apple = green with red dots, autumn = orange.
+- petals (scene petals, with blossom orchards or "petals"): falling petals are particles - pink 1-2 px flecks drifting
+  through the air and lying on the grass; the petal entities are dropped (critic4 L8: two giant petal objects).
+- sheet: out/wave13_world/r8a.png (off | on).
+- garden (world.garden from the field background, knob garden=0): "garden(s)" (not vegetable / zen / herb) = a clipped
+  hedge with a lit scalloped top closing the back and round tree crowns above it, a dense flower border at its foot,
+  oval beds packed with bushes and 2x2 bloom clusters left and right (near + mid), a mown lawn with soft light / dark
+  stripes converging to the vanishing point, a gravel path curving away through the middle. The named flower (roses,
+  tulips, lavender, daisies, poppies...) colours the beds and its two giant stems are dropped; tufts, meadow flowers
+  and the flower-field scatter skip the lawn. "vegetable garden / patch / plot" = rows of greens (crop rows).
+  Sheet: out/wave13_world/r10a.png + z14.png.
+- shops generalised (critic5 r2 review; knob shops=0): one rule for "X shop / store / boutique / workshop / emporium"
+  and trade nouns: X (or the trade's goods) found as a drawable concept fills the shelves as small repeated copies of
+  that concept's own drawing (clocks, cheeses, hats, shoes, candles, bicycles, teapots, statues for a sculptor ...;
+  world._mini draws the concept at shelf size as background), named kinds keep their custom goods (bread, jars, pots,
+  bottles, books, guitars, canvases, toys), butcher = hanging hams, grocer = fruit piles, unknown X = parcels / boxes.
+  Trades (baker, butcher, fishmonger, florist, clockmaker, hatter, cobbler, sculptor, tailor, jeweller, potter ...)
+  name their shop; outdoors with a street / harbour / market word they get a market stall scene instead
+  ("a fishmonger at the harbour" = fish stalls on the quay); "<anything> stall" = the market. Coffee / ice cream /
+  pizza shops keep their cafe backgrounds. The counter now stands in front of the shelves (it read as a wainscot).
+  Sheet: out/wave13_world/r11a.png (12 fresh shop prompts, off | on), z15.png, z16.png.

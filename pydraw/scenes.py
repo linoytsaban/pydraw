@@ -373,6 +373,9 @@ def treeline(cv, ctx, rng, color, base_y, height, hz):
 
 
 def field(cv, ctx, scene, rng, trace):
+    if scene.get("setting2") == "garden" and cv.ss == 1:
+        from .world import garden   # wave 13 (world): hedge, beds, striped lawn, gravel path
+        return garden(cv, ctx, scene, rng, trace)
     draw_sky(cv, ctx, scene, rng, trace)
     W, H, y0 = cv.w, cv.h, ctx.y0
     autumn = scene.get("season") == "autumn"

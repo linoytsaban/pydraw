@@ -61,8 +61,8 @@ def grass(cv, ctx, scene, rng, trace, density=1.0):
     from .atmos import snowy, on as _aon
     if _aon("snowground") and snowy(scene):
         return   # rule (night pixel round 3): snow covers the grass
-    if scene.get("crop"):
-        return   # wave 13 (world): crop rows cover the ground
+    if scene.get("crop") or scene.get("setting2") == "garden":
+        return   # wave 13 (world): crop rows / a mown garden lawn cover the ground
     from .shading import fbm
     W, H, y0 = cv.w, cv.h, ctx.y0
     u = H / 128.0
@@ -106,7 +106,7 @@ def flowers(cv, ctx, scene, rng, trace, pal, count, y_from=.3):
     from .atmos import snowy, on as _aon
     if _aon("snowground") and snowy(scene) and scene.get("place") not in ("snow",):
         return
-    if scene.get("crop"):
+    if scene.get("crop") or scene.get("setting2") == "garden":
         return
     W, H, y0 = cv.w, cv.h, ctx.y0
     L = ctx.L

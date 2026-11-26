@@ -48,6 +48,11 @@ CROPS = {
     "strawberry": dict(plant=(60, 130, 56), dark=(40, 92, 42), light=(100, 164, 70), gap=(130, 100, 70), fill=.6,
                        style="bush", far=(90, 130, 70), dots=(220, 40, 50)),
 }
+CROPS["orchard"] = dict(plant=(84, 134, 60), dark=(60, 104, 46), light=(120, 168, 80), gap=(118, 164, 80), fill=.3,
+                       style="trees", far=(96, 140, 70))
+ORCHARD_KINDS = {"blossom": ((246, 190, 210), (226, 140, 170), None), "apple": ((86, 140, 60), (60, 104, 46), (210, 40, 40)),
+                 "olive": ((140, 156, 110), (100, 116, 84), None), "citrus": ((54, 112, 54), (36, 80, 40), (246, 150, 30)),
+                 "autumn": ((214, 130, 50), (170, 84, 36), None)}
 CROP_WORDS = {"lavender": "lavender", "wheat": "wheat", "barley": "wheat", "rye": "wheat", "oats": "wheat",
               "oat": "wheat", "grain": "wheat", "rapeseed": "rapeseed", "canola": "rapeseed", "mustard": "rapeseed",
               "sunflower": "sunflower", "sunflowers": "sunflower", "tulip": "tulip", "tulips": "tulip",
@@ -55,7 +60,8 @@ CROP_WORDS = {"lavender": "lavender", "wheat": "wheat", "barley": "wheat", "rye"
               "tea": "tea", "rice": "rice", "cabbage": "cabbage", "cabbages": "cabbage", "lettuce": "cabbage",
               "strawberry": "strawberry", "strawberries": "strawberry"}
 FIELD_HEADS = r"(?:field|fields|farm|farms|meadow|meadows|rows|row|patch|plantation|plantations|terraces|paddy|paddies|hills?)"
-WHOLE = {"cornfield": "corn", "cornfields": "corn", "wheatfield": "wheat", "wheatfields": "wheat", "vineyard": "vine",
+WHOLE = {"orchard": "orchard", "orchards": "orchard", "olive grove": "orchard", "orange grove": "orchard",
+         "lemon grove": "orchard", "citrus grove": "orchard", "olive groves": "orchard", "cornfield": "corn", "cornfields": "corn", "wheatfield": "wheat", "wheatfields": "wheat", "vineyard": "vine",
          "vineyards": "vine", "paddy": "rice", "paddies": "rice", "winery": "vine"}
 
 
@@ -92,15 +98,34 @@ def pre(scene, trace):
         c = find_crop(text)
         if c:
             scene["crop"] = c
-            if scene.get("place") in (None, "sky", "field", "farm", "park", "savanna"):
+            if scene.get("place") in (None, "sky", "field", "farm", "park", "savanna") or (c == "orchard" and scene.get("place") == "forest"):
                 if scene.get("place") not in ("farm", "field"):
                     trace.append("world: crop field -> place field (was %s)" % scene.get("place"))
                     scene["place"] = "field"
+                    if scene.get("setting2") == "forest2":
+                        scene.pop("setting2")
             # the rows are drawn by the setting: the flower-field scatter and "a field of sunflowers" flowers are not
             fc = scene.pop("flower_field", None)
             if fc and c == "tulip":
                 scene["crop_color"] = fc
-            words = {w for w, cc in CROP_WORDS.items() if cc == c} | {c}
+            if c == "orchard":
+                kind = "apple"
+                if re.search(r"\b(cherry|cherries|blossom|blossoms|blossoming|sakura|almond|peach|plum)\b", text) and \
+                        (scene.get("season") in (None, "spring") or re.search(r"\bblossom", text)):
+                    kind = "blossom"
+                elif re.search(r"\bolives?\b", text):
+                    kind = "olive"
+                elif re.search(r"\b(orange|oranges|lemon|lemons|citrus)\b", text):
+                    kind = "citrus"
+                elif scene.get("season") == "autumn" and not re.search(r"\bapples?\b", text):
+                    kind = "autumn"
+                scene["orchard_kind"] = kind
+                if re.search(r"\bpetals?\b", text) or kind == "blossom":
+                    scene["petals"] = True
+                words = {"petal", "petals"}   # the petals drift in the air, they are not objects
+            else:
+                words = set()
+            words |= {w for w, cc in CROP_WORDS.items() if cc == c} | {c}
             keep = []
             for e in scene.get("entities", []):
                 w = (e.get("word") or e["concept"]).split()[-1]
@@ -132,11 +157,13 @@ def _settings(scene, text, trace):
     if re.search(r"\b(canyon|canyons|gorge|ravine)\b", text) and place in (None, "desert", "mountains", "field", "sky"):
         scene["place"], scene["setting2"] = "desert", "canyon"
         trace.append("world: canyon -> walls with strata (place desert)")
-    elif re.search(r"\b(market|marketplace|bazaar|souk|farmers market|flea market|market stalls?)\b", text) and \
-            place in (None, "street", "field", "farm", "park", "water", "beach"):
+    elif (re.search(r"\b(market|marketplace|bazaar|souk|farmers market|flea market|market stalls?|[a-z]+ stalls?)\b", text)
+          or (re.search(r"\b(fishmonger|greengrocer|grocer|florist|fruit seller|flower seller|vendor|street vendor)\b", text)
+              and re.search(r"\b(street|harbou?r|quay|square|market|outside|port|docks?)\b", text))) and \
+            (place in (None, "street", "field", "farm", "park", "water", "beach") or (place == "room" and "stall" in text)):
         scene["setting2"] = "market"
-        scene["market_fish"] = bool(re.search(r"\bfish\b", text))
-        scene["market_flower"] = bool(re.search(r"\bflowers?\b", text))
+        scene["market_fish"] = bool(re.search(r"\b(fish|fishmonger|seafood)\b", text))
+        scene["market_flower"] = bool(re.search(r"\b(flowers?|florist|flower seller)\b", text))
         if place in ("water", "beach") or re.search(r"\b(harbou?r|port|quay|wharf|docks?)\b", text):
             scene["market_quay"] = True
         scene["place"] = "street"
@@ -145,15 +172,23 @@ def _settings(scene, text, trace):
             and place in (None, "street", "field"):
         scene["place"], scene["setting2"] = "street", "square"
         trace.append("world: cobbled square / old town -> facades + cobbles")
-    shop_kind = find_shop(text) if not scene.get("setting2") else None
-    if shop_kind and place in (None, "room", "studio", "street", "cafe", "library", "kitchen", "table", "field", "supermarket") and \
+    found = find_shop(text) if not scene.get("setting2") and on("shops") else None
+    shop_kind, shop_goods = found if found else (None, None)
+    if shop_kind == "generic" and (place in ("cafe", "library", "restaurant") or shop_goods in (
+            "concept:coffee", "concept:tea", "concept:ice cream", "concept:pizza", "concept:burger")):
+        shop_kind = None   # coffee shop / ice cream shop / pizzeria keep their own venue backgrounds
+    if shop_kind and place in (None, "room", "studio", "street", "cafe", "library", "kitchen", "table", "field", "supermarket",
+                                "garage") and \
             not re.search(r"\b(outside|in front of|front of|window display|storefront|shopfront)\b", text):
-        scene["place"], scene["setting2"], scene["shop"] = "room", "shop", shop_kind
-        trace.append("world: %s interior -> shelves of goods" % shop_kind)
+        scene["place"], scene["setting2"], scene["shop"], scene["shop_goods"] = "room", "shop", shop_kind, shop_goods
+        trace.append("world: %s interior -> shelves of %s" % (shop_kind, shop_goods))
         ents = scene.get("entities", [])
-        # the shop itself and its shelves are the setting, not objects standing in it
-        keep = [e for e in ents if not re.search(r"\b(?:%s)\b" % SHOPS[shop_kind][0], (e.get("word") or e["concept"]))
-                and not re.search(r"\b(?:shelf|shelves|shelving)\b", (e.get("word") or ""))]
+        # the shop itself, its goods noun and its shelves are the setting, not objects standing in it
+        pat = SHOPS[shop_kind][0] if shop_kind in SHOPS else r"[a-z ]*(?:shop|store|boutique|workshop|emporium)"
+        gw = shop_goods.split(":")[-1]
+        keep = [e for e in ents if not re.search(r"\b(?:%s)\b" % pat, (e.get("word") or e["concept"]))
+                and not re.search(r"\b(?:shelf|shelves|shelving)\b", (e.get("word") or ""))
+                and not (e["concept"] == gw and not e.get("count_explicit") and e.get("count", 1) > 1)]
         if len(keep) != len(ents):
             _reindex(scene, keep)
     if re.search(r"\b(village|villages|hamlet)\b", text) and not scene.get("setting2") and on("village") and \
@@ -175,6 +210,26 @@ def _settings(scene, text, trace):
         if len(keep) != len(ents):
             _reindex(scene, keep)
             trace.append("world: the cobblestones are the ground, not an object")
+    elif re.search(r"\b(garden|gardens)\b", text) and on("garden") and place in (None, "field", "park") and \
+            not re.search(r"\b(vegetable|vegetables|zen|kitchen garden|herb garden)\b", text):
+        scene["place"], scene["setting2"] = "field", "garden"
+        scene.pop("flower_field", None)   # the beds hold the flowers (no scatter over lawn and path)
+        m = re.search(r"\b(roses?|tulips?|lavender|sunflowers?|daisy|daisies|poppy|poppies)\b", text)
+        fw = m.group(1) if m else None
+        scene["garden_flower"] = {"roses": "rose", "tulips": "tulip", "sunflowers": "sunflower", "daisies": "daisy",
+                                  "poppies": "poppy"}.get(fw, fw)
+        ents = scene.get("entities", [])
+        rel_ok = lambda i: not any(i in (s_, o_) for s_, r_, o_ in scene.get("relations", []) if r_ not in ("in", "near"))
+        keep = [e for i, e in enumerate(ents) if not (
+            e["concept"] in ("flower", "botanical garden") and not e.get("count_explicit") and rel_ok(i)
+            and len(ents) > 0)]
+        if len(keep) != len(ents):
+            _reindex(scene, keep)
+            trace.append("world: the garden's flowers grow in its beds, not as two giant stems")
+        trace.append("world: garden -> hedge, beds, lawn, path")
+    elif re.search(r"\bvegetable (garden|patch|plot)\b", text) and on("rows") and place in (None, "field", "park", "farm"):
+        scene["place"], scene["crop"] = "field", "cabbage"
+        trace.append("world: vegetable garden -> rows of greens")
     elif place == "forest" and on("forest2") and not scene.get("features") and not re.search(
             r"\b(clearing|glade|edge|meadow|field|lake|pond|river|stream|outside|beyond|distance|distant|far away|treeline|"
             r"above|over the|aerial|hill|hills|mountain|mountains|valley)\b", text):
@@ -326,7 +381,7 @@ def crop_rows(cv, ctx, scene, rng, trace, y_top=None):
     sxl = 1 if ctx.sun[0] >= W / 2 else -1
     # vanishing point: on the horizon, off-centre (rows sweep diagonally, which reads as depth)
     vx = W * (.5 + (.18 + .2 * rng.random()) * (1 if rng.random() < .5 else -1))
-    Pn = (8.5 if spec["style"] not in ("ears",) else 7.0) * u * (1.25 if crop == "vine" else 1.0)   # row period at the bottom edge
+    Pn = (8.5 if spec["style"] not in ("ears",) else 7.0) * u * {"vine": 1.25, "orchard": 2.6}.get(crop, 1.0)   # row period at the bottom
     D = H - y0
     bl = .16 if spec["style"] in ("bush", "vine") else .1        # plant length along the row (depth units)
     G = L.ground
@@ -402,7 +457,8 @@ def crop_rows(cv, ctx, scene, rng, trace, y_top=None):
             row[x][0], row[x][1], row[x][2] = G(c)
         # near-row detail sprites, collected per scanline (drawn after the rows so they overlap the row edges)
         if P >= 4.5:
-            density = {"bush": .07, "ears": .06, "leaves": .05, "shoots": .1, "stripes": .0, "heads": .0, "vine": .03}[spec["style"]]
+            density = {"bush": .07, "ears": .06, "leaves": .05, "shoots": .1, "stripes": .0, "heads": .0, "vine": .03,
+                       "trees": .0}[spec["style"]]
             for x in range(W):
                 if density and _h(x, y, 3) < density and not cv.ids[y][x]:
                     Xw = (x + .5 - vx) / t
@@ -410,8 +466,20 @@ def crop_rows(cv, ctx, scene, rng, trace, y_top=None):
                     if p < spec["fill"] * .92:
                         sprites.append((y, x, t))
     _details(cv, spec, sprites, u, sxl, keep, G)
-    if spec["style"] in ("heads", "vine", "stripes", "leaves"):
-        _row_things(cv, ctx, spec, crop, vx, Pn, bl, D, u, keep, G, tcol)
+    if spec["style"] in ("heads", "vine", "stripes", "leaves", "trees"):
+        _row_things(cv, ctx, spec, crop, vx, Pn, bl, D, u, keep, G, tcol, scene)
+    if scene.get("petals"):
+        # rule (petals): falling petals are particles - small pink two-pixel flecks drifting in the air, thicker low
+        # down, a scatter lying on the grass
+        pc = (250, 200, 220)
+        for k in range(int(W * H / (55 * u * u))):
+            x, y = rng.uniform(0, W), rng.uniform(H * .15, H)
+            if cv.ids[int(y)][int(x)]:
+                continue
+            c = pc if rng.random() < .6 else (236, 160, 190)
+            _put(cv, y, x, c, keep)
+            if rng.random() < .6:
+                _put(cv, y, x + 1, _sc(c, .9), keep)
     ctx.planes = {"far": (y0, y0 + D * .25), "mid": (y0 + D * .25, y0 + D * .6), "near": (y0 + D * .6, H)}
     trace.append("world: %s rows to a vanishing point at x=%d" % (crop, vx))
     return True
@@ -955,16 +1023,130 @@ GOODS_PAL = {
 }
 
 
+# trades: the person names the shop (and its goods)
+TRADES = {"baker": "bakery", "bakers": "bakery", "florist": "florist", "potter": "pottery", "apothecary": "apothecary",
+          "alchemist": "apothecary", "bookseller": "bookshop", "toymaker": "toyshop", "luthier": "musicshop",
+          "butcher": "meat", "butchers": "meat", "fishmonger": "concept:fish", "cheesemonger": "concept:cheese",
+          "clockmaker": "concept:clock", "watchmaker": "concept:clock", "hatter": "concept:hat", "milliner": "concept:hat",
+          "cobbler": "concept:shoe", "shoemaker": "concept:shoe", "sculptor": "concept:statue", "candlemaker": "concept:candle",
+          "chandler": "concept:candle", "jeweller": "concept:diamond", "jeweler": "concept:diamond", "grocer": "produce",
+          "greengrocer": "produce", "chocolatier": "jars", "confectioner": "jars", "tailor": "concept:t shirt",
+          "blacksmith": "concept:hammer", "carpenter": "concept:hammer", "glassblower": "concept:vase",
+          "beekeeper": "jars", "vintner": "bottles", "brewer": "bottles", "herbalist": "jars", "painter": "artstudio",
+          "artist": "artstudio"}
+SHOP_HEAD = r"(?:shop|shops|store|stores|boutique|workshop|emporium)"
+GOODS_ALIAS = {"clocks": "clock", "watch": "clock", "watches": "clock", "hats": "hat", "shoes": "shoe", "boots": "boot",
+               "cheeses": "cheese", "candles": "candle", "lamps": "lamp", "bikes": "bicycle", "bike": "bicycle",
+               "bicycles": "bicycle", "umbrellas": "umbrella", "vases": "vase", "teapots": "teapot", "kites": "kite",
+               "cameras": "camera", "radios": "radio", "jewelry": "diamond", "jewellery": "diamond", "jewel": "diamond",
+               "flower": "florist", "flowers": "florist", "book": "bookshop", "books": "bookshop", "toy": "toyshop",
+               "toys": "toyshop", "sweet": "candy", "sweets": "candy", "candy": "candy", "music": "musicshop",
+               "guitar": "musicshop", "guitars": "musicshop", "wine": "wineshop", "tea": "apothecary", "spice": "apothecary",
+               "antique": "bookshop", "antiques": "bookshop", "fruit": "produce", "vegetable": "produce", "grocery": "produce",
+               "meat": "meat", "butcher": "meat", "fish": "concept:fish", "statues": "statue", "sculpture": "statue",
+               "pottery": "pottery", "ceramics": "pottery", "pet": "boxes", "gift": "concept:gift", "hat": "hat"}
+
+
 def find_shop(text):
+    """-> (kind, goods): a named shop type, an 'X shop / store / workshop' whose X is a drawable concept, or a trade"""
     for kind, (pat, *_r) in SHOPS.items():
         if re.search(r"\b(?:%s)\b" % pat, text):
-            return kind
+            return kind, SHOPS[kind][1]
+    from .registry import CONCEPTS
+    m = re.search(r"\b([a-z]+(?: [a-z]+)?)(?:'s|s')?\s+%s\b" % SHOP_HEAD, text)
+    if m:
+        words = m.group(1).split()
+        for cand in (" ".join(words), words[-1]):
+            g = GOODS_ALIAS.get(cand, cand)
+            if g in SHOPS:
+                return g, SHOPS[g][1]
+            if g in TRADES:
+                g = TRADES[g]
+                return (g, SHOPS[g][1]) if g in SHOPS else ("generic", g)
+            if g in ("meat", "produce", "boxes", "jars", "bottles"):
+                return "generic", g
+            if g.startswith("concept:"):
+                return "generic", g
+            sing = g[:-2] if g.endswith("es") and g[:-2] in CONCEPTS else g[:-1] if g.endswith("s") and g[:-1] in CONCEPTS else g
+            if sing in CONCEPTS and not CONCEPTS[sing].get("animal"):
+                return "generic", "concept:" + sing
+    tm = re.search(r"\b(%s)\b" % "|".join(TRADES), text)
+    if tm and (m or not re.search(r"\b(street|market|harbou?r|outside|field|garden|beach|forest|road|square|quay|park)\b", text)) \
+            and not (tm.group(1) in ("painter", "artist") and not re.search(r"\b(studio|atelier|workshop)\b", text)):
+        g = TRADES[tm.group(1)]
+        return (g, SHOPS[g][1]) if g in SHOPS else ("generic", g)
+    if m and re.search(r"\b(?:shop|store|boutique|emporium)\b", m.group(0)):
+        return "generic", "boxes"
     return None
+
+
+def _mini(cv, name, x, yb, sz, k, keep):
+    """rule (shops): any drawable concept as shelf goods - the concept's own drawing at shelf size (a clock shop shows
+    clocks, a hat shop hats), as background scenery; returns its width"""
+    import random as _random
+    from .registry import CONCEPTS
+    from .layout import Inst
+    ctx = getattr(cv, "_world_ctx", None)
+    info = CONCEPTS.get(name)
+    if ctx is None or info is None:
+        return 0
+    asp = float(info.get("aspect", 1.0) or 1.0)
+    h = sz if asp <= 1.4 else sz * 1.4 / asp
+    w = h * asp
+    inst = Inst(concept=name, ent=-1, k=k, info=info, color=None, shade=1.0, pose=None, facing="right" if k % 2 else "left",
+                world_h=1.0, word=name, wall=False, implicit=False, material=None, side=None, depth=None, color_explicit=False,
+                hair=None, beard=None, expression=None, rng=_random.Random(k * 7 + 1), bound=None, rel=None, haze=0.0,
+                place="room", attrs={}, x=x + w / 2, y=yb, h=h, w=w, d=10.0)
+    x0, x1, y0_, y1 = max(0, int(x - 2)), min(cv.w, int(x + w + 3)), max(0, int(yb - h - 3)), min(cv.h, int(yb + 2))
+    before = [[tuple(cv.px[y][xx]) for xx in range(x0, x1)] for y in range(y0_, y1)]
+    try:
+        info["draw"](cv, ctx, inst)
+    except Exception:
+        return w
+    for j, y in enumerate(range(y0_, y1)):
+        for i, xx in enumerate(range(x0, x1)):
+            if tuple(cv.px[y][xx]) != before[j][i]:
+                keep.add((y, xx))
+    return w
 
 
 def _good(cv, kind, x, yb, sz, k, G, keep, sun_right):
     """one item standing on a shelf at (x, yb), about sz px tall"""
     sx = 1 if sun_right else -1
+    if kind.startswith("concept:"):
+        return _mini(cv, kind.split(":", 1)[1], x, yb, sz * .9, k, keep) + 1
+    if kind == "meat":   # hams / sausages hanging in a row: a red oval with a pale fat edge and a bone tip
+        r = sz * .3
+        for dy in range(-int(r * 1.6), 1):
+            for dx in range(-int(r) - 1, int(r) + 2):
+                if (dx / max(1, r)) ** 2 + ((dy + r * .8) / max(1, r * .8)) ** 2 > 1:
+                    continue
+                c = (176, 62, 58) if dx * sx <= r * .3 else (206, 96, 84)
+                if abs(dx) > r * .7:
+                    c = (236, 206, 190)
+                _put(cv, yb + dy, x + dx, G(c), keep)
+        for q in range(int(r * .8)):
+            _put(cv, yb - r * 1.6 - q, x, G((240, 232, 220)), keep)
+        return r * 2 + 2
+    if kind == "boxes":
+        c = [(176, 136, 96), (150, 120, 90), (196, 170, 130), (130, 110, 100)][k % 4]
+        w, h = sz * (.5 + .3 * _h(k)), sz * (.4 + .4 * _h(k, 1))
+        _rectp(cv, x, yb - h, x + w, yb, G(c))
+        _rectp(cv, x, yb - h, x + w, yb - h + max(1, h * .15), G(_mix(c, (255, 246, 226), .25)))
+        _rectp(cv, x + w * .45, yb - h, x + w * .55 + 1, yb, G(_sc(c, .8)))
+        return w + 1
+    if kind == "produce":
+        kind = "toys" if False else "produce"
+        c = [(214, 40, 40), (246, 150, 30), (240, 210, 50), (100, 170, 60), (130, 60, 140)][k % 5]
+        r = sz * .2
+        for j in range(3):
+            cx_, cy_ = x + r * (j * 1.6), yb - r - (r * 1.2 if j == 1 else 0)
+            for dy in range(-int(r) - 1, int(r) + 2):
+                for dx in range(-int(r) - 1, int(r) + 2):
+                    if dx * dx + dy * dy <= r * r:
+                        lt = (dx * sx - dy) > r * .5
+                        _put(cv, cy_ + dy, cx_ + dx, G(_mix(c, (255, 250, 230), .35) if lt else c), keep)
+        return r * 4.4 + 2
     pal = GOODS_PAL.get(kind)
     if kind == "bread":
         # a loaf: a domed tan oval, a lit top, two darker score marks; every third one a long baguette
@@ -1082,7 +1264,11 @@ def shop(cv, ctx, scene, rng, trace):
     counter running across the mid ground with more goods on it, pendant lamps; the floor in perspective"""
     from .scenes import window, _floor, warm_night
     kind = scene.get("shop")
-    pat, goods, wallc, floor = SHOPS[kind]
+    if kind in SHOPS:
+        pat, goods, wallc, floor = SHOPS[kind]
+    else:
+        goods = scene.get("shop_goods") or "boxes"
+        wallc, floor = [(226, 214, 190), (210, 200, 186), (200, 210, 214), (190, 160, 130)][int(_h(len(goods)) * 4)], "planks"
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     u = H / 128.0
     G = lambda c: c
@@ -1093,6 +1279,7 @@ def shop(cv, ctx, scene, rng, trace):
         keep = cv.tex_keep = set()
     sun_right = ctx.sun[0] >= W / 2
     ctx.haze_color = _sc(wallc, .9)
+    cv._world_ctx = ctx
     _rectp(cv, 0, 0, W, y0 + 1, _sc(wallc, k_))
     _rectp(cv, 0, y0 - 3 * u, W, y0 + 1, _sc(wallc, k_ * .82))          # skirting
     # window on the sun side, shelves elsewhere
@@ -1140,8 +1327,8 @@ def shop(cv, ctx, scene, rng, trace):
         warm_night(cv, H)
     # counter across the mid ground (a little off-centre, never under the subject's feet line)
     if kind not in ("artstudio",):
-        cy = y0 + (H - y0) * .2
-        ch = H * .14
+        cy = y0 + (H - y0) * .58   # in front of the shelves, reading as a counter (not a wainscot)
+        ch = (H - y0) * .26
         cx0, cx1 = (W * .02, W * .55) if sun_right else (W * .45, W * .98)
         top_c = (190, 150, 110) if kind != "candy" else (240, 236, 230)
         _rectp(cv, cx0, cy - ch, cx1, cy, _sc(wood, k_))
@@ -1372,6 +1559,117 @@ def forest_interior(cv, ctx, scene, rng, trace):
     trace.append("world: forest interior -> %s trunks in three planes, canopy overhead, %s floor%s" % (
         "birch" if birch else "pine" if pine else "leafy", "snowy" if snow else "autumn" if autumn else "mossy",
         ", light shafts" if not night and not snow else ""))
+
+
+# ------------------------------------------------------------------ gardens
+GARDEN_FLOWERS = {"rose": [(214, 40, 60), (240, 120, 150), (250, 246, 240)], "tulip": [(226, 52, 60), (250, 204, 52), (240, 120, 168)],
+                  "lavender": [(150, 110, 210), (180, 150, 230)], "sunflower": [(250, 200, 40)],
+                  "daisy": [(250, 250, 244), (250, 220, 70)], "poppy": [(230, 50, 40)],
+                  "mixed": [(236, 80, 90), (250, 210, 70), (246, 246, 240), (190, 100, 210), (250, 140, 60), (120, 150, 230)]}
+
+
+def garden(cv, ctx, scene, rng, trace):
+    """rule (garden): a garden is a made place - a clipped hedge (or a picket fence) closes the back with round tree
+    crowns above it, flower borders run along the hedge, oval beds of flowering bushes sit left and right, a mown lawn
+    shows light and dark stripes converging to the vanishing point, and a gravel path curves away through the middle;
+    the named flower (roses, tulips, lavender...) fills the beds instead of standing as two giant stems"""
+    from .scenes import draw_sky
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    G = L.ground
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    sun_right = ctx.sun[0] >= W / 2
+    hz = ctx.haze_color
+    D = H - y0
+    autumn = scene.get("season") == "autumn"
+    fl = GARDEN_FLOWERS.get(scene.get("garden_flower") or "mixed", GARDEN_FLOWERS["mixed"])
+    # trees behind the hedge
+    for k in range(rng.randint(3, 5)):
+        tx = rng.uniform(0, W)
+        r = rng.uniform(8, 14) * u
+        crown = _mix((70, 120, 60) if not autumn else (200, 120, 50), hz, .35)
+        _bush(cv, tx, y0 - H * .08 - r * .4, r, crown, sun_right, G, keep, seed=k * 7 + 3)
+    # lawn: mown stripes converging to the vanishing point
+    vx = W * (.5 + rng.uniform(-.1, .1))
+    la, lb = (116, 168, 76), (104, 158, 68)
+    if autumn:
+        la, lb = (150, 150, 70), (138, 138, 64)
+    for y in range(int(y0) + 1, H):
+        t = (y + .5 - y0) / D
+        row = cv.px[y]
+        for x in range(W):
+            stripe = int(math.floor((x + .5 - vx) / t / (24 * u))) % 2
+            c = la if stripe else lb
+            c = _mix(c, hz, max(0.0, .3 * (1 - t / .4)))
+            p = row[x]
+            p[0], p[1], p[2] = G(c)
+    # the hedge: a clipped green wall along the horizon, lit top, slightly scalloped, darker base
+    hh = H * .09
+    hedge = (54, 104, 52)
+    for x in range(W):
+        top = y0 - hh + u * .8 * math.sin(x / (3 * u))
+        for y in range(int(top), int(y0) + 2):
+            c = hedge
+            if y < top + max(1, u):
+                c = _mix(hedge, (170, 210, 120), .35)
+            elif y > y0 - hh * .3:
+                c = _sc(hedge, .8)
+            if (x + y) % 5 == 0 and y > top + 2:
+                c = _sc(c, .9)
+            _put(cv, y, x, G(c), keep)
+    # a flower border along the hedge foot
+    for k in range(int(W / (3.4 * u))):
+        bx = (k + rng.uniform(0, 1)) * 3.4 * u
+        _bush(cv, bx, y0 + 2.2 * u, 3.2 * u, (70, 130, 60), sun_right, G, keep, None, seed=k * 3 + 1)
+    for k in range(int(W / (1.6 * u))):
+        fx, fy = rng.uniform(0, W), y0 + rng.uniform(-.5, 3.5) * u
+        c = fl[k % len(fl)]
+        _put(cv, fy, fx, G(c), keep)
+        _put(cv, fy, fx + 1, G(_sc(c, .85)), keep)
+    # a gravel path curving away through the middle
+    for y in range(int(y0) + 1, H):
+        t = (y - y0) / D
+        cxp = vx + W * .12 * math.sin(t * 3.0 + .5) * t
+        half = W * (.01 + .13 * t)
+        for x in range(int(cxp - half), int(cxp + half) + 1):
+            if not (0 <= x < W):
+                continue
+            edge = abs(x - cxp) > half - max(1, u)
+            c = (196, 182, 156) if not edge else (150, 136, 112)
+            if not edge and _h(x, y) < .12:
+                c = (170, 156, 130)
+            _put(cv, y, x, G(c), keep)
+    # oval beds left and right, near and mid
+    for side in (-1, 1):
+        for t, sz in ((.35, .8), (.75, 1.3)):
+            bx = vx + side * W * (.2 + .2 * t)
+            by = y0 + D * t
+            rw, rh = W * .12 * sz * (.6 + t), D * .075 * sz
+            for dy in range(-int(rh), int(rh) + 1):
+                for dx in range(-int(rw), int(rw) + 1):
+                    if (dx / max(1, rw)) ** 2 + (dy / max(1, rh)) ** 2 <= 1:
+                        _put(cv, by + dy, bx + dx, G((112, 84, 60)), keep)
+            n = max(3, int(rw / (2.2 * u)))
+            br = max(2.0, 3.0 * u * sz * (.5 + t))
+            for j in range(n):
+                fx = bx + (j - (n - 1) / 2) * rw * 1.7 / max(1, n)
+                fy = by - rh * .1 + (rh * .4 if j % 2 else -rh * .2)
+                _bush(cv, fx, fy, br, (64, 124, 56), sun_right, G, keep, None, seed=int(bx) + j)
+            # blooms: dense little clusters over the bushes (each 2x2 with a lit pixel)
+            for j in range(int(rw * rh / (2.2 * u * u))):
+                a_ = _h(bx, j) * 6.283
+                d_ = math.sqrt(_h(bx, j, 1))
+                fx, fy = bx + math.cos(a_) * d_ * rw * .95, by - br * .9 + math.sin(a_) * d_ * rh * .9
+                c = fl[int(_h(bx, j, 2) * len(fl))]
+                _put(cv, fy, fx, G(c), keep)
+                _put(cv, fy, fx + 1, G(_sc(c, .85)), keep)
+                _put(cv, fy + 1, fx, G(_sc(c, .75)), keep)
+                _put(cv, fy - 1, fx + (1 if sun_right else 0), G(_mix(c, (255, 250, 236), .35)), keep)
+    ctx.planes = {"far": (y0 - H * .2, y0 + 2), "mid": (y0, y0 + D * .5), "near": (y0 + D * .5, H)}
+    trace.append("world: garden -> hedge, flower border, beds of %s, striped lawn, gravel path" % (scene.get("garden_flower") or "mixed flowers"))
 
 
 # ------------------------------------------------------------------ room dressing
@@ -1753,7 +2051,7 @@ def _details(cv, spec, sprites, u, sxl, keep, G):
             _put(cv, y - 1, x + 1, G(spec["light"]), keep)
 
 
-def _row_things(cv, ctx, spec, crop, vx, Pn, bl, D, u, keep, G, tcol):
+def _row_things(cv, ctx, spec, crop, vx, Pn, bl, D, u, keep, G, tcol, scene=None):
     """things standing in the rows at regular steps, projected and drawn far to near: sunflower heads, vine posts,
     tulip heads"""
     W, H, y0 = cv.w, cv.h, ctx.y0
@@ -1761,7 +2059,7 @@ def _row_things(cv, ctx, spec, crop, vx, Pn, bl, D, u, keep, G, tcol):
     items = []
     n_rows = int(W / (Pn * .02)) + 4
     j = 0
-    step = {"sunflower": .7, "tulip": .32, "corn": .45, "vine": 1.0}.get(crop, 1.0)
+    step = {"sunflower": .7, "tulip": .32, "corn": .45, "vine": 1.0, "orchard": 3.2}.get(crop, 1.0)
     while True:
         depth = 1 + j * (bl * step)
         t = 1.0 / depth
@@ -1815,6 +2113,22 @@ def _row_things(cv, ctx, spec, crop, vx, Pn, bl, D, u, keep, G, tcol):
                         _put(cv, y - k + q * .5 - (q > 1), x + s_ * (q + 1), G(spec["light"] if s_ == sxl else spec["plant"]), keep)
             for q in range(max(1, int(2 * u * t))):
                 _put(cv, y - ph - q, x + (q % 2), G((226, 206, 130)), keep)
+        elif crop == "orchard":
+            # a fruit tree in its row: a short trunk and a round crown of leaf masses (blossom pink in spring), fruit dots
+            crown, shade, fruit = ORCHARD_KINDS[(scene or {}).get("orchard_kind", "apple")]
+            r = max(2.0, 9 * u * t * 1.3)
+            th = r * 1.1
+            for k in range(int(th)):
+                for q in range(-max(1, int(r * .12)), max(1, int(r * .12)) + 1):
+                    _put(cv, y - k, x + q, G((96, 70, 52) if q * sxl <= 0 else (122, 92, 66)), keep)
+            _bush(cv, x, y - th - r * .5, r, crown, sxl > 0, G, keep, seed=idx * 17 + j)
+            if fruit and r > 4:
+                for q in range(int(r * .8)):
+                    a_ = _h(idx, j, q) * 6.28
+                    d_ = r * .75 * math.sqrt(_h(idx, j, q, 1))
+                    _put(cv, y - th - r * .5 + math.sin(a_) * d_ * .7, x + math.cos(a_) * d_, G(fruit), keep)
+            for q in range(-int(r * .9), int(r * .9) + 1):   # the crown's shadow on the grass
+                _put(cv, y + 1, x + q + sxl * -2, G(_sc(spec["gap"], .72)), keep)
         elif crop == "tulip":
             if Pn * t < 5:
                 continue   # far rows: colour stripes (drawn with the rows)
