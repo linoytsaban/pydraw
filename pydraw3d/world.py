@@ -321,7 +321,7 @@ WORLD_WORDS = [
 ]
 
 
-WINTER = {"forest": "snowforest", "meadow": "snow", "park": "snow", "farm": "snow", "village": "snowvillage", "cornfield": "snow"}
+WINTER = {"mountains": "snow", "forest": "snowforest", "meadow": "snow", "park": "snow", "farm": "snow", "village": "snowvillage", "cornfield": "snow"}
 
 
 OPEN_SEA = ("ocean", "open sea", "at sea", "high seas", "middle of the sea", "middle of the ocean", "the sea")
@@ -631,6 +631,16 @@ class World:
             cone = 820 * np.clip(1 - r / 2300, 0, 1) ** 1.25 - 160 * smooth(300, 120, r)
             H = np.maximum(H, cone)
             self.volc = (xv, zv)
+        if self.biome in ("mountains", "snow", "valley", "glacier", "snowforest") and " mountain" in " " + self.text \
+                and self.KX.get("massif", "1") == "1":
+            # night wave rule (massif=0 off): a prompt that names a mountain gets ONE: a big ridged massif centred a
+            # little off-axis far behind the subjects (critic3: "a mountain" was a meadow with a row of pines);
+            # ridges come from ridged noise, the snow line from the biome
+            xv, zv = ((-1) ** sd) * 260.0, 2000.0
+            r = np.hypot((xm - xv) / 1.15, zm - zv)
+            ridge = ridged(xm / 420, zm / 420, 4, sd + 41)
+            peak = 1050 * np.clip(1 - r / 1900, 0, 1) ** 1.5 * (.75 + .45 * ridge)
+            H = np.maximum(H, peak)
         H = np.where(zs < 0, 0.0, H)   # the stage itself is flat
         if B.get("cliff"):
             # rule: on a cliff / ledge the ground ends just behind the subjects and drops into a valley far below

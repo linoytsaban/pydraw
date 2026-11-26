@@ -1201,3 +1201,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - broad A/B redone vs the clean d9e8909 snapshot: 150 critic prompts at 192 px, 0 errors, sum 581.9 -> 398.8 s
   (heavy box load), changed frames in out/night/render3d/broad_changed_{0..4}.png: mostly pixel-fallback -> 3D; I
   found no 3D frame that got clearly worse (pancake/pile/whale/moon issues fixed this round).
+## night wave (render3d) round 9a: a mountain you can see (massif)
+- massif=1: a prompt naming a mountain (mountains / snow / valley / glacier worlds) gets one big ridged massif, a
+  little off-axis, ~2 km behind the subjects (critic3 r17: "a mountain" was a meadow with pines). "a snowy mountain"
+  maps the mountains world to snow (WINTER). Sheet out/night/render3d/mtn_ab_sheet.png (5 prompts vs d9e8909).
