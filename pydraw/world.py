@@ -179,7 +179,9 @@ def _settings(scene, text, trace):
         shop_kind = None   # coffee shop / ice cream shop / pizzeria keep their own venue backgrounds
     if shop_kind and place in (None, "room", "studio", "street", "cafe", "library", "kitchen", "table", "field", "supermarket",
                                 "garage") and \
-            not re.search(r"\b(outside|in front of|front of|window display|storefront|shopfront)\b", text):
+            not re.search(r"\b(outside|in front of|front of|window display|storefront|shopfront)\b", text) and \
+            not (any(e.get("concept") == "sign" for e in scene.get("entities", [])) and not re.search(r"\b(inside|interior|in the)\b", text)):
+        # (integ6) a shop sign hangs on the outside: "a bakery with a sign" stays the street front unless "inside"
         scene["place"], scene["setting2"], scene["shop"], scene["shop_goods"] = "room", "shop", shop_kind, shop_goods
         trace.append("world: %s interior -> shelves of %s" % (shop_kind, shop_goods))
         ents = scene.get("entities", [])

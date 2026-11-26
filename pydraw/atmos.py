@@ -453,7 +453,7 @@ def glitter(A, I, cv, ctx, scene, trace, wr, rng):
     if keep is None:
         keep = cv.tex_keep = set()
     y = int(ya) + 2
-    while y < yb - 1:
+    while y < min(yb, A.shape[0]) - 1:   # (integ6) a lowered horizon can push the water band past the canvas
         tt = (y - ya) / max(1.0, H - ya)
         if rng.random() < .8:
             half = (1.0 + 6.0 * tt) * u * rng.uniform(.35, 1.0)
