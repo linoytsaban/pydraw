@@ -248,6 +248,11 @@ def extras(objs, Obj, trace):
     exist - a walker's leash runs from the hand to the dog's collar in a slack curve (pixel drew it, 3D had none).
     Returns new dressing Obj's."""
     out = []
+    try:   # language shift 3: "a goat tied to a fence post" - the rope between them (pydraw/tether.py)
+        from pydraw.tether import build3d
+        out += build3d(objs, Obj, trace)
+    except Exception as ex:
+        trace.append("3d: tether skipped (%s)" % ex)
     if not _night_on("leash3d"):
         return out
     from .models import Part

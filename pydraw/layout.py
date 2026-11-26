@@ -933,7 +933,9 @@ def layout(scene, W, H, rng, trace):
         if hasattr(it, "h") and it.h < H * .12 and not getattr(it, "stacked", False) and getattr(it, "worn_by", None) is None \
                 and getattr(it, "held_by", None) is None and not it.implicit \
                 and not ((it.attrs or {}).get("small_count") and it.h >= H * .045 and "smallcount" not in os.environ.get("PYDRAW_LANG_OFF", "")):
-            k = H * .12 / it.h
+            # (language shift 3, knob smallfloor: counted small things grow to 4.5% only - marbles drew knee-high)
+            fl = .045 if (it.attrs or {}).get("small_count") and "smallfloor" not in os.environ.get("PYDRAW_LANG_OFF", "") else .12
+            k = H * fl / it.h
             it.h *= k
             it.w *= k
     # rule: something resting on a flying thing travels with it (drawn just above it)

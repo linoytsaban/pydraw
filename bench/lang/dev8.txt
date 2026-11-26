@@ -1,0 +1,27 @@
+# Dev set 8 (language shift 3, round 2): fresh odd prompts - hybrids, odd counts, negation, rare adjectives, long.
+# Written before round-2 changes; tuned on (held-out stays untouched).
+a lighthouse made entirely of seashells || ent lighthouse ; mat lighthouse shell
+a tortoise carrying a tiny village on its shell || ent tortoise ; ent house/village ; rel tortoise house/village
+a snowman melting in the summer sun || ent snowman ; set summer ; mod snowman melt
+a kite stuck in the branches of a willow || ent kite ; ent tree/willow ; rel kite tree/willow
+a sleepy dragon curled around a pile of gold coins || ent dragon ; ent coin ; mod dragon sleep/curl ; rel dragon coin
+half a dozen rubber ducks floating in a bathtub || ent duck ; count duck 6 ; ent bathtub/tub ; mod duck rubber
+a bookshelf with no books on it || ent bookshelf/shelf ; neg book
+a cat wearing a tiny knitted sweater || ent cat ; ent sweater ; rel sweater cat
+an umbrella made of autumn leaves || ent umbrella ; mat umbrella leaf
+a pair of red rain boots by the front door || ent boot ; count boot 2 ; mod boot red ; ent door
+a broken clock tower in an overgrown town square || ent tower/clock ; mod tower/clock broken ; set town/street
+a goldfish in a bowl on a windowsill during a thunderstorm || ent goldfish/fish ; ent bowl ; set storm/thunder
+a bear asleep in a hammock between two pine trees || ent bear ; ent hammock ; ent pine/tree ; count pine/tree 2 ; mod bear sleep
+a robot gardener watering sunflowers || ent robot ; ent sunflower ; rel robot sunflower
+a scarecrow with crows sitting on its arms || ent scarecrow ; ent crow/bird ; rel crow/bird scarecrow
+a mountain goat on a narrow cliff ledge || ent goat ; set mountain/cliff
+a tiny mouse pushing a giant strawberry || ent mouse ; ent strawberry ; rel mouse strawberry
+an old fisherman mending a net by lantern light || ent person ; ent net ; ent lantern
+a whale swimming through the clouds || ent whale ; set cloud/sky
+a teapot shaped like an elephant || ent teapot ; shape teapot elephant
+a village of mushroom houses in a misty forest || ent mushroom/house ; set forest ; set mist
+a crow stealing a shiny ring || ent crow/bird ; ent ring ; rel crow/bird ring
+a hot air balloon tied to a tree || ent balloon ; ent tree ; rel balloon tree
+three ducks waddling in a line across a road || ent duck ; count duck 3 ; set road/street
+a cactus wearing a party hat || ent cactus ; ent hat ; rel hat cactus

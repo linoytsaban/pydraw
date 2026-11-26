@@ -11,3 +11,10 @@ like("rooster", "chicken.n.02", crest=.11, crest_kind="comb", color=(180, 70, 40
 like("peacock", "peacock.n.02")
 like("chameleon", "chameleon.n.03")
 like("seahorse", "seahorse.n.02")
+
+# language shift 3 (knob PYDRAW_LANG_OFF=senses3): hand-made pixel concepts whose 3D stand-in came from the wrong
+# sense - "post" was a military post (a building 10 cm tall). Tied-to prompts need it.
+import os as _os
+if "senses3" not in _os.environ.get("PYDRAW_LANG_OFF", "").split(","):
+    from . import taxon as _taxon
+    _taxon("post", synset="post.n.04")

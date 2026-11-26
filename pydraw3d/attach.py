@@ -140,6 +140,29 @@ def place(it, obj, host, trace):
             obj.radius *= s_
             obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
             trace.append("3d: %s climbs the front of the %s" % (it.concept, host.name))
+    elif mode == "intree" and getattr(it, "hollow", None) is not None:
+        # rule (language shift 3): an animal in a tree hole sits IN the trunk's front face: half sunk into the bark,
+        # a dark hollow ring round it (the hole), no branch
+        Zo = obj.base[2]
+        Zc = max(Zo * .45, host.base[2] - .075 * host.scale)
+        s = Zc / max(1e-6, Zo)
+        O = np.array([0.0, CAM, 0.0])
+        obj.base = O + (obj.base - O) * s
+        obj.base[0] = host.base[0]
+        obj.scale *= s
+        obj.radius *= s
+        obj.center = obj.base + np.array([0, .5 * obj.scale, 0])
+        oasp = float(CONCEPTS.get(it.concept, {}).get("aspect", 1.0))
+        obj.parts = list(obj.parts) + [
+            Part(lambda p, ra=(.62 * max(1.0, oasp), .68, .55): S.ellipsoid(p, np.array([0.0, .5, .5], np.float32), np.array(ra, np.float32)),
+                 (26, 18, 14), rough=1.0, spec=0.0),
+            Part(lambda p: S.torus(np.stack([p[:, 0], p[:, 2] - .02, p[:, 1] - .5], -1) * np.array([1, 1, 1.1], np.float32),
+                                   np.array([0.0, 0.0, 0.0], np.float32), .66 * max(1.0, oasp), .09),
+                 (92, 66, 44), rough=.9, tex="wood")]
+        for a_ in ("pbox", "box"):
+            if hasattr(obj, a_):
+                delattr(obj, a_)
+        trace.append("3d: %s looks out of a hollow in the %s" % (it.concept, host.name))
     elif mode == "intree":
         # rule: an animal in a tree sits in front of the leaves on a branch that runs back into the crown
         Zo = obj.base[2]

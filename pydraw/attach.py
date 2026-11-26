@@ -20,6 +20,9 @@ from .registry import CONCEPTS
 _EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
 
 
+_FULL = "fullof" not in os.environ.get("PYDRAW_LANG_OFF", "").split(",")   # language shift 3: "a jar full of marbles"
+
+
 def enabled():
     return _EXP.get("attach", "1") != "0"
 
@@ -184,7 +187,8 @@ def relations(scene, trace):
             changed = True
             continue
         # "a mailbox stuffed with letters", "a backpack overflowing with books": they poke out of its top / slot
-        if rel == "on" and re.search(r"\b(stuffed|crammed|overflowing|bursting|packed|jammed)\s+with\b", text) and \
+        if rel == "on" and (re.search(r"\b(stuffed|crammed|overflowing|bursting|packed|jammed)\s+with\b", text) or (
+                _FULL and re.search(r"\b(full|brimming)\s+of\b|\bfilled\s+with\b", text))) and \
                 not CONCEPTS.get(cs, {}).get("animal") and CONCEPTS.get(cs, {}).get("height", 9) < CONCEPTS.get(co, {}).get("height", 0) * 1.2:
             es["attach"] = "stuffed"
             new.append((s, rel, o))
@@ -617,6 +621,24 @@ def _intree(it, b, insts, W, H, y0, trace):
             b.w *= k
         b.haze = 0.0
     asp = it.w / max(1e-6, it.h)
+    if n == 1 and (getattr(it, "attrs", None) or {}).get("hollow") and b.concept == "tree":
+        # rule (language shift 3, knob hollow): "an owl in a tree hole" = it looks out of a dark hollow in the trunk,
+        # under the crown (the hole swells the trunk a little), not on a branch beside it
+        ry = b.h * .085
+        cx, cy = b.x, b.y - b.h * .27
+        it.h = ry * 1.55
+        it.w = it.h * asp
+        if it.w > ry * 1.5:
+            it.w = ry * 1.5
+            it.h = it.w / asp
+        it.x, it.y, it.d = cx, cy + ry * .72, b.d
+        it.pose = "sitting" if not it.info.get("flying") else "perched"
+        it.facing = "right" if it.x < W / 2 else "left"
+        it.hollow = (cx, cy, max(it.w * .62, ry * .8), ry)
+        it.shadow_skip = True
+        it.attach = ("intree", (0.0, .27))
+        trace.append("attach: %s looks out of a hollow in the %s's trunk" % (it.concept, b.concept))
+        return
     it.h = b.h * (.25 if n == 1 else .2 if n == 2 else .15) * (getattr(it, "world_h", 1) / max(1e-6, max(o.world_h for o in sib)) if n > 1 else 1) ** .5
     it.w = it.h * asp
     slots = [(-.26, .5), (.26, .58), (-.05, .7), (.32, .44), (-.32, .66)]
@@ -641,6 +663,15 @@ def draw_limb(cv, ctx, it):
     from .shading import lit_capsule
     x0, y0_, x1, y1, r = it.limb
     lit_capsule(cv, ctx.L, x0, y0_, x1, y1, r, (96, 70, 48))
+
+
+def draw_hollow(cv, ctx, it):
+    """pixel: the hollow an animal sits in (drawn just before it): a bark swelling, a dark oval, a pale lower lip"""
+    cx, cy, rx, ry = it.hollow
+    # (the bark colour is the tree's own choice - birch white, oak brown - so the rim is a neutral dark knot ring)
+    cv.ellipse(cx, cy, rx * 1.22, ry * 1.18, (72, 52, 36))
+    cv.ellipse(cx, cy, rx, ry, (28, 20, 16))
+    cv.ellipse(cx, cy + ry * .78, rx * .82, ry * .2, (150, 112, 74))
 
 
 LADDER_TOP = {"treehouse": .46, "tree": .5, "house": .5, "barn": .55, "red barn": .55, "wall": .95}

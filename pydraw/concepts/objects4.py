@@ -559,6 +559,19 @@ def draw_rug(cv, ctx, inst):
     def P(u, v):      # u -1..1 across, v 0 (near) .. 1 (far)
         half = w * .5 * (1 - .14 * v)
         return (x + u * half * .94, y - h * .08 - v * h * .84)
+    if (inst.word or "").startswith("picnic"):
+        # rule (language shift 3): a picnic blanket = gingham spread flat on the grass: crossing bands of the colour
+        # over white, darker where two bands cross (it drew a stack of folded towels in a living room)
+        light = (248, 246, 240)
+        mid = tuple(int((a + b) / 2) for a, b in zip(c, light))
+        nu, nv = 8, 6
+        for i in range(nu):
+            for j in range(nv):
+                u0, u1 = -1 + 2 * i / nu, -1 + 2 * (i + 1) / nu
+                v0, v1 = j / nv, (j + 1) / nv
+                col = c if (i % 2 and j % 2) else mid if (i % 2 or j % 2) else light
+                cv.poly([P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)], L.shade(col, 0, -1, .3))
+        return
     border = (235, 215, 160) if sum(c) < 500 else (70, 50, 110)
     inner = darker(c, .8)
     cv.poly([P(-1, 0), P(1, 0), P(1, 1), P(-1, 1)], L.shade(border, 0, -1, .3))
@@ -575,6 +588,11 @@ def draw_rug(cv, ctx, inst):
             v = .05 + .9 * k / 6
             a = P(s, v)
             cv.capsule(a[0], a[1], a[0] + s * w * .03, a[1], lw(cv, h * .015, .45), (245, 240, 225))
+
+
+# language shift 3: a picnic blanket is its own thing (outdoors, flat gingham; 3D: cushion family kind "spread")
+concept("picnic blanket", height=.3, aspect=3.0, row="front", setting="field", on_top=.3,
+        synonyms=["picnic blankets", "picnic cloth", "picnic rug"], default_color=(196, 44, 48))(draw_rug)
 
 
 @concept("puddle", height=.2, aspect=4.2, row="front", setting="field", on_top=.05, shadow=False,

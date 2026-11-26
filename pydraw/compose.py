@@ -97,6 +97,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     ctx = Ctx()
     ctx.time, ctx.place, ctx.season, ctx.y0 = scene["time"], scene["place"], scene["season"], y0
     ctx.W, ctx.H = W, H
+    from .tether import spread as _tether_gap   # language shift 3: a tied thing steps back so its rope shows
+    _tether_gap(insts, W, trace)
     # rule: the sun goes on the side the subject faces, so the subject's face is lit
     facing = insts[0].facing if insts else ("right" if rng.random() < .5 else "left")
     side = 1 if facing == "right" else -1
@@ -180,6 +182,9 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         if getattr(it, "cord", None):
             from .attach import draw_cord   # night (scene): a hanging thing's cord, drawn under it
             draw_cord(cv, ctx, it)
+        if getattr(it, "hollow", None):
+            from .attach import draw_hollow   # language shift 3: an owl in a tree hole
+            draw_hollow(cv, ctx, it)
         if getattr(it, "limb", None):
             from .attach import draw_limb   # night (scene): the branch an animal in a tree sits on
             draw_limb(cv, ctx, it)
@@ -261,6 +266,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     for it in flying:
         if it.bound is not None and scene["place"] not in INDOOR:
             draw(it)
+    from .tether import draw_px as _tethers   # language shift 3: "a boat tied to a dock with a rope" (rope line)
+    _tethers(cv, ctx, insts, trace)
     trace.append("compose: drew %d objects far-to-near" % len(insts))
     cv.light_dx, cv.time, cv.place = ctx.L.d[0], ctx.time, ctx.place
     cv.organic_ids = ctx.organic_ids   # read by pixelart.finish (rim pixels, bloom)
