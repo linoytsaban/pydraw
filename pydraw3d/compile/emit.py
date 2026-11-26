@@ -92,6 +92,8 @@ def emit_function(name, out):
             e = ("pd_sign(%s)" if n.dt == "f" else "pd_isign(%s)") % a[0]
         elif op == "isfinite":
             e = "pd_isfinite(%s)" % a[0]
+        elif op == "sim":   # night wave: a simulation field (runtime.c pd_sim); the key becomes a slot number per scene
+            e = "pd_sim(%s, %s, %s, %s)" % (n.val, a[0], a[1], a[2])
         elif op == "isnan":
             e = "(%s != %s)" % (a[0], a[0])
         else:

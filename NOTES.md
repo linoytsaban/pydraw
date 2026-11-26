@@ -355,3 +355,31 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   thing's wall-hung flag is cleared and a defaulted room becomes a field.
 - character2d: a held mug sits at the chest unless the action is drink (at the mouth it hid the bear's face);
   capes flare wider behind the body and show a collar + clasp in front.
+## night wave (render3d) round 1: 3D speed (compiler on by default, sim fields in C, hybrid scenes)
+- profile (cProfile + bench/speed3d.py per-stage wall time): the ivy-sign prompt spent ~60% inside the numpy sim
+  instance fields (k-d tree queries + 8/32-candidate ivy leaf evaluations); the C scene compiler (byte-identical,
+  wave 12) was OFF by default and any sim object sent the whole scene back to numpy.
+- changes (each with a knob in PYDRAW3D_EXP):
+  - compile=1 is the default now (compile=0 = pure numpy). gcc missing / failing -> quiet numpy fallback
+    (get() catches any exception). Non-sim prompts render BYTE-IDENTICAL (checked on 9 of the 12 bench prompts).
+  - sim fields in C (simc=0 off): spheres / tapered tubes / triangle shells / instance copies carry their elements
+    (fn._sim); traced, a field is one node sim(slot, x, y, z); runtime.c pd_sim evaluates it over a uniform grid
+    whose cells list every element within M of the cell: exact below M, beyond that a continuous lower bound
+    (trilinear blend of corner bounds minus the blended corner distances). Grid padded by ~1/3 of the field size
+    (a thin pad gave a box-shaped AO / shadow halo on the table around spilled apples). Copies placed by an instance
+    field get their own compiled part functions. Verify for sim parts: numpy (always a lower bound) must not exceed
+    C where C is exact; the grid itself was checked against brute force (0 mismatches below M on web + ivy).
+  - hybrid=1: a scene with an untraceable object compiles everything else (terrain, trees, other objects) and
+    evaluates only that object in numpy (before: the whole scene went back to numpy).
+  - tightr=1: instance copy radius from a fine grid (provable enclosing radius) instead of the coarse +.25 slack:
+    ivy leaves' rmax .136 -> .077, ambiguous 4k retries 59% -> 0.7% of points (numpy path: ivy 78 -> 37 s).
+  - glass scenes: both shadow passes of glass_shadow use the compiled soft shadow (identical output).
+- bench (bench/speed3d.py --ab <unpacked d9e8909>, 12 varied prompts, interleaved before/after, light box load):
+  sum 163.3 -> 69.3 s; ivy sign 25.1 -> 7.3, web 39.5 -> 10.4, castle 21.2 -> 6.5, wizard 11.7 -> 3.9, fox 10.6 -> 6.3.
+  What remains is mostly numpy shading / textures / natural camera post / parse+layout (setup 0.2-2.6 s).
+- visible changes (sim scenes only): ivy leaves lose a false AO/shadow darkening (the loose bound used to read as
+  occlusion) -> brighter, individual leaves readable; web threads / frost / apples: small contact-shading changes;
+  pancake stack: numpy contour-band artefacts gone (C exact). Sheets: out/night/render3d/ab_r1 (before/after dirs),
+  out/night/render3d/sim_np_vs_c3.png (numpy sim fields | C | 4x diff), t1_ivy_zoom.png.
+- still numpy (hybrid): cloth (sheet_mls k-nearest blend), coral brain dome (table lookup), melting candle (a
+  batch mean inside the SDF), reef / drape / flag stay 15-55 s.

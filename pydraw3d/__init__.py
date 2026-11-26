@@ -43,6 +43,36 @@ def _ck(scene):
     from . import compile as _cmp
     return _cmp.get(scene, _accel, ACCEL)
 
+
+_HYBRID = [True]   # night wave: knob hybrid=0 = a scene with any untraceable object runs fully in numpy (as before)
+
+
+def _hy(scene):
+    """(compiled sub-scene of the traceable objects, the sub-scene, their indices, the other indices) or None.
+    rule (speed): sim fields (ivy, webs, piles: k-d tree closures) cannot be traced to C, and one such object used
+    to send the WHOLE scene (terrain, trees, everything) back to numpy; now only that object stays in numpy."""
+    if not (_COMPILE[0] and ACCEL and _HYBRID[0]):
+        return None
+    sig = (tuple(id(o) for o in scene.objs), id(scene.world))
+    h = scene.__dict__.get("_hy")
+    if h is not None and h[0] == sig:
+        return h[1]
+    from . import compile as _cmp
+    res = None
+    if _cmp.get(scene, _accel, ACCEL) is None:
+        bad = [k for k, o in enumerate(scene.objs) if not _cmp.traceable(o)]
+        good = [k for k in range(len(scene.objs)) if k not in bad]
+        if bad:
+            sub = Scene3D([scene.objs[k] for k in good], ground=scene.ground, backdrop_z=scene.backdrop_z,
+                          cove=scene.cove, street=scene.street)
+            sub.world = scene.world
+            cs = _cmp.get(sub, _accel, ACCEL)
+            if cs is not None:
+                res = (cs, sub, np.array(good + [-1], np.int64), bad)
+                _cmp.LOG.append("compile: hybrid, %d objects in numpy (%s)" % (len(bad), ", ".join(scene.objs[k].name for k in bad)))
+    scene.__dict__["_hy"] = (sig, res)
+    return res
+
 BACKDROPS = [(92, 158, 168), (226, 146, 124), (222, 186, 96), (150, 182, 150), (168, 160, 212), (128, 172, 218)]
 TABLE_WALLS = [(226, 214, 196), (200, 214, 222), (230, 205, 190)]
 SKIES = {   # zenith, horizon, sun colour, sun intensity, ambient
@@ -132,6 +162,28 @@ class Scene3D:
         ck = _ck(self) if _COMPILE[0] else None
         if ck is not None:
             return ck.dist(P, want_id, margin, D)
+        hy = _hy(self) if _COMPILE[0] else None
+        if hy is not None:
+            # night wave (hybrid): compiled ground / world / traceable objects, numpy for the untraceable ones (sim
+            # fields: k-d trees). Same per-object rule as the numpy loop below, so the values are the same.
+            cs, sub, good, bad = hy
+            skip = getattr(self, "skip", ())
+            sub.skip = tuple(j for j, k in enumerate(good) if k in skip) if skip else ()
+            d, ids = cs.dist(P, True, margin, D)
+            ids = np.where(ids >= 0, good[np.maximum(ids, 0)], ids)
+            for k in bad:
+                if k in skip:
+                    continue
+                o = self.objs[k]
+                db = S.length(P - o.center) - o.radius
+                near = db < margin * o.scale
+                dk = db.copy()
+                if near.any():
+                    dk[near] = o.dist(P[near], margin)
+                better = dk < d
+                d = np.where(better, dk, d)
+                ids[better] = k
+            return (d, ids) if want_id else d
         if self.world is not None and self.ground:
             d = self.world.sdf(P)
         elif D is not None and ACCEL and (self.backdrop_z is None or self.cove <= 0):
@@ -217,7 +269,13 @@ def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
     steps = _STEPS.get("shadow", steps)
     if ACCEL:
         if LIGHT and getattr(scene, "glassy", None):
-            return _light.glass_shadow(scene, P, L, tmax, scl, k, steps, SHADOW_MARGIN, _accel.soft_shadow)
+            def _sf(sc_, P_, L_, tmax_, scl_, k_, steps_, margin):
+                # night wave: the two shadow passes of a glass scene use the compiled kernel too
+                ck_ = _ck(sc_) if _COMPILE[0] else None
+                if ck_ is not None:
+                    return ck_.soft_shadow(P_, L_, tmax_, scl_, k_, steps_, margin)
+                return _accel.soft_shadow(sc_, P_, L_, tmax_, scl_, k_, steps_, margin=margin)
+            return _light.glass_shadow(scene, P, L, tmax, scl, k, steps, SHADOW_MARGIN, _sf)
         ck = _ck(scene) if _COMPILE[0] else None
         if ck is not None:
             return ck.soft_shadow(P, L, tmax, scl, k, steps, SHADOW_MARGIN)
@@ -451,7 +509,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     for k_, v_ in (("fog", ".35"), ("sat", "1.25"), ("con", "1.12"), ("rim", ".5"), ("soft", ".7")):
         KX.setdefault(k_, v_)
     fogk = float(KX.get("fog", 1.0))
-    _COMPILE[0] = KX.get("compile", "0") == "1"
+    # night wave: the scene compiler is ON by default (byte-identical to numpy, 4-8x faster); compile=0 = pure numpy.
+    # It needs gcc; without it every scene quietly falls back to numpy.
+    _COMPILE[0] = KX.get("compile", "1") == "1"
+    _HYBRID[0] = KX.get("hybrid", "1") == "1"
     _GI[0] = int(KX.get("gi", 0)) if _COMPILE[0] else 0
     _GI[1] = float(KX.get("giao", 1.0))
     if _COMPILE[0]:

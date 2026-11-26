@@ -8,6 +8,7 @@ rule (marching safety): for points far from every element, the k-th candidate's 
 element extent is a lower bound of the true distance, so taking min(exact over candidates, that bound) never
 over-estimates -> rays never step through a sim surface.
 """
+import os as _os
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -35,9 +36,12 @@ def spheres(C, R, k=8):
         return (d - R[i]).min(1), d[:, -1] - rmax
 
     def fn(p):
+        if _traced(p):
+            return _sim_node(fn, p)
         if len(p) == 0:
             return np.zeros(0)
         return safe_min(ev, p, k, len(C), rmax, tree)
+    _sim_attach(fn, "sphere", lambda: (np.concatenate([C, R[:, None]], 1), C, R))
     return fn
 
 
@@ -76,6 +80,99 @@ def safe_min(ev, p, k, n, rmax, tree=None):
             o2 = np.where(a2, o2, np.minimum(o2, np.maximum(b2, 0)))
         out[amb] = o2
     return np.where(amb, out, np.minimum(out, np.maximum(bound, 0)))
+
+
+# ---------------------------------------------------------------- compiled sim fields (night wave)
+# The scene compiler (pydraw3d/compile) cannot trace a k-d tree. Each field below carries its elements instead
+# (fn._sim); traced, the field becomes ONE node `sim(slot, x, y, z)` and the C runtime evaluates it over a uniform grid
+# (runtime.c pd_sim: exact where < M, a lower bound beyond). Knob: PYDRAW3D_EXP=...,simc=0 keeps sim fields in numpy.
+SIMC = ["simc=0" not in _os.environ.get("PYDRAW3D_EXP", "")]
+_SIMREG = {}
+_SIMSEQ = [0]
+
+
+def _traced(p):
+    return type(p).__name__ == "TA" and SIMC[0]
+
+
+def _sim_node(fn, p):
+    from ..compile import tracer as T
+    c = p.c
+    if c.shape != (3,):
+        raise T.TraceError("sim field called with tail %s" % (c.shape,))
+    _SIMREG[fn._simkey] = fn
+    n = T.G.mk("sim", tuple(T._tof(c[j]) for j in range(3)), fn._simkey, "f")
+    a = np.empty((), object)
+    a[()] = n
+    return T.TA(a)
+
+
+def _sim_attach(fn, kind, make):
+    _SIMSEQ[0] += 1
+    fn._simkey = "SIMKEY%d" % _SIMSEQ[0]
+    fn._sim = (kind, make)
+
+
+def sim_grid(fn):
+    """-> dict for the C runtime (built once per field): kind, stride, el, box, h, M, nc, start, items, lb, fns
+    rule: cell size ~ half the median element radius (floor: the longest box side / 160, at most ~2M cells); M = h"""
+    g = getattr(fn, "_simgrid", None)
+    if g is not None:
+        return g
+    kind, make = fn._sim
+    r = make()
+    el, ec, er = np.ascontiguousarray(r[0], float), np.asarray(r[1], float), np.asarray(r[2], float)
+    fns = r[3] if len(r) > 3 else []
+    lo0, hi0 = (ec - er[:, None]).min(0), (ec + er[:, None]).max(0)
+    ext = float((hi0 - lo0).max())
+    h = max(.5 * float(np.median(er)), ext / 160, 1e-6)
+    # rule: the grid reaches well beyond the elements (pad ~ a third of the field's size, >= 3 element radii): outside
+    # it the bound is only box distance + pad, too weak for soft shadows and AO on the ground nearby (box-shaped
+    # dark halo around a spilled pile); inside, empty cells carry the nearest-element bound
+    pad = max(h, .35 * ext, 3 * float(er.max()))
+    while np.prod(np.ceil((hi0 - lo0 + 2 * pad) / h) + 1) > 2e6:
+        h *= 1.25
+    M = h
+    lo, hi = lo0 - pad, hi0 + pad
+    nc = np.maximum(np.ceil((hi - lo) / h).astype(np.int64), 1)
+    hd = .5 * h * 3 ** .5
+    # cell lists: element i in every cell whose centre is within er + hd + M of its centre
+    cells, owners = [], []
+    for i in range(len(ec)):
+        rr = er[i] + hd + M
+        a = np.floor((ec[i] - rr - lo) / h).astype(np.int64)
+        b = np.floor((ec[i] + rr - lo) / h).astype(np.int64)
+        a, b = np.maximum(a, 0), np.minimum(b, nc - 1)
+        ax = [np.arange(a[j], b[j] + 1) for j in range(3)]
+        G3 = np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3)
+        cc = lo + (G3 + .5) * h
+        ok = np.linalg.norm(cc - ec[i], axis=1) - er[i] <= hd + M
+        G3 = G3[ok]
+        cells.append((G3[:, 0] * nc[1] + G3[:, 1]) * nc[2] + G3[:, 2])
+        owners.append(np.full(len(G3), i, np.int64))
+    cells = np.concatenate(cells) if cells else np.zeros(0, np.int64)
+    owners = np.concatenate(owners) if owners else np.zeros(0, np.int64)
+    o = np.argsort(cells, kind="stable")
+    items = np.ascontiguousarray(owners[o])
+    ncell = int(np.prod(nc))
+    start = np.zeros(ncell + 1, np.int64)
+    np.cumsum(np.bincount(cells, minlength=ncell), out=start[1:])
+    # lower bound of the distance to every element at the cell CORNERS (runtime.c blends it trilinearly minus the
+    # blended corner distances: a continuous bound, so AO / penumbras far from the elements show no cell blocks)
+    ax = [lo[j] + np.arange(nc[j] + 1) * h for j in range(3)]
+    CC = np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3)
+    kq = min(8, len(ec))
+    dk, ik = cKDTree(ec).query(CC, k=kq)
+    dk, ik = dk.reshape(len(CC), kq), ik.reshape(len(CC), kq)
+    lbk = (dk - er[ik]).min(1)
+    if kq < len(ec):
+        lbk = np.minimum(lbk, dk[:, -1] - float(er.max()))
+    lb = np.ascontiguousarray(lbk)
+    g = dict(kind=kind, stride=el.shape[1], el=el, box=np.concatenate([lo, hi]), h=float(h), M=float(M), pad=float(pad),
+             nc=np.ascontiguousarray(nc), start=start, items=items, lb=lb, fns=fns, avg=len(items) / max(1, ncell),
+             ec=ec, er=er)
+    fn._simgrid = g
+    return g
 
 
 def _seg_dist(p, A, B):
@@ -120,10 +217,13 @@ def tubes(lines, radii, k=6, max_seg=None):
         return (sd - (RA[i] * (1 - h) + RB[i] * h)).min(1), d[:, -1] - ext
 
     def fn(p):
+        if _traced(p):
+            return _sim_node(fn, p)
         if len(p) == 0:
             return np.zeros(0)
         return safe_min(ev, p, k, len(M), ext, tree)
     fn.segments = (A, B, RA, RB)
+    _sim_attach(fn, "tube", lambda: (np.concatenate([A, B, RA[:, None], RB[:, None]], 1), M, half + np.maximum(RA, RB)))
     return fn
 
 
@@ -161,9 +261,12 @@ def sheet(V, F, thick, k=8):
         return (_tri_dist(p, a[i], b[i], c[i]) - th[i]).min(1), d[:, -1] - ext
 
     def fn(p):
+        if _traced(p):
+            return _sim_node(fn, p)
         if len(p) == 0:
             return np.zeros(0)
         return safe_min(ev, p, k, len(F), ext, tree)
+    _sim_attach(fn, "tri", lambda: (np.concatenate([a, b, c, th[:, None]], 1), C, rad + th))
     return fn
 
 
@@ -233,6 +336,30 @@ def grad(fn, p, eps=1e-3):
     return g / (np.linalg.norm(g, axis=1, keepdims=True) + 1e-12)
 
 
+# night wave knob: PYDRAW3D_EXP=...,tightr=0 restores the old loose copy radius (+.25 slack on a 17^3 grid)
+TIGHT = ["tightr=0" not in _os.environ.get("PYDRAW3D_EXP", "")]
+
+
+def _tight_radius(fn, gin, c, n=40):
+    """a provably enclosing radius about c for the surface of fn: sample a fine grid over the coarse grid's box of
+    near points; every surface point lies within half a cell diagonal hd of a grid point whose SDF value is <= hd
+    (SDFs never over-estimate), so max |g - c| over those points + hd encloses the surface.
+    rule (speed): the old radius (coarse grid, .2 + .25 slack) was ~2x the leaf's real extent; with crowded copies
+    (ivy, piles) the k-nearest lower bound d_k - rmax then undercut the exact value almost everywhere and most
+    points paid the 4k retry."""
+    lo, hi = gin.min(0) - .25, gin.max(0) + .25
+    ax = [np.linspace(lo[j], hi[j], n) for j in range(3)]
+    g = np.stack(np.meshgrid(*ax, indexing="ij"), -1).reshape(-1, 3)
+    hd = .5 * float(np.linalg.norm((hi - lo) / (n - 1)))
+    d = fn(g)
+    m = d <= hd * 1.02
+    border = np.zeros((n,) * 3, bool)
+    border[[0, -1], :, :] = border[:, [0, -1], :] = border[:, :, [0, -1]] = True
+    if not m.any() or (m & border.reshape(-1)).any() or not np.isfinite(d).all():
+        return np.inf   # (surface reaches the sampled box: keep the old radius)
+    return float(np.linalg.norm(g[m] - c, axis=1).max()) + hd + 1e-3
+
+
 def instances(fns, Rs, ts, ss, k=4):
     """union of many placed copies (fn_i moved by R_i, t_i, s_i) as ONE field: a k-d tree over the copies' centres
     picks the k nearest copies per point, only those are evaluated exactly.
@@ -254,6 +381,8 @@ def instances(fns, Rs, ts, ss, k=4):
             m = d < .2
             c = g[m].mean(0) if m.any() else np.zeros(3)
             r = np.linalg.norm(g[m] - c, axis=1).max() + .25 if m.any() else 2.3
+            if TIGHT[0] and m.any():
+                r = min(r, _tight_radius(fns[i], g[m], c))
             done[id(fns[i])] = (c, r)
         c, r = done[id(fns[i])]
         # rule: the tree is built over each copy's VISUAL centre (not its model origin at the base), else a point
@@ -285,10 +414,27 @@ def instances(fns, Rs, ts, ss, k=4):
         return out, d[:, -1] - rmax
 
     def fn(p):
+        if _traced(p):
+            return _sim_node(fn, p)
         if len(p) == 0:
             return np.zeros(0)
         # rule: crowded copies (a pile, 900 ivy leaves): retry ambiguous points with 4k candidates, never all
         return safe_min(evalk, p, kk, n, rmax, tree)
+
+    def _inst():
+        ufn = []
+        fid = np.zeros(n)
+        for i in range(n):
+            for j, u in enumerate(ufn):
+                if u is fns[i]:
+                    fid[i] = j
+                    break
+            else:
+                fid[i] = len(ufn)
+                ufn.append(fns[i])
+        el = np.concatenate([fid[:, None], ss[:, None], ts, RT.reshape(n, 9)], 1)
+        return el, cen, rad, ufn
+    _sim_attach(fn, "inst", _inst)
 
     def which(p):
         return _q(tree, p, 1)[1][:, 0]

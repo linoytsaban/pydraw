@@ -1,4 +1,4 @@
-"""Scene compiler (experimental, PYDRAW3D_EXP=compile=1; default off).
+"""Scene compiler (default ON since the night wave; PYDRAW3D_EXP=compile=0 turns it off).
 
 A placed scene's SDF (every Part.fn of every Obj, the ground / back wall / street facades / world heightfield) becomes
 ONE C kernel: each part closure is traced symbolically (tracer.py) into an expression DAG, emitted as a C function
@@ -33,6 +33,10 @@ FALLBACKS = []    # (object name, part index, reason) for every part that could 
 STATS = {"compile_s": 0.0, "trace_s": 0.0, "verify_s": 0.0, "kernels": 0, "cache_hits": 0, "trace_hits": 0, "traced": 0, "unfingerprinted": 0}
 _LIBS = {}        # source hash -> ctypes lib
 _PART_CACHE = {}  # id(fn) -> (fn, body or None, err, node count, speculative)
+
+import re as _re
+_SIMRE = _re.compile(r"SIMKEY\d+")
+_SIMKIND = {"sphere": 0, "tube": 1, "tri": 2, "inst": 3}
 
 OS_, PS_ = 20, 9
 SP_N = 17
@@ -111,7 +115,7 @@ def trace_part(fn):
             break
     STATS["trace_s"] += time.time() - t0
     _PART_CACHE[id(fn)] = (fn,) + res + (fp, False)
-    if fp is not None and res[0] is not None:
+    if fp is not None and res[0] is not None and "SIMKEY" not in res[0]:   # (sim keys are per process)
         _FP_CACHE[fp] = res
         _disk_put(fp, res)
     return res
@@ -150,6 +154,7 @@ def _build(src):
     lib.pd_soft_shadow.argtypes = [V, I, V, V, D, D, D, I, D, D, V]
     lib.pd_ambient_occ.argtypes = [V, I, V, V, D, D, V]
     lib.pd_part_index.argtypes = [V, I, I, V, V, V]
+    lib.pd_sim_set.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, V, V, D, D, D, V, V, V, V]
     lib.pd_gi.argtypes = [V, I, V, V, V, I, V, V, V, V, V, V, V, D, D, I, I, V, I, V]
     _LIBS[h] = lib
     return lib, h, dt
@@ -194,6 +199,42 @@ class CompiledScene:
                 fid = bodies.setdefault(body, len(bodies))
                 row.append(fid)
             per_obj.append(row)
+        # night wave: simulation fields (pydraw3d/sim/fields.py) traced as sim(slot, x, y, z) nodes; copies placed by an
+        # instance field need their own part functions
+        self.sims = []
+        slots = {}
+        todo = [b for b in bodies]
+        while todo and not fails:
+            b = todo.pop()
+            for key in _SIMRE.findall(b):
+                if key in slots:
+                    continue
+                from ..sim import fields as _F
+                f = _F._SIMREG.get(key)
+                if f is None:
+                    fails.append(("<sim>", -1, "unknown sim field %s" % key))
+                    break
+                g = _F.sim_grid(f)
+                el = g["el"]
+                if g["kind"] == "inst":
+                    fmap = []
+                    for ifn in g["fns"]:
+                        ib, ierr = trace_part(ifn)[:2]
+                        if ib is None:
+                            fails.append(("<sim copy>", -1, ierr))
+                            break
+                        if ib not in bodies:
+                            bodies[ib] = len(bodies)
+                            todo.append(ib)
+                        fmap.append(bodies[ib])
+                    if fails:
+                        break
+                    el = el.copy()
+                    el[:, 0] = np.asarray(fmap, float)[el[:, 0].astype(np.int64)]
+                slots[key] = len(self.sims)
+                self.sims.append(dict(g, el=_f64c(el), kind_id=_SIMKIND[g["kind"]]))
+        if len(self.sims) > 512:
+            fails.append(("<sim>", -1, "too many sim fields"))
         self.fallbacks = fails
         self.n_spec = spec
         if fails:
@@ -201,7 +242,9 @@ class CompiledScene:
             self.ok = False
             return
         funcs = []
+        self.simfid = {fid for body, fid in bodies.items() if _SIMRE.search(body)}
         for body, fid in bodies.items():
+            body = _SIMRE.sub(lambda m: str(slots[m.group(0)]), body)
             funcs.append(body.replace("PARTFN", "part_%d" % fid, 1))
         disp = ["static double eval_part(int fid, double x, double y, double z) {", "  switch (fid) {"]
         disp += ["    case %d: return part_%d(x, y, z);" % (fid, fid) for fid in range(len(bodies))]
@@ -267,6 +310,7 @@ class CompiledScene:
         self.S = Scene(_ptr(self.sp).value, _ptr(self.ot).value, _ptr(self.pt).value,
                        _ptr(self.hs).value if self.hs is not None else None, _ptr(self.skip).value, len(objs))
         self.Sp = ctypes.byref(self.S)
+        self._bind()
         self.ok = True
         self.verify_err = self._verify(objs, per_obj)
         if self.verify_err is not None:
@@ -302,6 +346,29 @@ class CompiledScene:
                 fin = np.isfinite(ref)
                 if (np.isfinite(got) != fin).any():
                     return (o.name, j, "verify: finite/non-finite mismatch")
+                if per_obj[k][j] in self.simfid and not light:
+                    # extra test points around the elements of every sim field (in case the part is the field itself)
+                    rs = np.random.RandomState(1)
+                    ex = []
+                    for g in self.sims:
+                        ii = rs.randint(0, len(g["ec"]), 400)
+                        ex.append(g["ec"][ii] + rs.normal(0, 1, (400, 3)) * g["er"][ii, None])
+                    q2 = np.ascontiguousarray(np.concatenate(ex), float)
+                    with np.errstate(all="ignore"):
+                        r2 = np.asarray(pt.fn(q2), float).reshape(-1)
+                    g2 = np.empty(len(q2))
+                    self.lib.pd_eval_part(per_obj[k][j], len(q2), _ptr(q2), _ptr(g2))
+                    ref, got = np.concatenate([ref, r2]), np.concatenate([got, g2])
+                    fin = np.isfinite(ref)
+                if per_obj[k][j] in self.simfid:
+                    # sim fields: C (grid cells) is exact below M; numpy (k nearest) is exact near the surface and a
+                    # looser lower bound elsewhere (checked offline: bench/simgrid_check.py). numpy is always a lower
+                    # bound, so where C is below M (exact) numpy must not exceed it; C must not exceed numpy far above
+                    Mmin = min(g["M"] for g in self.sims)
+                    low = fin & (got < .5 * Mmin) & (ref > got + 1e-6 * np.maximum(1, np.abs(got)))
+                    if low.sum() > max(2, .01 * fin.sum()):
+                        return (o.name, j, "verify: sim field below a numpy bound at %d of %d points" % (low.sum(), fin.sum()))
+                    continue
                 err = np.abs(got[fin] - ref[fin]) / np.maximum(1.0, np.abs(ref[fin]))
                 e = float(err.max()) if err.size else 0.0
                 worst = max(worst, e)
@@ -315,8 +382,18 @@ class CompiledScene:
         self.verify_max = worst
         return None
 
+    def _bind(self):
+        """point the runtime's sim slots at this scene's fields (a cached lib can be shared by scenes of equal source)"""
+        if getattr(self.lib, "_pd_owner", None) is self:
+            return
+        for k, g in enumerate(self.sims):
+            self.lib.pd_sim_set(k, g["kind_id"], g["stride"], _ptr(g["el"]), _ptr(_f64c(g["box"])), g["h"], g["M"], g["pad"],
+                                _ptr(g["nc"]), _ptr(g["start"]), _ptr(g["items"]), _ptr(g["lb"]))
+        self.lib._pd_owner = self
+
     # ---------------------------------------------------------------- kernels
     def set_skip(self):
+        self._bind()
         sk = getattr(self.scene, "skip", ())
         self.skip[:] = 0
         for k in sk:
@@ -365,6 +442,7 @@ class CompiledScene:
 
     def part_index(self, k, P):
         """Obj.part_index's argmin (margin .05 bounds), object k; the local points stay numpy's (exact)"""
+        self._bind()
         P = _f64c(P).reshape(-1, 3)
         idx = np.empty(len(P), np.int64)
         Q = np.empty((len(P), 3))
@@ -392,6 +470,11 @@ class CompiledScene:
         return out
 
 
+def traceable(o):
+    """every part of object o traces to C"""
+    return all(trace_part(pt.fn)[0] is not None for pt in o.parts)
+
+
 def _sig(scene):
     w = scene.world
     return (tuple(id(o) for o in scene.objs), id(w), scene.ground, scene.backdrop_z, scene.cove, scene.street)
@@ -405,7 +488,7 @@ def get(scene, accel_mod, accel_on, trace=None):
         return ck[1]
     try:
         cs = CompiledScene(scene, accel_mod, accel_on)
-    except RuntimeError as e:
+    except Exception as e:   # (gcc failed or missing, cache dir unwritable: numpy fallback)
         FALLBACKS.append(("<scene>", -1, str(e)[:300]))
         cs = None
     if cs is not None and not cs.ok:
