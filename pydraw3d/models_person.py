@@ -11,7 +11,13 @@ crying, shouting, scared) and closed eyes when asleep.
 Model frame: standing height 1, faces -z (the camera), base y=0 (the seat when sitting on something).
 Anchors (pydraw3d.pose.Model): hand, hands, hand_top, seat, head. Pure numpy SDFs, no learned anything."""
 import math
+import os
 import numpy as np
+
+
+def _night_on(name):
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
 from .models import model, Part, V, darker
 from . import sdf as S
 from .models_animals import rcone, chain
@@ -55,6 +61,8 @@ ARM = {
     "fiddle_neck": ((.3, .8, -.26), (1, -1, .2)),
     "bow": ((-.02, .74, -.2), (1, -.6, .4)),
     "hips": ((.19, .55, .02), (1, .3, .3)),
+    "hug": ((.06, .76, -.34), (1, -.6, .3)),      # night: both arms forward at chest height, round the partner
+    "give": ((.1, .68, -.36), (1, -1, .4)),       # night: the near hand held out to the partner
 }
 LEG = {
     "stand": ((.07, .045, -.01), (0, .2, -1)),
@@ -181,6 +189,29 @@ def m_person(col, inst=None):
     bald = "bald" in words or (old and not female and k % 2 == 0 and not e.get("hair"))
     top, sleeves, bottom, bkind, full = _outfit(e, inst, col, k)
     shoes = (40, 34, 32) if full not in ("dress",) else darker(top, .6)
+    if _night_on("roles3d") and not attrs.get("outfit"):
+        # rule (night, roles3d): a role word dresses the 3D person in the pixel renderer's role colours (a knight
+        # was a blue t-shirt and jeans, a firefighter the same - critic C7 / R12)
+        try:
+            from pydraw.concepts.people import _role_age, ROLES
+            role = _role_age(word)[1] or attrs.get("role")
+            R_ = ROLES.get(role) if role else None
+        except Exception:
+            R_ = None
+        if R_:
+            if R_.get("top") is not None and not col:
+                top = tuple(R_["top"])
+            if R_.get("bottom") is not None:
+                bottom = tuple(R_["bottom"])
+            elif R_.get("dress"):
+                bottom = top
+            if R_.get("shoes") is not None:
+                shoes = tuple(R_["shoes"])
+            if R_.get("sleeves"):
+                sleeves = "long"
+            if R_.get("dress") in ("robe", "gown"):
+                bkind = "robe" if R_["dress"] == "robe" else "dress"
+                bottom = top
     # wave 12: worn things, chibi proportions, and anthropomorphic animals dressed on this skeleton
     look = getattr(inst, "char_look", None)
     wear = list(attrs.get("wear") or [])
@@ -237,6 +268,18 @@ def m_person(col, inst=None):
         ra = HAND_ACTIONS[act][0]
         if HAND_ACTIONS[act][1]:
             la = HAND_ACTIONS[act][1]
+    prop = attrs.get("prop") if _night_on("props") else None
+    if prop and not holding:
+        # night: the activity's tool in 3D too (pixel draws it as a hand item)
+        ra = {"rod": "hold", "lasso": "up", "bubbles": "mouth", "pillow": "up", "letter": "hold", "ladle": "hold",
+              "knitting": "hands"}.get(prop, ra)
+        if prop == "knitting":
+            la = "hands"
+    inter = (attrs.get("inter") or {}) if _night_on("inter") else {}
+    if inter.get("kind") == "hug":
+        ra, la = "hug", "hug"   # rule (night): a hug in 3D = both arms forward round the partner (they face each other)
+    elif inter.get("kind") == "give" and not (holding and holding in TWO_HANDED):
+        ra = "give"
     if name in ("ride", "cycle") and not holding and act not in HAND_ACTIONS:
         ra, la = "reins", "reins"
     if name == "lie":
@@ -418,6 +461,21 @@ def m_person(col, inst=None):
         parts.append(Part(vee, (240, 240, 236), spec=.2, rough=.5))
         parts.append(Part(lambda p: S.capsule(Tt.inv_pts(p), (0, sv(.755), -.072), (0, sv(.64), -.075), .011), (150, 30, 40), spec=.3, rough=.5))
     parts.append(Part(U(skin_fns), skin, k=.015, spec=.25, rough=.45))
+    bw_ = next((w for w in wear if w.get("item") == "boots"), None)
+    if bw_ is not None and _night_on("outfit2"):
+        # rule (night, outfit2): worn boots = the shoes in the boot colour plus a shaft up the lower shin
+        from pydraw.character2d import _boot_default
+        shoes = tuple(bw_["color"]) if bw_.get("color") else _boot_default(tuple(look["fur"]) if look else top)
+
+        def boots_fn(p):
+            d = None
+            for s_ in (-1, 1):
+                kn, an = np.asarray(legs[s_][1], float), np.asarray(legs[s_][2], float)
+                top_ = an + (kn - an) * .5
+                q = seg(p, top_, an, .05 * LT, .046 * LT)
+                d = q if d is None else np.minimum(d, q)
+            return d
+        parts.append(Part(boots_fn, shoes, k=.01, spec=.45, rough=.4))
     parts.append(Part(shoes_fn, shoes, k=.01, spec=.5, rough=.35))
     # belt line between top and trousers (not on dresses)
     if bkind in ("pants", "jeans", "shorts") and full in (None, "outfit", "uniform", "overalls"):
@@ -457,6 +515,8 @@ def m_person(col, inst=None):
             return float(zs[ins[0]] if front else zs[ins[-1]]) if len(ins) else (-.07 if front else .07)
         B = dict(neck=np.array([0, sv(.79), _surf(sv(.74))]), neck_r=.035 if not look else .05, chest_z=_surf(sv(.66)),
                  back_z=_surf(sv(.66), False), sh_y=shy, sw=sw, hip_y=hipy, ground=-dy, torso=torso_l, skirt_z=_surf(hipy + .02) - .02)
+        if look:
+            B["fur"] = tuple(look["fur"])   # night: a cape with no colour picks a colour that is not the fur's
         bw_ = body_wear(wear, B, -1 if getattr(inst, "facing", None) == "left" else 1)
         for pt in bw_:
             pt.fn = posed(pt.fn, Tt)
@@ -488,8 +548,40 @@ def m_person(col, inst=None):
     if ra in ("guitar_body", "drum", "flute"):
         anchors["held"] = anchors["hand"]
     anchors["seat"] = np.array([0, hipy - .055, 0])
+    if prop and not holding:
+        hnd = np.asarray(anchors["hand"], float)
+        if prop == "rod":
+            tip = hnd + np.array([0, .5, -.55])
+            parts.append(Part(lambda p, a=hnd, b=tip: S.capsule(p, a, b, .007), (110, 80, 55), spec=.3, rough=.5))
+            low = np.array([tip[0], .02, tip[2] - .05])
+            parts.append(Part(lambda p, a=tip, b=low: S.capsule(p, a, b, .0025), (235, 235, 235), spec=.2, rough=.6))
+            parts.append(Part(lambda p, c=low + np.array([0, .03, 0]): S.sphere(p, c, .018), (220, 50, 50), spec=.5, rough=.3))
+        elif prop == "lasso":
+            loop = np.array([hnd[0], max(hnd[1] + .14, 1.1), hnd[2]])
+            parts.append(Part(lambda p, c=loop: S.torus(p, c, .15, .008), (200, 170, 110), spec=.2, rough=.7))
+            parts.append(Part(lambda p, a=hnd, b=loop + np.array([.15, 0, 0]): S.capsule(p, a, b, .006), (200, 170, 110), spec=.2, rough=.7))
+        elif prop == "bubbles":
+            for j, (dx, dy_, dz, r_) in enumerate(((.12, .1, -.15, .04), (.22, .2, -.2, .03), (.05, .28, -.25, .05), (.3, .32, -.1, .035))):
+                c_ = hnd + np.array([dx, dy_, dz])
+                parts.append(Part(lambda p, c=c_, r=r_: S.sphere(p, c, r), (190, 225, 250), spec=.95, rough=.05))
+        elif prop == "pillow":
+            c_ = hnd + np.array([0, .07, 0])
+            parts.append(Part(lambda p, c=c_: S.rbox(p, c, (.11, .06, .04), .035), (246, 244, 240), spec=.1, rough=.9))
+        elif prop == "letter":
+            c_ = hnd + np.array([0, .04, -.02])
+            parts.append(Part(lambda p, c=c_: S.rbox(p, c, (.05, .035, .004), .002), (246, 244, 236), spec=.1, rough=.8))
+        elif prop == "ladle":
+            low = hnd + np.array([0, -.3, -.15])
+            parts.append(Part(lambda p, a=hnd, b=low: S.capsule(p, a, b, .008), (150, 105, 60), spec=.2, rough=.6))
+        elif prop == "knitting":
+            parts.append(Part(lambda p, c=np.array([.12, .05, -.22]): S.sphere(p, c, .05), (205, 75, 95), spec=.05, rough=.95))
+            hh = np.asarray(anchors.get("hands", hnd), float)
+            parts.append(Part(lambda p, a=hh + np.array([-.06, .04, 0]), b=hh + np.array([.06, -.03, 0]): S.capsule(p, a, b, .004),
+                              (205, 190, 150), spec=.3, rough=.5))
     Troot = Rigid(t=(0, dy, 0))
     fac = getattr(inst, "facing", None)
+    if inter.get("kind") in ("hug", "give", "dance", "argue", "table") and not yaw:
+        yaw = 60 if inter.get("kind") == "hug" else 40   # night: partners turn to each other (a hug nearly side-on)
     if getattr(inst, "turn_to", None) and not yaw:
         yaw = 38   # rule: people facing each other (talking, sharing, meeting) turn toward one another
     if yaw and fac in ("left", "right") and name != "ride":
