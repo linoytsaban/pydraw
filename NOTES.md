@@ -677,3 +677,13 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - Round 9 failures on a scratch integration (branch critic2-integ, never merged): out/night/critic2/prompts_r9.txt, sheet_r9_integ*.png.
 - bench/critic_crash_sweep.py: style arg (pixel|3d), free-form prompt shapes, 3D at res 128 (plot3d below res 128 gives an all-NaN
   frame on every tree since at least e306063 - that was shift one's "NaN cast"), NaN cast counted as a crash.
+
+## night 2026-11-26: critic shift 2, round 2 (agent critic2)
+- Trial integration 2 (all 6 lane heads at ~01:38; scratch branch critic2-integ): 0/300 pixel + 0/40 3D crashes. Merge recipe for the
+  characters2 x scene conflicts posted on the board (compose sunk-animal condition: both clauses; layout: scene's flatsup block first,
+  then characters2's flat_ block with its guarded shrink line).
+- Round 10 (prompts_r10.txt, storybook-style scenes) and round 11 (prompts_r11.txt, figurative / long / odd prompts). Biggest new family:
+  "in the world" / "on earth" / "on mars" draw planets in space; "stream" / "creek" draw a road; "floating" otters fly; group words
+  (huddled, family of five, two friends around a campfire) still collapse onto one spot.
+- Reviews (fresh held-out sets): pixel2 5bccd9e BETTER (skyramp neutral-to-better), characters2 514eb62 + bc05309 BETTER,
+  render3d 9b77d01 BETTER (small), scene 83dc25d pending.
