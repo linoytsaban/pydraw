@@ -110,6 +110,68 @@ NO_CHAR_POSES = {"running", "swimming", "flying", "sleeping", "lying", "jumping"
 HUG_VERBS = {"hugging", "hugs", "hug", "cuddling", "cuddles", "embracing", "embraces", "snuggling", "snuggles"}
 GIVE_VERBS = {"handing", "hands", "giving", "gives", "passing", "passes", "offering", "offers"}
 DANCE_VERBS = {"dancing", "dances", "dance", "waltzing", "waltzes"}
+MAIL_WORDS = {"mail", "letters", "letter", "post", "parcels", "parcel", "packages", "package", "newspapers"}
+MAIL_ROLES = {"mailman", "postman", "postwoman", "mailwoman", "courier"}
+
+
+def _activity_props(scene, ents, toks, pos, crea, trace):
+    """rule (night, props): an activity verb puts its tool in the hands - knitting = needles + yarn (sitting), stirring
+    a pot = a long ladle into it, delivering mail (or a postman) = a satchel, a cap and a letter held up. People get a
+    hand prop; animals stand up as characters with the satchel / cap and hold the letter."""
+    for i, t in enumerate(toks):
+        kind = None
+        if t in ("knitting", "knits", "knit"):
+            kind = "knitting"
+        elif t in ("stirring", "stirs", "stir"):
+            kind = "ladle"
+        elif t in ("delivering", "delivers", "deliver", "carrying", "bringing") and any(w in MAIL_WORDS for w in toks[i + 1:i + 3]):
+            kind = "mail"
+        elif t in MAIL_ROLES:
+            kind = "mail"
+        if kind is None:
+            continue
+        prv = [k for k in crea if pos[k] is not None and pos[k] <= i]
+        if not prv:
+            continue
+        k = max(prv, key=lambda k: pos[k])
+        e = ents[k]
+        at = e.setdefault("attrs", {})
+        person = e["concept"] == "person"
+        if kind == "knitting":
+            if person:
+                at["prop"] = "knitting"
+                e["pose"] = "sitting"
+                for j, (a_, r_, b_) in enumerate(scene["relations"]):
+                    if a_ == k and r_ in ("in_a", "in") and "chair" in ents[b_]["concept"]:
+                        scene["relations"][j] = (a_, "on", b_)   # "knitting in a rocking chair" sits ON it
+        elif kind == "ladle":
+            if person:
+                at["prop"] = "ladle"
+                pot = next((j for j, e2 in enumerate(ents) if j != k and (e2["concept"] in ("cauldron", "pot", "pan", "bowl", "soup")
+                                                                       or (e2.get("word") or "").split()[-1:] in (["cauldron"], ["pot"]))), None)
+                if pot is not None:
+                    at["stir"] = pot
+                    scene["relations"] = [(a_, r_, b_) for a_, r_, b_ in scene["relations"] if not ({a_, b_} == {k, pot})]
+                    scene["relations"].append((k, "next_to", pot))
+        else:
+            wear = at.setdefault("wear", [])
+            if not any(w["item"] == "satchel" for w in wear):
+                wear.append({"item": "satchel", "style": None, "color": (125, 82, 45)})
+            if not any(w["item"] == "hat" for w in wear):
+                wear.append({"item": "hat", "style": "cap", "color": (40, 70, 150)})
+            if not person:
+                at["anthro"] = True
+            at["prop"] = "letter"
+            for j, e2 in enumerate(ents):
+                if j != k and (e2["concept"] in ("envelope", "letter", "mail") or (e2.get("word") or "").split()[-1:] in
+                               [[w] for w in MAIL_WORDS]) and e2.get("worn_on") is None:
+                    # the letters are the one in the hand and the ones in the satchel (they were giant envelopes on the road)
+                    e2["worn_on"] = k
+                    scene["relations"] = [(a_, r_, b_) for a_, r_, b_ in scene["relations"] if j not in (a_, b_)]
+                    scene["relations"].append((k, "wearing", j))
+        trace.append("characters: %s %s (activity prop)" % (e["concept"], kind))
+
+
 TABLE_GAMES = {"chess": "chessboard", "checkers": "chessboard", "draughts": "chessboard", "backgammon": "chessboard",
                "dominoes": "chessboard"}
 TABLE_DRINKS = {"tea", "coffee"}
@@ -294,6 +356,8 @@ def _hat_style(word, toks, at):
         return "cap"
     if ws and ws[-1] in ("crown", "tiara", "helmet", "beanie", "beret", "sombrero", "fedora", "bowler"):
         return HAT_STYLE.get(ws[-1], ws[-1])
+    if _night_on("party") and any(t in ("party", "birthday", "celebrating", "celebration") for t in toks):
+        return "party"   # rule (night): plain "hats" at a party / birthday are party hats (a hamster got a fedora)
     return "fedora"
 
 
@@ -562,6 +626,22 @@ def apply(scene, trace):
         if why:
             at["anthro"] = True
             trace.append("characters: %s stands like a person (%s)" % (e["concept"], why))
+    # ---- peeking / hiding behind something (night, peek)
+    if _night_on("peek"):
+        for i, t in enumerate(toks):
+            if t not in ("peeking", "peeks", "peek", "peeping", "peeps", "hiding", "hides", "lurking", "lurks", "spying"):
+                continue
+            prv = [k for k in crea if pos[k] is not None and pos[k] < i]
+            if not prv:
+                continue
+            k = max(prv, key=lambda k: pos[k])
+            cov = next((b for a_, r_, b in scene["relations"] if a_ == k and r_ == "behind"), None)
+            if cov is not None:
+                ents[k].setdefault("attrs", {})["peek"] = cov
+                trace.append("characters: %s peeks out from behind %s" % (ents[k]["concept"], ents[cov]["concept"]))
+    # ---- activity props (night, props): knitting, stirring, delivering mail
+    if _night_on("props"):
+        _activity_props(scene, ents, toks, pos, crea, trace)
     # ---- interactions between two creatures (night): hug / dance / hand over / quarrel / a table between them
     if _night_on("inter") and _night_on("table"):
         _table_scene(scene, ents, toks, pos, crea, trace)
@@ -787,6 +867,55 @@ def stage(scene, insts, W, H, trace):
             trace.append("characters: %s flees from %s (both head %s)" % (it.concept, ch.concept, it.facing))
     if _night_on("inter"):
         _stage_pairs(scene, insts, W, H, trace)
+    if _night_on("peek"):
+        for it in insts:
+            cv_ = (getattr(it, "attrs", None) or {}).get("peek")
+            C_ = next((o for o in insts if o.ent == cv_ and hasattr(o, "x")), None) if cv_ is not None else None
+            if C_ is None or not hasattr(it, "x"):
+                continue
+            # rule (night): peeking from behind X = right behind X at its depth (drawn just before it), half the body
+            # showing past its edge; the pair is the subject, framed big (the clown was a speck far behind the tree)
+            it.h *= it.d / max(C_.d, 1e-6)
+            it.w *= it.d / max(C_.d, 1e-6)
+            it.d, it.y = C_.d * 1.01, C_.y - .5
+            it.bound, it.rel = None, None
+            treeish = "tree" in C_.concept or C_.concept in ("pine", "oak", "palm tree")
+            k_ = min(H * .5 / max(it.h, 1e-6), H * (1.15 if treeish else .55) / max(C_.h, 1e-6), 4.0)
+            if k_ > 1:
+                for o in (it, C_):
+                    o.h *= k_
+                    o.w *= k_
+                C_.y = it.y = max(C_.y, H * .9)
+                it.y -= .5
+            if not treeish and C_.h > it.h * 1.6:   # a cover far bigger than the peeker shrinks to ~its size
+                r_ = it.h * 1.2 / C_.h
+                C_.h *= r_
+                C_.w *= r_
+            C_.x = min(max(C_.x, W * .3), W * .7)
+            side = -1 if C_.x > W * .5 else 1   # peek out on the side toward the middle of the frame
+            if treeish:
+                it.x = C_.x + side * (C_.w * .09 + it.w * .05)
+            else:   # a rock / wall / sofa: the head and shoulders show past its edge
+                it.x = C_.x + side * (C_.w * .5 - it.w * .05)
+            it.facing = "right" if side > 0 else "left"   # looking out, away from the cover
+            trace.append("characters: %s peeks from behind %s" % (it.concept, C_.concept))
+    if _night_on("props"):
+        for it in insts:
+            pot = (getattr(it, "attrs", None) or {}).get("stir")
+            P_ = next((o for o in insts if o.ent == pot and hasattr(o, "x")), None) if pot is not None else None
+            if P_ is None or not hasattr(it, "x"):
+                continue
+            # rule (night): stirring = standing right at the pot, turned to it, the ladle in it
+            side = 1 if P_.x >= it.x else -1
+            it.x = P_.x - side * (P_.w * .5 + it.h * .1)
+            it.facing = "right" if side > 0 else "left"
+            P_.y = it.y = max(P_.y, it.y)
+            if P_.h < it.h * .4:
+                k_ = it.h * .42 / P_.h
+                P_.h *= k_
+                P_.w *= k_
+                it.x = P_.x - side * (P_.w * .5 + it.h * .1)
+            trace.append("characters: %s stirs the %s" % (it.concept, P_.concept))
 
 
 def frame(scene, insts, W, H, trace):

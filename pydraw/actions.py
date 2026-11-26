@@ -59,6 +59,11 @@ FACE_VERBS = {"sharing", "share", "shares", "meeting", "meet", "meets", "greetin
 DET = {"a", "an", "the", "two", "three", "four", "some", "one", "his", "her", "its", "their", "little", "big", "small", "young", "old", "cute", "baby"}
 
 
+def _os_env():
+    import os
+    return os.environ.get("PYDRAW_EXP", "")
+
+
 def _toks(text):
     text = re.sub(r'"[^"]*"', " ", text).lower().replace("-", " ").replace("'s", "")
     return re.findall(r"[a-z]+|\d+", text)
@@ -241,6 +246,30 @@ def apply(scene, trace):
             else:
                 rels.append((a, r, b))
         scene["relations"] = rels
+        # rule (night, knob mouth2=0): "a dog by the door with a leash in its mouth" - the thing right before
+        # "in its mouth" is held by the nearest creature before it, even when the parser tied it to something else
+        # (the leash hung 'on' the door)
+        if dict(kv.split("=") for kv in _os_env().split(",") if "=" in kv).get("mouth2", "1") != "0":
+            for i in range(len(toks) - 2):
+                if toks[i] != "in" or toks[i + 1] not in ("its", "his", "her", "their") or toks[i + 2] not in MOUTH_WORDS | HAND_WORDS:
+                    continue
+                th = [k for k in range(len(ents)) if k not in anim and pos[k] is not None and pos[k] < i]
+                if not th:
+                    continue
+                t_ = max(th, key=lambda k: pos[k])
+                if pos[t_] != i - 1:
+                    continue
+                ow = [k for k in anim if pos[k] is not None and pos[k] < pos[t_]]
+                if not ow:
+                    continue
+                o_ = max(ow, key=lambda k: pos[k])
+                had = any(a == o_ and r == "holding" and b == t_ for a, r, b in scene["relations"])
+                scene["relations"] = [(a, r, b) for a, r, b in scene["relations"] if a != t_ and not (b == t_ and r != "holding")]
+                if had:
+                    continue
+                scene["relations"].append((o_, "holding", t_))
+                ents[o_].setdefault("attrs", {}).setdefault("action", "carry")
+                trace.append("actions: %s held in %s's %s" % (ents[t_]["concept"], ents[o_]["concept"], toks[i + 2]))
     # rule: "balancing X on its nose / head" = holding it there
     for k in anim:
         at = ents[k].get("attrs") or {}

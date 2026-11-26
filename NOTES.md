@@ -431,3 +431,18 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   (knight + dragon tea: sword fight + lone cup) and C16 (chess: standing apart, no board).
 - parse regression 612/613. Sheet: out/night/characters/r4/pairs_px.png
 - mixed: "a black cat sitting on a fence" is now the front-facing sitting character (before: a sleek profile cat).
+## night characters round 5: activity props, things in the mouth, peeking, party hats
+- characters._activity_props (knob props=0): knitting (sit; on the chair named: "knitting in a rocking chair" was
+  "in_a" = worn) -> needles + swatch + yarn ball; stirring a pot / cauldron -> ladle into it, staged right at the pot
+  facing it; delivering mail / letters / parcels or a postman / mailman -> satchel (strap + flap bag) + blue cap + a
+  letter held up (animals stand up as characters); named letters / envelopes are absorbed (giant envelopes on the road).
+  people.py: hand items knitting / ladle / letter, satchel, "postman" role words (were unknown: "a postman" drew nothing).
+- actions (knob mouth2=0): the thing right before "in its mouth / beak / paws" is held by the nearest creature before
+  it, even when the parser tied it to something else (C11 leash hung on the door). core.quad reports the MOUTH as the
+  dog's / cat's hand when it holds something (the held thing was drawn at the chest / not at all).
+  Not fixed: layout refuses animal holds over .8 m (a stick in a dog's mouth stands beside it) - layout.py, asked scene.
+- characters (knob peek=0): peeking / hiding / lurking behind X = at X's depth just behind it, half the body past its
+  edge, facing out, toward the middle of the frame; the pair framed big (critic C17: the clown was a speck far behind
+  a tiny tree); a rock / sofa cover shrinks to ~1.2x the peeker.
+- characters._hat_style (knob party=0): plain "hats" at a party / birthday are party hats (C18 hamster wore a fedora).
+- tests: test_parse + test_render 28 passed (on r4). parse regression 612/613. Sheet: out/night/characters/r5/pairs_px.png

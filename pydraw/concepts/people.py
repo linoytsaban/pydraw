@@ -179,6 +179,12 @@ _IRREG = {"men": "man", "women": "woman", "children": "child", "people": "person
           "businessmen": "businessman", "businesswomen": "businesswoman", "gentlemen": "gentleman",
           "babies": "baby", "grannies": "granny", "witches": "witch", "princesses": "princess"}
 # rule: bare "baby" is NOT registered: it is a size word ("baby elephant") and would steal those prompts
+if _night_on("props"):
+    # night: mail carriers are people in a blue uniform (the word used to be unknown: "a postman" drew nothing);
+    # characters._activity_props adds the satchel, cap and letter
+    ROLES["postman"] = dict(top=(70, 110, 180), bottom=(40, 50, 85), sleeves=True, main="top")
+    WORD_ROLE.update({"postman": "postman", "mailman": "postman", "postwoman": "postman", "mailwoman": "postman",
+                      "mail carrier": "postman"})
 ROLE_SYNONYMS = sorted((set(WORD_ROLE) | set(WORD_AGE)) - {"baby"})
 
 
@@ -389,6 +395,34 @@ def _draw_hand_item(cv, L, kind, hx, hy, h, f, y, col):
         cv.poly([(fx - h * .035, fy + h * .03), (fx + h * .035, fy + h * .03), (fx + h * .01, fy - h * .03),
                  (fx - h * .01, fy - h * .03)], (110, 225, 110))
         cv.capsule(fx, fy - h * .03, fx, fy - h * .06, max(.6, h * .01), (200, 225, 230))
+    elif kind == "knitting":
+        # rule (night): knitting = two needles crossing at the hands, a knitted swatch hanging below, a strand of
+        # yarn running down to a ball on the ground
+        yc = col if col and sum(col) < 600 and col != (240, 240, 235) else (200, 70, 90)
+        yc = (205, 75, 95) if sum(yc) < 200 else yc
+        cv.poly([(hx - h * .03, hy + h * .005), (hx + h * .03, hy + h * .005), (hx + h * .026, hy + h * .06), (hx - h * .026, hy + h * .06)],
+                L.shade(yc, 0, 0, .9))
+        for k in range(3):
+            cv.capsule(hx - h * .026, hy + h * (.018 + k * .016), hx + h * .026, hy + h * (.018 + k * .016), max(.4, h * .003), scale(yc, .75))
+        for s_ in (-1, 1):
+            cv.capsule(hx - s_ * h * .045, hy - h * .035, hx + s_ * h * .04, hy + h * .025, max(.45, h * .005), (205, 190, 150))
+        bx_, by_ = hx + f * h * .1, y - h * .025
+        cv.capsule(hx + f * h * .02, hy + h * .05, bx_, by_ - h * .02, max(.4, h * .003), yc)
+        lit_ellipse(cv, L, bx_, by_, h * .028, h * .025, yc)
+        cv.capsule(bx_ - h * .02, by_ - h * .008, bx_ + h * .02, by_ + h * .006, max(.4, h * .003), scale(yc, .7))
+    elif kind == "ladle":
+        # rule (night): stirring = a long wooden spoon / ladle reaching down from the hand into the pot
+        tx, ty = hx + f * h * .1, hy + h * .14
+        cv.capsule(hx - f * h * .02, hy - h * .03, tx, ty, max(.6, h * .009), (150, 105, 60))
+        cv.ellipse(tx, ty, h * .02, h * .012, (125, 85, 50))
+    elif kind == "letter":
+        # rule (night): a letter held up = a white envelope with the flap's V and a red stamp
+        ex, ey = hx + f * h * .02, hy - h * .02
+        cv.poly([(ex - h * .045, ey - h * .03), (ex + h * .045, ey - h * .03), (ex + h * .045, ey + h * .03), (ex - h * .045, ey + h * .03)],
+                (246, 244, 236))
+        cv.capsule(ex - h * .042, ey - h * .027, ex, ey + h * .002, max(.4, h * .004), (180, 175, 165))
+        cv.capsule(ex, ey + h * .002, ex + h * .042, ey - h * .027, max(.4, h * .004), (180, 175, 165))
+        cv.ellipse(ex + f * h * .03, ey - h * .015, h * .009, h * .009, (210, 50, 50))
     elif kind == "briefcase":
         bx, by = hx, hy + h * .05
         cv.capsule(bx - h * .015, hy + h * .01, bx + h * .015, hy + h * .01, max(.5, h * .006), (60, 40, 30))
@@ -927,6 +961,8 @@ def draw_person(cv, ctx, inst):
     if role_name == "princess" and rng.random() < .6 and skin[0] >= 170:
         hair = HAIRS[4]
     hand_item = R.get("hand")
+    if (getattr(inst, "attrs", None) or {}).get("prop") and _night_on("props"):
+        hand_item = inst.attrs["prop"]            # night: what the activity verb puts in the hand (knitting, ladle, letter)
     holding = getattr(inst, "holding", None)      # optional hint from the layout: what the near hand holds
     if holding:
         hand_item = None                          # rule: a held prompt object replaces the role's default prop
@@ -1064,6 +1100,7 @@ def draw_person(cv, ctx, inst):
             cv.capsule(cx0 - cw1, cb - h * .015, cx0 + cw1, cb - h * .015, h * .022, (245, 245, 240))
             for k in range(-2, 3):
                 cv.ellipse(cx0 + k * cw1 * .4, cb - h * .015, max(.5, h * .007), max(.5, h * .009), BLACK)
+    sat = next((w for w in (A.get("wear") or []) if w.get("item") == "satchel"), None) if _night_on("props") else None
     bpc = None
     if R.get("backpack") is not None:
         bpc = R["backpack"] if R["backpack"] is not True else (pcol if pcol and main != "top" else (60, 110, 190))
@@ -1240,6 +1277,12 @@ def draw_person(cv, ctx, inst):
             return f * .3, f * .45
         if front and hand_item == "briefcase":
             return f * .05, f * .05
+        if hand_item == "knitting":
+            return (f * .25, f * 1.95) if front else (f * .15, f * 1.8)   # both hands together in front of the chest
+        if front and hand_item == "letter":
+            return f * .55, f * 2.2
+        if front and hand_item == "ladle":
+            return f * .45, f * 1.25
         # rule: relaxed arms hang slightly away from the body, elbows soft, hands a little forward
         if big:
             return s * .04 - f * .03, s * .0 + f * .16   # close up: arms rest nearer the body
@@ -1407,6 +1450,16 @@ def draw_person(cv, ctx, inst):
         for k in range(3):                         # chef's double-breasted buttons
             for s in (-1, 1):
                 cv.ellipse(tx0 + f * h * .01 + s * h * .025, sh_y + h * (.08 + k * .07), max(.5, h * .007), max(.5, h * .007), (150, 150, 150))
+    if sat is not None:
+        # rule (night): a mail satchel = a strap across the chest from the far shoulder and a flap bag at the near hip
+        sc_ = tuple(sat["color"]) if sat.get("color") else (125, 82, 45)
+        cv.capsule(tx0 - f * sw * .75, sh_y + h * .01, torso_x + f * hw * .95, hip_y - h * .02, max(.6, h * .011), scale(sc_, .8))
+        bx_, by_ = torso_x + f * hw * 1.05, hip_y + h * .02
+        lit_box(cv, L, bx_ - h * .05, by_ - h * .035, bx_ + h * .05, by_ + h * .04, h * .008, sc_, side=f)
+        cv.poly([(bx_ - h * .05, by_ - h * .035), (bx_ + h * .05, by_ - h * .035), (bx_ + h * .05, by_ + h * .005), (bx_ - h * .05, by_ + h * .005)],
+                scale(sc_, .85))
+        cv.poly([(bx_ - h * .03, by_ - h * .045), (bx_ + h * .03, by_ - h * .045), (bx_ + h * .025, by_ - h * .025), (bx_ - h * .025, by_ - h * .025)],
+                (246, 244, 236))
     belt = R.get("belt")
     if belt and pose != "sitting":
         bcol = (200, 40, 40) if belt == "red" else (50, 38, 30)

@@ -725,6 +725,8 @@ def back_items(cv, L, R, wear, U):
                 xa = sx - sw + 2 * sw * t
                 xb = sx - sw * 1.5 - f * U * .18 + (2.9 * sw) * t
                 cv.capsule(xa, sy + U * .05, xb, bot - U * .01, max(.5, U * .006), _dk(c, .62))
+        elif wi["item"] == "satchel":
+            pass   # drawn in front (front_items)
         elif wi["item"] == "backpack":
             c = tuple(wi["color"]) if wi.get("color") else (200, 80, 50)
             bx_ = R.cx - f * R.sh_w * 1.05
@@ -737,7 +739,7 @@ def back_items(cv, L, R, wear, U):
 
 def front_items(cv, L, R, wear, U):
     """backpack straps, neckwear, glasses, headphones, hats, in drawing order"""
-    order = {"backpack": 0, "cape": 0.5, "scarf": 1, "tie": 1, "bowtie": 2, "glasses": 3, "headphones": 4, "hat": 5}
+    order = {"backpack": 0, "cape": 0.5, "satchel": .7, "scarf": 1, "tie": 1, "bowtie": 2, "glasses": 3, "headphones": 4, "hat": 5}
     for wi in sorted(wear, key=lambda w: order.get(w["item"], 9)):
         it = wi["item"]
         R.layer(SUB.get({"backpack": "back", "scarf": "neck", "tie": "neck", "bowtie": "neck", "cape": "neck"}.get(it, it), .45))
@@ -747,6 +749,18 @@ def front_items(cv, L, R, wear, U):
             for s in (-1, 1):
                 x = sx + s * R.sh_w * .55
                 cv.capsule(x, sy, x - s * R.sh_w * .1, sy + R.chest_h * .7, max(.6, U * .012), _dk(c, .8))
+        elif it == "satchel" and getattr(R, "body", None):
+            # rule (night): a satchel = a strap across the chest and a flap bag at the hip, an envelope peeking out
+            c = tuple(wi["color"]) if wi.get("color") else (125, 82, 45)
+            sx, sy = R.shoulders
+            bx, by, bw, bh = R.body
+            hx_, hy_ = bx + R.f * bw * .95, by + bh * .55
+            cv.capsule(sx - R.f * R.sh_w * .85, sy, hx_, hy_ - bh * .2, max(.6, U * .012), _dk(c, .8))
+            cv.poly([(hx_ - bw * .42, hy_ - bh * .32), (hx_ + bw * .42, hy_ - bh * .32), (hx_ + bw * .38, hy_ + bh * .3),
+                     (hx_ - bw * .38, hy_ + bh * .3)], L.shade(c, R.f * .3, 0, .9))
+            cv.poly([(hx_ - bw * .3, hy_ - bh * .42), (hx_ + bw * .3, hy_ - bh * .42), (hx_ + bw * .26, hy_ - bh * .3), (hx_ - bw * .26, hy_ - bh * .3)],
+                    (246, 244, 236))
+            cv.poly([(hx_ - bw * .42, hy_ - bh * .32), (hx_ + bw * .42, hy_ - bh * .32), (hx_ + bw * .4, hy_), (hx_ - bw * .4, hy_)], _dk(c, .85))
         elif it in ("bowtie", "tie", "scarf"):
             neckwear(cv, L, R, it, wi.get("color"))
         elif it == "cape":
@@ -1100,6 +1114,9 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
         kick = -side   # the outer foot kicks out
     if rch is not None and hug is None:
         hands[f] = rch   # rule: handing something over = the near paw reaches out to the meeting point
+    letter = at.get("prop") == "letter" and _on("props")
+    if letter and not holding:
+        hands[f] = (x + f * (sw + U * .1), sh_y - U * .04)
     sleeve = None
     for k_ in ("jacket", "shirt", "robe", "dress"):
         if k_ in gw and not (k_ == "shirt" and (gw[k_].get("style") == "sweater" and False)):
@@ -1193,6 +1210,14 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
         if two or (role == "front") or (dance is not None or (inter_on and act == "dance")):
             arm(-f, True)
     front_items(cv, L, R, [w for w in wear if w["item"] == "hat"], U)
+    if letter and not holding:
+        ex_, ey_ = hands[f]
+        ew_ = U * .07
+        cv.poly([(ex_ - ew_, ey_ - ew_ * 1.2), (ex_ + ew_, ey_ - ew_ * 1.2), (ex_ + ew_, ey_ - ew_ * .05), (ex_ - ew_, ey_ - ew_ * .05)], (246, 244, 236))
+        cv.capsule(ex_ - ew_ * .9, ey_ - ew_ * 1.1, ex_, ey_ - ew_ * .55, max(.4, U * .005), (180, 175, 165))
+        cv.capsule(ex_, ey_ - ew_ * .55, ex_ + ew_ * .9, ey_ - ew_ * 1.1, max(.4, U * .005), (180, 175, 165))
+        cv.ellipse(ex_ + f * ew_ * .6, ey_ - ew_ * .9, max(.6, ew_ * .2), max(.6, ew_ * .2), (210, 50, 50))
+        lit_ellipse(cv, L, ex_, ey_, U * .05, U * .045, _lt(fur, .12))
     if (dance is not None and dance[1] > 0) or (inter_on and act == "dance" and dance is None):
         _note(cv, R.hx - (dance[1] if dance is not None else f) * R.rx * 1.9, R.hy - R.ry * 1.3, R.ry * .5, fur)
     hx_, hy_ = hands[f]

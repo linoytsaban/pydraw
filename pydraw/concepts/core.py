@@ -402,6 +402,10 @@ def quad(cv, ctx, inst, P):
         F.dot(mx + qx * .9 + .01, my + qy * .9 - .025, .016, (235, 195, 60))
     # --- near legs
     legs(0, base, True)
+    if getattr(inst, "holding", None) and _night_on("mouth2"):
+        # rule (night): a dog / cat holds things in its MOUTH - report the mouth as the "hand" so the held thing
+        # (a leash, a bone, a stick) is drawn there instead of floating in front of the chest
+        inst.hand = F.P(hu + hr * .7 + (sn * .7 if sn > .05 else hr * .2), hv - hr * .62)
     if run:
         # rule (night, run2): speed lines streak behind a runner and dust puffs where its feet left the ground
         sl = mix(ctx.sky_col if hasattr(ctx, "sky_col") else (240, 240, 235), WHITE, .5)
