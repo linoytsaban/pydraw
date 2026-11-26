@@ -607,7 +607,9 @@ def apply(scene, trace):
                 oc = ents[b]["concept"]
                 if act == "play" and (oc in INSTRUMENTS or family_of(oc) == "instrument"):
                     why = "plays %s" % oc
-                elif act == "read" and oc in ("book", "newspaper", "map", "magazine", "letter", "notebook") or family_of(oc) in ("book", "sheet"):
+                elif act == "read" and (oc in ("book", "newspaper", "map", "magazine", "letter", "notebook") or family_of(oc) in ("book", "sheet")) \
+                        if _night_on("mouth2") else \
+                        act == "read" and oc in ("book", "newspaper", "map", "magazine", "letter", "notebook") or family_of(oc) in ("book", "sheet"):
                     why = "reads %s" % oc
                 elif verbs & {"holding", "holds", "hold"} and fam != "bird" and (CONCEPTS.get(oc, {}).get("height", 9) < 1.2
                                                                                or oc in ("balloon", "umbrella", "kite", "flag", "sign")):
@@ -1068,10 +1070,12 @@ def _stage_pairs(scene, insts, W, H, trace):
                     # things on the table: centred on it, at most a third of its width (a giant teacup hid the
                     # drinkers)
                     board = o.concept == "chessboard"
-                    k_ = min(1.0, T.w * (.5 if board else .2) / max(o.w, 1e-6), T.h * (.45 if board else .3) / max(o.h, 1e-6))
+                    k_ = min(1.0, T.w * (.5 if board else .2) / max(o.w, 1e-6), T.h * (.22 if board else .3) / max(o.h, 1e-6))
                     o.w *= k_
                     o.h *= k_
                     o.x = T.x + (o.x - tx0) * .4
+                    if o.bound is T and o.rel == "on":   # sit on the (moved / resized) table top
+                        o.y = T.y - T.h * T.info.get("on_top", .97) + o.h * 0
             trace.append("characters: %s and %s seated at the table" % (left.concept, right.concept))
         elif kind == "argue":
             # rule (night): a quarrel = face to face, leaning in, the thing they fight over on the ground between them

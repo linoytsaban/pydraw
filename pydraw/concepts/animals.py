@@ -242,11 +242,11 @@ def motion_marks(F, back_u, vs, ground_lift=0.0):
 def start_run(F, inst):
     """rule (night, run2): a running side-view animal is drawn mid-stride, airborne over its shadow; the frame
     shrinks a little so the longer stride fits its box. Returns True when the gallop applies."""
-    if inst.pose != "running" or not _night_on("run2"):
-        return False
+    if inst.pose not in ("running", "jumping") or not _night_on("run2"):
+        return False   # (jumping / leaping / hopping = the same suspended phase, a little higher)
     F.s *= .9
     F.x += F.f * .04 * F.s
-    F.y -= .07 * F.s
+    F.y -= (.07 if inst.pose == "running" else .2) * F.s
     return True
 
 

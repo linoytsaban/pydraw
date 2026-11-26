@@ -312,6 +312,19 @@ def apply(scene, trace):
     import os as _os
     if dict(kv.split("=") for kv in _os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv).get("flee", "1") != "0":
         for i, t in enumerate(toks):
+            if t in ("running", "runs", "racing", "dashing", "sprinting", "chasing") and i + 1 < len(toks) and toks[i + 1] == "after":
+                # "a cheetah running after a gazelle" = the cheetah chases: the gazelle flees from it
+                prv = [k for k in anim if pos[k] is not None and pos[k] < i]
+                nxt = [k for k in anim if pos[k] is not None and pos[k] > i]
+                if prv and nxt:
+                    a, b = max(prv, key=lambda k: pos[k]), min(nxt, key=lambda k: pos[k])
+                    if a != b and (ents[b].get("attrs") or {}).get("flee_from") is None:
+                        ents[a]["pose"] = "running"
+                        ents[a].setdefault("attrs", {}).setdefault("action", "chase")
+                        ents[b]["pose"] = "running"
+                        ents[b].setdefault("attrs", {})["flee_from"] = a
+                        trace.append("actions: %s runs after %s (chase)" % (ents[a]["concept"], ents[b]["concept"]))
+                continue
             if t not in ("running", "runs", "fleeing", "flees", "escaping", "escapes", "racing", "dashing") or i + 1 >= len(toks) \
                     or toks[i + 1] not in ("from", "away"):
                 continue

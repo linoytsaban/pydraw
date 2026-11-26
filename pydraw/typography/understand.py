@@ -228,6 +228,8 @@ def extract(text, trace=None):
         if not words or (words[0].lower() in ("a", "an", "the") and len(words) == 1):
             continue
         trig = m.group(0).lower().split()
+        if trig and trig[-1] == "reading" and re.search(r"\b(?:a|an|the|my|his|her|their|our)\s+$", work[:m.start()], re.I) and _readact():
+            continue   # rule (night): "a reading lamp / reading glasses / a reading nook" - an adjective, not writing
         READABLE = {"book", "books", "newspaper", "newspapers", "magazine", "map", "letter", "comic", "comics", "novel",
                     "poem", "story", "stories", "storybook", "scroll", "manga", "paper", "note"}
         if trig and trig[-1] in ("read", "reads", "reading") and words[0].lower() in ("a", "an", "the", "his", "her", "its",

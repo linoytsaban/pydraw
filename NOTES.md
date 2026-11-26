@@ -460,3 +460,13 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   over = the near hand held out (the cup meets in the middle); partners in any interaction turn to each other.
   Sheet: out/night/characters/r6/sheet_3d_interactions.png
 - parse regression 612/613. Sheet: out/night/characters/r6/pairs_px.png
+## night characters round 7 (critic gc3 / gc4 follow-ups)
+- leopard / cheetah / jaguar gallop (animals3.draw_leopard via animals.start_run/gallop); "X running / racing / chasing
+  after Y" = chase (actions, knob flee=0); jumping / leaping / hopping use the same suspended phase, higher (run2).
+- characters: "a dog with a newspaper in its mouth" stood up as a reading teddy - an operator-precedence bug made
+  ANY held sheet / book family thing an anthro trigger (knob mouth2=0 restores the old expression).
+- table scenes: things on the moved / resized table sit on its top; a chessboard is flat (<= .22 table height) - it
+  floated above the table.
+- typography (readact): "a reading lamp / reading glasses" (reading as an adjective after an article) is not writing.
+- not mine: the seated old lady drawn chalk-white (critic gc4 [0]) is the same on master for "an old lady sitting in
+  a rocking chair": pale skin (255,219,186) + white top + grey hair wash out indoors (pixel palette / lighting).
