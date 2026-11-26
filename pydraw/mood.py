@@ -501,6 +501,21 @@ def _night_hint(scene, text, trace):
     trace.append("mood: a moon / stars in the prompt -> night")
 
 
+def _frozen_hint(scene, text, trace):
+    """rule (night pixel2, frozen): "a frozen lake / pond / river", "skating on a pond" = winter: the water is ice
+    (atmos.ice_over) and the shore is snowy"""
+    from .pixelcraft import on
+    if not on("frozen") or not on("atmos"):
+        return
+    low = text.lower()
+    if re.search(r"\b(frozen|icy|iced[- ]over|ice[- ]covered)\s+(lake|pond|river|sea|bay|harbou?r|canal|stream|waterfall)", low) \
+            or re.search(r"\b(skating|skaters?|ice[- ]skat\w*)\b.*\b(lake|pond|river|canal)\b", low):
+        scene["_frozen"] = True
+        if not scene.get("season"):
+            scene["season"] = "winter"
+        trace.append("mood: frozen water -> ice, winter")
+
+
 BURN_PRE = {"burning", "flaming", "blazing", "smouldering", "smoldering"}
 
 
@@ -640,6 +655,7 @@ def apply(scene, text, trace, renderer="pixel"):
     _candle_hint(scene, text, trace)
     _firefly_hint(scene, text, trace)
     _burn_hint(scene, text, trace)
+    _frozen_hint(scene, text, trace)
     _fog_hint(scene, text, trace, renderer)
     _season_hint(scene, text, trace)
     if renderer == "pixel" and (scene.get("vary") or {}).get("mood", "neutral") in ("warm", "neutral"):

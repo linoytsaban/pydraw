@@ -564,3 +564,8 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   on them (a ring arc showed in the sky where ramped and un-ramped pixels met, "a boat stranded on a sandbar").
 - note: before-renders made between ~01:49 and 02:05 from scratchpad/base used a tree another agent had overwritten
   (master 8c34c7c); held-out pairs s_held.png were re-rendered from a private e306063 copy.
+## night pixel2 round 10: frozen water
+- frozen (mood._frozen_hint + atmos.ice_over + scenes.water): "a frozen / icy lake, pond, river", "skating on a pond"
+  = winter, and the water is ice - three flat pale-blue bands with wavy edges, a snow drift along the shore, long
+  pale skate scratches, dark zigzag cracks, the far hills snowy; no mirror / glitter; skaters stand on the ice
+  instead of the near bank. Sheet g_fz.png.

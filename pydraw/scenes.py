@@ -738,6 +738,8 @@ def water(cv, ctx, scene, rng, trace, insts=()):
     ctx.water_rows = (y0 + 1, H)   # read by atmos (reflections, moon path)
     # rule: things that can't float stand on a near bank, so a dog by a boat isn't wading
     landlubbers = [it for it in insts if it.info.get("setting") not in ("water", "underwater") and it.pose != "flying" and it.rel != "on"]
+    if scene.get("_frozen") and getattr(cv, "ss", 2) == 1:
+        landlubbers = []   # rule (night pixel2, frozen): skaters stand on the ice, not on a bank
     if landlubbers:
         bank = min(it.y for it in landlubbers) - (H - y0) * .1
         bank = max(y0 + (H - y0) * .25, bank)

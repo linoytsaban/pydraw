@@ -1126,6 +1126,59 @@ def rough_sea(scene):
     return scene["place"] in ("water", "sea", "ocean", "beach") and (bool(toks(scene) & ROUGH) or stormy(scene))
 
 
+def ice_over(A, I, cv, ctx, scene, trace, wr, rng):
+    """rule (night pixel2, frozen): frozen water is ice - pale blue-white, lighter far away, with long pale skate
+    scratches, a few dark zigzag cracks, snow drifted along the shore; the far shore's greens turn snowy"""
+    H, W = I.shape
+    ya, yb = int(wr[0]), int(min(H, wr[1]))
+    y0 = ctx.y0
+    u = H / 128.0
+    night = scene["time"] == "night"
+    far, near = (np.array((214, 230, 242.)), np.array((168, 198, 222.))) if not night else (np.array((96, 112, 150.)), np.array((62, 78, 118.)))
+    mid = far * .5 + near * .5
+    for y in range(ya, yb):
+        t = (y - ya) / max(1.0, yb - ya)
+        row = I[y] == 0
+        xs = np.arange(W)
+        wav = (np.sin(xs / W * 7 + 1.3) * 2 + np.sin(xs / W * 17) * 1) * u
+        tt = t + wav / max(1.0, yb - ya)
+        band = np.where(tt < .22, 0, np.where(tt < .55, 1, 2))   # three flat ice tones with wavy edges
+        cols = np.stack([far, mid, near])[band]
+        A[y, row] = cols[row]
+    # a snow drift along the far shore line
+    for x in range(W):
+        for dy in range(int((1.2 + .8 * math.sin(x / W * 11)) * u)):
+            y = ya + dy
+            if y < yb and I[y, x] == 0:
+                A[y, x] = (240, 244, 252) if not night else (130, 140, 178)
+    # skate scratches: long shallow arcs, lighter
+    lt = far * .3 + 255 * .7 if not night else far * 1.35
+    for _ in range(rng.randint(10, 16)):
+        cy = rng.uniform(ya + (yb - ya) * .15, yb - 2)
+        cx, ln = rng.uniform(0, W), rng.uniform(.15, .45) * W * (.5 + (cy - ya) / max(1.0, yb - ya))
+        cur = rng.uniform(-.02, .02)
+        for j in range(int(ln)):
+            x = int(cx - ln / 2 + j)
+            y = int(cy + cur * (j - ln / 2) ** 2 / max(1.0, ln) * 6)
+            if 0 <= x < W and ya <= y < yb and I[y, x] == 0:
+                A[y, x] = lt
+    # cracks
+    dk = near * .62
+    for _ in range(rng.randint(2, 4)):
+        x, y = rng.uniform(0, W), rng.uniform(ya + (yb - ya) * .4, yb)
+        for j in range(int(rng.uniform(8, 20) * u)):
+            x += rng.choice([-1, 1]) * rng.uniform(.5, 1.5)
+            y += rng.uniform(-.4, .4)
+            xi, yi = int(x), int(y)
+            if 0 <= xi < W and ya <= yi < yb and I[yi, xi] == 0:
+                A[yi, xi] = dk
+    # the far shore turns snowy: greens above the waterline become snow
+    sh = (I == 0) & (np.arange(H)[:, None] < ya) & (np.arange(H)[:, None] > y0 - H * .12)
+    g = sh & (A[..., 1] > A[..., 0] + 6) & (A[..., 1] > A[..., 2] - 30) & (A @ np.array([.3, .59, .11]) > 105)   # hills, not the dark treeline
+    A[g] = A[g] * .3 + (np.array((232, 238, 248.)) if not night else np.array((120, 132, 170.))) * .7
+    trace.append("atmos: frozen water - ice, skate marks, cracks, snowy shore")
+
+
 def storm_sea(A, I, cv, ctx, scene, trace, wr, rng):
     """rule (night pixel2, stormsea): a storm at sea is heavy swell, not a mirror: rows of waves in perspective (small
     and dense at the horizon, big near the viewer) in four flat tones - trough, face, lit crest, broken white foam
@@ -1675,6 +1728,9 @@ def pre(cv, ctx, scene, rng, trace):
         moon_keep(A, I, cv, ctx, scene, trace)
     wr = getattr(ctx, "water_rows", None)
     water = None
+    if wr and not indoor and on("frozen") and scene.get("_frozen"):
+        ice_over(A, I, cv, ctx, scene, trace, wr, rng)
+        wr = None   # ice mirrors nothing, no glitter path
     if wr and not indoor and on("stormsea") and rough_sea(scene):
         storm_sea(A, I, cv, ctx, scene, trace, wr, rng)
         wr = None   # a rough sea mirrors nothing and has no glitter path
