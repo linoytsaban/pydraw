@@ -1306,14 +1306,14 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             px = np.array(px)
             gx0, gx1, gy0, gy1 = px[:, 0].min(), px[:, 0].max(), px[:, 1].min(), px[:, 1].max()
             Wn = max((gx1 - gx0) / .6, (gy1 - gy0) / .62, R / 1.6)
-            # keep the horizon in the picture (>= 20% from the top), else a zoom on a low group shows only ground
+            # keep the horizon in the picture (>= 34% from the top: room for sky), else a zoom on a low group shows only ground
             if world is not None or not studio:
-                Wn = max(Wn, (gy1 - y0) / .72)
+                Wn = max(Wn, (gy1 - y0) / .58)
             if Wn < R * .8:
                 wx0 = (gx0 + gx1) / 2 - Wn / 2
                 wy0 = max(gy1 - .84 * Wn, gy0 - .3 * Wn)
                 if world is not None or not studio:
-                    wy0 = min(wy0, y0 - .2 * Wn)
+                    wy0 = min(wy0, y0 - .34 * Wn)
                 zoom = (wx0, wy0, Wn / R)
                 trace.append("3d: group framing - zoom x%.2f on the subjects" % (R / Wn))
 

@@ -83,8 +83,8 @@ def model_for(it, e, entry, trace):
     if ch is not None:
         return ch
     info = CONCEPTS.get(it.concept, {})
-    if entry is None or getattr(entry[0], "family", None) or not info.get("animal"):
-        return entry
+    if entry is None or getattr(entry[0], "family", None) or not info.get("animal") or getattr(entry[0], "own_poses", False):
+        return entry   # (night render3d: a hand model that poses itself - the whale breaching - keeps its model)
     p = pose_of(it)
     carry = (bool(getattr(it, "holding", None)) and it.concept != "person") or getattr(it, "ridden", False)
     if p in (None, "stand", "fly", "perch") and not carry:

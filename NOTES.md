@@ -507,3 +507,13 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   land; sunset: warm sky; snow: white ground, frosted trees, flakes; rain: grey sky, slanted streaks, drops; fog:
   washed out). Before, every room window showed a sunny day (critic2 R25). Small in most frames (the room window is
   small / at the side); a window ENTITY ("a rainy window") is a separate model and is not covered.
+## night wave (render3d) round 7c: the open sea, rocky headlands, a whale
+- opensea biome: "ocean / at sea / open sea / the sea" with nothing in the prompt standing on land (all water / sky /
+  flying concepts) -> open water to the horizon (was a sandy beach between two dunes). A lighthouse by the ocean
+  keeps its beach.
+- rockhead=1: the beach's headlands are rock (they read as sand dunes, critic2 R26).
+- whale: hand model (tapered body chain, pale belly, long flippers, hump, flukes, eye), low in the water when
+  swimming, arched nose-up when jumping / breaching (own_poses: interact.model_for keeps it instead of the flat fish
+  family model). Critic2 R24.
+- gzoom keeps the horizon >= 34% from the top (room for sky; at 20% open-sea frames were all water).
+- sheet: out/night/render3d/sea_ab_sheet.png, beach_ab2_sheet.png

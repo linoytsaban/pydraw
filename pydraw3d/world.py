@@ -287,6 +287,7 @@ BIOMES = {
     "glacier": dict(ground="ice", relief=4, far=560, far0=300, trees=None, snowline=-1e9, crevasses=1),
     "arctic": dict(ground="snow", relief=1, far=220, far0=900, trees=None, snowline=-1e9, water="sea_ice"),
     "beach": dict(ground="sand", relief=0, far=170, far0=600, trees=None, water="sea", headlands=1),
+    "opensea": dict(ground="sand", relief=0, far=170, far0=900, trees=None, water="sea", open=1),
     "lagoon": dict(ground="sand", relief=0, far=100, far0=900, trees=None, water="lagoon"),
     "lake": dict(ground="grass", relief=3, far=300, far0=500, trees=("mixed", .55, 25, 7), water="lake", hero=("birch",)),
     "river": dict(ground="grass", relief=3, far=160, far0=600, trees=("broad", .4, 20, 9), water="river", hero=("willow",)),
@@ -323,8 +324,21 @@ WORLD_WORDS = [
 WINTER = {"forest": "snowforest", "meadow": "snow", "park": "snow", "farm": "snow", "village": "snowvillage", "cornfield": "snow"}
 
 
+OPEN_SEA = ("ocean", "open sea", "at sea", "high seas", "middle of the sea", "middle of the ocean", "the sea")
+
+
 def pick_biome(scene, text):
     b = _pick_biome(scene, text)
+    import re as _re
+    low_ = " " + _re.sub(r"[^a-z ]", " ", text.lower()) + " "
+    if b in ("beach", "lake", None) and any(" %s " % w in low_ for w in OPEN_SEA):
+        # night wave rule (knob opensea via snowbiome switch): "a whale jumping out of the ocean", "a ship at sea":
+        # nothing in the prompt stands on land -> open water to the horizon (was a sandy beach with dunes)
+        from pydraw.registry import CONCEPTS
+        ents = scene.get("entities", [])
+        if ents and all(CONCEPTS.get(e["concept"], {}).get("setting") in ("water", "underwater", "sky")
+                        or CONCEPTS.get(e["concept"], {}).get("flying") for e in ents):
+            return "opensea"
     import re
     low = " " + re.sub(r"[^a-z ]", " ", text.lower()) + " "
     if b in WINTER and (scene.get("place") in ("snow", "arctic") or scene.get("season") == "winter"
@@ -654,7 +668,7 @@ class World:
             H = H * (1 - riv) - 1.5 * riv
         elif water in ("sea", "lagoon", "sea_ice"):
             shore = self.zwm + .5 * np.sin(xm / 9 + sd) + .6 * (fbm2(xm / 25, xm * 0, 3, sd + 14) - .45) + (30 if water == "sea_ice" else 0)
-            if self.floaters:
+            if self.floaters or B.get("open"):
                 shore = np.full_like(xm, -1e3)
             sea = smooth(shore - .2, shore + .4, zm)
             if water == "sea":
@@ -676,6 +690,10 @@ class World:
                 # night wave fix (knob seafix=0): max(H, 0) where there is no headland flattened the whole sea to the
                 # water level -> no water at all, the beach read as a desert. Raise only where a headland stands.
                 H = np.where(hl > 1e-6, np.maximum(H, hl), H) if self.KX.get("seafix", "1") == "1" else np.maximum(H, hl)
+                if self.KX.get("rockhead", "1") == "1":
+                    # night wave rule: the headlands are rock with a grassy top (they read as sand dunes - critic R26),
+                    # the sand stays on the beach
+                    mat = np.where(hl > 3.0, ROCK, mat)
         elif water == "harbour":
             zq = max(self.zwm, self.float_back) + 38 + 4 * fbm2(xm / 40, xm * 0, 2, sd)
             Hw = -4.0
