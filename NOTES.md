@@ -1630,3 +1630,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   into stepped rings and a pink blob behind the cabin chimney - the sticker-halo look critic4 flagged. Left off; a
   value check belongs in the search (move the subject / horizon so it sits against a contrasting band) rather than a
   repaint.
+## wave 13, director lane, round 6: critic5 review of r1+r2 acted on
+- foreground clump: no dark grass on snow or sand (snowy scenes, beach and desert dropped - the foreground must belong
+  to its ground); medium shots 1 seed in 6, never after the camera moved in on a hero (scene["_hero"]); wide shots alternate
+  the corner by seed (behind the subject on odd rolls) - it landed bottom-right every time. QUALITY 48: 1 tile has it now.
+- girl under the oak (critic5 34): the parse loses "under" (tree is its own root) -> a lone creature + one nearby tree
+  is framed on the creature (child words count .64 of the box), crown cropped to at most 1/3 (_frame_under shared).
+- lead room: a big side-view animal's centre of interest is its body (offset <= .12 W + 8 px), not its snout - the fox
+  walking right was pushed so its head sat on the right third with the body behind.
+- sheets: out/wave13_director/q48a_r6.png, q48b_r6.png (L master | R r6), ab17.png (under a tree / fox walking).

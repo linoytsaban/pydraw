@@ -15,8 +15,8 @@ import random as _random
 from .director import on
 
 FG_PLACES = {"field": "meadow", "park": "meadow", "farm": "meadow", "mountains": "meadow", "savanna": "dry",
-             "forest": "wood", "jungle": "wood", "swamp": "reeds", "snow": "snow", "arctic": "snow", "desert": "dry",
-             "beach": "dune", "water": "reeds"}
+             "forest": "wood", "jungle": "wood", "swamp": "reeds", "water": "reeds"}
+# (critic5: no dark grass tuft on snow or sand - the foreground must belong to the ground it grows from)
 MID_PLACES = {"field", "park", "mountains", "savanna", "snow", "desert", "farm"}
 TREEY = {"forest", "jungle", "park"}
 
@@ -184,7 +184,10 @@ def foreground(cv, ctx, scene, insts, trace):
     import zlib
     seed = (scene.get("_director") or {}).get("seed", 0) if isinstance(scene.get("_director"), dict) else 0
     roll = (zlib.crc32(scene.get("text", "").encode()) + seed * 7) % 6
-    if scene.get("shot") != "wide" and roll >= 2:
+    if scene.get("shot") != "wide" and (roll >= 1 or scene.get("_hero")):
+        return   # (critic5: a close / hero shot is already full; medium shots 1 seed in 6)
+    from .atmos import snowy as _snowy
+    if _snowy(scene):
         return
     if scene.get("shot") == "wide" and roll >= 5:
         return
@@ -201,6 +204,8 @@ def foreground(cv, ctx, scene, insts, trace):
     m = sum(it.w * it.h for it in placed) or 1
     cx = sum(it.x * it.w * it.h for it in placed) / m
     open_side = 1 if cx < W / 2 else 0   # 0 = the left edge is the open one
+    if abs(cx - W / 2) < W * .12 or roll % 2:
+        open_side = (roll // 2) % 2 if abs(cx - W / 2) < W * .12 else 1 - open_side   # (critic5: not always the same corner)
     pal = _fg_palette(cv, ctx, scene, kind)
     cv.cur_id = -9
     did = []

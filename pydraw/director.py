@@ -144,7 +144,7 @@ def _interest(it):
     side = 1 if it.facing == "right" else -1
     asp = float(it.info.get("aspect", 1) or 1)
     if asp > 1.05 and it.concept != "person":
-        return it.x + side * it.w * .3, it.y - it.h * .78
+        return it.x + side * min(it.w * .3, it.w * .12 + 8), it.y - it.h * .78   # (a big side view: the body leads, not the snout)
     return it.x, it.y - it.h * .85
 
 
@@ -320,6 +320,30 @@ def pre(scene, trace):
         trace.append("director: tabletop skipped (%s)" % str(ex)[:60])
 
 
+def _treey(it):
+    return it.info.get("row") == "back" and any(w in it.concept for w in ("tree", "pine", "palm", "oak", "willow", "birch", "maple", "bush", "cactus"))
+
+
+CHILD_WORDS = {"child", "kid", "boy", "girl", "children", "kids", "boys", "girls", "toddler", "schoolgirl", "schoolboy"}
+
+
+def _frame_under(subj, tree, g, H, trace):
+    """a creature under / by a tree (a girl reading under an oak): the camera frames the creature at ~half the frame
+    height; the crown may leave the top of the frame but ~2/3 of it stays (a bare trunk is not a tree)"""
+    vis = subj.h * (.64 if subj.concept == "person" and getattr(subj, "word", "") in CHILD_WORDS else 1.0)
+    if vis >= H * .42 or not on("herounder"):
+        return
+    gy1 = max(it.y for it in g)
+    k = min(H * .5 / vis, 2.0)
+    crown_top = tree.y - tree.h
+    if gy1 - crown_top > 1:
+        k = min(k, gy1 / max(1.0, (gy1 - crown_top) - .3 * tree.h))
+    if k > 1.05:
+        for it in g:
+            _xf(it, k, subj.x, gy1)
+        trace.append("director: framed on the %s under / by the %s (x%.2f)" % (subj.concept, tree.concept, k))
+
+
 def _hero(scene, placed, subj, W, H, y0, m, trace):
     """(knob hero) a lone subject IS the picture: the camera moves in. A lone standing person gets an American shot
     (head near the top, the frame cut at the shins: a full figure at 60% of the height is a narrow 40 px stick);
@@ -333,6 +357,14 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
         if r.pose == "flying" and r is not subj and getattr(r, "bound", None) is None and r.ent != subj.ent:
             continue   # sky things (sun, birds, a kite's string ends in the hand anyway) do not count
         roots.setdefault(id(r), (r, []))[1].append(it)
+    alive0 = subj.info.get("animal") or subj.concept == "person"
+    if len(roots) == 2 and alive0:
+        (ra, ga), (rb, gb) = list(roots.values())
+        if any(it is subj for it in gb):
+            (ra, ga), (rb, gb) = (rb, gb), (ra, ga)
+        if any(it is subj for it in ga) and _treey(rb) and len(gb) == 1 and abs(rb.x - subj.x) < rb.w / 2 + subj.w + H * .15:
+            _frame_under(subj, rb, ga + gb, H, trace)   # (the parse lost "under": the tree is its own root)
+            return
     if 2 <= len(roots) <= 3 and on("hero2"):
         # rule: a small cast (two children with a ball, a sheep and a goat) - the camera moves in on the group too:
         # the tallest member ~58% of the frame, the whole group within 86% of the width
@@ -372,6 +404,7 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
             for it in allg:
                 it.y += H * .06 - top
         trace.append("director: small cast of %d -> camera moves in (x%.2f)" % (len(cast), k))
+        scene["_hero"] = True
         return
     if len(roots) != 1:
         return
@@ -389,21 +422,9 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
     full = False
     alive = subj.info.get("animal") or subj.concept == "person"
     if alive and r is not subj and r.info.get("row") == "back" and r.concept not in VEHICLES:
-        treey = any(w in r.concept for w in ("tree", "pine", "palm", "oak", "willow", "birch", "maple", "bush", "cactus"))
-        if subj.h >= H * .42 or not on("herounder") or not treey:
-            return   # (a princess by a castle: the castle must not be blown up as if it were the subject)
-        # rule: a creature under / by a big thing (a girl reading under an oak) - the camera frames the creature, the
-        # tree's crown may leave the top of the frame (the creature was a 30 px figure under a full-frame tree)
-        k = min(H * .5 / subj.h, 2.0)
-        # keep at least ~2/3 of the crown in the frame (a bare trunk is not a tree)
-        crown_top = r.y - r.h
-        if gy1 - crown_top > 1:
-            k = min(k, gy1 / max(1.0, (gy1 - crown_top) - .3 * r.h))
-        if k > 1.05:
-            for it in g:
-                _xf(it, k, subj.x, gy1)
-            trace.append("director: framed on the %s under / by the %s (x%.2f)" % (subj.concept, r.concept, k))
-        return
+        if _treey(r):
+            _frame_under(subj, r, g, H, trace)
+        return   # (a princess by a castle: the castle must not be blown up as if it were the subject)
     if standing_person:
         # rule: not one template - most seeds cut at the shins, some show the full figure big (feet on the ground)
         import zlib
@@ -428,12 +449,14 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
             if isinstance(getattr(it, "ground_y", None), (int, float)):
                 it.ground_y += dy
         trace.append("director: lone person -> %s (x%.2f)" % ("full figure, big" if full else "American shot, cut at the shins", k))
+        scene["_hero"] = True
     else:
         gy = max(it.y for it in g)
         if gy > H * .92:
             for it in g:
                 it.y -= gy - H * .92
         trace.append("director: lone subject -> camera moves in (x%.2f)" % k)
+        scene["_hero"] = True
 
 
 def post(insts, scene, W, H, y0, trace):
