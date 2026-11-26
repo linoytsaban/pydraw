@@ -107,6 +107,7 @@ NO_CHAR_POSES = {"running", "swimming", "flying", "sleeping", "lying", "jumping"
                  "howling", "walking", "perched", "coiled", "riding", "upright"}
 
 
+DET_WALK = {"a", "the", "her", "his", "their", "my", "our", "its"}
 HUG_VERBS = {"hugging", "hugs", "hug", "cuddling", "cuddles", "embracing", "embraces", "snuggling", "snuggles"}
 GIVE_VERBS = {"handing", "hands", "giving", "gives", "passing", "passes", "offering", "offers"}
 DANCE_VERBS = {"dancing", "dances", "dance", "waltzing", "waltzes"}
@@ -124,6 +125,8 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
             kind = "knitting"
         elif t in ("stirring", "stirs", "stir"):
             kind = "ladle"
+        elif t in ("fishing", "fishes", "angling"):
+            kind = "rod"
         elif t in ("delivering", "delivers", "deliver", "carrying", "bringing") and any(w in MAIL_WORDS for w in toks[i + 1:i + 3]):
             kind = "mail"
         elif t in MAIL_ROLES:
@@ -137,6 +140,14 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
         e = ents[k]
         at = e.setdefault("attrs", {})
         person = e["concept"] == "person"
+        if kind == "rod":
+            # "a boy and his grandfather fishing": every person of the and-group fishes
+            grp_ = [k] + [j for j in prv if j != k and ents[j]["concept"] == "person" and "and" in toks[pos[j]:pos[k]]]
+            for j in grp_:
+                if ents[j]["concept"] == "person":
+                    ents[j].setdefault("attrs", {})["prop"] = "rod"
+            trace.append("characters: %s fishing (rod)" % ", ".join(ents[j]["concept"] for j in grp_))
+            continue
         if kind == "knitting":
             if person:
                 at["prop"] = "knitting"
@@ -260,6 +271,13 @@ def _interactions(scene, ents, toks, pos, crea, trace):
     for i, t in enumerate(toks):
         kind = "hug" if t in HUG_VERBS else "give" if t in GIVE_VERBS else "dance" if t in DANCE_VERBS else \
             "argue" if t in ARGUE_VERBS else None
+        if t in ("holding", "hold", "holds") and i + 1 < len(toks) and toks[i + 1] in ("hands", "paws"):
+            kind = "hands"
+        elif t in ("sharing", "share", "shares", "under") and any(w == "umbrella" for w in toks[i + 1:i + 4]) and _night_on("share"):
+            kind = "share"
+        elif t in ("walking", "walks", "walk") and i + 2 < len(toks) and toks[i + 1] in DET_WALK and toks[i + 2] in ("dog", "puppy", "dogs") \
+                and _night_on("leash"):
+            kind = "walk"
         if kind is None:
             continue
         prv = [k for k in crea if pos[k] is not None and pos[k] < i]
@@ -268,7 +286,12 @@ def _interactions(scene, ents, toks, pos, crea, trace):
             continue
         a = max(prv, key=lambda k: pos[k])
         b = None
-        if kind == "give":
+        if kind == "walk":
+            b = next((k for k in nxt if pos[k] <= i + 3), None)
+        elif kind in ("hands", "share"):
+            grp = [k for k in prv if k != a and "and" in toks[pos[k]:pos[a]]]
+            b = grp[-1] if grp else None
+        elif kind == "give":
             b = next((y for x, r, y in scene["relations"] if x == a and r == "toward" and y in crea), None)
             if b is None:
                 b = next((k for k in nxt if "to" in toks[i:pos[k]]), None)
@@ -299,6 +322,10 @@ def _interactions(scene, ents, toks, pos, crea, trace):
             if kind == "argue" and not e.get("expression"):
                 e["expression"] = "angry"
             animal = e["concept"] != "person"
+            if kind in ("hands", "share") and animal and family_of(e["concept"]) in PAW_FAMILIES and ents[o]["concept"] != "person":
+                at["anthro"] = True   # holding hands / sharing an umbrella = standing up side by side
+                if at.get("action") == "carry":
+                    at.pop("action", None)
             if kind in ("hug", "dance") and animal and family_of(e["concept"]) in PAW_FAMILIES:
                 if ents[o]["concept"] != "person" or kind == "dance":
                     at["anthro"] = True
@@ -660,7 +687,8 @@ def apply(scene, trace):
             if r_ != "on" or ents[z_]["concept"] not in SUPPORTS or y_ in crea:
                 continue
             hold = [x_ for x_, r2, y2 in rels if y2 == y_ and r2 in ("holding", "uses", "toward") and x_ in crea]
-            if not hold or _C.get(ents[y_]["concept"], {}).get("height", 9) > .8:
+            held_ = [x_ for x_, r2, y2 in rels if y2 == y_ and r2 == "holding" and x_ in crea]
+            if not hold or (_C.get(ents[y_]["concept"], {}).get("height", 9) > .8 and not held_):
                 continue
             x_ = hold[0]
             if any(a_ == x_ and r3 in ("on", "in", "in_a", "under") for a_, r3, b_ in rels if b_ != y_):
@@ -1059,6 +1087,54 @@ def _stage_pairs(scene, insts, W, H, trace):
                 left.hug, left.hug_role, right.hug, right.hug_role = right, "first", left, "second"
                 trace.append("characters: %s and %s hug side by side" % (left.concept, right.concept))
             left.facing, right.facing = "right", "left"
+        elif kind == "hands":
+            # rule (night): holding hands = side by side, the inner hands joined between them
+            sep = .26 * (a.h + b.h) if not (a.concept == "person" and b.concept == "person") else .22 * (a.h + b.h)
+            left.x, right.x = cx - sep / 2, cx + sep / 2
+            right.d, right.y = d * .995, ga + .5
+            left.dance, right.dance = (right, 0), (left, 0)   # the dance arms without the kick / note (see character2d)
+            left.hands_only = right.hands_only = True
+            my = ga - min(a.h, b.h) * .45
+            for it_ in (left, right):
+                if it_.concept == "person":
+                    it_.reach = {"front": (cx, my)}
+            left.facing, right.facing = "right", "left"
+            trace.append("characters: %s and %s hold hands" % (left.concept, right.concept))
+        elif kind == "share":
+            # rule (night): sharing an umbrella = close together under one canopy held up between them
+            sep = .24 * (a.h + b.h)
+            left.x, right.x = cx - sep / 2, cx + sep / 2
+            right.d, right.y = d * .995, ga + .5
+            left.facing, right.facing = "right", "left"
+            U_ = next((o for o in insts if o.concept == "umbrella" and hasattr(o, "x")), None)
+            if U_ is not None:
+                hm = max(a.h, b.h)
+                U_.h = hm * .75
+                U_.w = max(U_.h * U_.info["aspect"], sep + hm * .5)
+                U_.bound, U_.rel, U_.d = a, "on", a.d
+                U_.held_by = a.ent
+                U_.pose = None
+                a.holding = "umbrella"
+                if a.concept == "person":
+                    a.reach = {"front": (cx, ga - hm * .62)}
+                else:
+                    a.reach = {"front": (cx, ga - a.h * .78)}
+            trace.append("characters: %s and %s share an umbrella" % (left.concept, right.concept))
+        elif kind == "walk":
+            # rule (night): walking a dog = the dog trots ahead on a leash from the walker's hand to its collar
+            walker, dog = (a, b) if a.concept == "person" else (b, a)
+            side = 1 if dog.x >= walker.x else -1
+            dog.x = walker.x + side * (walker.h * .25 + dog.w * .55)
+            mid = (walker.x + dog.x) / 2
+            sh_ = min(max(mid, W * .3), W * .7) - mid
+            walker.x += sh_
+            dog.x += sh_
+            walker.facing = dog.facing = "right" if side > 0 else "left"
+            dog.d, dog.y = d * 1.005, ga
+            walker.d, walker.y = d, ga + .5
+            walker.reach = {"front": (walker.x + side * walker.h * .2, ga - walker.h * .45)}
+            walker.leash_to = dog
+            trace.append("characters: %s walks %s on a leash" % (walker.concept, dog.concept))
         elif kind == "dance":
             sep = .26 * (a.h + b.h)
             left.x, right.x = cx - sep / 2, cx + sep / 2

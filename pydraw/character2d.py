@@ -1122,6 +1122,10 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
             hands[side] = (x + side * (sw + U * .14), sh_y - U * .02)
         hands[-side] = (x - side * (sw + U * .1), sh_y - U * .2)
         kick = -side   # the outer foot kicks out
+        if getattr(inst, "hands_only", False):
+            hands[side] = ((x + partner.x) / 2, sh_y + U * torso * .55) if partner is not None else hands[side]
+            hands[-side] = (x - side * (sw + U * .05), sh_y + U * torso * .8)
+            kick = None
     if rch is not None and hug is None:
         hands[f] = rch   # rule: handing something over = the near paw reaches out to the meeting point
     letter = at.get("prop") == "letter" and _on("props")
@@ -1228,7 +1232,7 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
         cv.capsule(ex_, ey_ - ew_ * .55, ex_ + ew_ * .9, ey_ - ew_ * 1.1, max(.4, U * .005), (180, 175, 165))
         cv.ellipse(ex_ + f * ew_ * .6, ey_ - ew_ * .9, max(.6, ew_ * .2), max(.6, ew_ * .2), (210, 50, 50))
         lit_ellipse(cv, L, ex_, ey_, U * .05, U * .045, _lt(fur, .12))
-    if (dance is not None and dance[1] > 0) or (inter_on and act == "dance" and dance is None):
+    if ((dance is not None and dance[1] > 0) or (inter_on and act == "dance" and dance is None)) and not getattr(inst, "hands_only", False):
         _note(cv, R.hx - (dance[1] if dance is not None else f) * R.rx * 1.9, R.hy - R.ry * 1.3, R.ry * .5, fur)
     hx_, hy_ = hands[f]
     if two:

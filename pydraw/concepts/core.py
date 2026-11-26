@@ -154,7 +154,7 @@ def quad(cv, ctx, inst, P):
     top = max(hv + hr + (eh if P["ears"] in ("up", "cat") else .02), tv + (.42 if cat else .3))
     front = hu + max(sn + snr, hr)
     back = -tu + (.22 if P["tail"] in ("wag", "plume", "thin") else .12 if cat else .08)
-    run = inst.pose == "running" and _night_on("run2")
+    run = inst.pose in ("running", "jumping") and _night_on("run2")
     if run:
         # rule (night, run2): a running dog / cat is drawn in the flying gallop - front legs reaching forward, hind
         # legs stretched back, all four off the ground - so its box must hold the longer silhouette
@@ -164,7 +164,7 @@ def quad(cv, ctx, inst, P):
     F.s = inst.h * P["sc"] * fit
     F.x = inst.x - F.f * (front - back) / 2 * F.s     # rule: centre the measured silhouette in the box
     if run:
-        F.y -= lg * .22 * F.s   # airborne: the shadow stays on the ground below
+        F.y -= lg * (.22 if inst.pose == "running" else .7) * F.s   # airborne: the shadow stays on the ground below
     fz = .14 if marks != "poodle" else .3
 
     def furp(px, py, b):

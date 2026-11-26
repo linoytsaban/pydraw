@@ -485,3 +485,16 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - actions: dozing / napping = sleeping. characters (asleep): a person sleeping in a seat (armchair, sofa, bench,
   hammock ...) sits in it, eyes shut, z's (character2d.expression_extra "asleep"; critic gm1 [2]: the grandpa stood on
   the armchair seat).
+## night characters round 10: holding hands, sharing an umbrella, walking the dog on a leash, fishing rods, leaps
+- characters._interactions (knobs inter / share / leash): "holding hands / paws" (animals stand up side by side, inner
+  hands joined between them; people reach to the middle), "sharing an umbrella / under an umbrella" (close together,
+  one canopy held up between them by the lead, sized to cover both; animals stand up), "walking her / his / the dog"
+  (the dog trots ahead, a slack red leash from the walker's lowered hand to the collar, drawn by people.py after the
+  walker). Survey: bear + rabbit had a closed umbrella lying on the beach between them; the girl walked away from a
+  leash-less dog.
+- people.py hand item "rod" (fishing / angling, every person of the and-group): a long rod angled up and out, line and
+  a red float. ("fishing rod" itself is still not a concept - language L16.)
+- core.quad: jumping / leaping dogs and cats leap (the gallop stretched, high over the shadow).
+- reperch now also moves a held instrument's support to the player ("a frog playing a guitar on a lily pad" sits on
+  the pad - mixed: the frog is now small out on the water, before it was big on the shore).
+- Sheet: out/night/characters/r10/pairs_px.png (also covers r9: owl on the branch, dozing grandpa, squirrel + acorn).

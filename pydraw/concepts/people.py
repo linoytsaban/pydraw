@@ -410,6 +410,14 @@ def _draw_hand_item(cv, L, kind, hx, hy, h, f, y, col):
         cv.capsule(hx + f * h * .02, hy + h * .05, bx_, by_ - h * .02, max(.4, h * .003), yc)
         lit_ellipse(cv, L, bx_, by_, h * .028, h * .025, yc)
         cv.capsule(bx_ - h * .02, by_ - h * .008, bx_ + h * .02, by_ + h * .006, max(.4, h * .003), scale(yc, .7))
+    elif kind == "rod":
+        # rule (night): fishing = a long thin rod angled up and out from the hand, the line dropping from its tip
+        tx, ty = hx + f * h * .42, hy - h * .38
+        cv.capsule(hx - f * h * .03, hy + h * .03, tx, ty, max(.5, h * .007), (110, 80, 55))
+        cv.capsule(hx, hy, hx + f * h * .04, hy - h * .02, max(.6, h * .012), (60, 60, 64))
+        lx_, ly_ = tx + f * h * .06, y - h * .02
+        cv.capsule(tx, ty, lx_, ly_, max(.4, h * .003), (235, 235, 235))
+        cv.ellipse(lx_, ly_ - h * .01, max(.6, h * .012), max(.6, h * .012), (220, 50, 50))
     elif kind == "ladle":
         # rule (night): stirring = a long wooden spoon / ladle reaching down from the hand into the pot
         tx, ty = hx + f * h * .1, hy + h * .14
@@ -1283,6 +1291,8 @@ def draw_person(cv, ctx, inst):
             return f * .55, f * 2.2
         if front and hand_item == "ladle":
             return f * .45, f * 1.25
+        if front and hand_item == "rod":
+            return f * .5, f * 1.6
         # rule: relaxed arms hang slightly away from the body, elbows soft, hands a little forward
         if big:
             return s * .04 - f * .03, s * .0 + f * .16   # close up: arms rest nearer the body
@@ -1505,6 +1515,15 @@ def draw_person(cv, ctx, inst):
     near_hand = arm(f, True)
     skin_ids(True)
     inst.hand = near_hand
+    dog_ = getattr(inst, "leash_to", None)
+    if dog_ is not None and _night_on("leash"):
+        # rule (night): the leash = a slack line from the walker's hand to the dog's collar (dog drawn first)
+        side_ = 1 if dog_.x >= x else -1
+        cx_, cy_ = dog_.x + side_ * dog_.w * .3, dog_.y - dog_.h * .72
+        hx_, hy_ = near_hand
+        pts_ = [(hx_ + (cx_ - hx_) * t, hy_ + (cy_ - hy_) * t + math.sin(t * math.pi) * h * .05) for t in [k_ / 8 for k_ in range(9)]]
+        for a_, b_ in zip(pts_, pts_[1:]):
+            cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.5, h * .006), (190, 40, 45))
     hp = getattr(inst, "hug_hand_on", None)
     if hp is not None and _night_on("inter"):
         # rule (night): an arm round a friend drawn in front of this person: the hand shows on its far shoulder
