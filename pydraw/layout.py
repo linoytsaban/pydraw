@@ -19,17 +19,24 @@ class Inst:
                                                       (" %s %s" % (self.rel, self.bound.concept)) if self.bound else "")
 
 
+_E0 = dict(kv.split("=") for kv in __import__("os").environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+
+
 def choose_place(scene, trace):
     if scene["place"]:
         return scene["place"]
     ents = scene["entities"]
     if not ents:
         return "field"
+    if _E0.get("wornplace", "1") != "0":   # rule (night): a worn scarf / hat does not pick the setting (it is part of its wearer)
+        ents = [e for e in ents if e.get("worn_on") is None] or ents
     settings = [CONCEPTS[e["concept"]]["setting"] for e in ents]
     if scene.get("framing") == "close" and ents[0]["concept"] == "person":
         trace.append("layout: portrait of a person -> studio backdrop")
         return "studio"
-    if all(CONCEPTS[e["concept"]]["flying"] for e in ents):
+    _rest = ("sleeping", "sitting", "lying", "resting", "perched", "standing", "walking", "grazing", "curled")
+    if all(CONCEPTS[e["concept"]]["flying"] for e in ents) and not (
+            _E0.get("restfly", "1") != "0" and any(e.get("pose") in _rest for e in ents)):   # (night: a sleeping dragon is on the ground)
         if any(CONCEPTS[e["concept"]]["setting"] == "space" for e in ents):
             return "space"
         trace.append("layout: everything flies -> sky setting")
@@ -97,6 +104,13 @@ def layout(scene, W, H, rng, trace):
         scene["place"] = "underwater"   # rule: only sea creatures + "ocean/sea" = under the sea
         trace.append("layout: only sea creatures -> underwater")
     place = scene["place"]
+    from .attach import relations as _attach_rel   # night (scene): flags on towers, signs on fronts, hanging things
+    _attach_rel(scene, trace)
+    from .surface import mark as _surface_mark   # night (scene): "a cracked rock" -> entity surface state
+    _surface_mark(scene, trace)
+    from .stage import pre as _stage_pre   # night (scene): "a knight facing a dragon" -> turned toward
+    _stage_pre(scene, trace)
+    place = scene["place"]   # (the night pre-passes may move the scene: shop front -> street, at sea -> water, room)
     if place in ROOMS and "dining table" in CONCEPTS:
         # rule: in a room, tabletop things stand on a table (added if the prompt names no support)
         supported = {s for s, rel, o in scene["relations"] if rel in ("on", "under", "above", "below")}
@@ -138,6 +152,8 @@ def layout(scene, W, H, rng, trace):
         for k in range(e["count"] if e.get("worn_on") is None else 0):   # wave 12: a worn thing is drawn by its wearer
             # rule: repeated instances vary a little in size so a group doesn't look cloned
             jitter = rng.uniform(.92, 1.06) if e["count"] > 1 else 1.0
+            if e.get("family") and e["count"] > 1:   # rule (night, pydraw/stage.py): a family = parents + smaller young
+                jitter = (1.0, .9, .6, .55, .5, .48)[min(k, 5)]
             insts.append(Inst(concept=e["concept"], ent=ei, k=k, info=info, color=e["color"], shade=e.get("shade", 1.0),
                               pose=e["pose"], facing=e["facing"], world_h=info["height"] * e["size"] * jitter, word=e.get("word", ""),
                               wall=e.get("wall", False), implicit=e.get("implicit", False),
@@ -146,6 +162,12 @@ def layout(scene, W, H, rng, trace):
                               side=e.get("side"), depth=e.get("depth"), color_explicit=e.get("color_explicit", True),
                               hair=e.get("hair"), beard=e.get("beard"), expression=e.get("expression"),
                               rng=random.Random(rng.random()), bound=None, rel=None, haze=0.0, place=place, attrs=e.get("attrs") or {}))
+            if e.get("surface"):
+                insts[-1].surface = e["surface"]
+            if e.get("attach"):
+                insts[-1].attach_kind = e["attach"]   # night (scene): pydraw/attach.py
+            if e.get("peek"):
+                insts[-1].peek = True
     y0 = H * (HORIZON.get(place, .5) + scene.get("vary", {}).get("horizon_dy", 0))
     if scene.get("camera") == "high":   # rule: seen from above = high horizon, more ground
         y0 = H * .22
@@ -331,6 +353,8 @@ def layout(scene, W, H, rng, trace):
                 continue   # rule: an added table keeps furniture scale
             if (getattr(it, "attrs", None) or {}).get("fixed_scale"):
                 continue   # rule: surreal scale (a tiny dragon on a teacup, a giant snail) is the point; keep it
+            if getattr(it, "attach_kind", None) in ("flag", "sign", "hang", "front", "ladder", "back", "stuffed", "inside"):
+                continue   # rule (night): an attached thing is sized from its host (pydraw/attach.py)
             keep = .6 if it.rel in ("on", "under") or (it.bound is None and any(o.bound is it and o.rel in ("on", "under") for o in insts)) else .42
             new = href * ratio ** keep / _wf
             if abs(math.log(ratio)) > .4:
@@ -354,7 +378,7 @@ def layout(scene, W, H, rng, trace):
     _E = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
     target_px = H * float(_E.get("subj", .52)) / (1 + .3 * (n_subj - 1))
     target_px *= scene.get("vary", {}).get("size_k", 1.0)
-    if len(scene["entities"]) == 1 and n_subj == 1 and len(insts) == 1 and not scene.get("framing") \
+    if ((len(scene["entities"]) == 1 and len(insts) == 1) or scene.get("attach_solo")) and n_subj == 1 and not scene.get("framing") \
             and _E.get("solo", "1") != "0":
         # rule (framing): a lone subject is the picture - it fills well over half the frame height (a pixel artist
         # frames the hero big, with a clear silhouette), still leaving room for the setting above
@@ -373,7 +397,7 @@ def layout(scene, W, H, rng, trace):
 
     def stack_h(it):
         # rule: whatever sits on top of a thing counts toward its height when fitting the frame
-        riders = [o for o in insts if o.bound is it and o.rel == "on"]
+        riders = [o for o in insts if o.bound is it and o.rel == "on" and getattr(o, "attach_kind", None) not in ("sign", "hang", "front", "intree", "ladder", "stuffed", "inside")]
         return it.world_h + (max(stack_h(o) for o in riders) if riders else 0)
 
     def need(it):
@@ -658,6 +682,17 @@ def layout(scene, W, H, rng, trace):
                     k = _mt * .94 / it.h
                     it.h *= k
                     it.w *= k
+                if it.h > b.h * 1.2 and not getattr(it, "riding", False) and it.ent == subj.ent and float(b.info.get("aspect", 1) or 1) >= 2.2 \
+                        and b.bound is None and _E.get("flatsup", "1") != "0":
+                    # rule (night, scene): a subject lying on a wide flat support (a dragon on its hoard, a cat on a
+                    # rug) keeps its size; the support spreads out under it instead of shrinking the subject to a speck
+                    k = min(it.w * 1.25 / max(1e-6, b.w), W * .95 / max(1e-6, b.w))
+                    if k > 1:
+                        b.w *= k
+                        b.h *= k
+                        it.y = b.y - b.h * b.info["on_top"]
+                        trace.append("layout: %s spreads under the %s (x%.1f)" % (b.concept, it.concept, k))
+                    continue
                 if it.h > b.h * 1.2 and not getattr(it, "riding", False):   # rule: a rider can't dwarf what it sits on (except real riders)
                     s = b.h * 1.2 / it.h
                     it.h *= s
@@ -702,7 +737,7 @@ def layout(scene, W, H, rng, trace):
     # flying things: in the sky band; subject flyers get big
     for it in flying:
         it.d = 0
-        big = it is subj or it.ent == subj.ent
+        big = it is subj or it.ent == subj.ent or any(getattr(o, "bound", None) is it and o.rel in ("on", "riding") for o in insts)   # (night: a flyer carrying a rider is a main subject)
         nfly = sum(1 for o in flying if o.ent == it.ent)
         base = H * (.3 if place == "sky" else .26) / (1 + .35 * (nfly - 1)) if big else H * .12
         it.h = base * min(1.6, (it.world_h / it.info["height"]) ** .5)
@@ -713,9 +748,23 @@ def layout(scene, W, H, rng, trace):
         if big:
             it.h = min(it.h, H * .6)
         it.w = it.h * it.info["aspect"]
-    for i, it in enumerate(flying):
+    # (night, scene: a flyer bound to another flyer - "a girl flying on the back of a giant bird" - is placed after its
+    # host; before, the host had no position yet and the free-flyer branch crashed looking the rider up)
+    for i, it in enumerate(sorted(flying, key=lambda o: o.bound is not None and o.bound in flying)):
         big = it is subj or it.ent == subj.ent
-        if it.bound is not None and hasattr(it.bound, "x"):
+        if it.bound is not None and hasattr(it.bound, "x") and it.bound in flying and it.rel in ("on", "riding") \
+                and it.bound.info.get("animal"):
+            # rule: a rider on a flying creature sits on its back (not in clear air above it)
+            b = it.bound
+            if it.h > b.h * .7:
+                k_ = b.h * .7 / it.h
+                it.h *= k_
+                it.w *= k_
+            it.x = b.x - b.w * .05
+            it.y = b.y - b.h * .55
+            it.pose = "flying"
+            it.riding = True
+        elif it.bound is not None and hasattr(it.bound, "x"):
             sib = [o for o in flying if o.bound is it.bound]
             j = sib.index(it)
             it.x = it.bound.x + (j - (len(sib) - 1) / 2) * it.w * 1.15
@@ -731,7 +780,7 @@ def layout(scene, W, H, rng, trace):
             it.x = W * (.5 + .22 * (1 if it.rng.random() < .5 else -1)) if len(insts) > 1 else W / 2
             it.y = getattr(it, "wall_y", y0 * .2 + it.h)
         else:
-            sib = [o for o in flying if o.bound is None]
+            sib = [o for o in flying if o.bound is None or o is it]
             j = sib.index(it)
             tot = sum(o.w for o in sib)
             if tot > W * .9:   # rule: flyers never overlap; shrink the flock to fit the width
@@ -908,6 +957,10 @@ def layout(scene, W, H, rng, trace):
                 it.facing = "left" if it.rng.random() < .5 else "right"
             else:
                 it.facing = "left" if it.x > W / 2 else "right"
+    from .stage import post as _stage   # night (scene): watcher in the foreground, opponents face, fed birds on the ground
+    _stage(insts, scene, W, H, y0, trace)
+    from .attach import layout_rule as _attach
+    _attach(insts, scene, W, H, y0, trace)
     from .perch import layout_rule as _perch
     _perch(insts, W, H, trace)
     for it in insts:

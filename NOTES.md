@@ -802,3 +802,96 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   neutral on my set. characters2's 3D pure-sky bug does not reproduce on integration 3.
 - Tools for the next critic: out/night/critic2/ab.sh (A/B render + pair from snapshot trees made with `git archive <sha> | tar -x`),
   bench/critic_crash_sweep.py N seed pixel|3d. The worktree guard blocks compound git commands: run git one plain command at a time.
+## night round 1 (scene lane): attachments, surface states, staging, readable composite names
+- pydraw/attach.py (knob PYDRAW_EXP attach=0): things that live ON other things. Pre-pass in layout rewrites the
+  binding ("<host> with a flag" next_to -> flag on host; "X hanging from Y" -> on, the parser kept no relation),
+  post rule places them on anchors. Flags fly from the host's top (castle keep, tower, lighthouse, roof ridge,
+  church nave, sandcastle) or are hoisted up a boat's mast; sized as a share of the host (also used for the frame
+  fit, so host + flag fill the frame like a lone subject: attach_solo). "a flag on a pole" = one flagpole (the
+  pole entity is dropped). Signs on buildings and other mountables (clock on a tower, window in a trunk, sign on a
+  fence) sit on the host's front face; a mounted sign has no posts (draw2d/draw3d). Hanging things hang on a cord
+  from a limb reaching in from the frame edge (perch drawing) or under a tree's canopy (the tree comes forward and
+  grows). Animals in a tree sit on drawn branches inside the crown (several spread over slots, the first faces the
+  others).
+- 3D (pydraw3d/attach.py, called from interact.place): anchors are found on the host's own SDF (highest surface near
+  the anchor column, mast top, first front-face hit); hanging/in-tree things come forward out of the crown along
+  their camera ray (2D layout preserved), cords and branches are extra parts; a limb host is rebuilt as a bough.
+- pydraw/surface.py (knob surface=0): "a cracked rock", "a wall with cracks" -> entity surface state. Pixel: branching
+  crack walks inside the object's pixels (dark ink + a lit lip), protected through the pixel finish (tex_keep). 3D:
+  every part's texture wrapped with broken runs of a Worley crack network (a full network read as tiles/turtle shell).
+- pydraw/stage.py (knob stage=0): "X watching/looking at/staring at Y" -> watcher big in the foreground on a third,
+  turned to Y, Y's group further back on the other third (over-the-shoulder); "X facing/fighting Y" (animate) ->
+  both on the ground on opposite thirds facing each other (a faced flyer comes down, scaled to fit); "feeding
+  pigeons" -> the fed animals gather on the ground at the feeder's feet, turned to the feeder.
+- also in attach.py: ladders go up the host's front to its floor/eave ("a treehouse with a rope ladder", "a ladder
+  against a house"); "a treehouse in an oak tree" drops the second tree (the treehouse brings its own); "balloons
+  tied to a mailbox" float in a bunch right above it, their strings ending at the knot. stage.py: "a family of X" =
+  mixed sizes (1, .9, .6, ...); a moon / planet goes high in the sky corner the subject looks toward, never behind
+  its head (pixel's report: owl under a full moon). layout choose_place (knob restfly=0): a resting flier ("a sleeping
+  dragon") is on the ground, not in a sky setting.
+- more attach.py: "X carrying/with Y on its back" -> Y rides the back (sized as a share of the carrier; pixel snaps it to
+  the carrier's DRAWN top via compose snap_top - drawings rarely fill their box); "a mailbox stuffed with letters",
+  "a backpack stuffed with books" -> they poke out of the top; "a shop with a sign" / "a flower shop" / "shop sign over
+  a door" -> a shop front on a street (open-vocab building + sign/door mounted, goods out front) instead of the
+  indoor supermarket shelves ("inside a toy store" keeps the interior).
+- more stage.py: "a field of sunflowers/tulips/lavender" -> ~21 instances in 4 perspective rows to the horizon, a
+  figure in the field stands in front, big; boats + "at sea" with no shore word -> open water (not a beach); in a sky
+  scene an unsupported subject floats ("a whale swimming through the clouds").
+- layout (knob flatsup=0): a subject lying on a wide flat support (aspect >= 2.2: coin pile, rug) keeps its size and
+  the support spreads under it (the old "rider can't dwarf its support" rule shrank the dragon to a speck).
+- physics.label / pydraw.display_name: simulated composites get readable names ("flag waving in the wind",
+  "ivy-covered wall", "pile of books") for summaries; the internal "sim k=v" keys are unchanged. Space app.py needs
+  one line (lead): display_name(e["concept"]) in the summary join.
+- sheets: out/night/scene/r1_px.png r1_3d.png (attachments, before = master d9e8909), r2_*.png (staging), r3_*.png
+  (more attachments; before = knobs off, identical to master for these prompts). tests/test_attach.py.
+- known: a grey cat in a dark canopy loses contrast in pixel (palette merges it with the leaves); coins spread under a
+  dragon are huge discs (the pile sim has 7 coins).
+## night round 2 (scene lane): miniatures in containers, riders in vehicles, natural supports
+- attach.py "inside": "a ship in a bottle", "a lighthouse in a bottle on a shelf" -> a miniature (half the container's
+  height) standing on the container's floor, drawn after it; the container grows to be the picture; a big thing's
+  outdoor setting gives way to the shelf/table. 3D: the miniature moves along its camera ray to just behind the
+  container's front surface (inside the SDF it was hidden).
+- attach.py "seat": an animal / person in or driving a car / bus / truck / tractor / go kart sits in it: placed at the
+  seat (x toward the front, per vehicle) and drawn clipped at the door / window line (compose: inst.clip_below ->
+  cv.clip_y; the sitting-animal sink is skipped for them). "a dog driving a red convertible" now shows the dog in
+  the seat (critic S16) instead of floating above the car.
+- compose (knob snapsup=0): a rider on a natural support (rock, log, stump, haystack, pumpkin, mushroom, hill...) sits
+  on the support's DRAWN top under it (attach.snap_top), not its box top: the mermaid no longer floats over the rock.
+- sheet: out/night/scene/r4_px.png r4_3d.png (before = my knobs off).
+## night round 3 (scene lane): critic's "not generalised" list on c692987
+- attach.py: "a backpack on a boy's back" -> worn (wearing relation; anchor drawing is the characters' WEAR table);
+  toppers (weather vane, antenna, star, angel, crown, cherry, candle, chimney, bell...) "on (top of)" anything -> on the
+  host's top, no pole; non-animals "stuck/caught/tangled in a tree" and nests "in a tree" -> up in the crown on a
+  branch; "a nest ... with eggs" -> the eggs lie in the nest; "hanging over a table/bed/desk" -> on a cord from the
+  top of the picture over its middle; "hanging on a coat rack/hook/peg" -> at the host's top; "hanging from a tree
+  branch" with the branch dropped by the parser -> the limb comes back (open-vocab branch); an animal hanging from a
+  limb hangs right under it (no cord; perch.py skips attached animals); passengers in a boat sit on the deck, the boat
+  grows to show them (critic S26); the seat rule needs in/riding/driving ("a cat sleeping on top of a car" is ON the
+  roof: compose snap-to-drawn-top now also covers cars, buses, cakes, roofs, barrels, chests...).
+- sheet: out/night/scene/r5_px.png r5_3d.png (before = knobs off).
+## night round 4 (scene lane): depth staging, rider-on-flyer crash, climbers, roofs
+- stage.py _depth (knob depth=0): 2-3 animate companions with nothing tying them ("a fox and a rabbit in a meadow",
+  "a cow, a pig and a sheep") stand in a shallow diagonal / arc: the first named keeps the front, the others step back
+  (x .84 size, higher on the ground, a touch of haze); x is unchanged so nothing new overlaps; never with sides,
+  behind / in front, families, fields or arrangements.
+- layout CRASH fix (critic; on master since d9e8909): "a girl flying on the back of a giant bird" - a flyer bound to
+  another flyer is placed after its host, a rider of a flying creature sits on its back, and a flyer carrying a rider
+  is sized as a main subject.
+- attach.py: "climbing / clinging to a tree" -> on the trunk part way up (the tree comes forward and grows); "a koala
+  hugging a branch" -> on the limb (perch); "a roof" with no building -> the house it tops (cat on the roof ridge,
+  snapped to the drawn top); a person / animal "on" a much smaller tabletop thing ("a girl blowing out candles on a
+  birthday cake") -> beside it, not shrunk to cake size (explicit tiny / miniature subjects keep the surreal "on").
+- stage.py: a tabletop close-up whose prompt names a room ("a cozy kitchen ... with bread on the counter") becomes that
+  room (the layout adds a table for the bread); layout re-reads `place` after the night pre-passes (shop front, at sea,
+  room) so its own place rules see the change.
+- 3D: every perch limb (owl on a branch, koala hugging a branch, monkey / lantern hanging) is rebuilt as a bough from the
+  2D limb box (pydraw3d/attach.limb3d via interact.place; before it was a tiny stick model and the owl floated);
+  climbers move to the trunk's front face; attachment placement in 3D is wrapped so it can never crash a render.
+- sheet: out/night/scene/r6_px.png r6_3d.png (before = knobs off).
+## night round 5 (scene lane): critic crash sweep + cf80e1d review leftovers
+- the rider-on-flyer crash family ("X flying / jumping over Y" with Y a flyer, critic sweep 4/400) is covered by the
+  round-4 ordering fix; own sweeps: 400 random attachment/staging prompts in pixel and 40 in 3D, 0 crashes.
+- attach.py: "a birdhouse on a pole with a bird" -> the "with" belongs to the subject on top: the bird perches on the
+  birdhouse; "a chandelier / lamp hanging over a dining table" with no outdoor word -> indoors (room / kitchen);
+  "a giraffe peeking into a second floor window" -> outdoors: a house is added, the window mounted high on its front,
+  the giraffe beside it (the parser had put it in a room).

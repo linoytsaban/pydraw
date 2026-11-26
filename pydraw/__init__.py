@@ -15,7 +15,9 @@ from .canvas import Image
 from . import pixelart, styles
 from .variation import vary
 
-__all__ = ["plot", "Image", "CONCEPTS"]
+from .physics import display_name   # readable concept names for summaries (simulated composites have internal keys)
+
+__all__ = ["plot", "Image", "CONCEPTS", "display_name"]
 
 
 def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):

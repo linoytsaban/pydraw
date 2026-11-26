@@ -269,6 +269,8 @@ def m_sign(spec, e, aspect):
     parts = [board,
              Part(lambda p: S.rbox(p, V(-hw * .62, .45, .03), (.035, .45, .03), .01), post, tex="wood"),
              Part(lambda p: S.rbox(p, V(hw * .62, .45, .03), (.035, .45, .03), .01), post, tex="wood")]
+    if e.get("mounted"):
+        parts = [board]   # rule (night, pydraw/attach.py): a sign mounted on a building front has no posts
     fr = PlaneFrame(-hw + .06, hw - .06, .45, .95, zf)
     grid = TextGrid(spec, fr)
     if spec.get("material") not in ("carved", "engraved"):

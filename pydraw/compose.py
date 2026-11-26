@@ -88,6 +88,11 @@ def grade(cv, scene, skip=()):
                     p[i] = min(255, max(0, l2 + (p[i] - l2) * sat))
 
 
+NATURAL_SUPPORTS = {"rock", "boulder", "log", "stump", "tree stump", "haystack", "hay bale", "pumpkin", "mushroom", "hill",
+                    "sand dune", "iceberg", "cloud", "car", "bus", "truck", "pickup truck", "van", "taxi", "train", "tractor",
+                    "cake", "roof", "house", "barn", "red barn", "shed", "piano", "suitcase", "barrel", "crate", "chest", "trunk", "drum", "turtle", "tortoise"}   # night (scene): riders sit on the drawn top (pydraw/attach.snap_top)
+
+
 def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     ctx = Ctx()
     ctx.time, ctx.place, ctx.season, ctx.y0 = scene["time"], scene["place"], scene["season"], y0
@@ -143,6 +148,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         cv.cur_id = oid[0]
         cv.id_concept[oid[0]] = it.concept   # wave 12 (mood): which object each id is
         cv.id_inst[oid[0]] = it   # night pixel round 3: post passes (cast shadow, reflection, fog depth) read the instance
+        it._oid = oid[0]
         outline_ids.add(oid[0])
         if it.info.get("animal") or it.concept in ("person", "fruit", "apple", "pear", "orange", "banana"):
             ctx.organic_ids.add(oid[0])   # read by pixelcraft.form_shadow (organic forms only)
@@ -156,12 +162,21 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             _snap = _cond_snap(cv)
         sink = 0
         if it.info.get("animal") and it.concept not in ("person", "bird", "butterfly", "fish", "snake", "duck", "owl", "penguin") \
-                and it.pose in ("lying", "sleeping", "sitting", "resting") and getattr(it, "worn_by", None) is None:
+                and it.pose in ("lying", "sleeping", "sitting", "resting") and getattr(it, "worn_by", None) is None \
+                and getattr(it, "clip_below", None) is None:
             # rule: a lying / sitting animal is drawn sunk into the ground with everything below the ground clipped,
             # so the legs fold out of sight
             sink = it.h * (.3 if it.pose != "sitting" else .2)
             cv.clip_y = it.y
             it.y += sink
+        if getattr(it, "clip_below", None) is not None:
+            cv.clip_y = it.clip_below   # night (scene): a rider in a vehicle is hidden below the door line
+        if getattr(it, "cord", None):
+            from .attach import draw_cord   # night (scene): a hanging thing's cord, drawn under it
+            draw_cord(cv, ctx, it)
+        if getattr(it, "limb", None):
+            from .attach import draw_limb   # night (scene): the branch an animal in a tree sits on
+            draw_limb(cv, ctx, it)
         if getattr(it, "perch", False):
             from .perch import draw as draw_perch
             draw_perch(cv, ctx, it)   # rule: a perch is a limb under the animal (pydraw/perch.py)
@@ -178,6 +193,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                 wear_person(cv, ctx, it)
         if sink:
             it.y -= sink
+            cv.clip_y = None
+        if getattr(it, "clip_below", None) is not None:
             cv.clip_y = None
         cv.cur_id = None
         if scene.get("style") == "silhouette":
@@ -198,6 +215,9 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         if _snap is not None:   # rule: rare adjectives (tattered, rusty, gleaming, gnarled...) drawn on the object's pixels
             from .condition_px import apply as _cond_apply
             _cond_apply(cv, oid[0], _cond, _snap, it, trace, seed=getattr(it, "k", 0))
+        if getattr(it, "surface", None) == "cracked":
+            from .surface import draw_cracks   # night (scene): a cracked surface state
+            draw_cracks(cv, ctx, it, oid[0])
 
     def draw_riders(host):
         for r in riders:
@@ -210,6 +230,11 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                     host._held_n = nheld + 1
                     r.x = hand[0] if nheld == 0 else hand[0] - (hand[0] - host.x) * 1.6
                     r.y = hand[1] + (r.h * .06 if r.concept == "umbrella" else r.h * .45)
+                if getattr(r, "attach_kind", None) in ("back", "stuffed") or (
+                        host.concept in NATURAL_SUPPORTS and r.rel == "on" and getattr(r, "held_by", None) is None
+                        and not getattr(r, "attach_kind", None) and EXP.get("snapsup", "1") != "0"):
+                    from .attach import snap_top   # night (scene): sits on the host's DRAWN top, not its box top
+                    snap_top(cv, host, r)
                 draw(r)
                 draw_riders(r)
     if scene["place"] in INDOOR:
