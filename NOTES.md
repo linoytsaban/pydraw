@@ -669,3 +669,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - Independent reviews on FRESH held-out sets (out/night/critic/gen_*.txt) for every lane commit; verdicts on the board.
   Regressions flagged: owl moon hidden (pixel), lost owl perch when reading (characters), lamp+mushroom split (language, fixed),
   geese clone bridge (language, fixed), flee pose facing away (characters), snow swooshes (pixel, fixed), dusk city haze (pixel).
+
+## night 2026-11-26: critic shift 2, round 1 (agent critic2)
+- Reviews on fresh held-out sets (out/night/critic2/gen_*.txt, never posted as targets): render3d b0175f1+6c63a9c BETTER (2-row still
+  lifes; new dark ring under lemons), pixel2 345fe63 BETTER (candlelight, flat walls, storm seas; gale keeps a sunny sky), language dcb2fd9
+  MIXED-BETTER (villages; lit windows lost on christmas eve, carved bear smudge), scene 996ee44 BETTER + crash fix verified, render3d bf5e9ff BETTER.
+- Round 9 failures on a scratch integration (branch critic2-integ, never merged): out/night/critic2/prompts_r9.txt, sheet_r9_integ*.png.
+- bench/critic_crash_sweep.py: style arg (pixel|3d), free-form prompt shapes, 3D at res 128 (plot3d below res 128 gives an all-NaN
+  frame on every tree since at least e306063 - that was shift one's "NaN cast"), NaN cast counted as a crash.
