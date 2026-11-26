@@ -80,7 +80,9 @@ def glow(cv, x, y, r, col=WARM, k=1.0):
     """Soft unlit halo: concentric translucent discs (rule: emitted light ignores the scene light and haze)."""
     if cv.ss == 1:
         from .. import formlight as _fl
-        if _fl.on("fl_glow"):
+        _c = (getattr(cv, "id_concept", None) or {}).get(cv.cur_id)
+        if _fl.on("fl_glow") and _c not in ("fireplace", "campfire", "fire", "bonfire", "fire pit", "torch", "candle"):
+            # (a fire keeps its big warm glow: it is the room's light, critic5 16:52)
             # wave 13 (form): in pixel art 7 stacked discs became a big stepped disc round every lamp (critic5); the
             # halo is a tight inner glow that fades out by 3/4 of the radius - the light's colour, not a target
             for f, a in ((.75, .045), (.5, .07), (.3, .1)):

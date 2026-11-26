@@ -1666,3 +1666,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   a glowing pale-lavender ghost with a halo disc (QUALITY 3); now a lit knight with a sunset rim.
 - lamp glass lighting is limited to lamps / lanterns / bulbs (formlight.LAMPS): a fireplace's light bricks had turned
   into cream blotches.
+## wave 13, form lane, round 6 (critic5 16:52)
+- specular mark is ONE clean shape at the brightest point - a 1x4 vertical streak on a big thing, a 2x2 dot on a small one
+  (the top-k pixel set drew a tick / hook that read as a logo on the copper pots).
+- fires keep the old big warm glow (objects2.glow tight halo only for lamps / lanterns / jellyfish etc.): the fireplace
+  had gone dark inside after r4. Tried lifting flame pixels toward white: flames lost their orange/yellow layers, dropped.
+- shining armour base colour: belongs to figures (people.py armour colour); my gloss adds the streak once it is grey metal.
+- sheet r6/fire_pots.png (master | r6: fireplace, copper pots, campfire).

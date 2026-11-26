@@ -413,12 +413,17 @@ def apply(A, I, cv, trace, smooth=False):
             cand = spec > .8
             if it.concept == "person":   # armour: only on the grey metal, not the face or the tabard
                 cand &= ((mx_ - mn_) < 75) & (Xs @ LUM > 80)
-            if cand.sum() >= 3:
-                kk = max(3, int(c * knob("fl_spec", .02)))
-                thr = np.sort(spec[cand])[-min(kk, int(cand.sum()))]
-                hit = cand & (spec >= thr)
+            if cand.sum() >= 1:
+                # one clean mark at the brightest point: a short vertical streak on a big thing, a 2x2 dot on a small
+                # one (the top-k pixel set came out as a tick / hook shape - read as a logo, critic5 16:52)
                 yy_, xx_ = np.nonzero(sub)
-                SP[yy_[hit] + y0, xx_[hit] + x0] = True
+                j = int(np.argmax(np.where(cand, spec, -9)))
+                py_, px_ = yy_[j], xx_[j]
+                shape = ((0, 0), (1, 0), (2, 0), (3, 0)) if c > 900 else ((0, 0), (1, 0), (0, 1), (1, 1))
+                for dy_, dx_ in shape:
+                    qy, qx = py_ + dy_, px_ + dx_
+                    if 0 <= qy < sub.shape[0] and 0 <= qx < sub.shape[1] and sub[qy, qx]:
+                        SP[qy + y0, qx + x0] = True
         reg[sub] = np.clip(Y, 0, 255)
         LT[y0:y1, x0:x1][sub] = np.maximum(light, plv)
         BD[y0:y1, x0:x1][sub] = band
