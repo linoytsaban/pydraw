@@ -23,6 +23,7 @@ ROOM_FURNITURE = {
     "supermarket": [("shelf", 1.8, .2), ("shelf", 1.8, .2)],
     "garage": [("shelf", 1.8, .2), ("toolbox", .6, .3)],
 }
+WINVIEW = [__import__("os").environ.get("PYDRAW3D_EXP", "").find("winview=0") < 0]
 SKIP_WORDS = {"bookshelf": {"bookshelf", "bookcase", "shelf"},
               "floor lamp": {"lamp", "floor lamp", "light", "lantern", "candle"},
               "potted plant": {"potted plant", "plant", "flower", "flowers", "vase", "tree", "cactus", "houseplant"}}
@@ -60,6 +61,9 @@ class Interior:
         self.wallpaper = rng.rand() < .4
         kind = scene.get("place") if scene.get("place") in ROOM_FURNITURE else "room"
         self.kind = kind
+        # night wave: the window shows the scene's time and weather (rain on a rainy day, snow, a night sky)
+        self.wx_time = scene.get("time") or "day"
+        self.wx = scene.get("weather") or ("snow" if scene.get("place") == "snow" or scene.get("season") == "winter" else None)
         self.objs = []
         placed = []
         for name, h, dwall in ROOM_FURNITURE[kind]:
@@ -114,6 +118,41 @@ class Interior:
                 self.pictures.append((px, rng.uniform(1.35, 1.65) * upm, pw, ph, rng.randint(3), rng.rand()))
                 break
         trace.append("interior: %s furniture %s, %d paintings, rug=%s" % (kind, [o.name[6:] for o in self.objs], len(self.pictures), self.rug is not None))
+
+    def _weather_view(self, sky, wx, wy, hill, trees):
+        """night wave rule (knob winview=0): the window's view follows the scene - night (dark blue, stars, dark land),
+        sunset (warm sky), snow (white ground, frosted trees, falling flakes), rain (grey sky, slanted streaks, drops
+        on the glass), fog (washed out)"""
+        land = hill | trees
+        t, w = self.wx_time, self.wx
+        if w == "snow":
+            sky[hill] = lin((232, 236, 244)) * (.92 + .1 * vnoise(wx[hill] * 9, wy[hill] * 9, self.seed))[:, None]
+            sky[trees] = sky[trees] * .6 + lin((220, 228, 238)) * .4
+            sky[~land] = sky[~land] * .45 + lin((205, 210, 220)) * .55
+        if w in ("rain", "storm"):
+            sky[~land] = sky[~land] * .25 + lin((150, 156, 165)) * .75
+            sky[land] = sky[land] * .7
+        if w == "fog":
+            sky = sky * .35 + lin((215, 218, 222)) * .65
+        if t == "sunset":
+            g = np.clip(wy, 0, 1)[:, None]
+            sky[~land] = (lin((250, 170, 110)) * (1 - g) + lin((120, 100, 160)) * g)[~land]
+            sky[land] = sky[land] * .55
+        elif t == "night":
+            sky[~land] = (lin((20, 28, 60)) * (1 - wy[:, None]) + lin((6, 10, 28)) * wy[:, None])[~land]
+            st = (~land) & (vnoise(wx * 90, wy * 90, self.seed + 77) > .93)
+            sky[st] = lin((230, 230, 245))
+            sky[land] = sky[land] * (.18 if w != "snow" else .35)
+        if w in ("rain", "storm"):
+            # slanted streaks + a few bright drops on the glass
+            st = (np.sin((wx * 40 + wy * 14) * 2 * math.pi / 3) > .96) & (vnoise(wx * 30, wy * 6, self.seed + 81) > .45)
+            sky[st] = sky[st] * .5 + lin((225, 230, 238)) * .5
+            dr = vnoise(wx * 55, wy * 55, self.seed + 83) > .9
+            sky[dr] = lin((240, 244, 250))
+        elif w == "snow":
+            fl = vnoise(wx * 70, wy * 70, self.seed + 85) > .9
+            sky[fl] = lin((250, 250, 252))
+        return sky
 
     def surfaces(self, q, wallm, a_, win, frame):
         """room surfaces: rug on the floor under the subjects, wallpaper, paintings, curtains, window view"""
@@ -232,6 +271,8 @@ class Interior:
             sky[hill] = lin((110, 150, 95)) * (.85 + .2 * vnoise(wx[hill] * 9, wy[hill] * 9, self.seed))[:, None]
             trees = wy < .18 + .07 * np.abs(np.sin(wx * 13 + 2 * fbm2(wx * 5, wx * 0, 2, self.seed)))
             sky[trees] = lin((60, 100, 60))
+            if WINVIEW[0]:
+                sky = self._weather_view(sky, wx, wy, hill, trees)
             a_[win] = sky * 2.2
         cur = wallm & (q[:, 1] > .75 * m) & (q[:, 1] < 2.2 * m) & (np.abs(np.abs(q[:, 0] - self.win_x) - .7 * m) < .17 * m)
         if cur.any():

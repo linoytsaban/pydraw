@@ -503,3 +503,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   .8 frame), the camera zooms (window of the same pinhole, at most 1.6x) so the group spans ~60% of the width, base
   low, horizon kept >= 20% from the top outdoors. Fires on 3 of 18 varied prompts (girl + birthday cake specks in a
   field, sailboat on a stormy sea, owl); the rest unchanged (byte-identical). Sheet out/night/render3d/gzoom_ab_sheet.png
+- (round 7b) winview=1: a room's window view follows the scene's time and weather (night: dark sky + stars, dark
+  land; sunset: warm sky; snow: white ground, frosted trees, flakes; rain: grey sky, slanted streaks, drops; fog:
+  washed out). Before, every room window showed a sunny day (critic2 R25). Small in most frames (the room window is
+  small / at the side); a window ENTITY ("a rainy window") is a separate model and is not covered.
