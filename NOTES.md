@@ -544,3 +544,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   straight up gripping the top of the box (scene puts the limb there), body dangling, legs hanging, tail curling down.
 - characters + people.py (knob pbackpack=0): a person's worn backpack is absorbed and drawn by people.py on the back
   (the layout's worn-thing anchor put it at head height on a child).
+- r15b people.py (knob paleskin=0): a pale-skinned person in a plain white top (no role, no prompt colour) gets a
+  coloured top - pale skin + white top + grey hair washed into one grey-white "ghost" in the palette (critic gc4[0],
+  pixel bounced it back to characters). Sheet: out/night/characters/r15_pale.png

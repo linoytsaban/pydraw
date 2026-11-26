@@ -1090,6 +1090,11 @@ def draw_person(cv, ctx, inst):
     def skin_ids(on):
         cv.cur_id = skin_id if on else base_id
 
+    if _night_on("paleskin") and min(shirt) > 215 and .3 * skin[0] + .59 * skin[1] + .11 * skin[2] > 200 \
+            and not R and pcol is None:
+        # rule (night): pale skin above a white top washes into one grey-white figure in the pixel palette (a seated
+        # old lady read as a ghost) - such a person gets a coloured top
+        shirt = [c_ for c_ in SHIRTS if min(c_) < 200][int(rng.random() * 997) % max(1, len([c_ for c_ in SHIRTS if min(c_) < 200]))]
     # ---- skeleton (top-down): head top at y - h, so worn hats/sunglasses anchored by the layout still fit
     ry = h * .082 * headk
     rx = h * .071 * headk
