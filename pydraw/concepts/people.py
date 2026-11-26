@@ -1575,7 +1575,7 @@ def draw_person(cv, ctx, inst):
             person_expr(cv, head_cx, head_cy, rx, ry, f, skin, hair, inst.expression)
         elif getattr(inst, "expression", None) and ry >= 4.6:
             _expression(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
-            if inst.expression in ("sleepy", "winking"):
+            if inst.expression in ("sleepy", "winking", "asleep"):
                 from ..character2d import expression_extra   # wave 12
                 expression_extra(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
         inst.head = (head_cx, head_cy, rx, ry, f)   # wave 12: anchor for worn hats / glasses / neckwear

@@ -649,6 +649,40 @@ def apply(scene, trace):
         _table_scene(scene, ents, toks, pos, crea, trace)
     if _night_on("inter"):
         _interactions(scene, ents, toks, pos, crea, trace)
+    # rule (night, reperch): "an owl reading a newspaper on a branch" - the parser hangs "on a branch" on the held
+    # thing; the reader is the one on the branch (it stood on the grass with the branch lying beside it)
+    if _night_on("reperch"):
+        from .registry import CONCEPTS as _C
+        SUPPORTS = {"branch", "bough", "limb", "twig", "stick", "perch", "tree branch", "chair", "bench", "sofa", "couch",
+                    "armchair", "log", "rock", "fence", "roof", "stool", "lily pad", "cloud", "tree"}
+        rels = scene["relations"]
+        for j, (y_, r_, z_) in enumerate(list(rels)):
+            if r_ != "on" or ents[z_]["concept"] not in SUPPORTS or y_ in crea:
+                continue
+            hold = [x_ for x_, r2, y2 in rels if y2 == y_ and r2 in ("holding", "uses", "toward") and x_ in crea]
+            if not hold or _C.get(ents[y_]["concept"], {}).get("height", 9) > .8:
+                continue
+            x_ = hold[0]
+            if any(a_ == x_ and r3 in ("on", "in", "in_a", "under") for a_, r3, b_ in rels if b_ != y_):
+                continue
+            rels[j] = (x_, "on", z_)
+            for jj, (a4, r4, b4) in enumerate(rels):
+                if a4 == x_ and b4 == y_ and r4 == "toward" and (ents[x_].get("attrs") or {}).get("action") == "eat":
+                    rels[jj] = (x_, "holding", y_)   # eating up there = holding the food in its paws / beak
+            trace.append("characters: %s is the one on the %s (not the %s it holds)" % (ents[x_]["concept"], ents[z_]["concept"], ents[y_]["concept"]))
+    # rule (night, asleep): a person dozing / sleeping in a seat sits in it with closed eyes and z's
+    if _night_on("asleep"):
+        SEATS = {"chair", "armchair", "sofa", "couch", "bench", "rocking chair", "hammock", "recliner", "deck chair"}
+        for k, e in enumerate(ents):
+            if e["concept"] != "person" or e.get("pose") not in ("sleeping",):
+                continue
+            seat = [b_ for a_, r_, b_ in scene["relations"] if a_ == k and r_ in ("on", "in", "in_a", "next_to") and ents[b_]["concept"] in SEATS]
+            if not seat:
+                continue
+            scene["relations"] = [(a_, ("on" if (a_ == k and b_ == seat[0]) else r_), b_) for a_, r_, b_ in scene["relations"]]
+            e["pose"] = "sitting"
+            e["expression"] = "asleep"
+            trace.append("characters: %s dozes in the %s" % (e.get("word") or "person", ents[seat[0]]["concept"]))
     # rule (night, asleep): a sleeping mammal / bird whose side-view drawer has no sleeping pose (only dogs and cats
     # have one) dozes as a sitting character with its eyes shut and z's (a hamster asleep in a teacup sat awake)
     if _night_on("asleep"):

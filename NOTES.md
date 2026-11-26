@@ -477,3 +477,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - 3D head3d: the "asleep" expression shuts the eyes (as sleepy).
 - character2d (knob smallmouth=0): a neutral character mouth under ~3.6 px is one small upturned smile; the "w" closed
   into a dark blob that read as bared teeth on small sitting dogs.
+## night characters round 9: the reader is on the branch, dozing people
+- characters (knob reperch=0): "an owl reading a newspaper on a branch" - the parser hung "on a branch" on the held
+  thing, so the owl stood on the grass beside a fallen branch (critic gm1 [1]); a small held / used thing "on" a
+  support (branch, bench, chair, log, rock, fence, roof ...) moves the support to its holder; eating up there = holding
+  the food (a squirrel eating an acorn on a branch holds it on the branch).
+- actions: dozing / napping = sleeping. characters (asleep): a person sleeping in a seat (armchair, sofa, bench,
+  hammock ...) sits in it, eyes shut, z's (character2d.expression_extra "asleep"; critic gm1 [2]: the grandpa stood on
+  the armchair seat).

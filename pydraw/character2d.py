@@ -1321,6 +1321,12 @@ def expression_extra(cv, hx, hy, rx, ry, f, skin, expr):
             ex_ = fx + e * rx * .34
             cv.ellipse(ex_, ey - ry * .06, rx * .2, ry * .12, scale(skin, .92))
             cv.capsule(ex_ - rx * .16, ey + ry * .02, ex_ + rx * .16, ey + ry * .02, max(.5, ry * .05), INK)
+    elif expr == "asleep" and _on("asleep"):
+        for e in (-1, 1):   # rule (night): asleep = lids fully shut (a soft arc) + z's rising from the head
+            ex_ = fx + e * rx * .34
+            cv.ellipse(ex_, ey - ry * .02, rx * .2, ry * .13, scale(skin, .95))
+            _arc(cv, ex_, ey - ry * .06, rx * .15, ry * .09, math.pi * .1, math.pi * .9, max(.5, ry * .05), INK, 5)
+        zzz2d(cv, hx + f * rx * 1.2, hy - ry * 1.1, max(1.0, ry * .25))
     elif expr == "winking":
         ex_ = fx + f * rx * .34
         cv.ellipse(ex_, ey, rx * .17, ry * .13, skin)
