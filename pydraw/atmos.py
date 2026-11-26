@@ -162,6 +162,49 @@ def cast_shadows(A, I, cv, ctx, scene, trace, water):
     return n
 
 
+def light_beams(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, beams): at night / dusk / in fog a lighthouse sweeps two long pale beams out of its lamp
+    room across the sky and sea, and a car throws two short headlight cones along the road ahead - flat lightened
+    wedges in two steps (bright near the source), on background only"""
+    insts = getattr(cv, "id_inst", None) or {}
+    H, W = I.shape
+    u = H / 128.0
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    n = 0
+    for k, it in insts.items():
+        c = str(getattr(it, "concept", ""))
+        if c not in ("lighthouse", "car", "truck", "taxi", "bus", "jeep", "van", "police car", "sports car", "convertible"):
+            continue
+        m = I == k
+        bb = _bbox(m)
+        if bb is None:
+            continue
+        y_a, y_b, x_a, x_b = bb
+        if c == "lighthouse":
+            sx, sy = (x_a + x_b) / 2, y_a + (y_b - y_a) * .1
+            ang0 = rng.uniform(-.35, .1)
+            dirs = [(ang0, W * .9), (math.pi - ang0 + rng.uniform(-.15, .15), W * .9)]
+            half = .1
+            col = np.array([255, 246, 200.])
+        else:
+            f = -1 if getattr(it, "facing", None) == "left" else 1
+            sx, sy = (x_b if f > 0 else x_a), y_a + (y_b - y_a) * .62
+            dirs = [(0.08 if f > 0 else math.pi - .08, W * .45)]
+            half = .16
+            col = np.array([255, 244, 210.])
+        for ang, ln in dirs:
+            dx, dy = xx - sx, yy - sy
+            r = np.hypot(dx, dy)
+            a = np.arctan2(dy, dx) - ang
+            a = (a + math.pi) % (2 * math.pi) - math.pi
+            wedge = (np.abs(a) < half * (1 - .25 * r / ln)) & (r < ln) & (r > 1) & (I == 0)
+            g = np.where(r < ln * .4, .42, .24) * wedge
+            A[:] = A * (1 - g[..., None]) + col * g[..., None]
+        n += 1
+    if n:
+        trace.append("atmos: %d light beams (lighthouse / headlights)" % n)
+
+
 def silhouettes(A, I, cv, ctx, scene, trace):
     """rule (night pixel2, silhouette): "silhouetted / backlit / against the sunset" = every thing on the ground is a
     flat dark shape in the sky's deepest colour (two close tones so its form still reads), with a 1 px warm rim on the
@@ -1543,6 +1586,8 @@ def pre(cv, ctx, scene, rng, trace):
             or re.search(r"\bagainst (a|the) (sunset|sunrise|setting sun|rising sun|moon|full moon|glowing sky|evening sky)",
                          (scene.get("text") or "").lower())):
         silhouettes(A, I, cv, ctx, scene, trace)
+    if not indoor and on("beams") and (night or dusk or scene.get("weather") == "fog"):
+        light_beams(A, I, cv, ctx, scene, trace, rng)
     if on("glowing"):
         glowing(A, I, cv, ctx, scene, trace, indoor)
     if not indoor and on("fireflies") and toks(scene) & {"firefly", "fireflies"} and scene["time"] in ("night", "sunset"):
