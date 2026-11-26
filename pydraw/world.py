@@ -118,6 +118,17 @@ def pre(scene, trace):
 def _settings(scene, text, trace):
     """rule (settings2): named places with structure the generic backgrounds lack"""
     place = scene.get("place")
+    if place in ("water", "street", None) and re.search(r"\b(harbou?r|harbou?rs|port|marina|quay|wharf|fishing village)\b", text) \
+            and not re.search(r"\bmarket\b", text):
+        if place != "water":
+            scene["place"] = place = "water"
+            trace.append("world: harbour town -> the water with the town on its far shore")
+        scene["harbour"] = True
+    if place == "water" and re.search(r"\b(mountain|mountains|alpine|alps|peaks)\b", text):
+        from .registry import CONCEPTS as _C
+        if not any(_C.get(e["concept"], {}).get("setting") in ("water", "underwater") for e in scene.get("entities", [])):
+            scene["place"], scene["lake"], place = "mountains", True, "mountains"
+            trace.append("world: a mountain lake -> the range mirrored in the water")
     if re.search(r"\b(canyon|canyons|gorge|ravine)\b", text) and place in (None, "desert", "mountains", "field", "sky"):
         scene["place"], scene["setting2"] = "desert", "canyon"
         trace.append("world: canyon -> walls with strata (place desert)")
@@ -145,6 +156,18 @@ def _settings(scene, text, trace):
                 and not re.search(r"\b(?:shelf|shelves|shelving)\b", (e.get("word") or ""))]
         if len(keep) != len(ents):
             _reindex(scene, keep)
+    if re.search(r"\b(village|villages|hamlet)\b", text) and not scene.get("setting2") and on("village") and \
+            scene.get("place") in (None, "field", "mountains", "snow", "beach", "farm", "forest"):
+        if re.search(r"\b(mountain|mountains|alpine|alps)\b", text) and scene.get("place") in (None, "field", "snow"):
+            scene["place"] = "mountains"
+        scene["village"] = True
+        ents = scene.get("entities", [])
+        keep = [e for e in ents if not (e.get("word") == "cottages" and not re.search(r"\bcottages?\b", text))]
+        if not [e for e in keep if e["concept"] not in ("full moon", "crescent moon", "moon", "sun", "star")]:
+            keep = ents   # the village is the whole picture: its cottages stay in front, the settlement fills in behind
+        if len(keep) != len(ents):
+            _reindex(scene, keep)
+        trace.append("world: village -> a cluster of houses in the middle distance (not three cottages in a row)")
     if scene.get("setting2") in ("square", "market"):
         ents = scene.get("entities", [])
         keep = [e for e in ents if (e.get("word") or "").split()[-1:] not in (["cobblestones"], ["cobblestone"], ["cobbles"])
@@ -152,6 +175,14 @@ def _settings(scene, text, trace):
         if len(keep) != len(ents):
             _reindex(scene, keep)
             trace.append("world: the cobblestones are the ground, not an object")
+    elif place == "forest" and on("forest2") and not scene.get("features") and not re.search(
+            r"\b(clearing|glade|edge|meadow|field|lake|pond|river|stream|outside|beyond|distance|distant|far away|treeline|"
+            r"above|over the|aerial|hill|hills|mountain|mountains|valley)\b", text):
+        scene["setting2"] = "forest2"
+        trace.append("world: in the forest -> forest interior")
+    elif re.search(r"\b(lake|lakes|pond|loch|tarn|mere|reservoir)\b", text) and place in ("mountains", "forest", "field"):
+        scene["lake"] = True
+        trace.append("world: a lake in the %s -> water with the scene mirrored in it" % place)
     elif re.search(r"\b(rooftop|roof garden|roof terrace|roof-top)\b", text):
         scene["place"] = "rooftop"
         if re.search(r"\b(garden|gardens|plants|flowers|planters|greenhouse|herbs|vegetables)\b", text):
@@ -1129,6 +1160,445 @@ def shop(cv, ctx, scene, rng, trace):
                 _put(cv, y0 * .1 + dy, lx + dx, lc if dy < 2 * u else _sc(lc, .8), keep)
     ctx.planes = {"far": (0, y0), "mid": (y0, y0 + (H - y0) * .3), "near": (y0 + (H - y0) * .3, H)}
     trace.append("world: %s -> shelves full of %s, window, %s" % (kind, goods, "easel" if kind == "artstudio" else "counter"))
+
+
+# ------------------------------------------------------------------ forest interior
+def _trunk(cv, x, yb, w, col, lit_c, dark_c, sun_right, G, keep, kind, birch=False, top=0, seed=0, flare=True):
+    """one trunk from its root flare at yb up out of the frame top: flat body, lit strip on the sun side, shadow
+    strip on the other, bark marks (birch: white with black dashes)"""
+    u = cv.h / 128.0
+    for y in range(int(top), int(yb) + 1):
+        f = 1.0 + (max(0.0, (y - (yb - 2.5 * w)) / (2.5 * w)) ** 2 * .7 if flare else 0)   # root flare
+        half = w / 2 * f
+        for xx in range(int(x - half), int(x + half) + 1):
+            if not (0 <= xx < cv.w and 0 <= y < cv.h) or cv.ids[y][xx]:
+                continue
+            q = (xx - (x - half)) / max(1.0, 2 * half)     # 0..1 across the trunk
+            lit = q > .68 if sun_right else q < .32
+            dark = q < .22 if sun_right else q > .78
+            c = lit_c if lit else dark_c if dark else col
+            if birch:
+                if _h(int(y / max(1, 1.5 * u)), seed) < .16 and .2 < q < .85:
+                    c = (40, 36, 40)
+            elif w > 4 * u and abs(q - .5 - .25 * math.sin(seed)) < .5 / max(2.0, w) and _h(y // max(1, int(3 * u)), seed) < .7:
+                c = dark_c                                    # a bark furrow
+            p = cv.px[y][xx]
+            p[0], p[1], p[2] = G(c)
+            if keep is not None:
+                keep.add((y, xx))
+
+
+def forest_interior(cv, ctx, scene, rng, trace):
+    """rule (forest2): inside a forest you see trunks, not a treeline - a hazy wall of thin far trunks, a mid plane
+    of medium trunks, one or two thick near trunks framing the sides (never in the middle third, where the subject
+    stands), a canopy overhead with sky showing through gaps, a mossy floor with fern clumps / leaf litter, and at
+    day shafts of light slanting down from the sun side. Pines are dark straight trunks under needle tiers; oak /
+    beech / birch woods get leafy canopy clumps (birch: white trunks with black marks); autumn turns the canopy and
+    floor orange; snow lies on the floor"""
+    from .scenes import draw_sky
+    from .atmos import snowy as _snowy
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    G = L.ground
+    text = (scene.get("text") or "").lower()
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    sun_right = ctx.sun[0] >= W / 2
+    night = scene.get("time") == "night"
+    autumn = scene.get("season") == "autumn"
+    snow = _snowy(scene)
+    birch = bool(re.search(r"\bbirch", text))
+    pine = bool(re.search(r"\b(pine|pines|conifer|coniferous|spruce|fir|firs|evergreen|taiga|redwood|redwoods|sequoia)\b", text)) \
+        or (snow and not birch)
+    if not pine and not birch and not re.search(r"\b(oak|oaks|beech|maple|woods|woodland|enchanted|fairy|deciduous|autumn|fall|elm|ash)\b", text):
+        pine = rng.random() < .5
+    hz = ctx.haze_color
+    canopy = (34, 70, 46) if pine else (56, 104, 52)
+    if autumn and not pine:
+        canopy = (190, 96, 40)
+    if night:
+        canopy = _sc(canopy, .45)
+    trunk = (70, 52, 42) if not birch else (226, 222, 210)
+    if pine and re.search(r"\b(redwood|redwoods|sequoia)\b", text):
+        trunk = (130, 64, 44)
+    floor_a = (92, 120, 58) if not autumn else (150, 96, 46)
+    floor_b = (58, 82, 42) if not autumn else (110, 68, 36)
+    if snow:
+        floor_a, floor_b = (232, 238, 250), (196, 208, 230)
+    D = H - y0
+    # far wall: the forest's depth, a hazy band of foliage and many thin pale trunks
+    far_top = y0 - H * .32
+    wall = _mix(canopy, hz, .55)
+    for y in range(max(0, int(far_top)), int(y0) + 2):
+        f = (y - far_top) / max(1, y0 - far_top)
+        row = cv.px[y]
+        for x in range(W):
+            edge = far_top + H * .05 * (.5 + .5 * math.sin(x / W * 17 + 1) * math.sin(x / W * 5.3))
+            if y < edge:
+                continue
+            p = row[x]
+            p[0], p[1], p[2] = G(_mix(wall, hz, .25 * (1 - f)))
+    # forest floor
+    for y in range(int(y0) + 1, H):
+        t = (y - y0) / D
+        row = cv.px[y]
+        for x in range(W):
+            c = _mix(_mix(floor_a, hz, .35 * (1 - t)), floor_b, t * .7)
+            p = row[x]
+            p[0], p[1], p[2] = G(c)
+    import numpy as _np
+    planes = [(.0, 22, (.6, 1.4), .55), (.18, 9, (2.4, 4.0), .3), (.62, 3, (9, 15), .0)]
+    for pi, (t, n, (wa, wb), hzk) in enumerate(planes):
+        xs = []
+        tries = 0
+        while len(xs) < n and tries < 200:
+            tries += 1
+            x = rng.uniform(-.04, 1.04) * W
+            if pi >= 1 and .34 * W < x < .66 * W:
+                continue   # the middle third stays open for the subject
+            if pi == 2 and .22 * W < x < .78 * W:
+                continue
+            if any(abs(x - o) < (wb * u * 2.2 if pi else u * 2) for o in xs):
+                continue
+            xs.append(x)
+        for k, x in enumerate(sorted(xs, key=lambda v: rng.random())):
+            w = rng.uniform(wa, wb) * u
+            tt = t + rng.uniform(0, .12 if pi < 2 else .3)
+            yb = y0 + D * tt + (rng.uniform(-1, 1) * u if pi == 0 else 0)
+            col = _mix(trunk, hz, hzk)
+            if night:
+                col = _sc(col, .5)
+            lit_c = _mix(col, (255, 236, 196), .28) if not night else _mix(col, (120, 140, 210), .45)   # moonlit edge
+            dark_c = _sc(col, .7) if not birch else _sc(col, .78)
+            near = set() if pi == 2 else None
+            _trunk(cv, x, yb, w, col, lit_c, dark_c, sun_right, G, near if pi == 2 else (keep if pi else None),
+                   "pine" if pine else "leaf", birch=birch, seed=k + 10 * pi, flare=pi > 0)
+            if near:
+                # near trunks are near scenery (atmos keeps fog / cast shadows off them), like the framing pines
+                keep |= near
+                M = getattr(ctx, "near_bg", None)
+                if M is None:
+                    M = _np.zeros((H, W), bool)
+                ys_, xs_ = zip(*near)
+                M[list(ys_), list(xs_)] = True
+                ctx.near_bg = cv.near_bg = M
+            if pi >= 1 and pine:
+                # branch stubs angling down from the trunk
+                for j in range(int((yb - 0) / (7 * u))):
+                    by = yb - (6 + 7 * j + 3 * _h(k, j)) * u
+                    if by < 0:
+                        break
+                    s = 1 if _h(k, j, 1) < .5 else -1
+                    for q in range(int(w * .9 + 2 * u)):
+                        _put(cv, by + q * .5, x + s * (w / 2 + q), G(_sc(col, .8)), keep)
+            # ground contact: a dark root shadow, ferns / litter at the foot
+            for q in range(-int(w), int(w) + 1):
+                _put(cv, yb + 1, x + q, G(_sc(floor_b, .7)), keep)
+    # canopy overhead: leafy clumps or needle tiers hanging into the frame, sky in the gaps
+    ctop = H * (.16 if not pine else .12)
+    for k in range(int(W / (5 * u)) + 3):
+        cx = rng.uniform(-.05, 1.05) * W
+        r = rng.uniform(6, 13) * u
+        cy = rng.uniform(-r * .6, ctop)
+        if pine:
+            continue   # needle canopy below: one continuous band
+        else:
+            _bush(cv, cx, cy, r, canopy, sun_right, G, keep, seed=k * 13 + 5)
+    if pine:
+        # rule: a pine canopy is one dark needle mass across the top with drooping saw-tooth tips (lit on the sun
+        # side) and a few gaps where the sky shows
+        sxs = 1 if sun_right else -1
+        base_y = [ctop * (.55 + .45 * (.5 + .5 * math.sin(x / W * 9 + 2) * math.sin(x / W * 3.1))) for x in range(W)]
+        gaps = [(rng.uniform(.1, .9) * W, rng.uniform(3, 7) * u) for _ in range(2)]
+        for x in range(W):
+            by = base_y[x]
+            if any(abs(x - gx) < gw for gx, gw in gaps):
+                by *= .35
+            tooth = (x % max(3, int(3 * u))) / max(3, int(3 * u))
+            tip = by + (1 - abs(tooth - .5) * 2) * 3 * u
+            for y in range(0, int(tip) + 1):
+                c = canopy
+                if y > tip - 2 * u and ((tooth > .5) == (sxs > 0)):
+                    c = _mix(canopy, (140, 180, 110) if not night else (70, 90, 120), .3)
+                _put(cv, y, x, G(c), keep)
+    # leaf litter / ferns on the floor
+    for k in range(int(W * D / (40 * u * u))):
+        fx, fy = rng.uniform(0, W), rng.uniform(y0 + D * .15, H)
+        t = (fy - y0) / D
+        if snow:
+            continue
+        if autumn:
+            c = rng.choice([(214, 104, 38), (232, 160, 44), (178, 52, 34)])
+            _put(cv, fy, fx, G(c), keep)
+            _put(cv, fy, fx + 1, G(_sc(c, .8)), keep)
+        elif rng.random() < .5:
+            ln = int((1.5 + 3 * t) * u)
+            for q in range(ln):
+                _put(cv, fy - q, fx - q * .6, G((70, 130, 56)), keep)
+                _put(cv, fy - q, fx + q * .6, G((96, 150, 64)), keep)
+    # shafts of light from the sun side
+    gloom = bool(re.search(r"\b(dark|gloomy|spooky|haunted|creepy|eerie|sinister|scary|dense)\b", text))
+    if not night and scene.get("weather") not in ("rain", "fog") and not snow and not gloom:
+        sx = 1 if sun_right else -1
+        for k in range(3):
+            x0 = W * (.5 + sx * rng.uniform(.05, .45))
+            wb = rng.uniform(3, 7) * u
+            for y in range(0, H):
+                xc = x0 - sx * (y * .45)
+                for x in range(int(xc - wb / 2), int(xc + wb / 2) + 1):
+                    if 0 <= x < W and not cv.ids[y][x]:
+                        p = cv.px[y][x]
+                        p[0], p[1], p[2] = _mix(tuple(p), (255, 240, 196), .13)
+    ctx.planes = {"far": (far_top, y0 + 2), "mid": (y0, y0 + D * .35), "near": (y0 + D * .35, H)}
+    trace.append("world: forest interior -> %s trunks in three planes, canopy overhead, %s floor%s" % (
+        "birch" if birch else "pine" if pine else "leafy", "snowy" if snow else "autumn" if autumn else "mossy",
+        ", light shafts" if not night and not snow else ""))
+
+
+# ------------------------------------------------------------------ villages
+def village(cv, ctx, scene, rng, trace, has_church=False):
+    """rule (village): a village is a cluster of many small houses in the middle distance, not three cottages in a
+    row - two or three overlapping rows stepping up a gentle slope (far rows smaller and hazier), walls and roofs
+    from a local palette, snow on the roofs in winter, windows lit at dusk / night, chimney smoke on cold evenings,
+    a church steeple near the middle unless the prompt names its own church"""
+    from .atmos import snowy as _snowy
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    G = L.ground
+    hz = ctx.haze_color
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    snow = _snowy(scene)
+    lit = scene.get("time") in ("night", "sunset")
+    coast = scene.get("place") == "beach"
+    cx = W * (.5 + rng.uniform(-.22, .22))
+    span = W * rng.uniform(.75, .95)
+    slope_up = scene.get("place") == "mountains" or bool(re.search(r"\b(hill|hillside|hilltop|mountain|slope)\b", (scene.get("text") or "")))
+    walls = [(236, 224, 200), (226, 196, 160), (214, 170, 130), (240, 236, 226), (200, 186, 170)]
+    roofs = [(160, 70, 50), (130, 66, 52), (100, 90, 96), (176, 106, 70)]
+    if coast:
+        walls = [(246, 244, 238), (236, 226, 200), (200, 220, 236), (240, 214, 190)]
+        roofs = [(70, 110, 170), (190, 90, 60), (236, 232, 226)]
+    # the slope under the village (a soft mound in the ground colour)
+    if slope_up:
+        mound = _sc(tuple(cv.px[min(H - 1, int(y0 + 3))][int(cx)]), .97)
+        pts = [(cx + span * .65 * math.cos(a), y0 + 2 - H * .1 * max(0.0, math.sin(a)) ** 1.5) for a in
+               [i * math.pi / 30 for i in range(31)]]
+        cv.poly(pts, mound)
+    rows = [(.0, .5, .05), (.08, .25, .08), (.22, .05, .12)]   # (base offset below the horizon, haze, house height)
+    hero = not [e for e in scene.get("entities", []) if e["concept"] not in ("full moon", "crescent moon", "moon", "sun", "star")]
+    if hero:   # (only when nothing at all stands in front: an empty "village" prompt)
+        # the village IS the picture: closer and bigger, the near row reaching into the foreground
+        rows = [(.02, .45, .07), (.14, .2, .11), (.36, .0, .18)]
+    houses = []
+    for ri, (dy, hzk, hh) in enumerate(rows):
+        n = int(span / (W * hh * 1.1)) + 1
+        for k in range(n):
+            f = (k + rng.uniform(-.3, .3)) / max(1, n - 1) - .5
+            x = cx + f * span * (1 - .15 * ri)
+            if ri == 2 and abs(x - W / 2) < W * .12 and not hero:
+                continue   # the near row leaves a gap in the middle (a street into the village, room for the subject)
+            lift = H * .1 * max(0.0, 1 - abs(f) * 2) ** 1.2 * (1 - .4 * ri) if slope_up else 0.0
+            yb = y0 + (H - y0) * dy - lift + rng.uniform(-1, 1) * u
+            houses.append((ri, x, yb, H * hh * rng.uniform(.8, 1.2), hzk))
+    steeple = None if has_church else min(houses, key=lambda h: abs(h[1] - cx) + h[0] * W)
+    sx = 1 if ctx.sun[0] >= W / 2 else -1
+    for ri, x, yb, hh, hzk in sorted(houses, key=lambda h: (h[0], h[2])):
+        bw = hh * rng.uniform(1.0, 1.5)
+        wall = G(_mix(rng.choice(walls), hz, hzk))
+        roof = G(_mix(rng.choice(roofs), hz, hzk))
+        if lit and scene.get("time") == "night":
+            wall, roof = _sc(wall, .62), _sc(roof, .55)
+        x0, x1 = x - bw / 2, x + bw / 2
+        top = yb - hh * .6
+        _rectp(cv, x0, top, x1, yb + 1, wall)
+        side = x1 - bw * .25 if sx > 0 else x0
+        _rectp(cv, side, top, side + bw * .25, yb + 1, _sc(wall, .82))           # the shaded end wall
+        rh = hh * .45
+        cv.poly([(x0 - .6 * u, top + 1), (x + (bw * .1 * -sx), top - rh), (x1 + .6 * u, top + 1)], roof)
+        if snow:
+            cv.poly([(x0 + bw * .1, top - rh * .2), (x + (bw * .1 * -sx), top - rh), (x1 - bw * .1, top - rh * .2)],
+                    G(_mix((240, 244, 252), hz, hzk * .5)))
+        if lit:
+            for j in range(2):
+                wx = x0 + bw * (.22 + .38 * j)
+                if rng.random() < .75:
+                    ww_ = max(1, u * .9, bw * .14)
+                    _rectp(cv, wx, top + hh * .16, wx + ww_, top + hh * .16 + max(1.5, ww_ * 1.3), (255, 206, 110))
+        else:
+            _rectp(cv, x0 + bw * .3, top + hh * .2, x0 + bw * .3 + max(1, u * .9), top + hh * .38, G(_mix((70, 80, 100), hz, hzk)))
+        # chimney + smoke on cold or evening scenes
+        if ri >= 1 and rng.random() < .4:
+            chx = x + bw * .22 * -sx
+            _rectp(cv, chx, top - rh * .8, chx + max(1, u), top - rh * .3, _sc(roof, .7))
+            if snow or lit or scene.get("season") in ("winter", "autumn"):
+                for q in range(int(6 * u)):
+                    _put(cv, top - rh * .8 - 1 - q * 1.2, chx + math.sin(q * .7) * u + q * .4 * sx, _mix((220, 220, 226), hz, .4), keep)
+        if steeple is not None and (ri, x, yb) == steeple[:3]:
+            tw = max(2, bw * .35)
+            th = hh * 1.6
+            _rectp(cv, x - tw / 2, yb - th, x + tw / 2, top, _sc(wall, 1.05))
+            cv.poly([(x - tw * .7, yb - th), (x, yb - th - hh * 1.1), (x + tw * .7, yb - th)], G(_mix((80, 76, 90), hz, hzk)))
+            _rectp(cv, x - .5, yb - th - hh * 1.1 - 2 * u, x + .5, yb - th - hh * 1.1, G((60, 56, 60)))
+    trace.append("world: village -> %d houses in %d rows%s%s" % (len(houses), len(rows), ", snow on the roofs" if snow else "",
+                 ", lit windows" if lit else ""))
+
+
+# ------------------------------------------------------------------ water
+def reflect(cv, ctx, scene, rng, y_top, y_bot, water=None, calm=None):
+    """rule (reflect): still water mirrors what stands above its edge - each water row shows the background row as
+    far above the shoreline as it is below it, darker and tinted by the water; far water (grazing view) mirrors
+    more, near water (looking down into it) shows more of its own colour; the mirror image is broken into
+    horizontal slivers that shift a pixel or two (ripples), more and wider toward the viewer"""
+    from .scenes import water_colors, sky_colors
+    W, H, L = cv.w, cv.h, ctx.L
+    u = H / 128.0
+    yt, yb = int(y_top), int(min(H, y_bot))
+    if yb - yt < 3:
+        return
+    wf, wn = water or water_colors(scene)
+    t_words = toks_(scene)
+    if calm is None:
+        calm = bool(t_words & {"calm", "still", "mirror", "glassy", "reflecting", "reflection", "reflections",
+                               "reflected", "serene", "tranquil", "peaceful", "quiet"})
+    rough = scene.get("weather") in ("rain",) or bool(t_words & {"stormy", "storm", "rough", "waves", "windy"})
+    if rough:
+        return
+    src = [[tuple(p) for p in cv.px[y]] for y in range(0, yt)]
+    top_sky = sky_colors(scene)[0]
+    offs = 0
+    band_left = 0
+    for y in range(yt, yb):
+        d = y - yt
+        ym = yt - 1 - d
+        t = (y - yt) / max(1, H - yt)
+        if band_left <= 0:
+            band_left = rng.randint(1, 3 if t < .5 else 4)
+            amp = (.6 if calm else 1.4) * (1 + 3 * t) * u
+            offs = int(round(rng.uniform(-amp, amp)))
+        band_left -= 1
+        own = L.ground(_mix(wf, wn, t ** .8))
+        a = (.2 if calm else .35) + .5 * t      # share of the water's own colour
+        row = cv.px[y]
+        for x in range(W):
+            if cv.ids[y][x]:
+                continue
+            if ym >= 0:
+                xs = min(W - 1, max(0, x + offs))
+                m = src[ym][xs]
+            else:
+                m = top_sky
+            m = (m[0] * .86, m[1] * .88, m[2] * .94)
+            c = _mix(m, own, a)
+            p = row[x]
+            p[0], p[1], p[2] = c
+    # a 1px light line where the water meets the far shore (the bright edge of still water)
+    edge = _mix(sky_colors(scene)[1], (255, 255, 255), .3)
+    for x in range(W):
+        if not cv.ids[yt][x] and rng.random() < .7:
+            p = cv.px[yt][x]
+            p[0], p[1], p[2] = _mix(tuple(p), edge, .45)
+
+
+def toks_(scene):
+    return set(re.findall(r"[a-z]+", (scene.get("text") or "").lower()))
+
+
+def lake(cv, ctx, scene, rng, trace, bank_frac=.62):
+    """rule (lake): a lake in a mountain / forest / meadow scene - water from the horizon down to a near grassy bank,
+    mirroring the range / trees / sky above it"""
+    from .scenes import water_colors
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    wf, wn = water_colors(scene)
+    bank = y0 + (H - y0) * bank_frac
+    reflect(cv, ctx, scene, rng, y0 + 1, H, (wf, wn))
+    # near bank: a gently curving grassy shore with a pale sandy lip
+    pts = [(x, bank + u * (2.2 * math.sin(x / W * 9 + 1.3) + 1.1 * math.sin(x / W * 23))) for x in range(0, W + 4, 2)]
+    gl = L.ground((118, 164, 84))
+    gd = L.ground((70, 116, 54))
+    lip = L.ground((206, 190, 146))
+    for x in range(W):
+        by = pts[min(len(pts) - 1, x // 2)][1]
+        for y in range(int(by), H):
+            if cv.ids[y][x]:
+                continue
+            p = cv.px[y][x]
+            c = lip if y < by + max(1, 1.2 * u) else _mix(gl, gd, (y - by) / max(1, H - by))
+            p[0], p[1], p[2] = c
+    ctx.water_rows = (y0 + 1, bank)
+    ctx.waterline = True
+    trace.append("world: lake -> mirror of the range / trees above, near grassy bank")
+
+
+def harbour_town(cv, ctx, scene, rng, trace):
+    """rule (harbour): a harbour is a little town on the far shore (colourful houses at the waterline, a church
+    tower) and a wooden jetty on posts reaching into the water from one side"""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    hz = ctx.haze_color
+    # town on the far shore
+    x = -rng.uniform(0, W * .04)
+    tower = rng.uniform(.2, .8) * W
+    while x < W:
+        bw = W * rng.uniform(.04, .07)
+        bh = H * rng.uniform(.04, .08)
+        wall = L.ground(_mix(rng.choice(FACADES), hz, .12))
+        roof = L.ground(_mix(rng.choice(ROOFS), hz, .12))
+        _rectp(cv, x, y0 - bh, x + bw, y0 + 1, wall)
+        cv.poly([(x - .5, y0 - bh), (x + bw / 2, y0 - bh - bw * .45), (x + bw + .5, y0 - bh)], roof)
+        if scene.get("time") == "night":
+            for j in range(2):
+                _rectp(cv, x + bw * (.25 + .4 * j), y0 - bh * .6, x + bw * (.25 + .4 * j) + max(1, u * .8), y0 - bh * .35,
+                       (255, 212, 120))
+        else:
+            _rectp(cv, x + bw * .35, y0 - bh * .55, x + bw * .35 + max(1, u * .8), y0 - bh * .3, _mix((70, 80, 100), hz, .3))
+        if abs(x - tower) < bw:
+            th = H * .16
+            _rectp(cv, x + bw * .3, y0 - th, x + bw * .7, y0 - bh, _mix((226, 220, 206), hz, .3))
+            cv.poly([(x + bw * .25, y0 - th), (x + bw * .5, y0 - th - bw * .9), (x + bw * .75, y0 - th)], _mix((90, 70, 70), hz, .3))
+        x += bw
+    _rectp(cv, 0, y0 - max(1, .8 * u), W, y0 + 1, _mix((150, 140, 130), hz, .3))   # quay wall along the shore
+    trace.append("world: harbour -> town on the far shore")
+
+
+def jetty(cv, ctx, scene, rng, trace):
+    """a wooden jetty on posts running from one side of the frame toward the far shore"""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    side = -1 if ctx.sun[0] > W / 2 else 1
+    wood = (150, 110, 76)
+    D = H - y0
+    for y in range(int(y0 + D * .25), H):
+        t = (y - y0) / D
+        xa = W * (.5 + side * .5) - side * W * .02
+        xw = W * (.06 + .26 * t)
+        xb = xa - side * xw
+        lo, hi = min(xa, xb), max(xa, xb)
+        board = int((1 / t) / .05) % 2
+        c = wood if board else _sc(wood, .9)
+        if int(1 / t / .05 * 4) % 4 == 0 and t > .5:
+            c = _sc(wood, .7)
+        for x in range(int(lo), int(hi) + 1):
+            if 0 <= x < W and not cv.ids[y][x]:
+                p = cv.px[y][x]
+                p[0], p[1], p[2] = L.ground(c)
+                keep.add((y, x))
+        # posts under the inner edge
+        if int((1 / t) / .2 * 10) % 10 == 0:
+            px_ = int(xb)
+            for k in range(int(5 * u * t) + 2):
+                if 0 <= px_ < W and y + k < H and not cv.ids[y + k][px_]:
+                    p = cv.px[y + k][px_]
+                    p[0], p[1], p[2] = L.ground((90, 64, 46))
+                    keep.add((y + k, px_))
+    trace.append("world: jetty on posts")
 
 
 def _put(cv, y, x, c, keep):

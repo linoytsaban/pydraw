@@ -1634,3 +1634,37 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - still weak: canyon walls are a bit architectural (straight floor lines, regular columns); market stalls are small
   at 192 and named things (3 village houses) stand in front of them; shop counters read as a low wall; toy shop at
   night is too dark.
+## wave 13 world, round 3: still water mirrors the world (knob reflect=0; harbour / lake under settings2)
+- reflect (world.reflect, called by the water background and by lakes): each water row shows the background row as
+  far above the shoreline as it is below it (sky, hills, mountains, the harbour town, a sunset), a little darker and
+  tinted by the water; far water mirrors more (grazing view), near water shows more of its own colour; the mirror is
+  broken into 1-4 px horizontal slivers shifted by ripples (wider toward the viewer, calmer for "calm / still /
+  reflecting / serene"); a light line where the water meets the far shore. Rain / storm / rough / waves: no mirror.
+  Objects' own reflections stay with atmos (unchanged); ripple dashes are still drawn on top.
+- lake (world.lake): "lake / pond / loch / tarn / reservoir" in a mountain / forest / meadow scene = water from the
+  horizon to a curving grassy bank with a sandy lip, mirroring the range or pines; "a mountain lake" on the water
+  place moves to the mountains background when nothing in it floats. Grass tufts and flowers start at the bank.
+  Was: "a lake reflecting the mountains" = mountains over a meadow, no water.
+- harbour (world.harbour_town): "harbour / port / marina / quay / wharf / fishing village" on the water = a little
+  town of gabled houses with a church tower and a quay wall on the far shore (windows lit at night), mirrored in the
+  water; "a harbour town" moves from the street to the water. (A jetty on posts was tried and dropped: at 192 px it
+  read as a brown smear in the corner.)
+- sheets: out/wave13_world/r4a.png (12 water prompts, off | on), z9.png / z10.png zooms.
+## wave 13 world, round 4: forest interiors and villages
+- forest2 (world.forest_interior, knob forest2=0): "in a forest / the woods" (not a clearing, edge, meadow, lake,
+  river, hills or a view from above) = you are among the trees: a hazy far wall of thin trunks, a mid plane of
+  medium trunks (never in the middle third), one to three thick near trunks framing the sides (near scenery:
+  ctx.near_bg, like the framing pines), root flares, bark furrows, pine branch stubs; a canopy overhead (leafy
+  clumps with lit caps, or one dark needle band with drooping saw-tooth tips for pines) with sky gaps; a mossy floor
+  with ferns, leaf litter in autumn, snow when snowy; slanting light shafts by day (not for dark / gloomy / spooky
+  woods, fog, rain, snow); moonlit trunk edges at night. Birch = white trunks with black marks, redwood = red-brown.
+  Was: a hazy treeline band and two framing pines over a meadow.
+- village (world.village from scenes.features, knob village=0): a cluster of 20-40 small houses in three depth rows
+  on the mid ground (a mound under it for hill / mountain villages), far rows hazier, shaded end walls, roofs from a
+  local palette (blue / white on the coast), snow on the roofs in winter, windows lit at dusk / night, chimney smoke
+  on cold evenings, a steeple unless the prompt names its own church; "a mountain village" moves to the mountains
+  background. When something else is the subject, the three implicit cottages the parser adds for "village" are
+  dropped (the cluster replaces the lineup); when the village is the whole prompt they stay in front of it.
+- sheets: out/wave13_world/r5a.png (forests, off | on) + z11.png, r6a.png (villages), q4.png (QUALITY set tiles
+  changed by rounds 3-4: mountain lake at sunrise, pine forest in autumn, misty forest gain their settings; the moonlit
+  village is master + houses behind after a fix; z12.png).

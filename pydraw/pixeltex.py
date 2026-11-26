@@ -68,6 +68,8 @@ def grass(cv, ctx, scene, rng, trace, density=1.0):
     u = H / 128.0
     n = 0
     y = y0 + 2
+    if scene.get("lake") and getattr(ctx, "water_rows", None):
+        y = ctx.water_rows[1] + 2   # wave 13 (world): no grass on the lake
     seed = rng.randint(0, 999)
     while y < H:
         t = (y - y0) / max(1, H - y0)
@@ -109,6 +111,8 @@ def flowers(cv, ctx, scene, rng, trace, pal, count, y_from=.3):
     W, H, y0 = cv.w, cv.h, ctx.y0
     L = ctx.L
     n = 0
+    if scene.get("lake") and getattr(ctx, "water_rows", None):
+        y_from = max(y_from, (ctx.water_rows[1] + 2 - y0) / max(1, H - y0))   # wave 13 (world): no flowers on the lake
     for _ in range(count):
         fx, fy = rng.uniform(0, W), rng.uniform(y0 + (H - y0) * y_from, H - 2)
         t = (fy - y0) / max(1, H - y0)
