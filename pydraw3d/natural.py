@@ -655,7 +655,10 @@ def spectral_sharpen(out, n, gmax=1.5, kx=None):
     x = np.clip(out, 0, 1).reshape(n, n, 3)
     Y = x @ np.array([.299, .587, .114])
     f, p, _ = spectrum(Y)
-    lo = (f >= 2.0 / n) & (f <= .02)
+    lo = (f >= 2.0 / n) & (f <= max(.02, 4.0 / n))
+    if not lo.any() or not ((f > .03) & (f < .3)).any():
+        # night wave fix: below ~100 px the low band was empty -> mean of nothing = NaN -> an all-black frame
+        return np.clip(out, 0, 1).reshape(-1, 3), 0.0
     # anchor a slope -2 line at the low band (least squares in log-log with fixed slope)
     b = np.mean(np.log(p[lo]) + 2 * np.log(f[lo]))
     ref = np.exp(b - 2 * np.log(f))

@@ -483,3 +483,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   through fields.lerp2 (same clamp + bilinear), so signs / tombstones / neon signs no longer push their object to
   numpy. Byte-identical on 5 writing prompts, 52.3 -> 26.6 s (tombstone 17.9 -> 4.4 s). Scan of 150 critic prompts
   (r1-r6) in 3D: these 2 were the only remaining numpy objects; now 0.
+- (round 6c) critic2: plot3d below ~100 px returned an all-black frame: natural.spectral_sharpen's low band
+  (2/n .. .02 c/px) is empty for n < 100 -> mean of nothing = NaN. The band now reaches 4/n and an empty band skips
+  the sharpening. Renders >= 200 px unchanged (same band).
