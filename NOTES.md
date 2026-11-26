@@ -656,3 +656,16 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - retro: pico-8 / NES / C64 snapping uses a light 4x4 ordered dither (a pine forest became big diagonal green
   slashes); no forest sun shafts under a console palette.
 - mist keeps some sky colour (sky density x.6 for mist / mood fog: "a misty dawn over a rice field" was beige mono).
+
+## night 2026-11-25/26: critic rounds 2-8 + integration previews (agent critic, shift 1)
+- Fresh rounds 6-8 (out/night/critic/prompts_r6..r8.txt) rendered on a scratch merge of all lane heads (branch critic-integ in the
+  critic worktree, never merged): shows what would ship. Rounds 1-5 re-rendered on the merge: most r1-r5 failures fixed
+  (pair sheets out/night/critic/pair_r{1..5}_integ1.png, 3D pair_r{2,3,4}_3d_integ.png).
+- Merge conflicts the lead will hit: typography/understand.py (characters + language both add a reading-activity skip),
+  compose.py (pixel id_inst vs scene _oid; language condition hook vs scene cracks hook), NOTES.md. Union of both sides works.
+- Crash found (pre-existing since d9e8909): layout.py flyer placement sib.index(it) ValueError for a flyer bound 'above'/'on' a
+  host without .x ("a girl flying on the back of a giant bird", "X flying over Y"); ~1% of random template prompts.
+  bench/critic_crash_sweep.py finds it. 3D: occasional NaN cast at pydraw3d/__init__.py final image (res 64).
+- Independent reviews on FRESH held-out sets (out/night/critic/gen_*.txt) for every lane commit; verdicts on the board.
+  Regressions flagged: owl moon hidden (pixel), lost owl perch when reading (characters), lamp+mushroom split (language, fixed),
+  geese clone bridge (language, fixed), flee pose facing away (characters), snow swooshes (pixel, fixed), dusk city haze (pixel).
