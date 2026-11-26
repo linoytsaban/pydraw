@@ -69,6 +69,8 @@ def pole_x(it):
     c = CONCEPTS.get(it.concept, {})
     if (c.get("sim") or {}).get("kind") == "flag":
         return -float(c.get("aspect", .5)) / 2 + .02
+    if getattr(it, "pole_free", False) or getattr(it, "attach_kind", None) != "flag":
+        return 0.0
     return -.42
 
 

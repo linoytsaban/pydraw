@@ -44,7 +44,14 @@ FLAG_ANCHOR = {
 }
 NOSAIL = ("rowboat", "row boat", "canoe", "kayak", "dinghy", "raft", "motorboat", "speedboat", "fishing boat", "rowing boat", "paddle boat")
 SEAT_VEHICLES = {"car": (-.1, .42, .8), "truck": (.28, .55, .5), "pickup truck": (.25, .5, .55), "bus": (.3, .47, .45),
-                 "tractor": (-.08, .55, .8), "go kart": (0.0, .5, .7), "train": (.35, .55, .35)}   # (seat x toward the front, door line, rider h) as fractions
+                 "tractor": (-.08, .55, .8), "go kart": (0.0, .5, .7), "train": (.35, .55, .35),
+                 "boat": (-.05, .25, .4), "rowboat": (0.0, .5, .6), "canoe": (0.0, .5, .6)}   # (seat x toward the front, door line, rider h) as fractions
+BACK_WEAR = {"backpack", "rucksack", "knapsack", "quiver", "cape", "guitar", "bag", "sack", "basket"}
+TOPPERS = {"weather vane", "weathervane", "antenna", "satellite dish", "star", "angel", "rooster", "cross", "spire", "lightning rod",
+           "chimney", "bell", "crown", "cherry", "candle", "topper"}
+NESTS = {"bird nest", "nest", "birds nest", "bird's nest"}
+PEGS = {"coat rack", "hook", "peg", "nail", "hat stand", "coat hook", "hanger", "clothesline", "washing line"}
+OVER_HOSTS = {"dining table", "table", "desk", "bed", "counter", "kitchen table", "pool table", "bar", "crib", "piano", "stove"}
 CONTAINERS_GLASS = {"bottle", "jar", "snow globe", "snowglobe", "terrarium", "light bulb", "lightbulb", "glass jar", "fishbowl",
                     "fish bowl", "glass", "vase", "globe", "lantern", "teacup", "cup", "mug"}
 MOUNTABLE = {"clock", "window", "door", "sign", "poster", "painting", "plaque", "mirror", "shield", "wreath", "birdhouse",
@@ -189,11 +196,34 @@ def relations(scene, trace):
             changed = True
             continue
         # in a vehicle: "a dog driving a red convertible", "a bear driving a bus", "a cat in a car": seated in it
-        if rel in ("in_a", "on", "riding") and co in SEAT_VEHICLES and (CONCEPTS.get(cs, {}).get("animal") or cs == "person") \
+        if (rel in ("in_a", "riding") or rel == "on" and re.search(r"\b(driv\w*|steer\w*|behind the wheel)\b", text)) and co in SEAT_VEHICLES and (CONCEPTS.get(cs, {}).get("animal") or cs == "person") \
                 and es.get("count", 1) <= 2 and CONCEPTS.get(cs, {}).get("height", 9) < CONCEPTS[co]["height"]:
             es["attach"] = "seat"
             new.append((s, "on", o))
             trace.append("attach: the %s sits in the %s" % (_word(es), _word(eo)))
+            changed = True
+            continue
+        # "a backpack on a boy's back": a wearable on a person's back is worn, not balanced on the head
+        if rel == "on" and cs in BACK_WEAR and co == "person" and re.search(r"\bback\b", text):
+            new.append((o, "wearing", s))
+            scene["unknown"] = [u for u in scene.get("unknown", []) if u != "back"]
+            trace.append("attach: the %s is worn on the %s's back" % (_word(es), _word(eo)))
+            changed = True
+            continue
+        # toppers: "a weather vane on top of a barn", "a star on top of a christmas tree", "an antenna on a roof"
+        if rel == "on" and (cs in TOPPERS or _word(es) in TOPPERS) and not CONCEPTS.get(co, {}).get("animal") and co != "person":
+            es["attach"] = "topper"
+            new.append((s, rel, o))
+            trace.append("attach: the %s crowns the %s" % (_word(es), _word(eo)))
+            changed = True
+            continue
+        # things stuck in a tree / a nest in a tree: up in the crown like animals in a tree
+        if rel in ("in_a", "on") and (co in TREE_HOSTS or _word(eo) in TREE_HOSTS) and not CONCEPTS.get(cs, {}).get("animal") \
+                and (cs in NESTS or re.search(r"\b(stuck|caught|tangled|trapped|lodged)\b", text)) and CONCEPTS.get(cs, {}).get("height", 9) <= 2:
+            es["attach"] = "intree"
+            new.append((s, "on", o))
+            scene["unknown"] = [u for u in scene.get("unknown", []) if u not in ("stuck", "caught", "tangled", "trapped", "lodged")]
+            trace.append("attach: the %s is up in the %s" % (_word(es), _word(eo)))
             changed = True
             continue
         # ladders: "a treehouse with a rope ladder", "a ladder against a house" -> up the host's front to its floor
@@ -220,16 +250,44 @@ def relations(scene, trace):
             changed = True
             continue
         new.append((s, rel, o))
+    # rule: "a nest ... with eggs": the eggs lie in the nest (whatever the "with" bound to)
+    nests = [i for i, e in enumerate(ents) if e["concept"] in NESTS]
+    if nests:
+        for i, e in enumerate(ents):
+            if e["concept"] in ("egg", "eggs") and i != nests[0]:
+                new = [r for r in new if not (i in (r[0], r[2]) and r[1] in ("next_to", "on", "in_a"))]
+                new.append((i, "on", nests[0]))
+                e["attach"] = "stuffed"
+                trace.append("attach: the eggs lie in the nest")
+                changed = True
     # hanging: "X hanging from Y" (the parser leaves no relation for it)
-    m = re.search(r"\b%s\s+(?:from|on|in|off|under|below|beneath)\s+(?:the|a|an|its|his|her|their|some)?\s*" % HANG_VERBS, text)
+    m = re.search(r"\b%s\s+(?:from|on|in|off|under|below|beneath|over|above)\s+(?:the|a|an|its|his|her|their|some)?\s*" % HANG_VERBS, text)
     if m:
         hi = [i for i, e in enumerate(ents) if _pos(text, e) >= 0 and _pos(text, e) < m.start()]
         ho = [i for i, e in enumerate(ents) if _pos(text, e) >= m.end() - 1]
+        if hi and not ho and re.search(r"\b(branch|bough|limb)\b", text[m.end() - 1:]):
+            # rule: "a monkey hanging from a tree branch" - the parser dropped the branch; the limb comes back
+            from .open_vocab import resolve
+            r_ = resolve("branch", CONCEPTS, [])
+            cb = r_[0] if r_ and r_[0] in CONCEPTS else ("stick" if "stick" in CONCEPTS else None)
+            if cb:
+                ents.append({"concept": cb, "word": "branch", "count": 1, "color": None,
+                             "shade": 1.0, "size": 1.0, "pose": None, "facing": None})
+                ho = [len(ents) - 1]
         if hi and ho:
             s, o = hi[-1], min(ho, key=lambda i: _pos(text, ents[i]))
             cs, co = ents[s]["concept"], ents[o]["concept"]
-            small = CONCEPTS.get(cs, {}).get("height", 9) <= 2.0 and not CONCEPTS.get(cs, {}).get("animal") and cs != "person"
-            if small and (co in PERCH_HOSTS or _word(ents[o]) in PERCH_HOSTS or co in TREE_HOSTS or _word(ents[o]) in TREE_HOSTS):
+            small = CONCEPTS.get(cs, {}).get("height", 9) <= 2.0 and cs != "person" and \
+                (not CONCEPTS.get(cs, {}).get("animal") or co in PERCH_HOSTS or _word(ents[o]) in PERCH_HOSTS)
+            if small and (co in PEGS or _word(ents[o]) in PEGS or (co in OVER_HOSTS and m.group(0).split()[1] in ("over", "above"))):
+                # "a hat hanging on a coat rack", "a lamp hanging over a kitchen table"
+                new = [r for r in new if not ({r[0], r[2]} == {s, o})]
+                new.append((s, "on", o))
+                ents[s]["attach"] = "peg" if (co in PEGS or _word(ents[o]) in PEGS) else "over"
+                trace.append("attach: the %s hangs %s the %s" % (_word(ents[s]), "on" if ents[s]["attach"] == "peg" else "over", _word(ents[o])))
+                scene["unknown"] = [u for u in scene.get("unknown", []) if u != m.group(1)]
+                changed = True
+            elif small and (co in PERCH_HOSTS or _word(ents[o]) in PERCH_HOSTS or co in TREE_HOSTS or _word(ents[o]) in TREE_HOSTS):
                 new = [r for r in new if not ({r[0], r[2]} == {s, o})]
                 new.append((s, "on", o))
                 ents[s]["attach"] = "hang"
@@ -292,6 +350,8 @@ def _host_ok(concept):
 
 def _pole_dx(it):
     """x offset from the instance centre to its pole (drawn flags: pole on the side away from the cloth)"""
+    if getattr(it, "pole_free", False):
+        return 0.0
     if (CONCEPTS.get(it.concept, {}).get("sim") or {}).get("kind") == "flag":
         return -it.w * .46   # simulated cloth: the pole is the model's left edge
     f = -1 if it.facing == "left" else 1
@@ -327,6 +387,12 @@ def layout_rule(insts, scene, W, H, y0, trace):
             _inside(it, b, W, H, trace)
         elif kind == "seat":
             _seat(it, b, insts, W, H, trace)
+        elif kind == "topper":
+            _topper(it, b, W, H, trace)
+        elif kind == "peg":
+            _peg(it, b, W, H, trace)
+        elif kind == "over":
+            _over(it, b, W, H, y0, trace)
         elif kind == "ladder":
             _ladder(it, b, W, H, trace)
         elif kind == "front":
@@ -416,6 +482,10 @@ def _hang(it, b, ents, W, H, y0, trace):
         cy = b.perch_y + b.perch_r * .8 * t * t + b.perch_r * .6
         it.y = cy + H * .1 + it.h
         it.cord = (it.x, cy, it.x, it.y - it.h * .97)
+        if it.info.get("animal"):
+            # rule: an animal hangs by its own arms / tail right under the limb (no cord)
+            it.y = cy + it.h * .95
+            it.cord = None
         it.attach = ("hang", (0.0, 0.0))
         it.shadow_skip = True
         trace.append("attach: %s hangs on a cord from a limb reaching in from the %s edge" % (it.concept, "left" if side < 0 else "right"))
@@ -706,6 +776,15 @@ def _inside(it, b, W, H, trace):
 def _seat(it, b, insts, W, H, trace):
     """a rider in a vehicle: seated behind the door / under the window line, drawn clipped at that line"""
     sx, door, rh = SEAT_VEHICLES.get(b.concept, (.1, .5, .5))
+    if b.h < H * .3 and b.concept in ("boat", "rowboat", "canoe") and not getattr(b, "_grown", False):
+        # rule: a boat with named passengers is framed large enough to show them (not a speck on the horizon)
+        b._grown = True
+        k = H * .36 / b.h
+        b.h *= k
+        b.w *= k
+        b.y = max(b.y, H * .8)
+        b.x = W * .5
+        b.haze = 0.0
     sib = [o for o in insts if getattr(o, "bound", None) is b and getattr(o, "attach_kind", None) == "seat"]
     j = sib.index(it) if it in sib else 0
     f = -1 if b.facing == "left" else 1
@@ -721,3 +800,50 @@ def _seat(it, b, insts, W, H, trace):
     it.shadow_skip = True
     it.attach = ("seat", (f * sx, door))
     trace.append("attach: %s seated in the %s (clipped at the door line y=%.0f)" % (it.concept, b.concept, dl))
+
+
+def _topper(it, b, W, H, trace):
+    """a topper crowns its host: its base on the host's top (a vane on the roof ridge, a star on the tree's tip)"""
+    asp = it.w / max(1e-6, it.h)
+    frac = .18 if b.concept not in TREE_HOSTS else .12
+    if b.info.get("height", 9) < 1.0:
+        frac = .45   # rule: on a small host (a crown on a cake) the topper is a good share of it, not a crumb
+    it.h = max(H * .05, b.h * frac)
+    it.w = it.h * asp
+    it.x = b.x
+    it.y = b.y - b.h * (.97 if b.concept not in ("barn", "red barn", "house") else .99) + it.h * .1
+    it.d = b.d
+    it.shadow_skip = True
+    it.attach = ("top", (0.0, .98))
+    it.pole_free = True
+    trace.append("attach: %s on top of the %s" % (it.concept, b.concept))
+
+
+def _peg(it, b, W, H, trace):
+    """hung on a peg / rack / hook: at the host's top, hanging down over its side"""
+    asp = it.w / max(1e-6, it.h)
+    it.h = min(it.h, b.h * .3)
+    it.w = it.h * asp
+    it.x = b.x + b.w * .2
+    it.y = b.y - b.h * .82 + it.h
+    it.d = b.d
+    it.shadow_skip = True
+    it.attach = ("peg", (.2, .82))
+    trace.append("attach: %s hangs on the %s" % (it.concept, b.concept))
+
+
+def _over(it, b, W, H, y0, trace):
+    """a lamp hanging over a table: high over its middle on a cord from the top of the picture"""
+    asp = it.w / max(1e-6, it.h)
+    it.h = max(H * .1, min(it.h, b.h * .5))
+    it.w = it.h * asp
+    it.x = b.x
+    top = b.y - b.h
+    it.y = max(it.h + H * .1, top - H * .14)
+    it.d = b.d
+    it.pose = "flying"
+    it.cord = (it.x, 0, it.x, it.y - it.h * .95)
+    it.view = (W, H, y0)
+    it.shadow_skip = True
+    it.attach = ("over", (0.0, 1.0))
+    trace.append("attach: %s hangs on a cord over the %s" % (it.concept, b.concept))

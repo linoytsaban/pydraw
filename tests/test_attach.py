@@ -148,3 +148,20 @@ def test_inside_and_seat():
     sc, insts, tr = _lay("a dog wearing goggles driving a red convertible")
     dog, car = _by(insts, lambda i: i.concept == "dog"), _by(insts, lambda i: i.concept == "car")
     assert dog.clip_below is not None and car.y - car.h < dog.clip_below < car.y
+
+
+def test_round3_attachments():
+    sc, insts, tr = _lay("a crown on top of a cake")
+    crown, cake = _by(insts, lambda i: i.concept == "crown"), _by(insts, lambda i: i.concept == "cake")
+    assert crown.bound is cake and crown.y <= cake.y - cake.h * .8
+    sc, insts, tr = _lay("a bird nest in a tree with three eggs")
+    nest = _by(insts, lambda i: i.concept == "bird nest")
+    assert getattr(nest, "limb", None) and all(e.bound is nest for e in insts if e.concept == "egg")
+    sc, insts, tr = _lay("a lamp hanging over a kitchen table")
+    lamp, table = _by(insts, lambda i: i.concept == "lamp"), _by(insts, lambda i: i.concept == "dining table")
+    assert lamp.cord and lamp.y < table.y - table.h and abs(lamp.x - table.x) < 2
+    sc, insts, tr = _lay("a monkey hanging from a tree branch")
+    monkey = _by(insts, lambda i: i.concept == "monkey")
+    assert getattr(monkey.bound, "perch", False) and monkey.y - monkey.h < 192 * .35
+    sc, insts, tr = _lay("a cat sleeping on top of a car")
+    assert getattr(_by(insts, lambda i: i.concept == "cat"), "clip_below", None) is None

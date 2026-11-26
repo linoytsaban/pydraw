@@ -411,3 +411,14 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - compose (knob snapsup=0): a rider on a natural support (rock, log, stump, haystack, pumpkin, mushroom, hill...) sits
   on the support's DRAWN top under it (attach.snap_top), not its box top: the mermaid no longer floats over the rock.
 - sheet: out/night/scene/r4_px.png r4_3d.png (before = my knobs off).
+## night round 3 (scene lane): critic's "not generalised" list on c692987
+- attach.py: "a backpack on a boy's back" -> worn (wearing relation; anchor drawing is the characters' WEAR table);
+  toppers (weather vane, antenna, star, angel, crown, cherry, candle, chimney, bell...) "on (top of)" anything -> on the
+  host's top, no pole; non-animals "stuck/caught/tangled in a tree" and nests "in a tree" -> up in the crown on a
+  branch; "a nest ... with eggs" -> the eggs lie in the nest; "hanging over a table/bed/desk" -> on a cord from the
+  top of the picture over its middle; "hanging on a coat rack/hook/peg" -> at the host's top; "hanging from a tree
+  branch" with the branch dropped by the parser -> the limb comes back (open-vocab branch); an animal hanging from a
+  limb hangs right under it (no cord; perch.py skips attached animals); passengers in a boat sit on the deck, the boat
+  grows to show them (critic S26); the seat rule needs in/riding/driving ("a cat sleeping on top of a car" is ON the
+  roof: compose snap-to-drawn-top now also covers cars, buses, cakes, roofs, barrels, chests...).
+- sheet: out/night/scene/r5_px.png r5_3d.png (before = knobs off).
