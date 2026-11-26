@@ -281,6 +281,45 @@ def stagger(gs, subj, W, H, y0, pattern, trace=None):
 
 
 # ---------------------------------------------------------------------------------------------------------------
+TABLES = ("dining table", "table", "desk", "coffee table", "kitchen table")
+
+
+def pre(scene, trace):
+    """(knob tabletop) still life ON a table = a tabletop close-up: "a bowl of fruit on a wooden table", "a teapot and two
+    cups on a table" - the camera goes to table height and the table top fills the bottom of the frame (the place
+    "table"), instead of a whole small table standing in a room with the things as specks on it (the same rule as
+    3D's "things on a table" close-up). Only when the table has no colour of its own, nothing alive is in the picture,
+    every other thing is a tabletop thing that stands ON the table, and no room is named."""
+    if not on("tabletop"):
+        return
+    try:
+        ents = scene["entities"]
+        tab = [i for i, e in enumerate(ents) if e["concept"] in TABLES]
+        if len(tab) != 1 or len(ents) < 2 or scene.get("place") not in (None, "table") or scene.get("style"):
+            return
+        t = tab[0]
+        e_t = ents[t]
+        if e_t.get("count", 1) != 1 or e_t.get("color") or e_t.get("worn_on") is not None:
+            return
+        others = [i for i in range(len(ents)) if i != t]
+        if not all(CONCEPTS[ents[i]["concept"]]["setting"] == "table" and not CONCEPTS[ents[i]["concept"]].get("animal")
+                   for i in others):
+            return
+        on_t = {s_ for s_, rel, o in scene["relations"] if o == t and rel == "on"}
+        if not on_t or any(i not in on_t and not any(s_ == i for s_, rel, o in scene["relations"]) for i in others):
+            return
+        # drop the table: its top is the ground of the close-up; renumber relations
+        keep = [i for i in range(len(ents)) if i != t]
+        remap = {old: new for new, old in enumerate(keep)}
+        scene["entities"] = [ents[i] for i in keep]
+        scene["relations"] = [(remap[s_], rel, remap[o]) for s_, rel, o in scene["relations"] if s_ in remap and o in remap]
+        scene["place"] = "table"
+        scene["_table_material"] = e_t.get("material")
+        trace.append("director: things on a table -> tabletop close-up (the table top is the ground)")
+    except Exception as ex:   # a framing rule must never take the picture down
+        trace.append("director: tabletop skipped (%s)" % str(ex)[:60])
+
+
 def _hero(scene, placed, subj, W, H, y0, m, trace):
     """(knob hero) a lone subject IS the picture: the camera moves in. A lone standing person gets an American shot
     (head near the top, the frame cut at the shins: a full figure at 60% of the height is a narrow 40 px stick);

@@ -1615,3 +1615,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - skyover (stage.py, knob skyover; critic4 S8): in a sky scene a ground thing named after "over / above / under" ("a night
   sky full of shooting stars over a tent") stays on the ground instead of floating among the stars.
 - sheets: out/wave13_director/q48a_r3.png, q48b_r3.png (L master | R r3), ab13.png (r2 | r3 horizon), sky.png.
+## wave 13, director lane, round 4: still life on a table = tabletop close-up
+- tabletop (director.pre, called in plot() before layout; knob tabletop): "a bowl of fruit on a wooden table", "a teapot
+  and two cups on a table", "a vase of flowers on a table": when one uncoloured table is the only support, everything
+  else is a tabletop thing standing ON it (relation "on" only - "above" / "and" keep the table: GenEval position and
+  two-object prompts) and nothing is alive, the table entity is dropped and the place becomes "table" (the camera at
+  table height, the table top as the ground, front edge in frame) - the same rule 3D already had. Was: a whole small
+  table in a room with the things as specks on it. 0 of 553 GenEval prompts touched. "a cat on a table" untouched.
+- sheet: out/wave13_director/ab14.png (L master | R on).
