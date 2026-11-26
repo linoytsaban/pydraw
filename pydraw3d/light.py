@@ -394,3 +394,40 @@ def lens(col, n, tod, bloom=1.0, vignette=1.0, grain=0.0, seed=0):
         rng = np.random.default_rng(seed)
         img = img * (1 + grain * rng.standard_normal((n, n, 1)))
     return img.reshape(-1, 3)
+
+
+def beams(col, D, O, tm, objs, tod, trace, gain=1.0):
+    """night wave rule (knob beam=0): a lighthouse at night / dusk sweeps two light beams through the air - an
+    analytic light shaft per pixel: the closest approach of the camera ray (up to its hit) to each beam axis, a
+    gaussian across the beam that widens with distance, fading along it; plus a halo around the lamp."""
+    lh = [o for o in objs if o.name == "lighthouse"]
+    if not lh or tod not in ("night", "sunset"):
+        return col
+    D = np.asarray(D, float)
+    T = np.minimum(np.where(np.isfinite(tm), tm, 1e9), 1e9)
+    warm = (np.array([255, 236, 196]) / 255.0) ** 2.2
+    A = (1.4 if tod == "night" else .6) * gain
+    for o in lh:
+        P = o.base + np.array([0, .9 * o.scale, 0])
+        for sgn in (1, -1):
+            B = np.array([sgn * 1.0, -.03, -.45 * sgn + .15])
+            B /= np.linalg.norm(B)
+            w0 = O - P
+            b = D @ B
+            d = D @ w0
+            e = float(B @ w0)
+            den = np.maximum(1 - b * b, 1e-6)
+            t = np.clip((b * e - d) / den, 0, T)
+            s = np.clip((D * t[:, None] + w0) @ B, 0, 60 * o.scale)   # the ray's closest point, projected on the beam
+            q = O + D * t[:, None] - (P + s[:, None] * B)
+            dist = np.linalg.norm(q, axis=1)
+            wid = .03 * o.scale + .065 * s
+            g = np.exp(-(dist / wid) ** 2) * np.exp(-s / (12 * o.scale)) * (s > 0)
+            col = col + A * .35 * g[:, None] * warm
+        # halo around the lamp (only where the ray passes in front of it)
+        w0 = P - O
+        t = np.clip(D @ w0, 0, T)
+        dl = np.linalg.norm(O + D * t[:, None] - P, axis=1)
+        col = col + A * .9 * np.exp(-(dl / (.06 * o.scale)) ** 2)[:, None] * warm
+    trace.append("3d: lighthouse beams at %s" % tod)
+    return col

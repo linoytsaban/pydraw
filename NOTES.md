@@ -431,3 +431,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - snowy worlds: house roofs carry snow (up-facing slopes); golden-hour sun stays near-white over snow (the existing
   place=snow rule, now also for snow biomes reached through world words).
 - sheet: out/night/render3d/snow_ab_sheet.png (6 prompts; the two non-winter forest prompts are byte-identical).
+## night wave (render3d) round 4b: lighthouse beams (light.beams, knob beam=0)
+- a lighthouse at night / dusk sweeps two beams: per pixel, the camera ray's closest approach (up to its hit) to each
+  beam axis -> a gaussian shaft widening with distance and fading along it, plus a lamp halo; added in linear light
+  before the lens / tone map. Sheet: out/night/render3d/lh_ab_sheet.png (master | now; also shows the sea fix).

@@ -1252,6 +1252,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         col, idm, tm, cmp_ = shade(rays(xsf, ysf), xsf, ysf)
         ss_eff = ss
 
+    if LIGHT and KX.get("beam", "1") == "1" and not KX.get("preview"):
+        col = _light.beams(col, rays(xsf, ysf), O, tm, objs, tod, trace)
     # ---- tone map, grade, output ----
     if LIGHT and KX.get("lens", "1") == "1":
         col = _light.lens(col, n, tod, float(KX.get("bloom", 1.0)), float(KX.get("vig", 0.0 if _NAT.ON else 1.0)), float(KX.get("grain", 0)), seed)
