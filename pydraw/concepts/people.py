@@ -194,6 +194,13 @@ if _night_on("props"):
     ROLES["postman"] = dict(top=(70, 110, 180), bottom=(40, 50, 85), sleeves=True, main="top")
     WORD_ROLE.update({"postman": "postman", "mailman": "postman", "postwoman": "postman", "mailwoman": "postman",
                       "mail carrier": "postman"})
+if _night_on("prole"):
+    # wave 13 figures (prole; critic4 C7): a fisherman is a man in waders and a knit cap holding a fishing rod (he was
+    # drawn as a random passer-by, often with long hair, and no rod)
+    ROLES["fisherman"] = dict(top=(70, 96, 78), bottom=(62, 70, 64), sleeves=True, boots=True, shoes=(52, 60, 54),
+                              hand="rod", main="top")
+    WORD_ROLE.update({"fisherman": "fisherman", "fisherwoman": "fisherman", "angler": "fisherman", "fisher": "fisherman"})
+    WORD_AGE.update({"fisherman": ("adult", "m"), "fisherwoman": ("adult", "f")})
 ROLE_SYNONYMS = sorted((set(WORD_ROLE) | set(WORD_AGE)) - {"baby"})
 
 
@@ -810,11 +817,22 @@ def _head(cv, L, hx, hy, rx, ry, f, skin, face_c):
         py = s * ry * (.96 + .06 * lo)
         pts.append((cx + px, cy + py))
 
+    Lf = L
+    if _night_on("pface"):
+        # rule (wave 13 figures, pface; form's advice): the face is lit by a frontal copy of the key - the shadow is a
+        # crescent on the far cheek, not a hard split down the middle of the face (the pixel side key did that)
+        import copy as _copy
+        Lf = _copy.copy(L)
+        d0 = L.d
+        dx, dy, dz = d0[0] * .35, -.45, .82
+        n_ = math.sqrt(dx * dx + dy * dy + dz * dz)
+        Lf.d = (dx / n_, dy / n_, dz / n_)
+
     def col(x, y):
         # rule: faces are shaded softly (flattened normal, tipped up): a dark lower face reads as stubble/beard
         u, v = (x - cx) / rx * .8, (y - cy) / ry * .4 - .18
         r2 = u * u + v * v
-        return L.shade(face_c, u, v, math.sqrt(max(0, 1 - r2)))
+        return Lf.shade(face_c, u, v, math.sqrt(max(0, 1 - r2)))
     cv.poly(pts, col)
     # rule: ear on the back side of the face where hair meets skin, slightly darker
     ex, ey = hx - f * rx * .48, hy + ry * .16
@@ -1149,6 +1167,16 @@ def draw_person(cv, ctx, inst):
             body_ = ex_
         elif ex_ in ("happy", "laughing") and ew_ in JOY_WORDS and not hand_item and pose != "sitting":
             body_ = "joy"
+    # (wave 13 figures, pgest) contrapposto: an idle standing figure puts its weight on the far leg - the pelvis
+    # shifts over it and tilts (weight hip up), the shoulders tilt the other way, the free near leg relaxes forward
+    # with the knee bent and the heel up. One S-shaped line of action instead of a mannequin on two posts.
+    cp = 0.0
+    if _night_on("pgest") and pose in (None, "standing") and not body_ and not astride and not handlebar and not kneel \
+            and not shoulder_ride and not getattr(inst, "reach", None) and not (getattr(inst, "attrs", None) or {}).get("inter") \
+            and not (dress in ("gown", "robe")) and not big:
+        cp = 1.0
+        torso_x -= f * h * .02
+        lean += f * h * .014                      # the shoulders come back over the feet: an S, not a slant
     if body_ == "scared":
         lean -= f * h * .035                      # recoils, leaning back from the danger
     elif body_ in ("sad", "crying"):
@@ -1235,7 +1263,7 @@ def draw_person(cv, ctx, inst):
         col = pants if front else far(pants)
         skc = skin if front else far(skin)
         sc = shoes if front else far(shoes)
-        hip = (torso_x + s * hw * .42, hip_y + h * .01)
+        hip = (torso_x + s * hw * .42, hip_y + h * .01 + (h * .018 * (1 if front else -1) * cp))
         if pose == "sitting":
             if shoulder_ride:
                 # (night characters 3): legs hang almost straight down over the carrier's shoulders and chest
@@ -1271,6 +1299,10 @@ def draw_person(cv, ctx, inst):
             elif pose == "walking":
                 # rule: walking = scissor legs; the near leg steps forward, the far leg pushes off behind
                 foot = (x + f * h * .1, y - h * .035) if front else (x - f * h * .085, y - h * .045)
+                if _night_on("pgest"):
+                    # pgest walk: a longer stride - the near heel strikes ahead, the far foot pushes off behind
+                    # on its toe, heel lifted, knee bent
+                    foot = (x + f * h * .13, y - h * .035) if front else (x - f * h * .11, y - h * .07)
                 knee = _knee(hip, foot, l1, l2, f)
             elif ppose and pose == "kicking" and front:
                 # rule (night): kicking = the near leg swung forward, foot up at the ball
@@ -1290,6 +1322,10 @@ def draw_person(cv, ctx, inst):
             elif dancing_ and front:
                 # rule (night): the dancing near leg points forward and up on its toe
                 foot = (x + f * h * .15, y - h * .11)
+                knee = _knee(hip, foot, l1, l2, f)
+            elif cp:
+                # contrapposto: the weight leg plants under the head, the free leg steps out and forward, heel lifted
+                foot = (x + f * h * .075, y - h * .05) if front else (x - f * h * .02, y - h * .035)
                 knee = _knee(hip, foot, l1, l2, f)
             else:
                 foot = (x + s * h * .05 + (f * h * .012 if front else 0), y - h * .035)
@@ -1312,6 +1348,9 @@ def draw_person(cv, ctx, inst):
             bk = (knee[0] + (foot[0] - knee[0]) * .4, knee[1] + (foot[1] - knee[1]) * .4)
             _taper(cv, L, bk[0], bk[1], foot[0], foot[1], lr * 1.0, lr * .85, sc)
         _shoe(cv, L, foot[0], foot[1], foot_u, f, sc, bs)
+        if role_name == "knight" and _night_on("pknight"):
+            # rule (wave 13 figures, pknight): plate legs = a round knee cop (poleyn) on each knee
+            lit_ellipse(cv, L, knee[0] + f * lr * .25, knee[1], lr * 1.12, lr * 1.0, col if front else far(col))
         if front and shoulder_ride:
             # (night characters 3, shoulders): the rider is drawn behind the carrier (so his head is in front of her
             # body); her near leg is drawn again over his chest by the carrier (see below)
@@ -1349,9 +1388,11 @@ def draw_person(cv, ctx, inst):
     # pelvis joins the legs (same cloth as the trousers)
     if not (dress and pose != "sitting"):
         pc = pants
-        cv.poly([(torso_x - hw * .98, hip_y - h * .04), (torso_x + hw * .98, hip_y - h * .04), (torso_x + hw, hip_y + h * .04),
-                 (torso_x + hw * .3, hip_y + h * .075), (torso_x - hw * .3, hip_y + h * .075), (torso_x - hw, hip_y + h * .04)],
-                lambda px, py: L.shade(pc, (px - torso_x) / (hw * 1.6), .15, .95))
+        pel = [(torso_x - hw * .98, hip_y - h * .04), (torso_x + hw * .98, hip_y - h * .04), (torso_x + hw, hip_y + h * .04),
+               (torso_x + hw * .3, hip_y + h * .075), (torso_x - hw * .3, hip_y + h * .075), (torso_x - hw, hip_y + h * .04)]
+        if cp:
+            pel = [(px_, py_ + h * .018 * f * (px_ - torso_x) / hw) for px_, py_ in pel]   # weight hip up, free hip down
+        cv.poly(pel, lambda px, py: L.shade(pc, (px - torso_x) / (hw * 1.6), .15, .95))
     knee_n, foot_n = leg(f, True)
     if pose == "sitting" and not astride and (skirt or dress in ("gown", "robe")):
         # rule: a seated skirt/robe drapes over the thighs to the knees
@@ -1406,6 +1447,18 @@ def draw_person(cv, ctx, inst):
         sleeve_c = metal
     ua, fa = h * .16, h * .14                    # upper arm / forearm lengths
 
+    act_ = (getattr(inst, "attrs", None) or {}).get("action") if _night_on("pact") and not astride and not handlebar else None
+    # (wave 13 figures, pidle): idle standing people don't all hold the same mannequin arms - a hand on the hip or hands
+    # in the pockets for some (picked from the instance number, so it never shifts the other random choices); groups
+    # of identical figures stop reading as a lineup of clones
+    idle_, idle_front = None, True
+    if cp and not hand_item and not holding and not act_ and _night_on("pidle") and age != "baby":
+        k_ = (getattr(inst, "k", 0) * 2654435761 + int(x * 7)) % 100
+        idle_ = "hip" if k_ < 22 else "pockets" if k_ < 40 else None
+        idle_front = k_ % 2 == 0
+    if act_ in ("wave", "point") and hand_item == "cane":
+        hand_item = None                          # the waving / pointing hand lets go of the old-age cane
+
     def arm_angles(s, front):
         """(upper, fore) bone angles; 0 = hanging straight down, positive = toward +x."""
         if body_ == "sad":
@@ -1422,6 +1475,16 @@ def draw_person(cv, ctx, inst):
             return s * .55, s * 2.85              # hands flung up beside the head
         if body_ == "joy":
             return s * 2.7, s * 2.95              # both arms thrown up in a V
+        if act_ == "wave" and front:
+            # rule (wave 13 figures, pact): waving = the near arm raised, elbow out at shoulder height, forearm upright,
+            # open hand beside the head (the verb was parsed but people ignored it)
+            return f * 2.0, f * 2.95
+        if act_ == "point" and front:
+            # rule (pact): pointing = the near arm straight out and up toward what is pointed at
+            return f * 2.05, f * 2.15
+        if act_ == "drink" and front and not big:
+            # rule (pact): drinking = the near hand (and the cup in it) at the mouth
+            return f * .3, f * 2.8
         if handlebar:
             return f * .75, f * 1.35              # rule: on a bike the arms reach forward to the handlebar
         if astride:
@@ -1430,9 +1493,15 @@ def draw_person(cv, ctx, inst):
             return f * .55, f * 2.35              # rule: an umbrella/kite string is held up in front at shoulder height
         if holding and holding not in ("umbrella", "kite", "balloon", "flag"):
             return (f * .2, f * 1.75) if front else (f * .12, f * 1.6)   # rule: small things (a book) held at chest height
+        if front and hand_item == "cane" and pose == "walking" and _night_on("pcane"):
+            return f * .3, f * .45                # (pcane) the cane hand stays on the cane while walking
         if pose == "running":
             # rule: running arms pump with 90-degree elbows, opposite to the legs
             return (-f * .7, f * .9) if front else (f * .6, f * 2.2)
+        if pose == "walking" and _night_on("pgest"):
+            # rule (wave 13 figures, pgest walk): the arms swing against the legs - near hand well behind the hip,
+            # far hand forward past the belly - or both hands meet at the crotch in 3/4 view ("hands clasped")
+            return (-f * .6, -f * .4) if front else (f * .45, f * .85)
         if pose == "walking":
             return (-f * .3, -f * .05) if front else (f * .3, f * .6)
         if pose == "sitting":
@@ -1476,6 +1545,10 @@ def draw_person(cv, ctx, inst):
             return f * .35, f * 2.6   # the wand at the lips
         if front and hand_item == "lasso":
             return f * 2.7, f * 3.0
+        if idle_ == "hip" and (front == idle_front):
+            return s * .75, -s * 1.35             # (pidle) one hand on the hip, elbow out
+        if idle_ == "pockets":
+            return s * .06 - f * .1, s * .02 + f * .12   # (pidle) hands in the pockets: forearms tucked, no hands
         # rule: relaxed arms hang slightly away from the body, elbows soft, hands a little forward
         if big:
             return s * .04 - f * .03, s * .0 + f * .16   # close up: arms rest nearer the body
@@ -1489,7 +1562,7 @@ def draw_person(cv, ctx, inst):
         elif role_name == "ninja":
             col_skin = BLACK
         a1, a2 = arm_angles(s, front)
-        sho = (scx + s * (sw - ar * 1.05), sh_y + h * .012 + ar)
+        sho = (scx + s * (sw - ar * 1.05), sh_y + h * .012 + ar - s * f * h * .012 * cp)
         rch = (getattr(inst, "reach", None) or {}).get("front" if front else "back")
         if rch is not None and _night_on("inter"):
             # rule (night): reaching for a point (handing something over, an arm round a friend): two-bone IK,
@@ -1514,12 +1587,34 @@ def draw_person(cv, ctx, inst):
             mid = (sho[0] + (elb[0] - sho[0]) * .45, sho[1] + (elb[1] - sho[1]) * .45)
             _taper(cv, L, mid[0], mid[1], elb[0], elb[1], ar * .98, ar * .9, col_skin)
             _taper(cv, L, sho[0], sho[1], mid[0], mid[1], ar * 1.16, ar * 1.08, col_sleeve)
+        if front and big and _night_on("pbust") and abs(a1) < .7 and abs(a2) < 1.0 and role_name != "knight":
+            # rule (pbust): an arm hanging in front of the body gets an inner contour line toward the torso - the same
+            # cloth on both sides otherwise merges into one slab (pixel-art "inner outline")
+            ic = scale(col_sleeve if sleeves else col_skin, .52)
+            ox_, oy_ = -s * ar * .92, 0
+            for a_, b_ in ((sho, elb), (elb, wri)):
+                cv.capsule(a_[0] + ox_, a_[1] + ar * .6 + oy_, b_[0] + ox_ * .9, b_[1], max(.5, ar * .1), ic)
+        if role_name == "knight" and _night_on("pknight"):
+            # rule (pknight): a knight's arm = plate - a big rounded pauldron capping the shoulder and an elbow cop,
+            # so the figure reads as armour, not as a robot on sticks
+            mc_ = metal if front else far(metal)
+            lit_ellipse(cv, L, elb[0], elb[1], ar * 1.05, ar * .95, mc_)
+            lit_ellipse(cv, L, sho[0] + s * ar * .25, sho[1] - ar * .15, ar * 1.75, ar * 1.45, mc_)
+            cv.capsule(sho[0] - ar * 1.3 + s * ar * .25, sho[1] + ar * .55, sho[0] + ar * 1.3 + s * ar * .25, sho[1] + ar * .55,
+                       max(.5, ar * .14), scale(mc_, .6))
         hand_c = col_skin if role_name != "knight" else scale(metal, .8)
         if R.get("mittens"):
             hand_c = R["mittens"] if front else far(R["mittens"])
         hx2, hy2 = _seg(wri, ar * .75, a2)
         skin_ids(True)
-        lit_ellipse(cv, L, hx2, hy2, ar * 1.0, ar * 1.12, hand_c, rot=a2 * -.3)
+        if idle_ != "pockets":
+            lit_ellipse(cv, L, hx2, hy2, ar * 1.0, ar * 1.12, hand_c, rot=a2 * -.3)
+        if front and act_ == "wave":
+            # rule (pact): a waving hand is an OPEN hand - fingers fanned up, thumb out (a ball reads as a fist)
+            for k_ in (-1, -.35, .35, 1):
+                ang = math.pi + k_ * .38
+                cv.capsule(hx2, hy2, hx2 + math.sin(ang) * ar * 1.9, hy2 + math.cos(ang) * ar * 1.9, max(.5, ar * .3), hand_c)
+            cv.capsule(hx2, hy2, hx2 - f * ar * 1.4, hy2 - ar * .3, max(.5, ar * .3), hand_c)
         if big:
             # rule: close up, the hand gets a thumb on the front edge
             tx_, ty_ = hx2 + f * ar * .75, hy2 - ar * .3
@@ -1533,11 +1628,23 @@ def draw_person(cv, ctx, inst):
     # rule: shoulders slope down from the neck (trapezius) into a rounded deltoid, never a square corner
     prof = [(-h * .016, rx * .42), (-h * .006, sw * .55), (h * .008, sw * .82), (h * .028, sw * .97), (h * .055, sw), (h * .11, sw * .94),
             ((waist_y - sh_y), tw), ((hip_y - sh_y) + h * .03, hw)]
+    if big and _night_on("pbust") and role_name != "knight":
+        # rule (wave 13 figures, pbust): close up, the shoulders slope from the neck (trapezius) down to a rounded
+        # deltoid - a flat top line from neck to arm reads as a cardboard box
+        prof[:5] = [(-h * .03, rx * .44), (-h * .02, sw * .55), (-h * .004, sw * .78), (h * .022, sw * .95), (h * .055, sw)]
     if age == "child":
         prof[-2] = ((waist_y - sh_y), tw * 1.02)
     right = [(tcx(sh_y + dy) + w, sh_y + dy) for dy, w in prof]
     left = [(tcx(sh_y + dy) - w, sh_y + dy) for dy, w in prof][::-1]
     t_pts = right + left
+    if cp:
+        # contrapposto: shoulder line tilts down toward the weight leg, hip line up toward it (counter-tilt)
+        def _tilt(px_, py_):
+            t = (py_ - sh_y) / max(1e-3, hip_y - sh_y)
+            if t < .62:
+                return py_ - h * .012 * f * (px_ - scx) / sw * max(0, 1 - t / .62)
+            return py_ + h * .018 * f * (px_ - torso_x) / hw * min(1, (t - .62) / .38)
+        t_pts = [(px_, _tilt(px_, py_)) for px_, py_ in t_pts]
     tx0 = scx
 
     def width_at(py):
@@ -1585,7 +1692,9 @@ def draw_person(cv, ctx, inst):
     if not skirt and not dress:
         if pose != "sitting":
             # waistband where shirt meets trousers
-            cv.capsule(torso_x - hw * .95, hip_y - h * .035, torso_x + hw * .95, hip_y - h * .035, h * .014, L.shade(pants, 0, -.2, .9))
+            wt_ = h * .017 * cp * f       # contrapposto: the belt follows the hip tilt
+            cv.capsule(torso_x - hw * .95, hip_y - h * .035 - wt_, torso_x + hw * .95, hip_y - h * .035 + wt_, h * .014,
+                       L.shade(pants, 0, -.2, .9))
     if R.get("suit"):
         # rule: suit = dark jacket with a white shirt V and lapels
         vx = tx0 + f * h * .005

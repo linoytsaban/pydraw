@@ -1113,12 +1113,28 @@ def apply(scene, trace):
             w_ = toks[max(pos[a_] + 1, pos[b_] - 3):pos[b_]]
             if "with" not in w_ or any(r2 == "holding" and x2 == a_ for x2, r2, y2 in scene["relations"]):
                 continue
-            if ents[b_]["concept"] == "sword":
-                # a sword is drawn by the person itself, raised in the hand (a held box stood it in the grass)
+            if ents[b_]["concept"] == "shield" and _night_on("pshield") and \
+                    (ents[a_].get("word") or "").split()[-1:] in (["knight"], ["knights"]):
+                # (wave 13 figures): a knight already carries his own kite shield on the far arm - "a knight with a
+                # shield" drew a second, free-standing shield beside him
                 ents[b_]["worn_on"] = a_
-                ents[a_].setdefault("attrs", {})["prop"] = "sword"
+                rel_ = []
+                for x_, r2, y_ in scene["relations"]:      # the shield's own place relations become the knight's
+                    if (x_, y_) in ((a_, b_), (b_, a_)):
+                        continue
+                    rel_.append((a_ if x_ == b_ else x_, r2, a_ if y_ == b_ else y_))
+                scene["relations"] = rel_
+                trace.append("characters: the knight carries the shield")
+                break
+            if ents[b_]["concept"] == "sword" or (ents[b_]["concept"] == "cane" and _night_on("pcane")):
+                # a sword is drawn by the person itself, raised in the hand (a held box stood it in the grass)
+                # (wave 13 figures, pcane): so is a cane - the person's own walking cane with its tip on the ground
+                # (the held cane box floated at chest height, hook up, like a raised club)
+                kind_ = ents[b_]["concept"]
+                ents[b_]["worn_on"] = a_
+                ents[a_].setdefault("attrs", {})["prop"] = kind_
                 scene["relations"] = [(x_, r2, y_) for x_, r2, y_ in scene["relations"] if b_ not in (x_, y_)]
-                trace.append("characters: %s holds the sword" % (ents[a_].get("word") or "person"))
+                trace.append("characters: %s holds the %s" % (ents[a_].get("word") or "person", kind_))
                 break
             scene["relations"][j] = (a_, "holding", b_)
             trace.append("characters: %s holds the %s (with)" % (ents[a_].get("word") or "person", ents[b_]["concept"]))
@@ -1128,6 +1144,10 @@ def apply(scene, trace):
     if _night_on("fetch"):
         FETCH = {"fetching", "fetches", "fetch", "bringing", "brings", "retrieving", "retrieves", "delivering", "returning",
                  "returns", "carrying", "carries"}
+        if _night_on("pcatch"):
+            # (wave 13 figures, pcatch; critic5): "a bear catching a fish", "a cat that caught a mouse" = the catch is
+            # held in the mouth (the bear just stood there with the fish far off)
+            FETCH = FETCH | {"catching", "catches", "caught", "catch", "grabbing", "grabs"}
         PETS = {"dog", "cat", "fox", "wolf", "lion", "tiger", "bear", "otter", "raccoon"}
         for i, t in enumerate(toks):
             if t not in FETCH:

@@ -222,8 +222,12 @@ def draw_canine(cv, ctx, inst, wolf=False):
         gallop(F, (-.32, .42), .058 * k, .034 * k, far, False, False, paw=scale(sock, .8))
     else:
         F.leg((.28, .4), (.3, .2), .32, .05 * k, .034 * k, far)
+        if not wolf and _night_on("qrig"):
+            F.leg_mark(scale(sock, .8), .17)
         F.leg((-.32, .42), (-.38, .22), -.34, .058 * k, .034 * k, far)
-    if not wolf and not run:
+        if not wolf and _night_on("qrig"):
+            F.leg_mark(scale(sock, .8), .15)
+    if not wolf and not run and not _night_on("qrig"):
         F.cap(.31, .2, .32, .03, .032, scale(sock, .8))
         F.cap(-.38, .2, -.34, .03, .032, scale(sock, .8))
     # body + neck + head
@@ -264,6 +268,12 @@ def draw_canine(cv, ctx, inst, wolf=False):
         motion_marks(F, -.95, (.62, .48, .34), .07)
         return
     F.leg((.3, .4), (.32, .2), .35, .052 * k, .036 * k, base)
+    if _night_on("qrig"):
+        # rule (qrig): socks follow the jointed leg (a fox's black stockings, a wolf's pale paws)
+        F.leg_mark(sock, .17)
+        F.leg((-.28, .42), (-.33, .22), -.29, .06 * k, .036 * k, base)
+        F.leg_mark(sock, .15)
+        return
     F.leg((-.28, .42), (-.33, .22), -.29, .06 * k, .036 * k, base)
     F.cap(.33, .2, .35, .03, .034, sock)
     F.cap(-.33, .2, -.29, .03, .034, sock)
@@ -913,8 +923,17 @@ def draw_deer(cv, ctx, inst):
         F.leg((.22, .42), (.24, .2), .25, .04, .022, far, HOOF, .025)
         F.leg((-.3, .45), (-.36, .22), -.31, .048, .022, far, HOOF, .025)
     # body + neck + head (rule: the head sits low enough that big antlers fit above it)
-    F.blob([("e", -.27, .5, .13, .12), ("c", -.27, .5, .2, .5, .11), ("e", .2, .52, .12, .13),
-            ("c", .22, .55, .34, .7, .06), ("e", .36, .72, .065, .055)], base, pat)
+    from .animals import graze_on
+    if graze_on(inst) and not run:
+        # rule (qgraze): a grazing / drinking deer lowers its long neck, the head hangs muzzle-down at the ground
+        F.blob([("e", -.27, .5, .13, .12), ("c", -.27, .5, .2, .5, .11), ("e", .2, .52, .12, .13)], base, pat)
+        F.bend(.2, .55, 1.9, 2.0)
+        F.taper([(.2, .55), (.27, .625), (.34, .7)], .085, .055, base, pat)   # thick at the shoulders, thin at the head
+        F.bend(.35, .71, -.75, 1 / 2.0, add=True)
+        F.ell(.36, .72, .065, .055, base, pattern=pat)
+    else:
+        F.blob([("e", -.27, .5, .13, .12), ("c", -.27, .5, .2, .5, .11), ("e", .2, .52, .12, .13),
+                ("c", .22, .55, .34, .7, .06), ("e", .36, .72, .065, .055)], base, pat)
     if rein:
         F.ell(.26, .58, .08, .1, (240, 236, 226), rot=-.4)    # rule: reindeer have a white neck ruff
     F.taper([(.37, .72), (.44, .68), (.48, .66)], .046, .03, base)
@@ -932,6 +951,7 @@ def draw_deer(cv, ctx, inst):
             for (bu, bv), (tu, tv) in (((.33, .78), (.4, .82)), ((.29, .85), (.37 * A, .9)),
                                        ((.275, .92), (.35 * A, .97)), ((.28, .9), (.2, .97))):
                 F.cap(bu + du, bv, tu + du, tv, .01, c)
+    F.unbend()
     # near legs
     if run:
         gallop(F, (.24, .42), .042, .023, base, True, True, HOOF)
@@ -1161,6 +1181,8 @@ RAINBOW = [(230, 50, 50), (245, 145, 40), (245, 220, 60), (70, 180, 80), (60, 12
 
 def draw_unicorn(cv, ctx, inst):
     F = Frame(cv, ctx, inst)
+    from .animals import rear_frame
+    rear_frame(F, inst)
     base = coat(inst)
     pat = fur(F, .08)
     far = scale(base, .78)
@@ -1281,6 +1303,7 @@ def draw_panda(cv, ctx, inst):
 # ---------------------------------------------------------------- camel
 def draw_camel(cv, ctx, inst):
     F = Frame(cv, ctx, inst)
+    F.ungulate = True   # wave 13 figures (qrig): long-cannoned, high-hocked legs like the hoofed animals
     base = coat(inst)
     two = (inst.word or "").startswith("bactrian")
     far = scale(base, .75)

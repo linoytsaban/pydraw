@@ -111,7 +111,30 @@ def voronoi_edge(p, scale, seed=3):
     return (d2 - d1) / scale
 
 
+def _on(name):
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
 def legs4(p, xf, xb, zs, top, r_top, r_bot, bot=.06, knee=0.0):
+    if _on("qrig3"):
+        # rule (wave 13 figures, qrig3): the 3D quadruped legs get the same anatomy as the pixel rig - fore leg with the
+        # elbow tucked back, knee (carpus) and a forward-sloping pastern; hind leg with the stifle forward, the HOCK
+        # angled back and a straight cannon - instead of four straight posts. Feet stay where the hooves are.
+        L = top - bot
+        d = None
+        for x, fore in ((xf, True), (xb, False)):
+            if fore:
+                pts = [(x, top), (x - .05 * L, top - .3 * L), (x - .02 * L, bot + .38 * L), (x - .015 * L, bot + .14 * L), (x, bot)]
+                rs = [r_top, r_top * .9, r_bot * 1.12, r_bot * .92, r_bot]
+            else:
+                pts = [(x, top), (x + .08 * L, top - .32 * L), (x - .1 * L, bot + .4 * L), (x - .03 * L, bot + .14 * L), (x, bot)]
+                rs = [r_top * 1.25, r_top * .95, r_bot * 1.12, r_bot * .92, r_bot]
+            for z in (-zs, zs):
+                e = chain(p, [(u, v, z) for u, v in pts], rs)
+                d = e if d is None else np.minimum(d, e)
+        return d
     d = None
     for x in (xf, xb):
         for z in (-zs, zs):

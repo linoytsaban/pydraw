@@ -116,8 +116,17 @@ def draw_goat(cv, ctx, inst):
     F.leg((-.26, .44), (-.3, .2), -.27, .055, .03, far, HOOF, .03)
     # body: lean barrel, straight back, neck held high
     # rule: a goat is lean and angular next to the round wool cloud of a sheep
-    F.blob([("e", -.24, .54, .16, .16), ("c", -.24, .55, .17, .55, .155), ("e", .18, .56, .14, .17),
-            ("c", .2, .6, .29, .79, .075), ("e", .32, .81, .08, .07)], base, pat)
+    from .animals import graze_on
+    if graze_on(inst):
+        # rule (qgraze): the neck swings down, the bearded head hangs at the grass
+        F.blob([("e", -.24, .54, .16, .16), ("c", -.24, .55, .17, .55, .155), ("e", .18, .56, .14, .17)], base, pat)
+        F.bend(.2, .6, 2.1, 1.9)
+        F.cap(.2, .6, .29, .79, .075, base, pat)
+        F.bend(.31, .8, -1.2, 1 / 1.9, add=True)
+        F.ell(.32, .81, .08, .07, base, pattern=pat)
+    else:
+        F.blob([("e", -.24, .54, .16, .16), ("c", -.24, .55, .17, .55, .155), ("e", .18, .56, .14, .17),
+                ("c", .2, .6, .29, .79, .075), ("e", .32, .81, .08, .07)], base, pat)
     # head: wedge pointing down-forward
     F.taper([(.33, .8), (.39, .74), (.44, .69)], .06, .038, base, pat)
     F.dot(.455, .69, .011, (40, 30, 30))
@@ -134,6 +143,7 @@ def draw_goat(cv, ctx, inst):
         F.ell(.31, .88, .02, .016, horn)
     F.dot(.35, .83, .014, (196, 150, 50))
     F.dot(.352, .83, .007, EYE)
+    F.unbend()
     # near legs
     F.leg((.23, .44), (.25, .2), .26, .05, .031, base, HOOF, .03, pat)
     F.leg((-.22, .44), (-.26, .2), -.22, .057, .031, base, HOOF, .03, pat)
