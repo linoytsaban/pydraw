@@ -229,6 +229,10 @@ def face(cv, L, R, lk, expr, chibi, fur):
     else:
         if kind == "frog":
             _arc(cv, mx, my - mw * .6, mw, mw * .7, math.pi * .2, math.pi * .8, lw, INK, 6)
+        elif mw < 3.6 and _on("smallmouth"):
+            # rule (night): at small sizes the "w" closes into a dark blob that reads as bared teeth - draw one small
+            # upturned smile instead
+            _arc(cv, mx, my - mw * .15, mw * .55, mw * .42, math.pi * .15, math.pi * .85, max(.5, lw * .8), _dk(INK, 1.0), 5)
         else:   # the friendly "w" mouth of a cartoon animal
             for s in (-1, 1):
                 _arc(cv, mx + s * mw * .38, my, mw * .4, mw * .4, math.pi * .1, math.pi * .9, lw, INK, 4)

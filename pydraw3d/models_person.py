@@ -189,6 +189,29 @@ def m_person(col, inst=None):
     bald = "bald" in words or (old and not female and k % 2 == 0 and not e.get("hair"))
     top, sleeves, bottom, bkind, full = _outfit(e, inst, col, k)
     shoes = (40, 34, 32) if full not in ("dress",) else darker(top, .6)
+    if _night_on("roles3d") and not attrs.get("outfit"):
+        # rule (night, roles3d): a role word dresses the 3D person in the pixel renderer's role colours (a knight
+        # was a blue t-shirt and jeans, a firefighter the same - critic C7 / R12)
+        try:
+            from pydraw.concepts.people import _role_age, ROLES
+            role = _role_age(word)[1] or attrs.get("role")
+            R_ = ROLES.get(role) if role else None
+        except Exception:
+            R_ = None
+        if R_:
+            if R_.get("top") is not None and not col:
+                top = tuple(R_["top"])
+            if R_.get("bottom") is not None:
+                bottom = tuple(R_["bottom"])
+            elif R_.get("dress"):
+                bottom = top
+            if R_.get("shoes") is not None:
+                shoes = tuple(R_["shoes"])
+            if R_.get("sleeves"):
+                sleeves = "long"
+            if R_.get("dress") in ("robe", "gown"):
+                bkind = "robe" if R_["dress"] == "robe" else "dress"
+                bottom = top
     # wave 12: worn things, chibi proportions, and anthropomorphic animals dressed on this skeleton
     look = getattr(inst, "char_look", None)
     wear = list(attrs.get("wear") or [])

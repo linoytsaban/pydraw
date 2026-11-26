@@ -470,3 +470,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - typography (readact): "a reading lamp / reading glasses" (reading as an adjective after an article) is not writing.
 - not mine: the seated old lady drawn chalk-white (critic gc4 [0]) is the same on master for "an old lady sitting in
   a rocking chair": pale skin (255,219,186) + white top + grey hair wash out indoors (pixel palette / lighting).
+## night characters round 8: 3D role outfits, dozing in 3D, small-face smile
+- 3D (models_person, knob roles3d=0): a role word dresses the 3D person in the pixel renderer's role colours
+  (people.ROLES top / bottom / shoes / sleeves / robe or gown): knight = steel grey + helm (was a blue t-shirt and jeans,
+  critic C7), firefighter yellow + red helmet, chef whites, wizard blue robe. Sheet: out/night/characters/r8/roles_3d.png
+- 3D head3d: the "asleep" expression shuts the eyes (as sleepy).
+- character2d (knob smallmouth=0): a neutral character mouth under ~3.6 px is one small upturned smile; the "w" closed
+  into a dark blob that read as bared teeth on small sitting dogs.

@@ -86,6 +86,8 @@ class Head:
 # ---------------------------------------------------------------- heads with expressions
 def head3d(lk, c, r, expr, chibi, k=0):
     """front-facing species head centred at c (radius r, looking -z) -> (parts, Head anchors)"""
+    if expr == "asleep":
+        expr = "sleepy"   # night: a dozing character (pixel: shut eyes + z's) shuts its eyes in 3D too
     c = np.asarray(c, float)
     kind = lk["kind"]
     fur = tuple(lk["fur"])
