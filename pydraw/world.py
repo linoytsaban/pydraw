@@ -264,6 +264,16 @@ def _scale_words(scene, text, trace):
         return
 
 
+def light_hook(scene, L, trace):
+    """rule (lightwords): blue hour is twilight, not night - a brighter cool key and much less ground darkening"""
+    if scene.get("bluehour") and scene.get("time") == "night" and on("lightwords") and scene.get("place") not in (
+            "studio", "table", "room", "kitchen", "bathroom", "bedroom", "office"):
+        L.key, L.strength, L.ambient = (150, 172, 255), .55, .42
+        L.ground_tint = (.62, .7, .95)
+        L.sky, L.sky_amount = (90, 116, 200), .22
+        trace.append("world: blue hour light (cool twilight key, ground less dark)")
+
+
 def _light_words(scene, text, trace):
     """rule (lightwords): a named hour is a light state, not a colour for the next noun"""
     hit = None
@@ -331,7 +341,11 @@ def crop_rows(cv, ctx, scene, rng, trace, y_top=None):
     if crop == "tulip":
         from .understanding import COLORS
         cc = scene.get("crop_color")
-        tcol = [COLORS[cc]] if cc in COLORS else TULIP_COLS
+        if cc in COLORS:
+            tcol = [COLORS[cc]]
+        else:   # three colours, not the whole rainbow (critic5: a real bulb field is a few colour blocks)
+            k0 = rng.randrange(len(TULIP_COLS))
+            tcol = [TULIP_COLS[(k0 + j * 2) % len(TULIP_COLS)] for j in range(3)]
     sprites = []
     for y in range(max(yt, int(y0) + 1), H):
         dy = y + .5 - y0
@@ -340,7 +354,10 @@ def crop_rows(cv, ctx, scene, rng, trace, y_top=None):
         haze = max(0.0, .3 * (1 - t / .4)) if t < .4 else 0.0
         depth = 1.0 / t                    # 1 at the bottom .. large at the horizon
         row = cv.px[y]
-        far = spec["far"] or _mix(spec["plant"], tcol[0] if tcol else spec["plant"], .5)
+        if tcol is not None:   # far tulips: the rows' colours seen edge-on, not a brown band
+            far = _mix(tcol[int(_h(int(t * 60)) * len(tcol))], spec["plant"], .15)   # distant colour blocks
+        else:
+            far = spec["far"] or spec["plant"]
         for x in range(W):
             if cv.ids[y][x]:
                 continue
@@ -361,8 +378,8 @@ def crop_rows(cv, ctx, scene, rng, trace, y_top=None):
             else:
                 q = p / spec["fill"]          # across the row, 0..1 (left -> right edge)
                 base = spec["plant"]
-                if tcol is not None:
-                    base = tcol[idx % len(tcol)]
+                if tcol is not None and P < 5:
+                    base = tcol[idx % len(tcol)]   # (near rows stay green: their blooms are drawn one by one)
                 # plant segmentation along the row (near rows only)
                 seg = (depth / bl + idx * .37)
                 f = seg - math.floor(seg)
@@ -376,9 +393,9 @@ def crop_rows(cv, ctx, scene, rng, trace, y_top=None):
                 if spec["style"] in ("bush", "vine") and P > 4.5 and f < end + .14:
                     dark_side = True               # the near (lower) end of a bush is in its own shadow
                 if dark_side:
-                    c = spec["dark"] if tcol is None else _sc(base, .7)
+                    c = spec["dark"] if (tcol is None or P >= 5) else _sc(base, .7)
                 elif lit_side:
-                    c = spec["light"] if tcol is None else _mix(base, (255, 250, 230), .3)
+                    c = spec["light"] if (tcol is None or P >= 5) else _mix(base, (255, 250, 230), .3)
                 else:
                     c = base
             c = _mix(c, hz, haze)
@@ -393,7 +410,7 @@ def crop_rows(cv, ctx, scene, rng, trace, y_top=None):
                     if p < spec["fill"] * .92:
                         sprites.append((y, x, t))
     _details(cv, spec, sprites, u, sxl, keep, G)
-    if spec["style"] in ("heads", "vine", "stripes"):
+    if spec["style"] in ("heads", "vine", "stripes", "leaves"):
         _row_things(cv, ctx, spec, crop, vx, Pn, bl, D, u, keep, G, tcol)
     ctx.planes = {"far": (y0, y0 + D * .25), "mid": (y0 + D * .25, y0 + D * .6), "near": (y0 + D * .6, H)}
     trace.append("world: %s rows to a vanishing point at x=%d" % (crop, vx))
@@ -1206,7 +1223,7 @@ def forest_interior(cv, ctx, scene, rng, trace):
     if keep is None:
         keep = cv.tex_keep = set()
     sun_right = ctx.sun[0] >= W / 2
-    night = scene.get("time") == "night"
+    night = scene.get("time") == "night" and not scene.get("bluehour")   # blue hour: twilight, trunks still read
     autumn = scene.get("season") == "autumn"
     snow = _snowy(scene)
     birch = bool(re.search(r"\bbirch", text))
@@ -1340,7 +1357,7 @@ def forest_interior(cv, ctx, scene, rng, trace):
                 _put(cv, fy - q, fx + q * .6, G((96, 150, 64)), keep)
     # shafts of light from the sun side
     gloom = bool(re.search(r"\b(dark|gloomy|spooky|haunted|creepy|eerie|sinister|scary|dense)\b", text))
-    if not night and scene.get("weather") not in ("rain", "fog") and not snow and not gloom:
+    if scene.get("time") != "night" and scene.get("weather") not in ("rain", "fog") and not snow and not gloom:
         sx = 1 if sun_right else -1
         for k in range(3):
             x0 = W * (.5 + sx * rng.uniform(.05, .45))
@@ -1355,6 +1372,107 @@ def forest_interior(cv, ctx, scene, rng, trace):
     trace.append("world: forest interior -> %s trunks in three planes, canopy overhead, %s floor%s" % (
         "birch" if birch else "pine" if pine else "leafy", "snowy" if snow else "autumn" if autumn else "mossy",
         ", light shafts" if not night and not snow else ""))
+
+
+# ------------------------------------------------------------------ room dressing
+def _plant(cv, x, yb, h, keep, sun_right, G=lambda c: c, pot=(176, 100, 70)):
+    """a potted plant: a tapered pot with a lit rim and a leafy clump mass on top"""
+    u = cv.h / 128.0
+    pw = h * .32
+    ph = h * .3
+    for dy in range(int(ph)):
+        half = pw / 2 * (1 - .25 * dy / max(1, ph))
+        for dx in range(-int(half), int(half) + 1):
+            c = pot if (dx > 0) == sun_right else _sc(pot, .78)
+            _put(cv, yb - dy, x + dx, G(c), keep)
+    for dx in range(-int(pw / 2) - 1, int(pw / 2) + 2):
+        _put(cv, yb - ph, x + dx, G(_mix(pot, (255, 240, 220), .25)), keep)
+    _bush(cv, x, yb - ph - h * .32, h * .36, (70, 132, 62), sun_right, G, keep, seed=int(x))
+
+
+def dress_room(cv, ctx, scene, rng, trace, kind, win):
+    """rule (dress): a lived-in room has things on its walls - one or two framed pictures and a short wall shelf
+    (books, a small plant, a jar) on the wall away from the window, a big potted plant in the corner; kitchens get a
+    shelf of jars and a plant on the sill, bathrooms a mirror and a towel, offices a clock and a framed certificate.
+    Anything the prompt names itself (a painting, a bookshelf, a plant, a mirror, a clock) is not added again."""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    night = scene.get("time") == "night"
+    k_ = .6 if night else 1.0
+    G = lambda c: _sc(c, k_)
+    sun_right = ctx.sun[0] >= W / 2
+    wx, wy, ww, wh = win
+    named = {e["concept"] for e in scene.get("entities", [])} | {(e.get("word") or "") for e in scene.get("entities", [])}
+    has = lambda *n: any(x in named for x in n)
+    # the free wall: the side away from the window
+    if wx + ww / 2 > W / 2:
+        fx0, fx1 = W * .05, wx - W * .06
+    else:
+        fx0, fx1 = wx + ww + W * .06, W * .95
+    if fx1 - fx0 < W * .18:
+        return
+    added = []
+    if kind in ("living", "bedroom") and not has("picture frame", "painting", "poster", "picture", "paintings"):
+        n = 2 if fx1 - fx0 > W * .34 else 1
+        for j in range(n):
+            pw_, ph_ = W * rng.uniform(.1, .14), y0 * rng.uniform(.18, .26)
+            cx = fx0 + (fx1 - fx0) * ((j + .5) / n) + rng.uniform(-1, 1) * u
+            top = y0 * rng.uniform(.16, .24) + (j % 2) * y0 * .04
+            frame = (120, 84, 56) if rng.random() < .6 else (200, 170, 100)
+            _rectp(cv, cx - pw_ / 2, top, cx + pw_ / 2, top + ph_, G(frame))
+            sky = [(120, 170, 220), (240, 170, 110), (70, 90, 140)][rng.randrange(3)]
+            land = [(90, 150, 80), (200, 130, 80), (70, 110, 90)][rng.randrange(3)]
+            b = max(1, int(u))
+            _rectp(cv, cx - pw_ / 2 + b, top + b, cx + pw_ / 2 - b, top + ph_ * .58, G(sky))
+            _rectp(cv, cx - pw_ / 2 + b, top + ph_ * .58, cx + pw_ / 2 - b, top + ph_ - b, G(land))
+            _rectp(cv, cx - pw_ * .1, top + ph_ * .3, cx + pw_ * .1, top + ph_ * .58, G(_sc(land, .7)))   # a hill / house
+            for xx in range(int(cx - pw_ / 2), int(cx + pw_ / 2) + 1):   # its shadow on the wall
+                _put(cv, top + ph_, xx + (1 if sun_right else -1) * -1, G(_sc(tuple(cv.px[min(H - 1, int(top + ph_) + 2)][min(W - 1, max(0, xx))]), .82)), keep)
+        added.append("%d framed picture%s" % (n, "s" if n > 1 else ""))
+    if not has("bookshelf", "shelf", "shelves", "bookcase"):
+        sw = min(W * .22, (fx1 - fx0) * .6)
+        sx0 = fx0 + (fx1 - fx0 - sw) * (.9 if kind != "kitchen" else .5)
+        sy = y0 * (.56 if kind in ("living", "bedroom") else .3)
+        wood = (140, 96, 62)
+        _rectp(cv, sx0, sy, sx0 + sw, sy + max(2, 1.3 * u), G(wood))
+        _rectp(cv, sx0, sy + max(2, 1.3 * u), sx0 + sw, sy + max(3, 2 * u), G(_sc(wood, .6)))
+        x = sx0 + 1.5 * u
+        goods = "jars" if kind == "kitchen" else "bottles" if kind == "bathroom" else "books"
+        k = 0
+        while x < sx0 + sw * (.68 if goods == "books" else .95):
+            w = _good(cv, goods, x + 1, sy - 1, y0 * .12, k, G, keep, sun_right)
+            x += max(1.0, w) + (1 if goods == "books" else 2)
+            k += 1
+        if goods == "books":
+            _plant(cv, sx0 + sw * .84, sy - 1, y0 * .16, keep, sun_right, G)
+        added.append("a wall shelf of " + goods)
+    if kind in ("living", "bedroom", "office") and not has("potted plant", "plant", "plants"):
+        px_ = W * (.05 if wx + ww / 2 > W / 2 else .95)
+        _plant(cv, px_, y0 + (H - y0) * .1, H * .28, keep, sun_right, G)
+        added.append("a corner plant")
+    if kind == "bathroom" and not has("mirror"):
+        mx = (fx0 + fx1) / 2
+        _rectp(cv, mx - W * .07, y0 * .2, mx + W * .07, y0 * .52, G((200, 200, 196)))
+        _rectp(cv, mx - W * .065 + 1, y0 * .2 + 2, mx + W * .065 - 1, y0 * .52 - 2, G((196, 222, 232)))
+        _put(cv, y0 * .27, mx + W * .03, G((250, 252, 255)), keep)
+        added.append("a mirror")
+    if kind == "office" and not has("clock"):
+        cx, cy, r = (fx0 + fx1) / 2, y0 * .25, W * .04
+        for dy in range(-int(r), int(r) + 1):
+            for dx in range(-int(r), int(r) + 1):
+                d = math.hypot(dx, dy)
+                if d <= r:
+                    _put(cv, cy + dy, cx + dx, G((60, 60, 66) if d > r - 1.2 else (246, 244, 236)), keep)
+        for q in range(int(r * .7)):
+            _put(cv, cy - q, cx, G((40, 40, 44)), keep)
+        for q in range(int(r * .5)):
+            _put(cv, cy, cx + q, G((40, 40, 44)), keep)
+        added.append("a wall clock")
+    if added:
+        trace.append("world: room dressing -> " + ", ".join(added))
 
 
 # ------------------------------------------------------------------ villages
@@ -1643,8 +1761,9 @@ def _row_things(cv, ctx, spec, crop, vx, Pn, bl, D, u, keep, G, tcol):
     items = []
     n_rows = int(W / (Pn * .02)) + 4
     j = 0
+    step = {"sunflower": .7, "tulip": .32, "corn": .45, "vine": 1.0}.get(crop, 1.0)
     while True:
-        depth = 1 + j * (bl * (1.0 if crop != "sunflower" else .7))
+        depth = 1 + j * (bl * step)
         t = 1.0 / depth
         if Pn * t < 3.0:
             break
@@ -1674,13 +1793,44 @@ def _row_things(cv, ctx, spec, crop, vx, Pn, bl, D, u, keep, G, tcol):
                     else:
                         c = hc if (dx * sxl - dy) >= -r * .3 else _sc(hc, .78)
                     _put(cv, cy + dy, x + dx, G(c), keep)
-        elif crop == "vine" and j % 3 == 0:
-            ph = max(2, int(4 * u * t * 1.6))
+        elif crop == "vine":
+            # a vine = a leafy bush on the row's wire; a post every third plant; near vines show their clumps
+            ph = max(2, int(5.5 * u * t * 1.6))
+            if j % 3 == 0:
+                for k in range(int(ph * 1.25)):
+                    _put(cv, y - k, x - ph * .3, G((112, 86, 62)), keep)
+            if t > .3:
+                _bush(cv, x, y - ph * .55, ph * .55, spec["plant"], sxl > 0, G, keep, seed=idx * 31 + j)
+            for k in range(-int(ph * .7), int(ph * .7) + 1):
+                if t > .3 and _h(idx, j, k) < .5:
+                    _put(cv, y - ph * 1.1, x + k, G((90, 80, 70)), keep)   # the wire
+        elif crop == "corn" and t > .3:
+            # corn: a tall stalk with arching leaves and a pale tassel on top (near rows are a wall of stalks)
+            ph = int(13 * u * t * 1.4)
             for k in range(ph):
-                _put(cv, y - k, x, G((110, 84, 60)), keep)
+                _put(cv, y - k, x, G(spec["dark"] if k < ph * .3 else spec["plant"]), keep)
+                if k > ph * .25 and k % max(2, int(3 * u * t + 1)) == 0:
+                    s_ = 1 if (k // max(2, int(3 * u * t + 1))) % 2 else -1
+                    for q in range(int(3 * u * t) + 2):
+                        _put(cv, y - k + q * .5 - (q > 1), x + s_ * (q + 1), G(spec["light"] if s_ == sxl else spec["plant"]), keep)
+            for q in range(max(1, int(2 * u * t))):
+                _put(cv, y - ph - q, x + (q % 2), G((226, 206, 130)), keep)
         elif crop == "tulip":
-            r = max(1, int(round(1.1 * u * t * 1.5)))
+            if Pn * t < 5:
+                continue   # far rows: colour stripes (drawn with the rows)
+            # one bloom per step: a cup of three petals on a stem, lit on the sun side
+            r = max(1.0, 1.25 * u * t * 1.5)
             base = tcol[idx % len(tcol)]
-            for k in range(r + 1):
-                for dx in range(-r // 2 - (k > 0), r // 2 + 1 + (k > 0)):
-                    _put(cv, y - k - 1, x + dx, G(base if dx * sxl >= 0 else _sc(base, .8)), keep)
+            x += (_h(idx, j, 7) - .5) * Pn * t * spec["fill"] * .5
+            cy = y - r * 2.2
+            for k in range(int(r * 1.8)):
+                _put(cv, y - k, x, G(spec["dark"]), keep)
+            for dy in range(-int(r * 1.3), 1):
+                half = r * (.55 + .45 * (1 - (dy / max(1.0, r * 1.3)) ** 2)) if dy > -r * 1.1 else r * .6
+                for dx in range(-int(half), int(half) + 1):
+                    notch = dy < -r * .9 and abs(dx) < half * .3
+                    c = base if dx * sxl >= 0 else _sc(base, .78)
+                    if dy < -r * .8 and dx * sxl > 0:
+                        c = _mix(base, (255, 250, 236), .3)
+                    if not notch:
+                        _put(cv, cy + dy, x + dx, G(c), keep)

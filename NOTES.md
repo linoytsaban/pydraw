@@ -1668,3 +1668,20 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - sheets: out/wave13_world/r5a.png (forests, off | on) + z11.png, r6a.png (villages), q4.png (QUALITY set tiles
   changed by rounds 3-4: mountain lake at sunrise, pine forest in autumn, misty forest gain their settings; the moonlit
   village is master + houses behind after a fix; z12.png).
+## wave 13 world, round 5: critic5's review of round 1 acted on
+- foliage: no fish-scale grid - the crown is 3-4 leaf MASSES (lit cap on the sun-top side, dark underside), plus a
+  few small clumps of varied size only in the masses' lit halves.
+- wood: planks only where the surface is wide across the boards (run length >= 4u); thin legs / posts / rails keep
+  plain bands (table legs read as bamboo).
+- tulips: three colours (or the named one), not the rainbow; near rows stay green and carry individual cup blooms
+  on stems (lit side, notch); far rows are colour blocks (were a brown mixed band).
+- corn: tall stalks with alternating arching leaves and a pale tassel along the near rows; vineyard: leafy vine
+  bushes on a wire with a post every third plant (were brown furrows).
+- blue hour (light_hook, one line in compose.py after make_light): a cool twilight key with much less ground
+  darkening and a brighter cobalt sky (was near-black navy); forest interiors treat blue hour as twilight.
+- sheet: out/wave13_world/cv.png (corn, vineyard, tulips, oak, table, cornfield at dusk), bh.png (blue hour).
+- dress (world.dress_room from the room background, knob dress=0): the wall away from the window gets one or two
+  framed pictures (tiny landscapes, a shadow under the frame), a short wall shelf (books + a small plant; jars in a
+  kitchen, bottles in a bathroom) and a corner plant (living room, bedroom, office); bathroom = a mirror, office = a
+  wall clock. Anything the prompt names (painting, bookshelf, plant, mirror, clock) is not added again.
+  Sheet: out/wave13_world/r7a.png (8 interiors, off | on).

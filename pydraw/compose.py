@@ -108,6 +108,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         sy = y0 * .15
     ctx.sun = (sx, sy)
     ctx.L = make_light(scene, sx, sy, W, H, trace)
+    from .world import light_hook as _wl; _wl(scene, ctx.L, trace)   # wave 13 (world): blue hour twilight light
     if EXP.get("light") == "drama":
         ctx.L.strength *= 1.25
         ctx.L.ambient *= .8

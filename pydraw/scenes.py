@@ -128,7 +128,7 @@ def sky_colors(scene):
     if p == "volcanic":   # rule: volcanic skies are ash-laden: smoky orange by day, blood red at sunset, ember-lit at night
         return {"day": ((120, 108, 108), (222, 164, 112)), "sunset": ((60, 30, 52), (232, 96, 52)), "night": ((14, 8, 18), (92, 34, 26))}[t]
     if t == "night" and scene.get("bluehour"):
-        return (22, 36, 104), (98, 122, 196)   # wave 13 (world): blue hour = deep cobalt above, a pale blue glow low
+        return (30, 54, 140), (128, 152, 216)   # wave 13 (world): blue hour = deep cobalt above, a pale blue glow low
     if t == "night":
         return (12, 16, 46), (46, 58, 108)
     if t == "sunset":
@@ -1069,6 +1069,10 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
                     p_ = row[x]
                     p_[0] = min(255, p_[0] * 1.22 + 14); p_[1] = min(255, p_[1] * 1.18 + 10); p_[2] = min(255, p_[2] * 1.08 + 2)
             trace.append("scene: a sun patch from the window on the floor")
+    if cv.ss == 1:
+        from . import world as _world
+        if _world.on("dress"):
+            _world.dress_room(cv, ctx, scene, rng, trace, kind, (wx, wy, ww, wh))   # wave 13 (world): pictures, shelf, plant
     if night:
         warm_night(cv, H, (wx, wy, wx + ww, wy + wh))
     ctx.L.ambient += .05

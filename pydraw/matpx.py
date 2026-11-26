@@ -292,21 +292,39 @@ def foliage(P, u, light_dx, clump=1.0, seed=0, **_):
     p = P.p
     r = max(2.2, 3.4 * u * clump)
     sx = 1 if light_dx >= 0 else -1
-    k = 0
-    yy = p.y0 + r * .6
-    row = 0
+    # rule (critic5: no fish-scale grid): the crown is 3-4 big leaf MASSES; each mass has a lit cap on its sun-top side
+    # and a dark underside; a few small clumps of varied size sit only in the masses' lit upper halves
+    cw, chh = p.x1 - p.x0 + 1, p.y1 - p.y0 + 1
+    nm = 3 if cw * chh < 1600 else 4
+    masses = []
+    tries = 0
+    while len(masses) < nm and tries < 60:
+        tries += 1
+        j = int(_h(seed, tries, 11) * len(p.ys))
+        cy, cx = float(p.ys[j]), float(p.xs[j])
+        R = max(r * 1.3, min(cw, chh) * (.26 + .14 * _h(seed, tries, 12)))
+        if any(math.hypot(cx - a, cy - b) < R * .9 for a, b, _r in masses):
+            continue
+        masses.append((cx, cy, R))
     pts = []
-    while yy <= p.y1:
-        xx = p.x0 + (r * .9 if row % 2 else 0) + _h(seed, row) * r * .5
-        while xx <= p.x1:
-            k += 1
-            cx, cy = xx + (_h(seed, k, 1) - .5) * r * .7, yy + (_h(seed, k, 2) - .5) * r * .6
-            iy, ix = int(cy), int(cx)
-            if 0 <= iy < p.M.shape[0] and 0 <= ix < p.M.shape[1] and p.M[iy, ix]:
-                pts.append((cx, cy, r * (.8 + .4 * _h(seed, k, 3))))
-            xx += r * 1.8
-        yy += r * 1.35
-        row += 1
+    for mi, (mx, my, R) in enumerate(sorted(masses, key=lambda m: m[1])):
+        for dy in range(-int(R) - 1, int(R) + 2):
+            for dx in range(-int(R) - 1, int(R) + 2):
+                d = math.hypot(dx, dy * 1.1)
+                if d > R:
+                    continue
+                y, x = int(my + dy), int(mx + dx)
+                if not (0 <= y < p.M.shape[0] and 0 <= x < p.M.shape[1]) or not p.M[y, x]:
+                    continue
+                ang = (dx * sx * .7 - dy) / max(.5, d)
+                if d > R - 1.4 and ang < -.2:
+                    P.put(y, x, "d")
+                elif ang > .45 and d > R * .25 and p.lv[y, x] >= .34:
+                    P.put(y, x, "l")
+        for k in range(3 + int(_h(seed, mi, 13) * 4)):
+            a = -math.pi / 2 + sx * .6 + (_h(seed, mi, k, 14) - .5) * 2.2
+            dd = R * (.2 + .6 * _h(seed, mi, k, 15))
+            pts.append((mx + math.cos(a) * dd, my + math.sin(a) * dd, r * (.5 + .7 * _h(seed, mi, k, 16))))
     # far (upper) clumps first so nearer lower clumps overlap them
     for cx, cy, rr in sorted(pts, key=lambda t: t[1]):
         for dy in range(-int(rr) - 1, int(rr) + 2):
@@ -446,6 +464,21 @@ def _part_mask(A, I, oid, part):
     return m
 
 
+def _runs(M, axis):
+    """length of the run of True each pixel belongs to, along rows (axis 1) or columns (axis 0)"""
+    X = M if axis == 1 else M.T
+    out = np.zeros(X.shape, int)
+    for i in range(X.shape[0]):
+        row = X[i]
+        if not row.any():
+            continue
+        d = np.diff(np.concatenate(([0], row.astype(int), [0])))
+        st, en = np.nonzero(d == 1)[0], np.nonzero(d == -1)[0]
+        for a, b in zip(st, en):
+            out[i, a:b] = b - a
+    return out if axis == 1 else out.T
+
+
 def _busy(A, M):
     """share of the region's pixels whose right / lower neighbour (inside the region) has another colour: cel-banded flat
     surfaces are ~.03-.08, drawn bricks / blocks / rings .2+"""
@@ -526,6 +559,12 @@ def paint_all(cv, A, I, trace):
         if name == "wood" and "dir" not in kw:
             ys, xs = np.nonzero(M)
             kw = dict(kw, dir="h" if (xs.max() - xs.min()) > 1.3 * (ys.max() - ys.min()) else "v")
+        if name == "wood":
+            # rule (critic5: bamboo legs): planks only where the surface is wide across the boards - thin parts (table
+            # legs, posts, rails) keep their plain bands
+            M = M & (_runs(M, 1 if kw.get("dir") == "h" else 0) >= max(5, 4 * u))
+            if M.sum() < 40:
+                continue
         part_ = Part(A, M, light)
         P = Painter(A, part_, keep)
         it = id_inst.get(oid)
