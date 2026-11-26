@@ -112,6 +112,20 @@ def _phrases(toks, trace):
             trace.append("language: bare '%s' -> %s" % (toks[i], " ".join(out[-2:])))
             i += 1
             continue
+        if toks[i] == "before" and out and i + 1 < n and toks[i + 1] in ("a", "an", "the", "her", "his", "their") \
+                and out[-1] not in ("just", "long", "right", "shortly", "day", "night", "moments") and on("clause"):
+            out += ["in", "front", "of"]   # rule: "kneels before a queen" = in front of her
+            i += 1
+            continue
+        if on("verb") and out and i + 1 < n and toks[i + 1] in PREP_DET and _nounish(out[-1]) \
+                and toks[i] not in NOUN_GAP and not toks[i].isdigit() and not toks[i].endswith("ing") and not _mainly_verb(out[-1]) \
+                and (not _stable_noun(toks[i]) or _gerund(toks[i], out[-1]) in _hand_verbs()):
+            g = _gerund(toks[i], out[-1])
+            if g:
+                out.append(g)
+                trace.append("language: '%s' after a noun is a verb -> %s" % (toks[i], g))
+                i += 1
+                continue
         if toks[i] == "stars" and out and out[-1] in STAR_SKY and on("stars"):
             out.append("starry")
             trace.append("language: '%s stars' -> night sky (starry)" % out[-2])
@@ -143,6 +157,77 @@ def _phrases(toks, trace):
         out.append(toks[i])
         i += 1
     return out
+
+
+PREP_DET = {"on", "in", "at", "over", "under", "above", "a", "an", "the", "into", "onto", "across", "around", "beside",
+            "behind", "near", "along", "through", "from", "toward", "towards"}
+
+
+def _not_verbs(scene, toks, pos, trace):
+    """rule: "a fox that never sleeps" / "a dog not sitting": a negated verb's pose is taken back"""
+    from .actions import VERBS
+    for i, t in enumerate(toks):
+        if i == 0 or toks[i - 1] not in ("never", "not", "doesnt", "dont", "isnt", "nt", "cannot", "no", "longer") or t not in VERBS:
+            continue
+        pose = VERBS[t][0]
+        prv = [k for k, p in enumerate(pos) if p is not None and p < i and i - p <= 5]
+        if pose and prv and scene["entities"][prv[-1]].get("pose") == pose:
+            scene["entities"][prv[-1]]["pose"] = None
+            trace.append("language: '%s %s' -> %s is not %s" % (toks[i - 1], t, scene["entities"][prv[-1]]["concept"], pose))
+
+
+def _hand_verbs():
+    from .actions import VERBS
+    return VERBS
+
+
+def _stable_noun(w):
+    """a hand-made concept word (not one open vocabulary registered on the fly): 'candles', 'ducks', 'mother'"""
+    from .understanding import index
+    from .registry import CONCEPTS
+    h = index().get((w,))
+    return bool(h) and not CONCEPTS.get(h[0], {}).get("open_vocab")
+
+
+def _nounish(w):
+    from .understanding import index, COLORS, SIZES, NUMBERS
+    if w.isdigit() or w in NUMBERS or w in MANY:
+        return False
+    if (w,) in index():
+        return True
+    if w in NOUN_GAP or w in COLORS or w in SIZES or w in AUX or w in REL_PRON or w.endswith("ing") or w.endswith("ly"):
+        return False
+    try:
+        from nltk.corpus import wordnet as wn
+        lem = wn.morphy(w, "n")
+        return bool(lem) and len(wn.synsets(lem, "n")) >= len(wn.synsets(w, "a")) + len(wn.synsets(w, "v"))
+    except Exception:
+        return False
+
+
+def _gerund(w, prev):
+    """'perch' (after a plural) / 'guards' (after a singular) -> 'perching' / 'guarding' when WordNet knows the verb"""
+    try:
+        from nltk.corpus import wordnet as wn
+    except Exception:
+        return None
+    if w.endswith("s") and not prev.endswith("s"):
+        base = wn.morphy(w, "v")
+        if not base or base == w:
+            return None
+    elif prev.endswith("s") and not w.endswith("s") and not prev.endswith("ss"):
+        base = w if wn.synsets(w, "v") else None
+    else:
+        return None
+    if not base or not wn.synsets(base, "v") or len(wn.synsets(base, "v")) * 4 < len(wn.synsets(base, "n")):
+        return None
+    if base.endswith("ie"):
+        return base[:-2] + "ying"
+    if base.endswith("e") and not base.endswith("ee"):
+        return base[:-1] + "ing"
+    if len(base) <= 4 and base[-1] in "bdgmnpt" and base[-2] in "aeiou" and base[-3] not in "aeiou":
+        return base + base[-1] + "ing"
+    return base + "ing"
 
 
 def _quantity(toks, trace):
@@ -233,7 +318,7 @@ def _clause(toks, trace):
             j = i + 1
             while j < n and toks[j] in AUX:
                 j += 1
-            if j < n and toks[j] not in ("a", "an", "the") and toks[j] != "zzeos":
+            if j < n and toks[j] not in ("a", "an", "the", "like", "as") and toks[j] != "zzeos":   # ("that looks like" = hybrid)
                 trace.append("language: clause '%s %s' flattened" % (t, " ".join(toks[i + 1:j])))
                 i = j
                 continue
@@ -308,7 +393,8 @@ def person_noun(w):
             lem = wn.morphy(w, "n")
             if lem and w not in SIZES and w not in COLORS and w not in NUMBERS and w not in STOP and len(w) > 3:
                 syn = wn.synsets(lem, "n")
-                other = len(wn.synsets(w, "v")) + len(wn.synsets(w, "a"))
+                vl = wn.morphy(w, "v")
+                other = len(wn.synsets(vl, "v") if vl else []) + len(wn.synsets(w, "a"))
                 if syn and other <= len(syn) and "person.n.01" in {h.name() for h in syn[0].closure(lambda x: x.hypernyms())}:
                     res = ("person", None, lem != w)
         except Exception:
@@ -402,6 +488,7 @@ def post(scene, trace):
             _conditions(scene, toks, pos, trace)
         if on("verb"):
             _verbs(scene, toks, pos, trace)
+            _not_verbs(scene, toks, pos, trace)
         if on("negation"):
             _neg_parts(scene, toks, pos, trace)
         if on("young"):
@@ -419,9 +506,23 @@ NOUN_GAP = {"a", "an", "the", "and", "very", "slightly", "quite", "rather", "som
             "tiny", "huge", "giant", "tall", "half", "badly", "partly", "covered", "deeply", "really", "so", "too"}
 
 
+SKIN_MARKS = {"cookie", "gingerbread", "cheese", "cake", "frosting", "ice cream", "candy", "watermelon", "bread"}
+
+
 def after_imagine(scene, trace):
     """rule: a word that re-skinned the thing as a material ("rusty", "mossy" -> imagine / material rules) gets no
     second condition pass"""
+    for e in scene.get("entities", []):
+        im = e.get("imagine") or {}
+        sk = "watermelon" if im.get("skin_word") in ("watermelon", "watermelons") else im.get("skin")
+        if sk in SKIN_MARKS and on("skinpx"):
+            # rule: "made of cookies": the pixel renderer only tints the thing; condition_px adds the stuff's own marks
+            at_ = e.get("attrs")
+            if at_ is None:
+                at_ = e["attrs"] = {}
+            if "skin_" + sk not in at_.setdefault("cond", []):
+                at_["cond"].append("skin_" + sk)
+            trace.append("language: %s made of %s -> pixel marks" % (e["concept"], sk))
     for e in scene.get("entities", []):
         at = e.get("attrs") or {}
         if not at.get("cond") or not (e.get("material") or e.get("imagine")):
@@ -465,7 +566,7 @@ def _conditions(scene, toks, pos, trace):
             if s is not None and i < s <= i + 4 and all(x in NOUN_GAP or x in COLORS or x in SIZES or MATERIAL_WORDS.get(x)
                                                        or x in ("wooden", "metal", "stone", "iron", "brick", "leather")
                                                        or cond_of(x)[0] or x == "eaten"
-                                                       or (x not in GAP_BREAK and not x.endswith("ing") and s - i <= 3)
+                                                       or (x not in GAP_BREAK and (not x.endswith("ing") or s - i <= 2) and s - i <= 3)
                                                        for x in toks[i + 1:s]):
                 k = kk
                 break
@@ -475,6 +576,14 @@ def _conditions(scene, toks, pos, trace):
             gap = set(AUX) | REL_PRON | ({"so", "all", "now", "still"} if t in ATTRIB_ONLY else NOUN_GAP | {"so", "all", "now", "still"})
             if prv and all(x in gap for x in toks[pos[prv[-1]] + 1:i]):
                 k = prv[-1]
+        if k is None and on("partcond"):
+            # rule: "a ship with tattered sails", "a tower with a crooked roof": a condition on a part dresses its owner
+            from .understanding import BODY_PARTS
+            nxt = [x for x in toks[i + 1:i + 4] if x not in NOUN_GAP and not (x in COLORS)]
+            if nxt and nxt[0] in BODY_PARTS and cls not in ("glowing", "shiny", "bare"):   # (glowing windows != a glowing house)
+                prv = [kk for kk, p in enumerate(pos) if p is not None and p < i and i - p <= 6]
+                if prv:
+                    k = prv[-1]
         if k is None:
             continue
         at = ents[k].get("attrs")
@@ -491,7 +600,7 @@ def _conditions(scene, toks, pos, trace):
 
 
 # verbs: WordNet roots -> (pose, action); checked in order on the hypernym closure of the verb's first two senses
-VERB_ROOTS = [("sleep.v.01", "sleeping", None), ("rest.v.02", "lying", None), ("lie.v.02", "lying", None),
+VERB_ROOTS = [("kneel.v.01", "kneeling", None), ("sleep.v.01", "sleeping", None), ("rest.v.02", "lying", None), ("lie.v.02", "lying", None),
               ("sit.v.01", "sitting", None), ("wait.v.01", "sitting", None), ("swim.v.01", "swimming", None),
               ("fly.v.01", "flying", None), ("float.v.01", "flying", None), ("drift.v.01", "flying", None),
               ("jump.v.01", "jumping", None), ("run.v.01", "running", None), ("walk.v.01", "walking", None),
@@ -523,6 +632,14 @@ def verb_of(w):
     return res
 
 
+def _is_verb(w):
+    try:
+        from nltk.corpus import wordnet as wn
+        return bool(wn.morphy(w, "v"))
+    except Exception:
+        return False
+
+
 def _mainly_verb(w):
     try:
         from nltk.corpus import wordnet as wn
@@ -530,6 +647,21 @@ def _mainly_verb(w):
         return bool(lem) and len(wn.synsets(lem, "v")) > 2 * len(wn.synsets(w, "n")) and not wn.synsets(w, "a")
     except Exception:
         return False
+
+
+def _transitive(scene, toks, pos, i, k, trace):
+    """rule: "a raccoon raiding a trash can": a verb with a thing right after it links subject -> object (facing it)"""
+    j = i + 1
+    while j < len(toks) and (toks[j] in NOUN_GAP or toks[j] in ("some", "his", "her", "its", "their", "single")) and j - i < 5:
+        j += 1
+    obj = [kk for kk, p in enumerate(pos) if p is not None and kk != k and j <= p <= j + 2]
+    if not obj:
+        return
+    o = obj[0]
+    if any({a, b} == {k, o} for a, _, b in scene["relations"]):
+        return
+    scene["relations"].append((k, "toward", o))
+    trace.append("language: '%s' links %s -> %s (toward)" % (toks[i], scene["entities"][k]["concept"], scene["entities"][o]["concept"]))
 
 
 def _verbs(scene, toks, pos, trace):
@@ -541,10 +673,32 @@ def _verbs(scene, toks, pos, trace):
         return
     used = set()
     for i, t in enumerate(toks):
+        if t not in VERBS and i > 0 and i + 1 < len(toks) and toks[i + 1] in PREP_DET and _nounish(toks[i - 1]) \
+                and (not _stable_noun(t) or _gerund(t, toks[i - 1]) in VERBS):
+            g = _gerund(t, toks[i - 1])   # "birds fly over", "horses race across": the hand verb table by its -ing form
+            prv = [kk for kk in anim if pos[kk] == i - 1]
+            if g in VERBS and prv:
+                e = ents[prv[0]]
+                pose_, act_ = VERBS[g]
+                if pose_ and e.get("pose") in (None, "standing") and not (pose_ == "flying" and e["concept"] == "person"):
+                    e["pose"] = pose_
+                if act_:
+                    (e.setdefault("attrs", None) or e.__setitem__("attrs", {}) or e["attrs"]).setdefault("action", act_)
+                trace.append("language: '%s' (%s) -> %s pose=%s" % (t, g, e["concept"], e.get("pose")))
+                used.add(t)
+                continue
+            if g and prv:   # a verb the table lacks ("a dragon guards a pile"): still links subject -> object
+                _transitive(scene, toks, pos, i, prv[0], trace)
+                used.add(g)
+                continue
         if t in VERBS or t not in scene.get("unknown", []) or len(t) < 3:
             continue
         v = verb_of(t)
         if not v:
+            if t.endswith("ing") and _is_verb(t):   # no pose for it, but it still links subject -> object
+                prv = [kk for kk in anim if pos[kk] is not None and pos[kk] < i and i - pos[kk] <= 3]
+                if prv:
+                    _transitive(scene, toks, pos, i, prv[-1], trace)
             continue
         # rule: "-ing" words are verbs; other unknown words when WordNet knows them mainly as verbs, or an -s form right
         # after a noun ("a knight in dented armor rests")
@@ -570,6 +724,7 @@ def _verbs(scene, toks, pos, trace):
             at["action"] = act
         at.setdefault("verbs", []).append(lem)
         used.add(t)
+        _transitive(scene, toks, pos, i, k, trace)
         trace.append("language: verb '%s' (%s) -> %s pose=%s action=%s" % (t, lem, e["concept"], e.get("pose"), act))
     if used:
         scene["unknown"] = [u for u in scene["unknown"] if u not in used]

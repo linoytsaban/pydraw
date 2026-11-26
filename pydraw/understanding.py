@@ -551,7 +551,7 @@ def match_noun(toks, i, fallback=True):
         from .open_vocab import resolve
         # night wave (language): a noun whose main sense is a person (gardener, violinist) is a person
         from .language import person_noun
-        if toks[i] not in SETTINGS and (toks[i],) not in idx:
+        if toks[i] not in SETTINGS and (toks[i],) not in idx and not (i > 0 and (toks[i - 1],) in idx and toks[i - 1] not in COLORS):
             ph = person_noun(toks[i])
             if ph:
                 return ph, 1
@@ -1268,6 +1268,7 @@ def parse(text, trace):
             hit = ("stork", None, toks[i] == "cranes")
         # rule: "tulip field" / "flower garden" / "pine forest": a noun right before a place word describes the place
         if hit and i + ln < n and toks[i + ln] in SETTINGS and SETTINGS[toks[i + ln]][0] == "place" and not match_noun(toks, i + ln, fallback=False)[0] \
+                and not (toks[i + ln] in ("inside", "outside", "indoors", "outdoors") and _language.on("inside")) \
                 and not (hit[0] in ("windmill", "wind turbine", "cow", "sheep", "horse", "chicken", "pig", "tent", "house", "boat") and toks[i + ln] in ("farm", "field", "camp", "village", "harbor", "marina")):
             if hit[0] in ("flower",):
                 scene["flower_field"] = mods.get("color") or hit[1] or "mixed"
@@ -1511,6 +1512,12 @@ def parse(text, trace):
             k, v = SETTINGS[t]
             # rule: a generic place word ("landscape", "scenery", "room") never overrides a specific one
             if k == "place" and scene.get("place") and t in ("landscape", "scenery", "room", "outdoors", "outside", "inside", "indoors", "hills"):
+                i += 1
+                continue
+            if k == "place" and scene.get("place") == "snow" and v in ("field", "mountains") and i > 0 and t not in ("mountains", "mountain") \
+                    and toks[i - 1] in ("snowy", "snow", "covered", "frozen", "wintry", "icy") and _language.on("snowy"):
+                # night wave: "a snowy valley" / "a snow covered field": the snow is the look of that place; keep snow
+                trace.append("understand: '%s %s' -> stays snow" % (toks[i - 1], t))
                 i += 1
                 continue
             scene[k] = v

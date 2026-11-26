@@ -203,6 +203,8 @@ def quad(cv, ctx, inst, P):
 
     # --- tail (behind everything)
     tail = P["tail"]
+    if "tail" in ((getattr(inst, "attrs", None) or {}).get("absent") or ()):
+        tail = None   # night wave (language): "a cat with no tail" (attrs from pydraw/language.py)
     tcol = base
     if tail == "wag":
         F.taper([(tu, tv), (tu - .08, tv + .1), (tu - .13, tv + .2), (tu - .14, tv + .27)], .035, .022, tcol, pattern)

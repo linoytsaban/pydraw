@@ -60,3 +60,13 @@ def test_knob_off():
         assert ents("a dozen eggs")[0]["count"] != 12
     finally:
         del os.environ["PYDRAW_LANG"]
+
+
+def test_round2_verbs_parts_inside():
+    s = parse("Three crows perch on a power line", [])
+    assert s["entities"][0]["count"] == 3 and "perch" not in [e["concept"] for e in s["entities"]]
+    s = parse("A dragon guards a pile of gold coins inside a dark cave.", [])
+    assert len(s["entities"]) == 2 and s["place"] == "cave"
+    assert parse("birds fly over a lake", [])["entities"][0]["pose"] == "flying"
+    assert "torn" in parse("a pirate ship with tattered sails", [])["entities"][0]["attrs"]["cond"]
+    assert ents("a dozen candles on a cake")[0]["count"] == 12   # a counted noun is never read as a verb

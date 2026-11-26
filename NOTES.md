@@ -384,3 +384,24 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - gates: parse regress 612/613 (the known book-stack change); GenEval/diverse counts+places: only "on a (green) hill"
   -> place field (2 prompts). Sheets: /home/ubuntu/pydraw/out/night/language/r1_heldout/sheet_px.png,
   r1_critic/sheet_px.png (critic's L1-L31 prompts), conditions px/3d in r1_cond/.
+## night wave, lane "language", round 2
+- verbs in noun clothing: a word between a noun and a preposition / article that WordNet knows as a verb is read as the
+  verb ("three crows perch on a wire" drew 3 perch FISH; "a dragon guards a pile" made 2 people) - only for words that
+  are not hand-made concepts, unless their -ing form is in actions.VERBS ("birds fly over", "horses race across").
+  A verb with a thing right after it links subject -> object (toward): "a raccoon raiding a trash can".
+- "before a / the" = in front of; "kneel" -> kneeling pose; adjectives stack over any non-preposition word
+  ("a gnarled olive tree"); a condition on a part dresses its owner ("a ship with tattered sails", not for glowing /
+  shiny: glowing windows are not a glowing house).
+- bug fixed (old): "gold coins inside a dark cave" -> "gold coins inside" was read as describing the place (inside is
+  a SETTINGS word); the noun-before-place rule skips inside / outside / indoors / outdoors (knob inside).
+- critic's 589bc09 review: "a lamp that looks like a mushroom" split into lamp + toadstool - my clause flattening ate
+  "that looks"; fixed (never before like / as).
+- "made of X" in pixel (critic: most common hybrid, was a faint tint): condition_px "skin_*" marks for stuff the pixel
+  renderer only tinted: cookie chips, gingerbread icing lines, cheese holes, cake / frosting top + drips + sprinkles,
+  candy-cane stripes, watermelon rind + seeds, bread crust; recolours keep the object's own shading (knob skinpx).
+- meter: dev 93.4%, dev2 96.4%, dev3 (long multi-clause, written this round) 83.1 -> 90.4%; held-out 76.7 -> 78.3%.
+- sheets: /home/ubuntu/pydraw/out/night/language/r2_dev3/page_px_*.png, r2_madeof/sheet_px.png
+- also round 2: "a fox that never sleeps" takes the sleeping pose back (negated verbs); a role noun right after a
+  noun is its modifier ("the robot gardener" stays a robot); "snowy valley / village / hill" keeps the snow place
+  (the snowy adjective is the look; "snowy mountains" stays mountains; knob snowy). Regressions vs round 0 on the
+  held-out set were checked as BUGS (not tuning): watchinging, robot gardener, lamp-that-looks-like split.

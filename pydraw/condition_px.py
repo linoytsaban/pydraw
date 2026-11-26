@@ -85,6 +85,13 @@ def _mix(A, m, col, t):
     A[m] = A[m] * (1 - (t[m] if np.ndim(t) else t)) + np.asarray(col, float) * (t[m] if np.ndim(t) else t)
 
 
+def _shade(A, m):
+    """per-pixel shading of an object relative to its median: a recolour keeps windows, wheels and form shadows"""
+    L = _lum(A)
+    med = max(1.0, float(np.median(L[m])))
+    return np.clip(L / med, .35, 1.35)
+
+
 def _lum(A):
     return A[..., 0] * .3 + A[..., 1] * .59 + A[..., 2] * .11
 
@@ -272,6 +279,70 @@ def apply(cv, oid, conds, snap, inst, trace, seed=0):
             bite = e & (n < .25)
             A[bite] = S[bite]
             I[bite] = SI[bite]
+        elif c.startswith("skin_"):
+            # "made of X" stuff the pixel renderer only tinted: X's own marks on the tinted object (rule: chips on
+            # cookie, icing lines on gingerbread, holes in cheese, frosting + drips on cake, stripes on candy,
+            # rind + seeds on watermelon, crust on bread)
+            k_ = c[5:]
+            rs = np.random.RandomState(seed)
+            r_ = max(1, int(round(sz / 40)))
+            if k_ == "cookie":
+                pts = m & ~_grow(e, 1) & (np.random.RandomState(seed).rand(H, W) < .012)
+                chips = _grow(pts, 1 if sz > 60 else 0) & m & ~e
+                A[chips] = (74, 44, 26)
+                crumb = m & (_noise(H, W, 1, seed + 2) > .86)
+                A[crumb] = np.minimum(255, A[crumb] * 1.15)
+            elif k_ == "gingerbread":
+                from scipy.ndimage import distance_transform_edt
+                dt = distance_transform_edt(m)
+                # rule: piped icing = a zigzag line just inside the top edge of the thick parts, plus a few dots
+                top = _top(m) & (dt[np.clip(yy + 3, 0, H - 1), xx] >= 3)
+                ys_, xs_ = np.nonzero(top)
+                for y_, x_ in zip(ys_, xs_):
+                    yz = y_ + 2 + (x_ // 2) % 2
+                    if yz < H and m[yz, x_]:
+                        A[yz, x_] = (250, 246, 240)
+                pts = m & (dt >= 3) & (np.random.RandomState(seed).rand(H, W) < .01)
+                A[pts] = (250, 246, 240)
+            elif k_ == "cheese":
+                holes = m & ~_grow(e, 1) & (_noise(H, W, max(1.5, sz / 9), seed) > .76)
+                A[holes] = A[holes] * .78
+                lip = _grow(holes, 1) & m & ~holes
+                lip[1:] &= holes[:-1]
+                A[lip] = np.minimum(255, A[lip] * 1.12)
+            elif k_ in ("cake", "frosting", "ice cream"):
+                # rule: frosting = a cap over the top faces with a few short drips, keeping the form's shading
+                cap = _grow(_top(m), max(2, int(sz / 12))) & m
+                cols = np.nonzero(cap.any(0))[0]
+                drip = np.zeros_like(m)
+                for x_ in cols[::max(3, int(sz / 9))]:
+                    ys_ = np.nonzero(cap[:, x_])[0]
+                    y_ = ys_.max()
+                    drip[y_:y_ + 2 + (x_ * 7 % 5), x_] = True
+                fr = (cap | drip) & m
+                sh = _shade(A, m)
+                col_ = np.array((250, 200, 220) if k_ != "cake" else (252, 246, 236))
+                A[fr] = np.clip(col_ * np.clip(sh[fr], .8, 1.15)[:, None], 0, 255)
+                sprk = fr & (np.random.RandomState(seed + 5).rand(H, W) < .05)
+                A[sprk] = [(230, 60, 90), (70, 150, 230), (250, 210, 60)][seed % 3]
+            elif k_ == "candy":
+                u = (xx + yy) / max(2.0, sz / 9)
+                stripe = m & ((np.floor(u) % 2) == 0)
+                sh = _shade(A, m)
+                A[stripe] = np.clip(np.array([226, 40, 60]) * sh[stripe][:, None], 0, 255)
+                A[m & ~stripe] = np.clip(np.array([250, 246, 246]) * sh[m & ~stripe][:, None], 0, 255)
+            elif k_ == "watermelon":
+                rind = _grow(e, r_) & m
+                sh = _shade(A, m)
+                A[m] = np.clip(np.array([232, 62, 74]) * sh[m][:, None], 0, 255)
+                A[rind] = np.clip(np.array([46, 128, 52]) * sh[rind][:, None], 0, 255)
+                A[_edge(rind) & m & ~e] = (190, 230, 150)
+                seeds = m & ~rind & (_noise(H, W, max(1.5, sz / 12), seed) > .84)
+                A[seeds] = (30, 24, 22)
+            elif k_ == "bread":
+                A[_grow(e, r_) & m] *= .72
+            else:
+                continue
         else:
             continue
         done.append(c)
