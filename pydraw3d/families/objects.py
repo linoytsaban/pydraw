@@ -636,7 +636,7 @@ def f_bag(P, col, inst=None):
 
 
 # ================================================================ soft things
-CUSHION_ASPECT = dict(pillow=1.3, folded=1.4, rug=1.4, mattress=2.2, beanbag=1.2, mat=.6, blanket=1.4, quilt=1.4)
+CUSHION_ASPECT = dict(pillow=1.3, folded=1.4, rug=1.4, mattress=2.2, beanbag=1.2, mat=.6, blanket=1.4, quilt=1.4, spread=3.0)
 
 
 @family("cushion", aspect=lambda P: CUSHION_ASPECT.get(P.kind, 1.3), kind="pillow", pattern=None, c2=(250, 250, 248), n=3)
@@ -672,6 +672,15 @@ def f_cushion(P, col, inst=None):
             pt = ("bands", lighter(cols[i], .5), 2.5) if k == "folded" and i % 2 == 0 else (("checker", c2, 2.2) if k == "quilt" else pat)
             parts.append(Part(fn, cols[i], spec=.1, rough=.85, tex="fur" if k != "quilt" else None, pat=pt))
         return scale_parts(parts, 1 / .9)
+    if k == "spread":
+        # rule (language shift 3): a picnic blanket spread flat on the grass: a thin cloth (model height 1 = the
+        # sitting height above it, so the cloth is a sliver at the bottom), gingham bands of the colour over white
+        W, D, T = 1.45, 1.1, .025
+        cloth = lambda p: slab(p, (0, T, 0), (W, T, D), .01) - .006 * np.sin(p[:, 0] * 9) * np.sin(p[:, 2] * 7)
+        parts.append(Part(cloth, (248, 246, 240), spec=.05, rough=.95, tex="fur"))
+        parts.append(Part(lambda p: np.maximum(cloth(p) - .002, np.minimum(np.abs(np.sin(p[:, 0] * 8)), np.abs(np.sin(p[:, 2] * 8))) - .5),
+                          c, spec=.05, rough=.95))
+        return parts
     if k == "rug":
         # rule: a rug shown hanging / propped: patterned field, a border, a central medallion, fringe at the ends
         W, H, T = .62, .45, .02
@@ -1170,3 +1179,4 @@ taxon("rattle", synset="rattle.n.02")
 taxon("pennant", synset="pennant.n.02")
 taxon("comforter", synset="quilt.n.01")
 taxon("battle flag", family="flag", kind="flag", pattern="star", color=(150, 30, 40), c2=(240, 200, 60), height=2.0, setting="field", animal=False)
+T("picnic blanket", family="cushion", kind="spread", height=.3, setting="field", color=(196, 44, 48))   # language shift 3

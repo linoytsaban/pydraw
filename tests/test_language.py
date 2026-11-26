@@ -159,3 +159,26 @@ def test_shift2_figures_royal_frames_sharing():
     s = _p("a cat and a dog sharing a bowl of milk", [])
     assert (0, "next_to", 2) in s["relations"] and (1, "next_to", 2) in s["relations"]
     assert (0, "on", 2) in _p("a fox and a rabbit sharing a bench", [])["relations"]
+
+
+def test_shift3_tethers_marbles_picnic_ice_hollow():
+    from pydraw.registry import CONCEPTS
+    from pydraw.understanding import parse as _p
+    s = _p("a boat tied to a dock with a rope", [])
+    assert [e["concept"] for e in s["entities"]] == ["boat", "marina"]
+    assert s["entities"][0]["attrs"]["tether"] == {"to": 1, "kind": "rope"} and (0, "toward", 1) in s["relations"]
+    assert ents("a dog on a leash tied to a lamppost")[0]["attrs"]["tether"]["kind"] == "leash"
+    assert "tether" not in (ents("a balloon tied to a mailbox")[0].get("attrs") or {})
+    s = _p("a boy playing marbles on the sidewalk", [])
+    m = s["entities"][1]
+    assert m["concept"] == "marble" and m["count"] == 5 and CONCEPTS["marble"]["open_vocab"]["family"] == "marble"
+    assert s["entities"][0]["pose"] == "kneeling" and (0, "next_to", 1) in s["relations"]
+    assert ents("three blue marbles")[0]["count"] == 3
+    assert ents("a horse made of marble")[0]["concept"] == "horse"
+    y = ents("a kitten with a ball of yarn")[1]
+    assert y["concept"] == "yarn" and y["attrs"].get("small_count")
+    s = _p("a family having a picnic on a picnic blanket", [])
+    assert s["place"] == "field" and s["entities"][1]["concept"] == "picnic blanket"
+    s = _p("a penguin sliding on the ice", [])
+    assert [e["concept"] for e in s["entities"]] == ["penguin"] and s["place"] == "arctic"
+    assert ents("an owl in a tree hole")[0]["attrs"]["hollow"]

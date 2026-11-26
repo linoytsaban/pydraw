@@ -107,6 +107,11 @@ def settings_add(SETTINGS):
             SETTINGS.setdefault(k, ("place", v))
         for k in ("puddle", "puddles"):   # rule: a puddle is wet ground after rain (pixel rain draws puddles), not a blob
             SETTINGS.setdefault(k, ("weather", "rain"))
+    if on("summer"):
+        # rule (shift 3): summer was an unknown word ("a snowman melting in the summer sun"); it is a season like
+        # autumn / spring (renderers that know no summer look keep their default sunny day)
+        for k in ("summer", "summertime", "midsummer", "summery"):
+            SETTINGS.setdefault(k, ("season", "summer"))
 
 
 def on(rule=None):
@@ -340,7 +345,8 @@ def _phrases(toks, trace):
 
 PART_OF = {"fork", "top", "edge", "side", "foot", "base", "corner", "middle", "center", "centre", "end", "tip", "bottom",
            "crown", "rim", "brink", "shore", "bank", "banks", "surface", "peak", "summit",
-           "heart", "depths", "outskirts", "entrance", "doorway"}
+           "heart", "depths", "outskirts", "entrance", "doorway",
+           "branches", "branch", "boughs", "bough", "limbs", "canopy"}   # (shift 3: "stuck in the branches of a willow")
 PREP_DET = {"on", "in", "at", "over", "under", "above", "a", "an", "the", "into", "onto", "across", "around", "beside",
             "behind", "near", "along", "through", "from", "toward", "towards"}
 
@@ -715,6 +721,18 @@ def post(scene, trace):
             _bridges(scene, toks, pos, trace)
         if on("sharing"):
             _sharing(scene, toks, pos, trace)
+        if on("tether"):
+            _tethers(scene, toks, pos, trace)
+        if on("picnic"):
+            _picnic(scene, toks, trace)
+        if on("iceground"):
+            _ice_ground(scene, toks, pos, trace)
+        if on("hollow"):
+            _hollow(scene, toks, trace)
+        if on("ruralroad"):
+            _rural_road(scene, toks, trace)
+        if on("balance"):
+            _balance(scene, toks, pos, trace)
 
         if on("pier") and not scene.get("place") and any(
                 e["concept"] == "marina" and (e.get("word") or "").split()[-1:] in (["pier"], ["piers"], ["dock"], ["docks"],
@@ -753,6 +771,200 @@ def _bridges(scene, toks, pos, trace):
 
 SHARE_SEATS = {"bench", "couch", "bed", "sofa", "blanket", "picnic blanket", "rug", "log", "hammock", "swing", "chair", "armchair",
                "boat", "sled", "seat", "cushion", "pillow"}
+
+
+TIE_VERBS = {"tied": "rope", "tethered": "rope", "moored": "rope", "roped": "rope", "lashed": "rope", "hitched": "rope",
+             "leashed": "leash", "chained": "chain", "anchored": "rope", "fastened": "rope", "ties": "rope", "tie": "rope"}
+CONNECTORS = {"rope": "rope", "ropes": "rope", "cord": "rope", "line": "rope", "string": "string", "twine": "string",
+              "hawser": "rope", "leash": "leash", "lead": "leash", "chain": "chain", "chains": "chain", "cable": "rope",
+              "tether": "rope", "lasso": "rope"}
+
+
+def _tethers(scene, toks, pos, trace):
+    """rule (shift 3: "a boat tied to a dock with a rope" drew a rope coil floating in front of a hidden boat): A tied /
+    moored / chained to B (with a rope / on a leash) = A stands next to B and a slack line runs from A (a boat's bow, an
+    animal's collar) to B; the rope / leash / chain is that line, not a coil of its own. Balloons / kites tied to things
+    stay with pydraw/attach.py (they float above it)."""
+    vi = [k for k, t in enumerate(toks) if t in TIE_VERBS and k + 1 < len(toks) and toks[k + 1] in ("to", "onto", "up")]
+    if not vi:
+        return
+    from .registry import CONCEPTS
+    ents = scene["entities"]
+    i = vi[0]
+
+    def conn(k):
+        return CONNECTORS.get((ents[k].get("word") or "").split()[-1] if ents[k].get("word") else "") or \
+            CONNECTORS.get(ents[k]["concept"])
+    subs = [k for k, p in enumerate(pos) if p is not None and p < i and not conn(k) and ents[k].get("worn_on") is None]
+    objs = [k for k, p in enumerate(pos) if p is not None and p > i and not conn(k) and ents[k].get("worn_on") is None]
+    if not subs or not objs:
+        return
+    a, b = subs[-1], min(objs, key=lambda k: pos[k])
+    if ents[a]["concept"] in ("balloon", "kite"):
+        return
+    kind = TIE_VERBS[toks[i]]
+    cs = [k for k in range(len(ents)) if conn(k)]
+    for k in cs:
+        kind = conn(k)
+    from .physics import _drop
+    for k in sorted(cs, reverse=True):
+        _drop(scene, k)
+        a -= a > k
+        b -= b > k
+        trace.append("language: the %s is the line that ties them, not a thing of its own" % kind)
+    # a tethered thing faces what it is tied to (the line leaves from an animal's collar / a boat's bow); "toward"
+    # also keeps a boat beside the pier (a plain next_to put the pier IN the boat: boats hold things)
+    fly = CONCEPTS.get(ents[a]["concept"], {}).get("flying") and not CONCEPTS.get(ents[a]["concept"], {}).get("animal")
+    rel = "next_to" if ents[a]["concept"] == "person" or fly else "toward"
+    scene["relations"] = [r for r in scene["relations"] if {r[0], r[2]} != {a, b}] + [(a, rel, b)]
+    at = ents[a].setdefault("attrs", None) or {}
+    ents[a]["attrs"] = at
+    at["tether"] = {"to": b, "kind": kind}
+    scene["unknown"] = [u for u in scene.get("unknown", []) if u not in TIE_VERBS]
+    trace.append("language: %s %s to the %s (a %s runs between them)" % (ents[a]["concept"], toks[i], ents[b]["concept"], kind))
+
+
+CLOTHS = {"blanket", "blankets", "cloth", "tablecloth", "rug", "mat", "quilt", "towel", "sheet", "throw"}
+INDOORS = {"room", "kitchen", "bedroom", "house", "indoors", "inside", "living", "hall", "office", "classroom", "attic"}
+
+
+RURAL = {"dirt", "gravel", "country", "farm", "muddy", "dusty", "sandy", "rural", "unpaved", "winding"}
+ROADS = {"road", "roads", "lane", "lanes", "track", "tracks", "path", "trail"}
+
+
+def _rural_road(scene, toks, trace):
+    """rule (shift 3: "a lonely mailbox at the end of a dirt road" stood in a city): a dirt / gravel / country road or
+    lane is the countryside with a path running through it, not a city street"""
+    hit = [k for k in range(len(toks) - 1) if toks[k] in RURAL and toks[k + 1] in ROADS]
+    if not hit or scene.get("place") not in (None, "street"):
+        return
+    if any(t in ("city", "town", "downtown", "urban", "street", "streets", "sidewalk") for t in toks):
+        return
+    scene["place"] = "field"
+    if "path" not in scene.setdefault("features", []):
+        scene["features"].append("path")
+    scene["unknown"] = [u for u in scene.get("unknown", []) if u not in RURAL]
+    trace.append("language: '%s %s' -> countryside with a path" % (toks[hit[0]], toks[hit[0] + 1]))
+
+
+BODY_TOPS = {"shell", "back", "head", "hump", "shoulders", "shoulder", "nose", "horn", "horns", "antlers", "belly", "tail",
+             "arms", "arm"}
+
+
+def _on_its_part(scene, toks, pos, trace):
+    """rule (shift 3: "a tortoise carrying a tiny village on its shell" drew a seashell under the tortoise and the
+    houses beside it): "... X on its shell / back / head" = X rides on the animal named before; the body part is not a
+    thing of its own. Things bigger than the carrier shrink to a toy-like size on it (a village on a tortoise)."""
+    from .registry import CONCEPTS
+    from .physics import _drop
+    ents = scene["entities"]
+    for k, t in enumerate(toks[:-2]):
+        if t not in ("on", "upon", "atop") or toks[k + 1] not in ("its", "his", "her", "their") or toks[k + 2] not in BODY_TOPS:
+            continue
+        part = [j for j, p in enumerate(pos) if p == k + 2]
+        car = [j for j, p in enumerate(pos) if p is not None and p < k and (CONCEPTS.get(ents[j]["concept"], {}).get("animal")
+                                                                             or ents[j]["concept"] in ("person", "robot", "scarecrow", "snowman", "statue", "teddy bear"))]
+        if not car:
+            return
+        a = car[0]
+        load = [j for j, p in enumerate(pos) if (p is None or pos[a] < p < k) and j != a and j not in part]
+        if not load:
+            return
+        if part:
+            _drop(scene, part[0])
+            pos = pos[:part[0]] + pos[part[0] + 1:]
+            a -= a > part[0]
+            load = [j - (j > part[0]) for j in load]
+        ha = CONCEPTS[ents[a]["concept"]]["height"] * ents[a].get("size", 1.0)
+        for j in load:
+            scene["relations"] = [r for r in scene["relations"] if {r[0], r[2]} != {a, j}] + [(j, "on", a)]
+            hj = CONCEPTS[ents[j]["concept"]]["height"] * ents[j].get("size", 1.0)
+            if hj > ha * .5:
+                ents[j]["size"] = ents[j].get("size", 1.0) * ha * .4 / hj
+                at = ents[j].get("attrs") or {}
+                at["fixed_scale"] = True
+                ents[j]["attrs"] = at
+            trace.append("language: the %s rides on the %s's %s" % (ents[j]["concept"], ents[a]["concept"], toks[k + 2]))
+        return
+
+
+def _balance(scene, toks, pos, trace):
+    """rule (shift 3: "an elephant balancing on a beach ball" held the ball): balancing / standing / perched ON a thing
+    = on top of it (balancing a thing on its nose stays held)"""
+    for k, t in enumerate(toks[:-1]):
+        if t not in ("balancing", "balances", "balanced", "teetering", "wobbling") or toks[k + 1] not in ("on", "upon", "atop"):
+            continue
+        subs = [j for j, p in enumerate(pos) if p is not None and p < k]
+        objs = [j for j, p in enumerate(pos) if p is not None and p > k + 1]
+        if not subs or not objs:
+            return
+        a, b = subs[-1], min(objs, key=lambda j: pos[j])
+        scene["relations"] = [r for r in scene["relations"] if {r[0], r[2]} != {a, b}] + [(a, "on", b)]
+        scene["unknown"] = [u for u in scene.get("unknown", []) if u != t]
+        trace.append("language: %s %s on the %s -> on top of it" % (scene["entities"][a]["concept"], t, scene["entities"][b]["concept"]))
+        return
+
+
+def _hollow(scene, toks, trace):
+    """rule (shift 3: "an owl in a tree hole" sat on a branch beside the tree): a hollow / tree hole / knothole = the
+    animal looks out of a hole in the trunk (pydraw/attach.py _intree draws it)"""
+    text = " ".join(toks)
+    if not re.search(r"\b(hollow|hollows|knothole|knot hole|tree hole|hole in (the|a|an|its) (tree|trunk|oak))\b", text):
+        return
+    from .registry import CONCEPTS
+    ents = scene["entities"]
+    trees = [k for k, e in enumerate(ents) if e["concept"] == "tree"]
+    ani = [k for k, e in enumerate(ents) if CONCEPTS.get(e["concept"], {}).get("animal") and e.get("count", 1) == 1]
+    if not trees or not ani:
+        return
+    a, t = ani[0], trees[0]
+    ents[a].setdefault("attrs", {})
+    if ents[a]["attrs"] is None:
+        ents[a]["attrs"] = {}
+    ents[a]["attrs"]["hollow"] = True
+    if not any({r[0], r[2]} == {a, t} for r in scene["relations"]):
+        scene["relations"].append((a, "in_a", t))
+    scene["unknown"] = [u for u in scene.get("unknown", []) if u not in ("hollow", "hollows", "knothole", "peeking", "peeks", "peering")]
+    trace.append("language: the %s looks out of a hollow in the tree" % ents[a]["concept"])
+
+
+def _ice_ground(scene, toks, pos, trace):
+    """rule (shift 3: "a penguin sliding on the ice" stood on a floating icicle): "on / across / over the ice" is the
+    ground, not an object - an ice field (arctic) when no place is named, else the named place stays"""
+    from .physics import _drop
+    for k in range(len(scene["entities"]) - 1, -1, -1):
+        e = scene["entities"][k]
+        if e.get("word") != "ice" or pos[k] is None or pos[k] < 2:
+            continue
+        p0 = pos[k]
+        prev = toks[p0 - 1] if toks[p0 - 1] not in ("the", "thin", "frozen", "slippery", "cracked", "sea", "pack") else toks[p0 - 2]
+        if prev not in ("on", "across", "over", "onto", "upon", "along"):
+            continue
+        _drop(scene, k)
+        pos = pos[:k] + pos[k + 1:]
+        if not scene.get("place"):
+            scene["place"] = "arctic"
+        elif not scene.get("season"):
+            scene["season"] = "winter"   # (skating on the ice in the park: a winter park)
+        trace.append("language: 'on the ice' is the ground -> %s" % scene["place"])
+
+
+def _picnic(scene, toks, trace):
+    """rule (shift 3: "a family having a picnic on a picnic blanket" drew folded towels and a table in a living room):
+    a picnic is outdoors (a meadow unless a place is named) and its blanket / cloth is a gingham spread on the grass"""
+    if not any(t in ("picnic", "picnics", "picnicking", "picnicked") for t in toks):
+        return
+    from .registry import CONCEPTS
+    for e in scene["entities"]:
+        w = (e.get("word") or "").split()
+        if w and w[-1] in CLOTHS and "picnic blanket" in CONCEPTS and e.get("worn_on") is None:
+            e["concept"], e["word"] = "picnic blanket", "picnic " + w[-1]
+            if not e.get("color"):
+                e["color"], e["color_explicit"] = (196, 44, 48), False
+            trace.append("language: picnic %s -> a gingham spread on the ground" % w[-1])
+    if not scene.get("place") and not scene.get("room") and not any(t in INDOORS for t in toks):
+        scene["place"] = "field"   # (a meadow: the pixel park backdrop is a city skyline)
+        trace.append("language: a picnic is outdoors -> meadow")
 
 
 def _sharing(scene, toks, pos, trace):
@@ -951,6 +1163,9 @@ def sea_things(scene, trace):
         trace.append("language: wave / surfboard with no place -> beach")
 
 
+NUMS2 = {"two", "2", "pair", "couple", "both", "twin", "twins", "double"}
+
+
 def small_counts(scene, trace):
     """rule (shift 2: "a dozen balls of yarn" drew 12 balls as big as the kittens): several small things next to an
     animal / person keep a believable size against it (at least ~1/3 of its height) instead of being compressed up to
@@ -959,6 +1174,17 @@ def small_counts(scene, trace):
         return
     from .registry import CONCEPTS
     ents = scene.get("entities", [])
+    if on("handful"):
+        # rule (shift 3, knob handful): tiny things named in the plural with no number (marbles, beads, pebbles under
+        # 5 cm) come by the handful, not as a pair
+        toks = _toks(scene.get("text", ""))
+        for e in ents:
+            c = CONCEPTS.get(e["concept"]) or {}
+            w = (e.get("word") or "").split()[-1:]
+            if e.get("count") == 2 and w and w[0].endswith("s") and c.get("height", 1) * e.get("size", 1.0) < .05 \
+                    and not c.get("animal") and not any(t in NUMS2 for t in toks):
+                e["count"] = 5
+                trace.append("language: tiny %s with no number -> a handful (5)" % e["concept"])
     live = [CONCEPTS[e["concept"]]["height"] * e.get("size", 1.0) for e in ents
             if e["concept"] in CONCEPTS and (CONCEPTS[e["concept"]].get("animal") or e["concept"] == "person")]
     if not live:
@@ -966,7 +1192,9 @@ def small_counts(scene, trace):
     href = max(live)
     for e in ents:
         c = CONCEPTS.get(e["concept"])
-        if not c or c.get("animal") or e["concept"] == "person" or c.get("sim") or (e.get("count") or 1) < 2:
+        if not c or c.get("animal") or e["concept"] == "person" or c.get("sim"):
+            continue
+        if (e.get("count") or 1) < 2 and not _small_one(scene, e):
             continue
         h = c["height"] * e.get("size", 1.0)
         if h > .3 or h * 1.6 > href or c["setting"] == "table" or e.get("worn_on") is not None:
@@ -982,6 +1210,24 @@ def small_counts(scene, trace):
         trace.append("language: %d small %s keep their size beside the %.2f m subject" % (e["count"], e["concept"], href))
 
 
+def _small_one(scene, e):
+    """rule (shift 3, knob smallone: "a kitten with a ball of yarn" drew the ball as big as the kitten): ONE small
+    plaything / tool beside an animal or person ("with", "playing with", "next to") keeps its real size too, unless it is
+    held, worn or carried (then the hand sizes it) or it is the picture's own subject (named first)"""
+    if not on("smallone"):
+        return False
+    ents = scene["entities"]
+    i = ents.index(e)
+    if i == 0 or e.get("worn_on") is not None or e.get("_held_by") is not None:
+        return False
+    from .registry import CONCEPTS
+    for a, r, b in scene.get("relations", []):
+        if i in (a, b) and r not in ("next_to", "near", "toward", "with"):
+            return False
+    return any(j != i and (CONCEPTS.get(x["concept"], {}).get("animal") or x["concept"] == "person")
+               for j, x in enumerate(ents))
+
+
 def strands_beside(scene, trace):
     """rule (shift 2): mending nets / coiling a rope = working beside the heap or coil, not holding it overhead"""
     if not on("strands2"):
@@ -993,6 +1239,15 @@ def strands_beside(scene, trace):
                 (CONCEPTS.get(scene["entities"][o]["concept"], {}).get("open_vocab") or {}).get("family") in ("coil", "net"):
             rels[k] = (s_, "next_to", o)
             trace.append("language: %s works beside the %s (not held)" % (scene["entities"][s_]["concept"], scene["entities"][o]["concept"]))
+        elif on("marbles") and r in ("toward", "holding", "uses") and o < len(scene["entities"]) and \
+                (CONCEPTS.get(scene["entities"][o]["concept"], {}).get("open_vocab") or {}).get("family") == "marble" and \
+                scene["entities"][o].get("count", 1) > 1:
+            # rule (shift 3): playing marbles = kneeling by them, the marbles on the ground (not a fistful held up)
+            rels[k] = (s_, "next_to", o)
+            sub = scene["entities"][s_]
+            if sub["concept"] == "person" and sub.get("pose") in (None, "standing"):
+                sub["pose"] = "kneeling"
+            trace.append("language: %s plays with the %s on the ground" % (sub["concept"], scene["entities"][o]["concept"]))
 
 
 def after_imagine(scene, trace):
@@ -1002,6 +1257,13 @@ def after_imagine(scene, trace):
     sea_things(scene, trace)
     derived_tint(scene, trace)
     village(scene, trace)
+    if on() and on("onitspart"):   # (after village: "a tiny village on its shell" is cottages by now)
+        try:
+            from .actions import _locate
+            toks_ = _toks(scene.get("text", ""))
+            _on_its_part(scene, toks_, _locate(toks_, scene["entities"]), trace)
+        except Exception as ex:
+            trace.append("language: on-its-part skipped (%s)" % ex)
     fruit_trees(scene, trace)
     water_birds(scene, trace)
     """rule: a word that re-skinned the thing as a material ("rusty", "mossy" -> imagine / material rules) gets no

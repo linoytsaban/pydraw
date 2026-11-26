@@ -1,0 +1,32 @@
+# Dev set 7 (language shift 3): connectors, hollows, small held things, made-of, routed character parses, fresh odd prompts.
+# Written before any shift-3 change; tuned on (held-out stays untouched).
+a kitten with a ball of yarn || ent cat ; ent yarn ; rel cat yarn
+a boat tied to a dock with a rope || ent boat ; ent dock/marina/pier ; ent rope ; rel boat dock/marina/pier
+an owl in a tree hole || ent owl ; ent tree ; rel owl tree
+a squirrel peeking out of a hollow log || ent squirrel ; ent log ; rel squirrel log
+a boy playing marbles on the sidewalk || ent person ; ent marble ; rel person marble
+a jar full of marbles || ent jar ; ent marble ; rel marble jar
+a horse made of driftwood || ent horse ; mat horse wood
+a teapot made of glass on a windowsill || ent teapot ; mat teapot glass ; ent windowsill/window
+kids building a sandcastle on the beach || ent person ; count person 2-6 ; ent sandcastle/castle ; set beach ; neg house
+a teacher reading to her students || ent person ; ent book ; neg sign
+a penguin sliding on the ice || ent penguin ; set ice/snow/winter ; neg icicle
+a family having a picnic on a picnic blanket || ent person ; ent blanket ; neg towel
+a goat tied to a fence post || ent goat ; ent fence/post ; rel goat fence/post
+a dog on a leash tied to a lamppost || ent dog ; ent lamppost/lamp ; rel dog lamppost/lamp
+a hammock between two trees || ent hammock ; ent tree ; count tree 2
+a mouse holding a tiny umbrella || ent mouse ; ent umbrella ; rel mouse umbrella
+a bear with a jar of honey || ent bear ; ent honey/jar ; rel bear honey/jar
+an elephant balancing on a beach ball || ent elephant ; ent ball ; rel elephant ball
+a woodpecker on a telephone pole || ent woodpecker/bird ; ent pole ; rel woodpecker/bird pole
+a raccoon rummaging through a trash can at night || ent raccoon ; ent can/bin ; set night
+a hedgehog curled up in a teacup || ent hedgehog ; ent teacup/cup ; rel hedgehog teacup/cup
+a chess set carved from marble || ent chess ; mat chess marble
+a lonely mailbox at the end of a dirt road || ent mailbox ; set road/path
+a bicycle with a basket full of flowers || ent bicycle ; ent flower ; rel flower bicycle/basket
+a pirate ship in a bottle || ent ship ; ent bottle ; rel ship bottle
+a snail racing a tortoise || ent snail ; ent tortoise/turtle
+an abandoned carousel in the fog || ent carousel ; set fog ; mod carousel old/abandon/ruin
+a weathervane shaped like a rooster || ent weathervane/vane ; shape weathervane/vane rooster
+a cat napping in a sunbeam on the rug || ent cat ; ent rug ; mod cat sleep
+three paper lanterns floating over a river || ent lantern ; count lantern 3 ; set river

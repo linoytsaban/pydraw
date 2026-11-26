@@ -158,6 +158,8 @@ def resolve(word, CONCEPTS, trace=None, strict=False):
             return res
         return None
     lemma = lemma.replace("_", " ")
+    if lemma == word and word.endswith("s") and (TAXA.get(word[:-1]) or {}).get("synset"):
+        lemma = word[:-1]   # rule (shift 3): "marbles" is also the game; a word whose singular is pinned is its plural
     plural = lemma != word
     # rule: only words that are mostly nouns open a new concept ("has" -> have, "running", "red", "light" do not)
     n_ = _counts(wn, lemma.replace(" ", "_"))["n"]

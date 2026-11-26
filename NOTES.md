@@ -1471,3 +1471,30 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   is untouched (critic2 S58).
 - stage.py (knob airborne=0): "through / among / above the clouds", "in the sky" -> the subject flies even when the
   scene is not a sky place ("a whale swimming through the clouds above a village", critic2 S56).
+## night wave, lane "language" shift 3, round 1: tethers, marbles, picnics, ice, tree hollows, country roads, balancing
+- tethers (pydraw/tether.py, knob PYDRAW_LANG_OFF=tether): "A tied / moored / tethered / hitched / chained to B (with a
+  rope / on a leash)" = the rope / leash / chain entity is dropped and becomes a slack line from A (an animal's collar,
+  a boat's bow low on the hull) to B (a post at the same height, a pier's deck). A faces B ("toward", which also stops
+  boats "holding" the pier); in pixel a tied thing touching its post steps back so the line shows (compose.py);
+  3D builds the line in interact.extras (pydraw/tether.build3d). Balloons / kites tied to things stay with attach.py.
+  Was: a rope coil floating in front of a hidden boat; a leash drawn as an ATM.
+- 3D "post" was a military post (a 10 cm building): pinned to post.n.04 (a wooden pillar; knob senses3).
+- marbles (pydraw3d/families/playthings.py, knob marbles): the noun "marble(s)" is the toy (marble.n.02), a glass ball
+  tinted by its coloured twisted ribbon; "marbles" (WordNet's game lemma) is its plural (open_vocab: a word whose
+  singular is pinned). Material "made of marble" / "marble statue" unchanged. Playing marbles = kneeling by them on the
+  ground. Tiny things in the plural with no number come by the handful (5; knob handful). Counted small things below
+  4.5% of the frame grow to 4.5%, not to the 12% floor (layout.py, knob smallfloor; marbles were knee-high).
+- one small plaything beside an animal / person keeps its real size too (knob smallone): "a kitten with a ball of
+  yarn" (ball was as big as the kitten).
+- "full of / filled with / brimming with" = the stuffed attachment (poke out of the top; attach.py, knob fullof).
+- picnic (knob picnic): a picnic is outdoors (a meadow unless a place is named) and its blanket / cloth is a new concept
+  "picnic blanket": gingham spread flat (pixel draw_rug variant; 3D cushion family kind "spread"). Was: folded
+  towels and an added table in a living room.
+- ice ground (knob iceground): "on / across / over the ice" = the ground (arctic, or winter at a named place), not an
+  ice object (drew a penguin on a floating icicle).
+- tree hollows (knob hollow): "an owl in a tree hole / hollow / knothole" = it looks out of a dark hollow in the trunk
+  (pixel attach._intree + draw_hollow; 3D pydraw3d/attach.py sinks it in the trunk's face with a dark ring).
+- country roads (knob ruralroad): dirt / gravel / country road / lane = countryside with a path (was a city street).
+- balancing ON a thing = on top of it (knob balance; "balancing a ball on its nose" stays held).
+- meter: dev7 (fresh, written before changes) 86.4 -> 92.0% (its 4 "neg" checks of things that must not be drawn cannot
+  be scored by the parse meter; checked on the sheets instead).
