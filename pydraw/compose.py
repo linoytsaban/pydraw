@@ -141,6 +141,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         oid[0] += 1
         cv.cur_id = oid[0]
         cv.id_concept[oid[0]] = it.concept   # wave 12 (mood): which object each id is
+        it._oid = oid[0]
         outline_ids.add(oid[0])
         if it.info.get("animal") or it.concept in ("person", "fruit", "apple", "pear", "orange", "banana"):
             ctx.organic_ids.add(oid[0])   # read by pixelcraft.form_shadow (organic forms only)
@@ -152,6 +153,12 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             sink = it.h * (.3 if it.pose != "sitting" else .2)
             cv.clip_y = it.y
             it.y += sink
+        if getattr(it, "cord", None):
+            from .attach import draw_cord   # night (scene): a hanging thing's cord, drawn under it
+            draw_cord(cv, ctx, it)
+        if getattr(it, "limb", None):
+            from .attach import draw_limb   # night (scene): the branch an animal in a tree sits on
+            draw_limb(cv, ctx, it)
         if getattr(it, "perch", False):
             from .perch import draw as draw_perch
             draw_perch(cv, ctx, it)   # rule: a perch is a limb under the animal (pydraw/perch.py)
@@ -185,6 +192,9 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             # (colours implied by the noun, like "school bus" -> yellow, are left to the concept's own drawing)
             enforce(cv, oid[0], it.color, trace, it.concept)
             ctx.colored_ids.add(oid[0])
+        if getattr(it, "surface", None) == "cracked":
+            from .surface import draw_cracks   # night (scene): a cracked surface state
+            draw_cracks(cv, ctx, it, oid[0])
 
     def draw_riders(host):
         for r in riders:
@@ -197,6 +207,9 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                     host._held_n = nheld + 1
                     r.x = hand[0] if nheld == 0 else hand[0] - (hand[0] - host.x) * 1.6
                     r.y = hand[1] + (r.h * .06 if r.concept == "umbrella" else r.h * .45)
+                if getattr(r, "attach_kind", None) in ("back", "stuffed"):
+                    from .attach import snap_top   # night (scene): sits on the host's DRAWN top, not its box top
+                    snap_top(cv, host, r)
                 draw(r)
                 draw_riders(r)
     if scene["place"] in INDOOR:

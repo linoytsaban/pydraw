@@ -260,7 +260,7 @@ def _sign(cv, ctx, it, spec):
     pw = max(1.2, w * .045)
     bt, bb = y - h, y - h * .42
     # rule: a standalone sign = a board on two posts; the board is the top 58% (writing surface + frame)
-    for px_ in (x - w * .32, x + w * .32):
+    for px_ in (x - w * .32, x + w * .32) if not getattr(it, "mounted", False) else ():   # (night: a mounted sign has no posts)
         cv.poly([(px_ - pw, bt + h * .1), (px_ + pw, bt + h * .1), (px_ + pw, y), (px_ - pw, y)], L.shade(post, -.3, 0, .9))
     fr = max(1.5, w * .045)
     cv.poly(rrect(x - w * .5, bt, x + w * .5, bb, w * .03), L.shade(scale(c, .62), 0, 0, 1))

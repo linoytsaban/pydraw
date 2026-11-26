@@ -1,0 +1,654 @@
+"""Attachments (night round 1, scene lane): things that live ON other things, not beside them.
+
+  flags     "a castle with a waving flag", "a lighthouse with a flag on top", "a sailboat with a red flag",
+            "a sandcastle with a flag": the flag flies from the host's top (a tower, the keep, the roof peak) or is
+            hoisted up a mast; "a flag on a pole" = the flag's own pole IS the pole (one tall flagpole).
+  signs     "a bakery with a sign that says BREAD": the sign board is mounted on the building's front, no posts.
+  hanging   "a lantern hanging from a branch / tree": a branch becomes a limb reaching in from the frame edge, the
+            lantern hangs below it on a cord; on a tree it hangs under the canopy.
+
+Two hooks: relations(scene, trace) runs before the layout builds instances (a "with" / "hanging from" phrase becomes
+an "on" binding, so the layout does not reserve a side-by-side slot), and layout_rule(...) runs at the end of the
+layout and places the attached thing on its anchor. 3D reads inst.attach in pydraw3d/attach.py (anchors are found on
+the host's SDF). Knob: PYDRAW_EXP attach=0 restores the old side-by-side placement.
+rule: everything keys on sentence shape + concept facts (size, animal, building family), never on prompt lists."""
+import os
+import re
+
+from .registry import CONCEPTS
+
+_EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+
+
+def enabled():
+    return _EXP.get("attach", "1") != "0"
+
+
+FLAG_WORDS = {"flag", "banner", "pennant", "flags", "banners", "pennants", "standard", "ensign", "jolly roger"}
+POLE_CONCEPTS = {"post", "pole", "flagpole", "mast"}
+POLE_WORDS = {"pole", "flagpole", "flag pole", "mast", "staff", "post"}
+HANG_VERBS = r"(hanging|hangs|hung|hang|dangling|dangles|suspended|swinging)"
+PERCH_HOSTS = {"branch", "bough", "limb", "twig", "tree branch"}
+TREE_HOSTS = {"tree", "oak", "pine", "willow", "birch", "maple", "palm tree", "cherry tree"}
+SIDE_WORDS = r"\b(next to|beside|near|alongside|by|behind|in front of|left of|right of)\b"
+
+# flag anchors per host: (x as a fraction of the width from the centre (x facing), height fraction, mode, flag size
+# as a fraction of the host height). mode "top" = the pole stands on the anchor; "hoist" = the pole runs down the
+# mast and its top is at the anchor
+FLAG_ANCHOR = {
+    "castle": (0.0, .71, "top", .42), "tower": (0.0, .93, "top", .3), "lighthouse": (0.0, .9, "top", .24),
+    "house": (0.0, .97, "top", .4), "church": (-.15, .6, "top", .3), "windmill": (0.0, .86, "top", .3),
+    "boat": (-.02, 1.0, "hoist", .36), "pirate ship": (0.0, 1.0, "hoist", .22), "tent": (0.0, .95, "top", .38),
+    "igloo": (0.0, .95, "top", .45), "barn": (0.0, .98, "top", .4), "red barn": (0.0, .98, "top", .4),
+    "skyscraper": (0.0, .98, "top", .12), "treehouse": (0.0, .98, "top", .3),
+}
+NOSAIL = ("rowboat", "row boat", "canoe", "kayak", "dinghy", "raft", "motorboat", "speedboat", "fishing boat", "rowing boat", "paddle boat")
+MOUNTABLE = {"clock", "window", "door", "sign", "poster", "painting", "plaque", "mirror", "shield", "wreath", "birdhouse",
+             "lamp", "lantern", "horseshoe", "mailbox", "picture", "frame", "banner"}
+WALLS = {"wall", "fence", "brick wall", "stone wall"}
+CLIMBERS = {"owl", "bird", "squirrel", "cat", "kitten", "monkey", "koala", "sloth", "parrot", "raccoon", "chameleon",
+            "lemur", "chimpanzee", "orangutan", "leopard", "snake", "eagle", "crow", "robin", "toucan", "woodpecker", "bat"}
+# mounted things: (centre height as a fraction of the host, width as a fraction of the host width)
+FRONT_ANCHOR = {"tower": (.68, .62), "lighthouse": (.45, .5), "house": (.42, .25), "tree": (.2, .14), "pine": (.15, .14),
+                "wall": (.55, .3), "fence": (.55, .3), "church": (.62, .14), "castle": (.45, .18), "barn": (.6, .2), "red barn": (.6, .2)}
+# where a sign board sits on a building front: board centre height fraction, board width fraction
+SIGN_ANCHOR = {"house": (.38, .42), "red barn": (.5, .4), "barn": (.5, .4), "church": (.35, .4)}
+
+
+def is_flag(concept):
+    c = CONCEPTS.get(concept, {})
+    return concept in ("flag", "banner", "pennant") or (c.get("sim") or {}).get("kind") == "flag" \
+        or (c.get("open_vocab") or {}).get("family") == "flag"
+
+
+def is_building(concept):
+    c = CONCEPTS.get(concept, {})
+    if c.get("animal") or concept == "person":
+        return False
+    fam = (c.get("open_vocab") or {}).get("family")
+    if fam in ("building", "house", "tower", "castle", "temple", "barn", "shop"):
+        return True
+    return c.get("row") in ("back", "mid") and c.get("height", 0) >= 4 and c.get("aspect", 0) >= .6 \
+        and c.get("setting") in ("field", "street", "beach", "snow", "farm") and not c.get("flying")
+
+
+def _word(e):
+    return (e.get("word") or e["concept"]).lower()
+
+
+def _pos(text, e):
+    """index of the entity's word in the text (first occurrence of its last word), or -1 (the variation pass may have
+    swapped the word for a variant, "tree" -> "birch": then the concept name is looked up)"""
+    for w in (_word(e).split()[-1], e["concept"].split()[-1]):
+        m = re.search(r"\b%ss?\b" % re.escape(w.rstrip("s")), text)
+        if m:
+            return m.start()
+    return -1
+
+
+def relations(scene, trace):
+    """pre-layout: rewrite the bindings of attached things (see module doc)"""
+    if not enabled():
+        return
+    try:
+        _shop_front(scene, trace)
+    except Exception as ex:   # a staging rule must never take the render down
+        trace.append("attach: shop front skipped (%s)" % str(ex)[:80])
+    ents, rels = scene["entities"], scene["relations"]
+    text = (scene.get("text") or "").lower()
+    side = re.search(SIDE_WORDS, text)
+    new = []
+    drop = []
+    changed = False
+    if any(e["concept"] == "treehouse" for e in ents):
+        # rule: "a treehouse ... in a big oak tree": the treehouse is drawn with its own tree, a second one is a twin
+        for i, e in enumerate(ents):
+            if e["concept"] in TREE_HOSTS and e.get("count", 1) == 1 and any(i in (s_, o_) for s_, r_, o_ in rels):
+                drop.append(i)
+                trace.append("attach: the treehouse brings its own %s" % _word(e))
+                changed = True
+    for s, rel, o in rels:
+        if s >= len(ents) or o >= len(ents):
+            new.append((s, rel, o))
+            continue
+        if s in drop or o in drop:
+            continue
+        # "a turtle carrying a tiny house on its back", "an elephant with a monkey on its back"
+        if rel in ("holding", "next_to") and re.search(r"\bon (?:its|his|her|their|the) backs?\b", text) and \
+                CONCEPTS.get(ents[s]["concept"], {}).get("animal") and ents[s]["concept"] != "person" and o > s:
+            ents[o]["attach"] = "back" if not CONCEPTS.get(ents[o]["concept"], {}).get("animal") else None
+            if ents[o]["attach"] is None:
+                ents[o].pop("attach")
+            else:   # its world size = its share of the carrier (so the pair fits the frame as drawn)
+                ents[o]["size"] = .62 * CONCEPTS[ents[s]["concept"]]["height"] * ents[s].get("size", 1.0) / max(.05, CONCEPTS[ents[o]["concept"]]["height"])
+            new.append((o, "on", s))
+            scene["unknown"] = [u for u in scene.get("unknown", []) if u != "back"]
+            trace.append("attach: the %s rides on the %s's back" % (_word(ents[o]), _word(ents[s])))
+            changed = True
+            continue
+        es, eo = ents[s], ents[o]
+        cs, co = es["concept"], eo["concept"]
+        # flags: "<host> with a flag" (next_to from "with") or "a flag on <host>"
+        if rel == "next_to" and is_flag(co) and not is_flag(cs) and not side and _host_ok(cs):
+            eo["attach"] = "flag"
+            _flag_size(eo, es)
+            new.append((o, "on", s))
+            trace.append("attach: '%s with a %s' -> the %s flies from the %s" % (_word(es), _word(eo), _word(eo), _word(es)))
+            changed = True
+            continue
+        if rel == "on" and is_flag(cs) and _host_ok(co):
+            es["attach"] = "flag"
+            if co in POLE_CONCEPTS or _word(eo) in POLE_WORDS:
+                # rule: "a flag on a pole" = the flag's own pole IS the pole (one tall flagpole, not a flag on a stump)
+                drop.append(o)
+                es["attach"] = "flagpole"
+                es["size"] = max(es.get("size", 1.0), 1.0)
+                trace.append("attach: a %s on a %s -> one flagpole" % (_word(es), _word(eo)))
+                changed = True
+                continue
+            else:
+                _flag_size(es, eo)
+                trace.append("attach: the %s flies from the %s" % (_word(es), _word(eo)))
+            new.append((s, rel, o))
+            changed = True
+            continue
+        # signs on buildings: "<building> with a sign"
+        if rel == "next_to" and co == "sign" and is_building(cs) and not side:
+            eo["attach"] = "sign"
+            new.append((o, "on", s))
+            trace.append("attach: the sign is mounted on the %s's front" % _word(es))
+            changed = True
+            continue
+        if rel == "on" and cs == "sign" and is_building(co):
+            es["attach"] = "sign"
+            new.append((s, rel, o))
+            trace.append("attach: the sign is mounted on the %s's front" % _word(eo))
+            changed = True
+            continue
+        # "a mailbox stuffed with letters", "a backpack overflowing with books": they poke out of its top / slot
+        if rel == "on" and re.search(r"\b(stuffed|crammed|overflowing|bursting|packed|jammed)\s+with\b", text) and \
+                not CONCEPTS.get(cs, {}).get("animal") and CONCEPTS.get(cs, {}).get("height", 9) < CONCEPTS.get(co, {}).get("height", 0) * 1.2:
+            es["attach"] = "stuffed"
+            new.append((s, rel, o))
+            trace.append("attach: %s poke out of the %s" % (_word(es), _word(eo)))
+            changed = True
+            continue
+        # ladders: "a treehouse with a rope ladder", "a ladder against a house" -> up the host's front to its floor
+        if rel == "next_to" and (co == "ladder" and _ladder_host(cs) or cs == "ladder" and _ladder_host(co)):
+            li, hi_ = (o, s) if co == "ladder" else (s, o)
+            ents[li]["attach"] = "ladder"
+            new.append((li, "on", hi_))
+            trace.append("attach: the ladder goes up the %s" % _word(ents[hi_]))
+            changed = True
+            continue
+        # other mounted things: "a clock on a tower", "a window in the tree's trunk", "a door on the wall"
+        if rel == "on" and cs in MOUNTABLE and es.get("count", 1) <= 2 and (is_building(co) or co in TREE_HOSTS or co in WALLS or co in FRONT_ANCHOR) \
+                and not (cs == "window" and co in ("house",)):
+            es["attach"] = "front"
+            new.append((s, rel, o))
+            trace.append("attach: the %s is mounted on the %s" % (_word(es), _word(eo)))
+            changed = True
+            continue
+        # animals in a tree: "owls in a tree", "a cat up in a tree", "a bird on the tree"
+        if rel in ("in_a", "on") and (co in TREE_HOSTS or _word(eo) in TREE_HOSTS) and _climber(cs) and not side:
+            es["attach"] = "intree"
+            new.append((s, "on", o))
+            trace.append("attach: the %s sits on a branch in the %s" % (_word(es), _word(eo)))
+            changed = True
+            continue
+        new.append((s, rel, o))
+    # hanging: "X hanging from Y" (the parser leaves no relation for it)
+    m = re.search(r"\b%s\s+(?:from|on|in|off|under|below|beneath)\s+(?:the|a|an|its|his|her|their|some)?\s*" % HANG_VERBS, text)
+    if m:
+        hi = [i for i, e in enumerate(ents) if _pos(text, e) >= 0 and _pos(text, e) < m.start()]
+        ho = [i for i, e in enumerate(ents) if _pos(text, e) >= m.end() - 1]
+        if hi and ho:
+            s, o = hi[-1], min(ho, key=lambda i: _pos(text, ents[i]))
+            cs, co = ents[s]["concept"], ents[o]["concept"]
+            small = CONCEPTS.get(cs, {}).get("height", 9) <= 2.0 and not CONCEPTS.get(cs, {}).get("animal") and cs != "person"
+            if small and (co in PERCH_HOSTS or _word(ents[o]) in PERCH_HOSTS or co in TREE_HOSTS or _word(ents[o]) in TREE_HOSTS):
+                new = [r for r in new if not ({r[0], r[2]} == {s, o})]
+                new.append((s, "on", o))
+                ents[s]["attach"] = "hang"
+                ents[o]["attach_role"] = "limb" if (co in PERCH_HOSTS or _word(ents[o]) in PERCH_HOSTS) else "tree"
+                trace.append("attach: the %s hangs from the %s" % (_word(ents[s]), _word(ents[o])))
+                if "hanging" in scene.get("unknown", []) or m.group(1) in scene.get("unknown", []):
+                    scene["unknown"] = [u for u in scene["unknown"] if u != m.group(1)]
+                changed = True
+    # tied: "a bunch of balloons tied to a mailbox" -> they float right above it on their strings
+    m = re.search(r"\b(?:tied|tethered|attached|fastened|anchored)\s+to\s+(?:the|a|an|its|his|her)?\s*", text)
+    if m:
+        hi = [i for i, e in enumerate(ents) if 0 <= _pos(text, e) < m.start()]
+        ho = [i for i, e in enumerate(ents) if _pos(text, e) >= m.end() - 1]
+        if hi and ho:
+            s_, o_ = hi[-1], min(ho, key=lambda i: _pos(text, ents[i]))
+            if ents[s_]["concept"] in ("balloon", "kite") and not CONCEPTS.get(ents[o_]["concept"], {}).get("flying"):
+                new = [r for r in new if {r[0], r[2]} != {s_, o_}]
+                new.append((s_, "on", o_))
+                ents[s_]["attach"] = "tied"
+                scene["unknown"] = [u for u in scene.get("unknown", []) if u not in ("tied", "tethered", "attached", "fastened", "anchored")]
+                trace.append("attach: the %s float tied to the %s" % (_word(ents[s_]), _word(ents[o_])))
+                changed = True
+    if changed:
+        scene["relations"] = new
+        # rule: a host with only its attachments (a castle with a flag, a bakery with a sign) is framed like a lone
+        # subject: the attachment is part of it
+        rest = [e for e in ents[1:] if e.get("worn_on") is None]
+        if ents and ents[0].get("count", 1) == 1 and rest and all(e.get("attach") in ("flag", "sign") and e.get("count", 1) == 1 for e in rest) \
+                and all(o == 0 for s_, r_, o in new if r_ == "on"):
+            scene["attach_solo"] = True
+    if drop:
+        from .physics import _drop
+        for i in sorted(set(drop), reverse=True):
+            for t in scene.get("texts") or []:
+                if isinstance(t.get("entity"), int) and t["entity"] > i:
+                    t["entity"] -= 1
+            _drop(scene, i)
+
+
+def _climber(concept):
+    c = CONCEPTS.get(concept, {})
+    return bool(c.get("animal")) and c.get("height", 9) <= 1.6 and (c.get("flying") or concept in CLIMBERS)
+
+
+def _ladder_host(concept):
+    return concept in ("treehouse", "house", "barn", "red barn", "tree", "wall", "bunk bed") or is_building(concept)
+
+
+def _flag_size(ef, eh):
+    """the flag's world size = its share of the host (so the host + flag fit the frame as they will be drawn)"""
+    hc, fc = CONCEPTS.get(eh["concept"], {}), CONCEPTS.get(ef["concept"], {})
+    frac = FLAG_ANCHOR.get(eh["concept"], (0, 1, "top", .3))[3]
+    ef["size"] = max(.05, frac * hc.get("height", 2.0) * eh.get("size", 1.0) / max(.1, fc.get("height", 2.4)))
+
+
+def _host_ok(concept):
+    c = CONCEPTS.get(concept, {})
+    return not c.get("animal") and concept != "person" and not c.get("flying") and not is_flag(concept)
+
+
+def _pole_dx(it):
+    """x offset from the instance centre to its pole (drawn flags: pole on the side away from the cloth)"""
+    if (CONCEPTS.get(it.concept, {}).get("sim") or {}).get("kind") == "flag":
+        return -it.w * .46   # simulated cloth: the pole is the model's left edge
+    f = -1 if it.facing == "left" else 1
+    return -f * it.w * .42
+
+
+def layout_rule(insts, scene, W, H, y0, trace):
+    """post-layout: put attached things on their anchors"""
+    if not enabled():
+        return
+    ents = scene["entities"]
+    for it in insts:
+        e = ents[it.ent] if isinstance(it.ent, int) and it.ent < len(ents) else {}
+        kind = e.get("attach")
+        b = getattr(it, "bound", None)
+        if not kind or b is None or not hasattr(b, "x") or not hasattr(it, "x"):
+            continue
+        it.view = (W, H, y0)
+        if kind == "flag":
+            _flag(it, b, ents, W, H, trace)
+        elif kind == "sign":
+            _sign(it, b, W, H, trace)
+            e["mounted"] = True   # (read by the 3D sign model: no posts)
+        elif kind == "hang":
+            _hang(it, b, ents, W, H, y0, trace)
+        elif kind == "tied":
+            _tied(it, b, insts, W, H, trace)
+        elif kind == "back":
+            _back(it, b, W, H, trace)
+        elif kind == "stuffed":
+            _stuffed(it, b, insts, W, H, trace)
+        elif kind == "ladder":
+            _ladder(it, b, W, H, trace)
+        elif kind == "front":
+            _front(it, b, W, H, trace)
+            e["mounted"] = True
+        elif kind == "intree":
+            _intree(it, b, insts, W, H, y0, trace)
+
+
+def _flag(it, b, ents, W, H, trace):
+    be = ents[b.ent] if isinstance(b.ent, int) and b.ent < len(ents) else {}
+    asp = it.w / max(1e-6, it.h)
+    ax, ay, mode, frac = FLAG_ANCHOR.get(b.concept, (0.0, 1.0, "top", .3))
+    word = (getattr(b, "word", "") or "")
+    if b.concept == "boat" and (word in NOSAIL or word.rstrip("s") in NOSAIL):
+        ax, ay, mode, frac = (-.38, .26, "top", .45)   # rule: a boat without a mast flies its flag from the stern
+    if (b.info.get("open_vocab") or {}).get("family") == "building" and b.concept not in FLAG_ANCHOR:
+        ay = .98
+    bf = -1 if b.facing == "left" else 1
+    axp = b.x + bf * ax * b.w
+    ayp = b.y - ay * b.h
+    it.h = max(b.h * frac, H * .1)
+    if it.h > b.h * .9:
+        it.h = b.h * .9
+    it.w = it.h * asp
+    # rule: the cloth streams toward the open side of the frame (a boat's flag streams aft)
+    if b.concept in ("boat", "pirate ship"):
+        it.facing = "left" if bf > 0 else "right"
+    else:
+        it.facing = "right" if axp < W * .55 else "left"
+    if (CONCEPTS.get(it.concept, {}).get("sim") or {}).get("kind") == "flag":
+        it.facing = "right"   # (the simulated cloth's pole is always its left edge)
+    it.x = axp - _pole_dx(it)
+    it.y = ayp if mode == "top" else ayp + it.h * .97
+    top = it.y - it.h
+    if top < H * .02:   # rule: keep the flag inside the frame (shrink it toward its anchor)
+        k = (it.y - H * .02) / it.h
+        if k > .3:
+            it.h *= k
+            it.w *= k
+            it.x = axp - _pole_dx(it)
+    it.d = b.d
+    it.attach = (mode, (ax * bf, ay))
+    trace.append("attach: %s on the %s's %s at (%.0f, %.0f), h=%.0f" % (it.concept.split(":")[0], b.concept,
+                                                                     "mast" if mode == "hoist" else "top", axp, ayp, it.h))
+
+
+def _sign(it, b, W, H, trace):
+    cy, wf = SIGN_ANCHOR.get(b.concept, (.62, .44))
+    asp = it.w / max(1e-6, it.h)
+    board_asp = asp / .58            # the board is the top 58% of the sign's box (pydraw/typography/draw2d.py _sign)
+    bw = b.w * wf
+    bh = bw / board_asp
+    if bh > b.h * .3:
+        bh = b.h * .3
+        bw = bh * board_asp
+    it.h = bh / .58
+    it.w = it.h * asp
+    it.x = b.x
+    it.y = (b.y - cy * b.h) + bh / 2 + .42 * it.h
+    it.d = b.d
+    it.mounted = True
+    it.shadow_skip = True
+    it.attach = ("front", (0.0, cy))
+    trace.append("attach: sign board on the %s front at y=%.0f, w=%.0f" % (b.concept, b.y - cy * b.h, bw))
+
+
+def _hang(it, b, ents, W, H, y0, trace):
+    be = ents[b.ent] if isinstance(b.ent, int) and b.ent < len(ents) else {}
+    asp = it.w / max(1e-6, it.h)
+    if be.get("attach_role") == "limb":
+        # rule: a branch something hangs from is a limb reaching in from the frame edge, high in the picture
+        side = -1 if it.rng.random() < .5 else 1
+        it.h = max(it.h, H * .24)
+        it.w = it.h * asp
+        it.x = W * (.5 - side * .06)
+        b.perch = True
+        b.perch_r = max(2.0, H * .03)
+        b.perch_y = H * .2
+        b.perch_x0 = -4 if side < 0 else W + 4
+        b.perch_x1 = it.x - side * W * .22
+        b.shadow_skip = True
+        b.x, b.y = (b.perch_x0 + b.perch_x1) / 2, b.perch_y + b.perch_r
+        b.w, b.h = abs(b.perch_x1 - b.perch_x0), b.perch_r * 3
+        # the limb droops toward its tip: the cord starts on the limb's lower edge above the lantern
+        t = (it.x - b.perch_x0) / (b.perch_x1 - b.perch_x0)
+        cy = b.perch_y + b.perch_r * .8 * t * t + b.perch_r * .6
+        it.y = cy + H * .1 + it.h
+        it.cord = (it.x, cy, it.x, it.y - it.h * .97)
+        it.attach = ("hang", (0.0, 0.0))
+        it.shadow_skip = True
+        trace.append("attach: %s hangs on a cord from a limb reaching in from the %s edge" % (it.concept, "left" if side < 0 else "right"))
+        return
+    # a tree: under the canopy, off the trunk
+    if b.h < H * .62:
+        # rule: the tree something hangs from is the frame of the picture (a lantern in a tiny far tree is a speck):
+        # it grows in place and comes forward to the front of the ground
+        k = H * .66 / b.h
+        b.h *= k
+        b.w *= k
+        b.y = max(b.y, min(H * .93, y0 + (H - y0) * .8))
+        b.x = W * .5 + (W * .08 if b.x >= W / 2 else -W * .08)
+        b.haze = 0.0
+    side = 1 if b.x < W / 2 else -1
+    it.h = max(b.h * .14, H * .1)
+    it.w = it.h * asp
+    it.x = b.x + side * b.w * .3
+    cy = b.y - b.h * .5
+    it.y = cy + b.h * .1 + it.h
+    it.cord = (it.x, cy, it.x, it.y - it.h * .97)
+    it.d = b.d
+    it.attach = ("hang", (side * .3, .5))
+    it.shadow_skip = True
+    trace.append("attach: %s hangs on a cord under the %s's canopy" % (it.concept, b.concept))
+
+
+def draw_cord(cv, ctx, it):
+    """pixel: the cord / chain a hanging thing hangs from (drawn just before the thing itself)"""
+    x0, y0_, x1, y1 = it.cord
+    cv.capsule(x0, y0_, x1, y1, max(.5, it.h * .015), (60, 50, 45))
+
+
+def _front(it, b, W, H, trace):
+    """a mounted thing sits on the host's front face (a clock on a tower's face, a window in a trunk)"""
+    cy, wf = FRONT_ANCHOR.get(b.concept, (.55, .3))
+    if b.concept not in FRONT_ANCHOR and (CONCEPTS.get(b.concept, {}).get("open_vocab") or {}).get("family") in ("tree",):
+        cy, wf = FRONT_ANCHOR["tree"]
+    asp = it.w / max(1e-6, it.h)
+    w = b.w * wf
+    h = w / max(.2, asp)
+    cap = .75 if b.concept in WALLS else .3
+    if h > b.h * cap:
+        h = b.h * cap
+        w = h * asp
+    it.h, it.w = h, w
+    it.x = b.x
+    it.y = b.y - cy * b.h + h / 2
+    if it.concept == "door" and b.concept not in TREE_HOSTS:
+        # rule: a door stands on the host's ground line, beside the middle (a sign above it stays readable)
+        it.h = b.h * .36
+        it.w = it.h * min(.6, asp)
+        it.y = b.y
+        it.x = b.x + b.w * .22
+        cy = .18
+    it.d = b.d
+    it.pose = None
+    it.wall = it.wall_hung = False
+    it.mounted = True
+    it.shadow_skip = True
+    it.attach = ("front", (0.0, cy, "obj"))
+    trace.append("attach: %s mounted on the %s at y=%.0f, w=%.0f" % (it.concept, b.concept, it.y - h / 2, w))
+
+
+def _intree(it, b, insts, W, H, y0, trace):
+    """an animal in a tree sits on a branch inside the crown, in front of the leaves; several spread over branches"""
+    sib = [o for o in insts if getattr(o, "bound", None) is b and getattr(o, "attach_kind", None) == "intree"]
+    j = sib.index(it) if it in sib else 0
+    n = len(sib)
+    if b.h < H * .6 and not getattr(b, "_grown", False):
+        # rule: the tree is the stage: it comes forward and grows so its residents read
+        b._grown = True
+        b.y = max(b.y, min(H * .93, y0 + (H - y0) * .8))
+        k = min(H * .74 / b.h, (b.y - H * .03) / b.h)
+        if k > 1:
+            b.h *= k
+            b.w *= k
+        b.haze = 0.0
+    asp = it.w / max(1e-6, it.h)
+    it.h = b.h * (.25 if n == 1 else .2 if n == 2 else .15) * (getattr(it, "world_h", 1) / max(1e-6, max(o.world_h for o in sib)) if n > 1 else 1) ** .5
+    it.w = it.h * asp
+    slots = [(-.26, .5), (.26, .58), (-.05, .7), (.32, .44), (-.32, .66)]
+    sx, sy = slots[j % len(slots)]
+    it.x = b.x + sx * b.w
+    it.y = b.y - sy * b.h
+    it.d = b.d
+    it.pose = "perched" if it.info.get("flying") else (it.pose or "sitting")
+    it.facing = "right" if sx < 0 else "left"
+    if n > 1 and j == 0:
+        it.facing = "right" if sib[1].x > it.x else "left"   # rule: the first one (the teacher, the parent) faces the others
+    # the branch under its feet: from the trunk out past the feet
+    r = max(1.5, b.h * .018)
+    it.limb = (b.x, it.y + r * 2.2, it.x + (it.w * .45 if sx > 0 else -it.w * .45), it.y + r * .2, r)
+    it.shadow_skip = True
+    it.attach = ("intree", (sx, sy))
+    trace.append("attach: %s on a branch in the %s at (%.0f, %.0f)" % (it.concept, b.concept, it.x, it.y))
+
+
+def draw_limb(cv, ctx, it):
+    """pixel: the branch an animal in a tree sits on (drawn just before the animal)"""
+    from .shading import lit_capsule
+    x0, y0_, x1, y1, r = it.limb
+    lit_capsule(cv, ctx.L, x0, y0_, x1, y1, r, (96, 70, 48))
+
+
+LADDER_TOP = {"treehouse": .46, "tree": .5, "house": .5, "barn": .55, "red barn": .55, "wall": .95}
+
+
+def _ladder(it, b, W, H, trace):
+    """a ladder stands on the ground in front of its host and reaches the host's floor / eave"""
+    top = LADDER_TOP.get(b.concept, .55)
+    asp = it.w / max(1e-6, it.h)
+    it.h = b.h * top
+    it.w = min(it.h * asp, b.w * .25)
+    side = 1 if b.x <= W / 2 else -1
+    it.x = b.x + side * b.w * (.12 if b.concept == "treehouse" else .22)
+    it.y = b.y + 1
+    it.d = b.d
+    it.shadow_skip = True
+    it.attach = ("ladder", (0.0, top))
+    trace.append("attach: ladder up the %s to %.0f%% of its height" % (b.concept, top * 100))
+
+
+def _tied(it, b, insts, W, H, trace):
+    """balloons tied to a thing float above it in a bunch; their own strings end at the knot on the thing's top"""
+    sib = [o for o in insts if getattr(o, "bound", None) is b and getattr(o, "attach_kind", None) == "tied"]
+    j, n = (sib.index(it) if it in sib else 0), max(1, len(sib))
+    asp = it.w / max(1e-6, it.h)
+    it.h = max(H * .16, min(b.h * .9, H * .3))
+    it.w = it.h * asp
+    ky = b.y - b.h * .95                      # the knot
+    spread = it.w * .75
+    it.x = b.x + (j - (n - 1) / 2) * spread
+    it.y = ky - abs(j - (n - 1) / 2) * it.h * .12 + it.h * .04
+    it.pose = "flying"
+    it.d = b.d
+    it.attach = ("tied", (0.0, .95))
+    if j == 0:
+        trace.append("attach: %d %s float over the %s on strings" % (n, it.concept, b.concept))
+
+
+SHOP_RX = r"\b(shop|store|shopfront|storefront|boutique)s?\b"
+FRONT_THINGS = {"sign", "door", "window", "awning", "bench", "lamp", "lantern", "clock", "flower", "potted plant", "cat", "dog", "bicycle"}
+
+
+def _insert0(scene, e):
+    """insert entity e at index 0, shifting every index that points into the entity list"""
+    scene["entities"].insert(0, e)
+    scene["relations"] = [(a + 1, r, b + 1) for a, r, b in scene["relations"]]
+    for act in scene.get("actions") or []:
+        for k in ("subject", "object"):
+            if isinstance(act.get(k), int):
+                act[k] += 1
+    for t in scene.get("texts") or []:
+        if isinstance(t.get("entity"), int):
+            t["entity"] += 1
+        for k_ in ("entity",):
+            pass
+    for e2 in scene["entities"][1:]:
+        if isinstance(e2.get("worn_on"), int):
+            e2["worn_on"] += 1
+        tx = (e2.get("attrs") or {}).get("text")
+        if isinstance(tx, dict) and isinstance(tx.get("entity"), int) and tx is not None and tx not in (scene.get("texts") or []):
+            tx["entity"] += 1
+
+
+def _shop_front(scene, trace):
+    """rule: "a shop with a sign", "a flower shop", "a shop sign over a dusty door" are shop FRONTS (outside, on a street):
+    the word shop set an indoor supermarket with shelves; only an inside word (inside, aisle, shelves) keeps it"""
+    text = (scene.get("text") or "").lower()
+    if scene.get("place") != "supermarket" or not re.search(SHOP_RX, text) or \
+            re.search(r"\b(inside|interior|aisle|aisles|shelf|shelves|counter|supermarket|grocery|checkout|cashier|in a shop|in the shop|in a store|in the store)\b", text):
+        return
+    ents = scene["entities"]
+    if any(e["concept"] not in FRONT_THINGS and not CONCEPTS.get(e["concept"], {}).get("animal") and e["concept"] != "person"
+           and e.get("worn_on") is None for e in ents):
+        return
+    from .open_vocab import resolve
+    m = re.search(SHOP_RX, text)
+    host = None
+    for w in (m.group(1), "shop", "store"):
+        r = resolve(w, CONCEPTS, [])
+        if r and r[0] in CONCEPTS and (CONCEPTS[r[0]].get("open_vocab") or {}).get("family") == "building":
+            host = r[0]
+            break
+    if host is None:
+        return
+    goods = [g[0] for g in re.findall(r"\b([a-z]+)\s+" + SHOP_RX[2:], text)]
+    _insert0(scene, {"concept": host, "word": m.group(1), "count": 1, "color": None, "shade": 1.0, "size": 1.0, "pose": None,
+                     "facing": None, "implicit": False})
+    for i, e in enumerate(scene["entities"][1:], 1):
+        if e["concept"] in ("sign", "door", "window", "awning", "clock", "lamp", "lantern") and \
+                not any(a == i and r == "on" for a, r, b in scene["relations"]):
+            scene["relations"] = [(a, r, b) for a, r, b in scene["relations"] if i not in (a, b)] + [(i, "on", 0)]
+    for g in goods:
+        g1 = g.rstrip("s")
+        if g1 in CONCEPTS and not CONCEPTS[g1].get("open_vocab") and CONCEPTS[g1].get("height", 9) < 2.5 and g1 not in ("coffee",):
+            scene["entities"].append({"concept": g1, "word": g, "count": 3, "color": None, "shade": 1.0, "size": 1.0, "pose": None,
+                                      "facing": None})
+            scene["relations"].append((len(scene["entities"]) - 1, "in_front_of", 0))
+            trace.append("attach: a %s shop shows its %ss out front" % (g, g1))
+            break
+    scene["place"] = "street"
+    scene["room"] = None
+    trace.append("attach: '%s' -> a shop front on a street (not an indoor supermarket)" % m.group(0))
+
+
+def _back(it, b, W, H, trace):
+    """a thing carried on an animal's back sits on the top of its body, about as big as the carrier allows"""
+    asp = it.w / max(1e-6, it.h)
+    it.h = b.h * .56
+    it.w = it.h * asp
+    if it.w > b.w * .7:
+        it.w = b.w * .7
+        it.h = it.w / asp
+    f = -1 if b.facing == "left" else 1
+    it.x = b.x - f * b.w * .06
+    it.y = b.y - b.h * min(.78, max(.5, b.info.get("on_top", .8))) + it.h * .08   # (sinks into the shell / fur a little)
+    it.d = b.d
+    it.shadow_skip = True
+    it.attach = ("top", (-f * .06, .9))
+    trace.append("attach: %s on the %s's back" % (it.concept, b.concept))
+
+
+def _stuffed(it, b, insts, W, H, trace):
+    """things stuffed into a container poke out of its top (or a mailbox's slot), fanned, overlapping its rim"""
+    sib = [o for o in insts if getattr(o, "bound", None) is b and getattr(o, "attach_kind", None) == "stuffed"]
+    j, n = (sib.index(it) if it in sib else 0), max(1, len(sib))
+    asp = it.w / max(1e-6, it.h)
+    it.h = max(H * .05, b.h * .22)
+    it.w = it.h * asp
+    if it.w > b.w * .45:
+        it.w = b.w * .45
+        it.h = it.w / asp
+    top = b.y - b.h * (.72 if b.concept == "mailbox" else b.info.get("on_top", .9))
+    it.x = b.x + (j - (n - 1) / 2) * min(it.w * .45, b.w * .6 / n)
+    it.y = top + it.h * (.55 + .12 * ((j * 3) % 3) / 2)
+    it.d = b.d
+    it.shadow_skip = True
+    it.attach = ("stuffed", (0.0, .8))
+    if j == 0:
+        trace.append("attach: %d %s poke out of the %s" % (n, it.concept, b.concept))
+
+
+def snap_top(cv, host, r):
+    """pixel: move a carried / stuffed thing onto the host's drawn top surface under it (a drawing rarely fills its box)"""
+    hid = getattr(host, "_oid", None)
+    if hid is None:
+        return
+    xs = [int(r.x + dx * r.w * .25) for dx in (-1, 0, 1)]
+    tops = []
+    for x in xs:
+        if not 0 <= x < cv.w:
+            continue
+        for y in range(max(0, int(host.y - host.h)), min(cv.h, int(host.y) + 1)):
+            if cv.ids[y][x] == hid:
+                tops.append(y)
+                break
+    if not tops:
+        return
+    t = sorted(tops)[len(tops) // 2]
+    sink = .08 if getattr(r, "attach_kind", None) == "back" else .45
+    r.y = t + r.h * sink

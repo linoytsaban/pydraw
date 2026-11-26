@@ -124,10 +124,17 @@ def _anchor(obj, *names):
 
 def place(it, obj, trace):
     _OBJ[id(it)] = obj
+    if getattr(it, "surface", None) == "cracked":   # night (scene): surface state (pydraw/surface.py)
+        from .attach import crack_parts
+        crack_parts(obj, trace)
     b = getattr(it, "bound", None)
     if b is None or id(b) not in _OBJ:
         return
     host = _OBJ[id(b)]
+    if getattr(it, "attach", None):   # night (scene): flags on tops / masts, mounted signs, hanging things
+        from .attach import place as _attach_place
+        _attach_place(it, obj, host, trace)
+        return
     held = getattr(it, "held_by", None) is not None
     if held:
         act = ((getattr(b, "attrs", None) or {}).get("action") or "")

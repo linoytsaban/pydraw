@@ -355,3 +355,47 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   thing's wall-hung flag is cleared and a defaulted room becomes a field.
 - character2d: a held mug sits at the chest unless the action is drink (at the mouth it hid the bear's face);
   capes flare wider behind the body and show a collar + clasp in front.
+## night round 1 (scene lane): attachments, surface states, staging, readable composite names
+- pydraw/attach.py (knob PYDRAW_EXP attach=0): things that live ON other things. Pre-pass in layout rewrites the
+  binding ("<host> with a flag" next_to -> flag on host; "X hanging from Y" -> on, the parser kept no relation),
+  post rule places them on anchors. Flags fly from the host's top (castle keep, tower, lighthouse, roof ridge,
+  church nave, sandcastle) or are hoisted up a boat's mast; sized as a share of the host (also used for the frame
+  fit, so host + flag fill the frame like a lone subject: attach_solo). "a flag on a pole" = one flagpole (the
+  pole entity is dropped). Signs on buildings and other mountables (clock on a tower, window in a trunk, sign on a
+  fence) sit on the host's front face; a mounted sign has no posts (draw2d/draw3d). Hanging things hang on a cord
+  from a limb reaching in from the frame edge (perch drawing) or under a tree's canopy (the tree comes forward and
+  grows). Animals in a tree sit on drawn branches inside the crown (several spread over slots, the first faces the
+  others).
+- 3D (pydraw3d/attach.py, called from interact.place): anchors are found on the host's own SDF (highest surface near
+  the anchor column, mast top, first front-face hit); hanging/in-tree things come forward out of the crown along
+  their camera ray (2D layout preserved), cords and branches are extra parts; a limb host is rebuilt as a bough.
+- pydraw/surface.py (knob surface=0): "a cracked rock", "a wall with cracks" -> entity surface state. Pixel: branching
+  crack walks inside the object's pixels (dark ink + a lit lip), protected through the pixel finish (tex_keep). 3D:
+  every part's texture wrapped with broken runs of a Worley crack network (a full network read as tiles/turtle shell).
+- pydraw/stage.py (knob stage=0): "X watching/looking at/staring at Y" -> watcher big in the foreground on a third,
+  turned to Y, Y's group further back on the other third (over-the-shoulder); "X facing/fighting Y" (animate) ->
+  both on the ground on opposite thirds facing each other (a faced flyer comes down, scaled to fit); "feeding
+  pigeons" -> the fed animals gather on the ground at the feeder's feet, turned to the feeder.
+- also in attach.py: ladders go up the host's front to its floor/eave ("a treehouse with a rope ladder", "a ladder
+  against a house"); "a treehouse in an oak tree" drops the second tree (the treehouse brings its own); "balloons
+  tied to a mailbox" float in a bunch right above it, their strings ending at the knot. stage.py: "a family of X" =
+  mixed sizes (1, .9, .6, ...); a moon / planet goes high in the sky corner the subject looks toward, never behind
+  its head (pixel's report: owl under a full moon). layout choose_place (knob restfly=0): a resting flier ("a sleeping
+  dragon") is on the ground, not in a sky setting.
+- more attach.py: "X carrying/with Y on its back" -> Y rides the back (sized as a share of the carrier; pixel snaps it to
+  the carrier's DRAWN top via compose snap_top - drawings rarely fill their box); "a mailbox stuffed with letters",
+  "a backpack stuffed with books" -> they poke out of the top; "a shop with a sign" / "a flower shop" / "shop sign over
+  a door" -> a shop front on a street (open-vocab building + sign/door mounted, goods out front) instead of the
+  indoor supermarket shelves ("inside a toy store" keeps the interior).
+- more stage.py: "a field of sunflowers/tulips/lavender" -> ~21 instances in 4 perspective rows to the horizon, a
+  figure in the field stands in front, big; boats + "at sea" with no shore word -> open water (not a beach); in a sky
+  scene an unsupported subject floats ("a whale swimming through the clouds").
+- layout (knob flatsup=0): a subject lying on a wide flat support (aspect >= 2.2: coin pile, rug) keeps its size and
+  the support spreads under it (the old "rider can't dwarf its support" rule shrank the dragon to a speck).
+- physics.label / pydraw.display_name: simulated composites get readable names ("flag waving in the wind",
+  "ivy-covered wall", "pile of books") for summaries; the internal "sim k=v" keys are unchanged. Space app.py needs
+  one line (lead): display_name(e["concept"]) in the summary join.
+- sheets: out/night/scene/r1_px.png r1_3d.png (attachments, before = master d9e8909), r2_*.png (staging), r3_*.png
+  (more attachments; before = knobs off, identical to master for these prompts). tests/test_attach.py.
+- known: a grey cat in a dark canopy loses contrast in pixel (palette merges it with the leaves); coins spread under a
+  dragon are huge discs (the pile sim has 7 coins).

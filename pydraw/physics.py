@@ -102,9 +102,70 @@ def composite(kind, spec, base, trace, setting=None, default_color=None, **over)
                           on_top=b.get("on_top", 1.0), default_color=default_color, natural_colors={},
                           flying=False, shadow=True, plurals={}, sim=spec)
     CONCEPTS[name].update(over)
+    CONCEPTS[name]["label"] = label(spec)   # night (scene): readable name for summaries ("ivy-covered wall")
     MODELS[name] = (model_fn, aspect)
     trace.append("physics: %s -> simulated %s (%.2f m tall, aspect %.2f)" % (base, kind, P["height"], aspect))
     return name
+
+
+def _pl(w, n=2):
+    """plural of a concept name (concept facts first: CONCEPTS[...]['plurals'] = irregular singular -> plural)"""
+    if n == 1 or not w:
+        return w
+    pl = (CONCEPTS.get(w, {}).get("plurals") or {}).get(w)
+    if pl:
+        return pl
+    if w.endswith(("s", "sh", "ch", "x")):
+        return w + "es"
+    if w.endswith("y") and w[-2:-1] not in "aeiou":
+        return w[:-1] + "ies"
+    return w + "s"
+
+
+def label(spec):
+    """rule: a simulated composite's readable name, from its kind + the parameters that matter to a reader
+    (the concept key "sim cover=0.95:host=wall:kind=ivy:..." stays the internal id)"""
+    k = spec.get("kind")
+    host = str(spec.get("host") or "").replace("_", " ")
+    if k == "pile":
+        item = spec.get("item", "thing")
+        return "%s of %s" % ("stack" if spec.get("mode") == "stack" else "pile", _pl(item, spec.get("n", 2)))
+    if k == "spill":
+        return "%s spilling out of a %s" % (_pl(spec.get("item", "thing")), spec.get("container", "container"))
+    if k == "drape":
+        return "%s draped over a %s" % (spec.get("cloth", "cloth"), host or "thing")
+    if k == "flag":
+        return "flag waving in the wind"
+    if k == "frost":
+        return "frosted %s" % (host or "window")
+    if k == "ivy":
+        return "ivy-covered %s" % (host or "wall")
+    if k == "web":
+        return "spider web" + (" with a spider" if spec.get("spider") else "")
+    if k == "melt":
+        return "melting candle"
+    if k == "rods":
+        return "plate of spaghetti" + (" with sauce" if spec.get("sauce") else "")
+    if k == "crumple":
+        return "crumpled paper"
+    if k == "reef":
+        return "coral reef"
+    if k == "pour":
+        return "%s pouring" % (host or "liquid")
+    if k == "splash":
+        return "splash"
+    if k == "fx":
+        fx = spec.get("fx") or "smoke"
+        if not host:
+            return str(fx)
+        return "steaming %s" % host if fx == "steam" else "%s with rising %s" % (host, fx)
+    return str(k or "simulated thing")
+
+
+def display_name(concept):
+    """the name a person should read for a concept (simulated composites have an internal key)"""
+    c = CONCEPTS.get(concept) or {}
+    return c.get("label") or concept
 
 
 # ------------------------------------------------------------------ handlers
