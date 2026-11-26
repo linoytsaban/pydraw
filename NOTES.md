@@ -1574,3 +1574,9 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - wornfix also turns a thing held in an animal's mouth to the side the animal finally faces ("a dog bringing a stick
   to its owner": the holding pass ran before the dog turned to its owner, the stick was behind its tail).
 - sheet: /home/ubuntu/pydraw/out/night/characters3/r5/r4a.png (knobs off | on), r5/foxc.png.
+## wave 13 quality trend (critic5; QUALITY set bench/quality48.txt, rubric bench/quality48_rubric.txt, scored by looking)
+Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at res 192. Table: `python bench/quality48.py score`.
+| master | when (UTC) | style | form | light | comp | fig | mat | pal | keep | mean |
+|---|---|---|---|---|---|---|---|---|---|---|
+| decb488 | 11-26 14:50 | pixel | 2.48 | 3.00 | 2.48 | 2.30 | 2.65 | 3.02 | 2.38 | 2.61 |
+| decb488 | 11-26 14:50 | 3D | 3.17 | 3.25 | 2.58 | 2.40 | 2.17 | 3.00 | 2.58 | 2.74 |
