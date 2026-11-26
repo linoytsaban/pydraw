@@ -1608,3 +1608,29 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   /home/ubuntu/pydraw/.claude/worktrees/agent-a56ae54cf4ff8e736/.
 - still weak: metal streak on robots reads as a seam; wood on "wooden boat" also hits the sail when materials.py
   recolours the whole boat; tree/stump bark barely visible at 192; crop rows moire near the horizon on tulips.
+## wave 13 world, round 2: settings with structure and content (knob settings2=0)
+- canyon (world.canyon, desert background when "canyon / gorge / ravine"): you stand on the floor; two walls of
+  buttress columns recede to one vanishing point, each column its own rim height (stepped mesa line) with an end
+  facet where it stands proud; thick level strata (ledge line + lit lip on some bands), desert-varnish streaks; the
+  sun-side wall warm, the other cool violet; far buttes, sandy wash, a talus of boulders. Was an empty peach plane.
+- square / market / quay (world.square from the street background): "market / bazaar / souk / market stall",
+  "cobblestone / piazza / plaza / old town / town square": a row of gabled / stepped-gable townhouses (pastel walls,
+  window grid lit at night, shop doors, lit edge), perspective cobbles (rounded stones in receding rows, lit top edge,
+  joints; far rows flat), awninged stalls receding along both sides with goods piles (produce / fish / flowers),
+  bunting; at a harbour ("fish market at the harbor") the far side is water, moored boats and a quay edge. The
+  cobblestones are the ground, not a walkway object. Was: three cottages on an asphalt road / an empty sea.
+- roof garden (rooftop background + "garden / plants / flowers"): a perspective wooden deck (boards to the vanishing
+  point, butt joints, lit board edges), raised planters of leaf clumps and flowers along the parapet, two framing
+  planters at the near corners, string lights at dusk / night. "rooftop" now wins over "in the city" (was a street).
+- shops (world.shop from the room background): bakery, florist, toy shop, candy shop, pottery studio, art studio,
+  apothecary / tea shop, wine shop / tavern, music shop, bookshop / antique shop: shelves FULL of the shop's goods
+  (loaves + baguettes, potted flowers, balls / blocks / teddies, sweet jars, pots, bottles, guitars, book spines,
+  canvases hung on the wall), a shop window on the sun side, a counter across the mid ground, pendant lamps; the art
+  studio gets hung canvases, an easel and paint spots. The shop word and its shelves are not objects. Was: a brick
+  building exterior on a street for "a bakery", a blue void for "an artist's studio".
+- sheets (192 px, off | on): out/wave13_world/r2a.png (+ zooms z6 canyon, z7/z8 market, quay, roof garden),
+  r3a.png (shops), q2.png (QUALITY set changed tiles 9/48: bakery and art studio are the big ones), b0on.png (the
+  18 round-0 prompts after rounds 1+2; compare base0.png).
+- still weak: canyon walls are a bit architectural (straight floor lines, regular columns); market stalls are small
+  at 192 and named things (3 village houses) stand in front of them; shop counters read as a low wall; toy shop at
+  night is too dark.

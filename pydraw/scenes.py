@@ -659,6 +659,9 @@ def dunes(cv, ctx, rng, color, by, amp, hz):
 
 
 def desert(cv, ctx, scene, rng, trace):
+    if scene.get("setting2") == "canyon" and cv.ss == 1:
+        from .world import canyon   # wave 13 (world): canyon walls with strata
+        return canyon(cv, ctx, scene, rng, trace)
     draw_sky(cv, ctx, scene, rng, trace)
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     # rule: desert = dune layers fading into the haze, crests catching the light, then rippled sand
@@ -764,6 +767,9 @@ def water(cv, ctx, scene, rng, trace, insts=()):
 
 
 def street(cv, ctx, scene, rng, trace):
+    if scene.get("setting2") in ("market", "square") and cv.ss == 1:
+        from .world import square   # wave 13 (world): old-town square / market stalls / quay
+        return square(cv, ctx, scene, rng, trace)
     draw_sky(cv, ctx, scene, rng, trace)
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     u = H / 128.0
@@ -876,6 +882,9 @@ def warm_night(cv, y1, keep=None):
 
 
 def room(cv, ctx, scene, rng, trace, kind="living"):
+    if scene.get("setting2") == "shop" and cv.ss == 1:
+        from .world import shop   # wave 13 (world): bakery / florist / art studio ... shelves full of goods
+        return shop(cv, ctx, scene, rng, trace)
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     ctx.haze_color = (200, 195, 190)
     wall = rng.choice(WALLS)
@@ -2462,6 +2471,9 @@ def rooftop(cv, ctx, scene, rng, trace):
         n = fbm(x * .2 * 128 / W / (t + .3), y * .4 * 128 / H / (t + .3), 101)
         return L.ground(mix((128, 126, 128), (96, 94, 100), t * .6 + (n - .5) * .5))
     cv.rows(y0 + 1, H, roof)
+    if scene.get("setting2") == "roofgarden" and cv.ss == 1:
+        from .world import roof_garden   # wave 13 (world): planters, a pergola, string lights at dusk
+        roof_garden(cv, ctx, scene, rng, trace)
     trace.append("scene: rooftop -> skyline from roof level, water towers, parapet, gravel roof")
 
 

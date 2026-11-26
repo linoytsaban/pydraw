@@ -86,6 +86,8 @@ def pre(scene, trace):
         _light_words(scene, text, trace)
     if on("scalewords"):
         _scale_words(scene, text, trace)
+    if on("settings2"):
+        _settings(scene, text, trace)
     if on("rows"):
         c = find_crop(text)
         if c:
@@ -111,6 +113,50 @@ def pre(scene, trace):
             if len(keep) != len(scene.get("entities", [])):
                 _reindex(scene, keep)
             trace.append("world: %s field -> receding crop rows" % c)
+
+
+def _settings(scene, text, trace):
+    """rule (settings2): named places with structure the generic backgrounds lack"""
+    place = scene.get("place")
+    if re.search(r"\b(canyon|canyons|gorge|ravine)\b", text) and place in (None, "desert", "mountains", "field", "sky"):
+        scene["place"], scene["setting2"] = "desert", "canyon"
+        trace.append("world: canyon -> walls with strata (place desert)")
+    elif re.search(r"\b(market|marketplace|bazaar|souk|farmers market|flea market|market stalls?)\b", text) and \
+            place in (None, "street", "field", "farm", "park", "water", "beach"):
+        scene["setting2"] = "market"
+        scene["market_fish"] = bool(re.search(r"\bfish\b", text))
+        scene["market_flower"] = bool(re.search(r"\bflowers?\b", text))
+        if place in ("water", "beach") or re.search(r"\b(harbou?r|port|quay|wharf|docks?)\b", text):
+            scene["market_quay"] = True
+        scene["place"] = "street"
+        trace.append("world: market -> a square with awninged stalls on cobbles")
+    elif re.search(r"\b(cobble|cobbled|cobblestone|cobblestones|piazza|plaza|town square|village square|old town)\b", text) \
+            and place in (None, "street", "field"):
+        scene["place"], scene["setting2"] = "street", "square"
+        trace.append("world: cobbled square / old town -> facades + cobbles")
+    shop_kind = find_shop(text) if not scene.get("setting2") else None
+    if shop_kind and place in (None, "room", "studio", "street", "cafe", "library", "kitchen", "table", "field", "supermarket") and \
+            not re.search(r"\b(outside|in front of|front of|window display|storefront|shopfront)\b", text):
+        scene["place"], scene["setting2"], scene["shop"] = "room", "shop", shop_kind
+        trace.append("world: %s interior -> shelves of goods" % shop_kind)
+        ents = scene.get("entities", [])
+        # the shop itself and its shelves are the setting, not objects standing in it
+        keep = [e for e in ents if not re.search(r"\b(?:%s)\b" % SHOPS[shop_kind][0], (e.get("word") or e["concept"]))
+                and not re.search(r"\b(?:shelf|shelves|shelving)\b", (e.get("word") or ""))]
+        if len(keep) != len(ents):
+            _reindex(scene, keep)
+    if scene.get("setting2") in ("square", "market"):
+        ents = scene.get("entities", [])
+        keep = [e for e in ents if (e.get("word") or "").split()[-1:] not in (["cobblestones"], ["cobblestone"], ["cobbles"])
+                or e.get("count_explicit")]
+        if len(keep) != len(ents):
+            _reindex(scene, keep)
+            trace.append("world: the cobblestones are the ground, not an object")
+    elif re.search(r"\b(rooftop|roof garden|roof terrace|roof-top)\b", text):
+        scene["place"] = "rooftop"
+        if re.search(r"\b(garden|gardens|plants|flowers|planters|greenhouse|herbs|vegetables)\b", text):
+            scene["setting2"] = "roofgarden"
+        trace.append("world: rooftop%s" % (" garden -> planters" if scene.get("setting2") else ""))
 
 
 def _reindex(scene, keep):
@@ -321,6 +367,768 @@ def crop_rows(cv, ctx, scene, rng, trace, y_top=None):
     ctx.planes = {"far": (y0, y0 + D * .25), "mid": (y0 + D * .25, y0 + D * .6), "near": (y0 + D * .6, H)}
     trace.append("world: %s rows to a vanishing point at x=%d" % (crop, vx))
     return True
+
+
+STRATA = [(196, 94, 58), (224, 140, 82), (184, 82, 56), (234, 170, 112), (168, 76, 58), (212, 118, 70), (226, 154, 98)]
+
+
+def canyon(cv, ctx, scene, rng, trace):
+    """rule (settings2, canyon): you stand on the canyon floor - two layered rock walls rise on both sides and
+    recede to one vanishing point; their faces are striped with strata (each band a flat colour, a dark ledge line
+    under it, a lit lip on top on the sunny wall), the sun-side wall is warm and lit, the other in cool violet shade;
+    the rim is a stepped mesa line; far walls and buttes close the view in the haze; the floor is a sandy wash"""
+    from .scenes import draw_sky, sky_at
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    hz = ctx.haze_color
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    vx = W * (.5 + rng.uniform(-.12, .12))
+    sun_right = ctx.sun[0] >= W / 2
+    G = L.ground
+    # far buttes on the horizon (one hazed flat-topped layer)
+    x = -W * .05
+    while x < W * 1.05:
+        bw = W * rng.uniform(.08, .2)
+        bh = H * rng.uniform(.04, .11)
+        c = G(_mix((190, 110, 80), hz, .55))
+        cv.poly([(x, y0 + 1), (x + bw * .12, y0 - bh), (x + bw * .88, y0 - bh), (x + bw, y0 + 1)], c)
+        x += bw * rng.uniform(.9, 1.6)
+    # canyon floor
+    for y in range(int(y0) + 1, H):
+        t = (y - y0) / (H - y0)
+        row = cv.px[y]
+        for xx in range(W):
+            c = _mix((224, 178, 128), (196, 140, 92), t * .7)
+            c = _mix(c, hz, max(0.0, .35 * (1 - t / .35)))
+            p = row[xx]
+            p[0], p[1], p[2] = G(c)
+    gap = W * rng.uniform(.035, .06)           # half-width of the canyon at the horizon
+    for side in (-1, 1):
+        lit = (side > 0) != sun_right          # the wall on the left faces right (lit when the sun is right)
+        x_far = vx + side * gap
+        x_near = W * (.5 + side * rng.uniform(.62, .8))   # where the floor line leaves the frame (beyond the edge)
+        top_far = y0 - H * rng.uniform(.14, .22)
+        top_near = H * rng.uniform(.1, .24)
+        # rule: the wall is a run of buttresses - each column has its own rim height (a stepped mesa line), and where a
+        # column stands proud of the next one, its end facet faces the viewer (a strip of another tone)
+        steps = []
+        xx = 0.0
+        while xx < 1.0:
+            seg = rng.uniform(.07, .17)
+            steps.append((xx, xx + seg, rng.uniform(-.22, .1)))   # rim offset as a share of the wall height
+            xx += seg
+        seed = rng.randint(0, 9999)
+        bands = []
+        s = 0.0
+        k = 0
+        j = rng.randrange(len(STRATA))
+        while s < 1.5:
+            th = rng.uniform(.1, .26)
+            j = (j + rng.choice((1, 2, 3))) % len(STRATA)
+            bands.append((s, s + th, STRATA[j], k % 2 == 0))
+            s += th
+            k += 1
+        for y in range(0, H):
+            row = cv.px[y]
+            for xi in range(W):
+                if cv.ids[y][xi]:
+                    continue
+                # position across the wall: f = 0 at the far end, 1 at the near edge
+                f = (xi - x_far) / (x_near - x_far)
+                if f < 0:
+                    continue
+                yf = y0 + (H * 1.15 - y0) * f            # floor contact line
+                yt0 = top_far + (top_near - top_far) * f  # rim line before the steps
+                col = next((st for st in steps if st[0] <= f < st[1]), steps[-1])
+                yt = yt0 - col[2] * (yf - yt0)
+                if y < yt or y > yf:
+                    continue
+                sv = (yf - y) / max(1.0, yf - yt0)      # height on the wall in world units (strata stay level)
+                # the end facet of a column that stands proud of its nearer neighbour
+                nxt = next((st for st in steps if st[0] > col[0]), None)
+                fw = (1.2 + 3.5 * f) * u / abs(x_near - x_far)
+                facet = nxt is not None and col[1] - f < fw and col[2] > nxt[2]
+                band = next((bd for bd in bands if bd[0] <= sv < bd[1]), bands[-1])
+                c = band[2]
+                pos = (sv - band[0]) / max(1e-6, band[1] - band[0])
+                hpx = (band[1] - band[0]) * (yf - yt0)  # band height in pixels here
+                if band[3] and hpx > 4 and pos < 1.0 / hpx:
+                    c = _sc(c, .7)                       # ledge shadow line at the band's foot
+                elif band[3] and lit and hpx > 4 and pos > 1 - 1.0 / hpx:
+                    c = _mix(c, (255, 226, 170), .35)    # lit lip on the band's top
+                # desert varnish: dark vertical streaks hanging from ledges
+                col_h = _h(int(xi / max(1, u)), seed)
+                if col_h < .12 and pos > .35:
+                    c = _sc(c, .82)
+                if facet:
+                    c = _sc(c, .8) if lit else _mix(c, (255, 200, 150), .18)
+                elif y < yt + max(1, u * .8) and lit:
+                    c = _mix(c, (255, 236, 190), .45)    # the rim edge catches the light
+                if lit:
+                    c = (c[0] * 1.04, c[1] * .98, c[2] * .9)
+                else:
+                    c = (c[0] * .6, c[1] * .52, c[2] * .72 + 18)
+                c = _mix(c, hz, max(0.0, .45 * (1 - f / .45)))
+                p = row[xi]
+                p[0], p[1], p[2] = G(c)
+        # a talus of boulders along the wall's foot (near half only)
+        for b in range(7):
+            f = rng.uniform(.35, 1.0)
+            bx = x_far + (x_near - x_far) * f - side * rng.uniform(0, 6) * u * f
+            by = y0 + (H * 1.15 - y0) * f
+            if by > H + 3:
+                continue
+            r = (1.2 + 2.4 * rng.random()) * u * f
+            rc = STRATA[b % len(STRATA)]
+            for dy in range(-int(r) - 1, 1):
+                for dx in range(-int(r * 1.3) - 1, int(r * 1.3) + 2):
+                    if (dx / 1.3) ** 2 + dy * dy > r * r:
+                        continue
+                    lt = (dx * (1 if sun_right else -1) - dy) > r * .5
+                    c = _mix(rc, (255, 230, 180), .25) if lt else _sc(rc, .72)
+                    _put(cv, by + dy, bx + dx, G(c), keep)
+    ctx.planes = {"far": (y0 - H * .1, y0 + 2), "mid": (y0, y0 + (H - y0) * .5), "near": (y0 + (H - y0) * .5, H)}
+    trace.append("world: canyon -> stratified walls to a vanishing point, sunny wall lit, far buttes, sandy wash")
+
+
+FACADES = [(232, 196, 150), (214, 140, 110), (236, 216, 170), (180, 196, 204), (226, 170, 120), (200, 172, 196),
+           (240, 226, 200), (170, 190, 150)]
+ROOFS = [(150, 70, 52), (120, 64, 54), (96, 86, 96), (170, 96, 64)]
+AWNINGS = [((214, 56, 56), (246, 240, 226)), ((52, 120, 190), (246, 240, 226)), ((60, 150, 90), (246, 240, 226)),
+           ((236, 178, 48), (190, 70, 40)), ((200, 80, 140), (250, 230, 236)), ((236, 120, 40), (250, 236, 200))]
+
+
+def cobbles(cv, ctx, y_top, rng, vx=None, base=(150, 140, 128), cw=5.0):
+    """rule (cobble): a paved ground of rounded stones laid in rows that recede in perspective - each stone a flat
+    tone (three tones mixed), a lit top edge, a dark joint; rows thinner than ~2 px merge into flat bands"""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    D = H - y0
+    vx = W / 2 if vx is None else vx
+    dz = .1
+    cwb = cw * u                       # stone width at the bottom edge (px)
+    gap = _sc(base, .62)
+    tones = [base, _sc(base, 1.08), _mix(base, (170, 150, 130), .35), _sc(base, .93)]
+    hz = ctx.haze_color
+    for y in range(max(int(y_top), int(y0) + 1), H):
+        t = (y + .5 - y0) / D
+        k = (1 / t - 1) / dz
+        kr = math.floor(k)
+        rowh = D * (1 / (1 + kr * dz) - 1 / (1 + (kr + 1) * dz))
+        fy = k - kr                     # 0 = near (lower) edge of the row .. 1 = far (upper) edge
+        haze = max(0.0, .4 * (1 - t / .4))
+        row = cv.px[y]
+        for x in range(W):
+            if cv.ids[y][x]:
+                continue
+            if rowh < 1.6:
+                c = _mix(base, (255, 250, 240), .08 * (1 - t))   # far paving: one flat tone, a faint sheen
+            elif rowh < 3.2:
+                c = _sc(base, .86) if (fy < 1.0 / rowh and kr % 2 == 0) else base   # every other joint shows
+            else:
+                Xw = (x + .5 - vx) / t / cwb + .5 * (kr % 2)
+                ci = math.floor(Xw)
+                fx = Xw - ci
+                gx = 1.0 / max(1.0, cwb * t)
+                gy = 1.0 / rowh
+                if fx < gx or fy < gy or ((fx < 2 * gx or fx > 1 - gx) and (fy < 2 * gy or fy > 1 - gy)):
+                    c = gap
+                elif fy > 1 - gy:
+                    c = _mix(tones[int(_h(ci, kr) * 4)], (255, 246, 226), .3)
+                else:
+                    c = tones[int(_h(ci, kr) * 4)]
+            c = _mix(c, hz, haze)
+            p = row[x]
+            p[0], p[1], p[2] = L.ground(c)
+
+
+def _rectp(cv, x0, y0_, x1, y1, c):
+    for y in range(max(0, int(y0_)), min(cv.h, int(y1))):
+        row = cv.px[y]
+        for x in range(max(0, int(x0)), min(cv.w, int(x1))):
+            p = row[x]
+            p[0], p[1], p[2] = c
+
+
+def facades(cv, ctx, scene, rng, base_y, hmin=.16, hmax=.3, haze=.15):
+    """rule (old town): a row of narrow gabled townhouses along the far side of the square - pastel walls, tiled
+    roofs with a dark eave line, windows in a grid (lit at night), shop doors on the ground floor, a lit edge on
+    the sun side of every house"""
+    W, H, L = cv.w, cv.h, ctx.L
+    u = H / 128.0
+    night = scene.get("time") == "night"
+    sun_right = ctx.sun[0] >= W / 2
+    hz = ctx.haze_color
+    x = -rng.uniform(0, W * .05)
+    while x < W:
+        bw = W * rng.uniform(.09, .15)
+        bh = H * rng.uniform(hmin, hmax)
+        wall = L.ground(_mix(rng.choice(FACADES), hz, haze))
+        roof = L.ground(_mix(rng.choice(ROOFS), hz, haze))
+        top = base_y - bh
+        _rectp(cv, x, top, x + bw, base_y + 1, wall)
+        kind = rng.random()
+        if kind < .55:   # gable
+            cv.poly([(x - u * .5, top + 1), (x + bw / 2, top - bw * .45), (x + bw + u * .5, top + 1)], roof)
+        elif kind < .8:  # stepped gable in the wall colour
+            sh = bw / 5
+            for k in range(3):
+                _rectp(cv, x + sh * k, top - sh * (k + 1) * .7, x + bw - sh * k, top + 1, wall)
+            _rectp(cv, x, top, x + bw, top + max(1, u * .6), _sc(wall, .8))
+        else:            # flat cornice
+            _rectp(cv, x - u * .5, top - 1.4 * u, x + bw + u * .5, top, _sc(wall, .78))
+        lit_x = x + bw - u if sun_right else x
+        _rectp(cv, lit_x, top, lit_x + u, base_y + 1, _mix(wall, (255, 248, 230), .25))
+        sh_x = x if sun_right else x + bw - u
+        _rectp(cv, sh_x, top, sh_x + u, base_y + 1, _sc(wall, .82))
+        # windows: floors of 2-3 windows, shop door + window below
+        fl = max(4.5 * u, bh / rng.randint(3, 4))
+        nw = 2 if bw < W * .12 else 3
+        ww = max(1.2 * u, bw / (nw * 2.4))
+        yy = top + fl * .35
+        while yy < base_y - fl * 1.1:
+            for k in range(nw):
+                wx = x + bw * (k + .5) / nw - ww / 2
+                litw = night and rng.random() < .6
+                wc = (255, 210, 120) if litw else L.ground(_mix((70, 86, 110), hz, haze))
+                _rectp(cv, wx, yy, wx + ww, yy + fl * .45, wc)
+                _rectp(cv, wx - .5 * u, yy + fl * .45, wx + ww + .5 * u, yy + fl * .45 + max(1, .5 * u), _sc(wall, 1.1))
+            yy += fl
+        dw = max(2 * u, bw * .26)
+        dx = x + bw * rng.uniform(.25, .55)
+        _rectp(cv, dx, base_y - fl * .8, dx + dw, base_y + 1, L.ground(_mix((92, 64, 50), hz, haze)) if not night else (230, 170, 90))
+        x += bw
+
+
+def _stall(cv, ctx, scene, x, yb, s, kind, rng, keep, side):
+    """one market stall at ground point (x, yb) and scale s (px per unit): a plank counter with goods piled on
+    top, two posts and a striped awning with a scalloped edge, shade under the awning"""
+    L = ctx.L
+    G = L.ground
+    u = cv.h / 128.0
+    w, h = 26 * s, 24 * s
+    x0, x1 = x - w / 2, x + w / 2
+    ch = h * .36                       # counter height
+    wood = (150, 104, 70)
+    # counter front: boards
+    _rectp(cv, x0, yb - ch, x1, yb, G(wood))
+    for bx in range(int(x0), int(x1), max(3, int(4 * s))):
+        _rectp(cv, bx, yb - ch, bx + 1, yb, G(_sc(wood, .72)))
+    _rectp(cv, x0 - s, yb - ch - max(1, 1.2 * s), x1 + s, yb - ch, G(_sc(wood, 1.15)))
+    # goods: clustered piles on the counter
+    gy = yb - ch - max(1, 1.2 * s)
+    n = max(3, int(w / max(2.0, 3.2 * s)))
+    for k in range(n):
+        gx = x0 + (k + .5) * w / n
+        if kind == "fish":
+            c = rng.choice([(150, 170, 186), (176, 184, 196), (200, 120, 100)])
+            for dx in range(-int(1.4 * s) - 1, int(1.4 * s) + 2):
+                _put(cv, gy - 1, gx + dx, G(c), keep)
+                _put(cv, gy - 2, gx + dx, G(_mix(c, (255, 255, 255), .3)), keep)
+        else:
+            pal = [(220, 40, 40), (250, 160, 30), (240, 210, 50), (90, 160, 50), (130, 60, 140)] if kind == "produce" else \
+                  [(230, 70, 110), (250, 210, 60), (250, 250, 245), (190, 80, 200), (240, 120, 60)]
+            c = pal[k % len(pal)]
+            r = max(1.0, 1.6 * s)
+            for dy in range(-int(r * 1.4) - 1, 1):
+                for dx in range(-int(r) - 1, int(r) + 2):
+                    if dx * dx + (dy * .9) ** 2 > r * r * 1.3:
+                        continue
+                    lt = dy < -r * .7 and dx * side <= 0
+                    _put(cv, gy + dy, gx + dx, G(_mix(c, (255, 250, 230), .35) if lt else c), keep)
+                    if kind == "flowers" and dy == 0 and abs(dx) < r * .5:
+                        _put(cv, gy + dy, gx + dx, G((60, 120, 50)), keep)
+    # posts
+    top = yb - h
+    for px in (x0 + s, x1 - 2 * s):
+        _rectp(cv, px, top, px + max(1, s), yb - ch, G(_sc(wood, .8)))
+    # awning: stripes + scallops, its underside a shadow band
+    c1, c2 = AWNINGS[int(_h(x, yb) * len(AWNINGS))]
+    aw0, aw1 = x0 - 2 * s, x1 + 2 * s
+    ah = h * .22
+    sw = max(2, int(3.2 * s))
+    for xx in range(int(aw0), int(aw1) + 1):
+        st = ((xx - int(aw0)) // sw) % 2
+        c = c1 if st == 0 else c2
+        slope = (xx - aw0) / max(1, aw1 - aw0)
+        y_top = top - ah * .2 - ah * .3 * (1 - slope if side > 0 else slope)
+        for yy in range(int(y_top), int(top + ah * .6)):
+            _put(cv, yy, xx, G(_mix(c, (255, 248, 230), .2) if yy < y_top + max(1, s) else c), keep)
+        ph = (xx - int(aw0)) % sw
+        if ph not in (0, sw - 1):
+            _put(cv, int(top + ah * .6), xx, G(c), keep)
+    for xx in range(int(x0), int(x1)):
+        for yy in range(int(top + ah * .6) + 1, int(top + ah * .6 + max(1, 2 * s))):
+            p = cv.px[yy][xx] if 0 <= yy < cv.h and 0 <= xx < cv.w else None
+            if p is not None and not cv.ids[yy][xx]:
+                p[0], p[1], p[2] = p[0] * .7, p[1] * .7, p[2] * .78
+
+
+def square(cv, ctx, scene, rng, trace):
+    """rule (settings2, square / market): an old-town square - a row of townhouses closes the far side, cobbles run
+    from it to the viewer; a market adds awninged stalls receding along both sides (leaving the middle free for the
+    subjects), bunting strung across; at a harbour the far side is the quay edge, water and boats instead"""
+    from .scenes import draw_sky
+    draw_sky(cv, ctx, scene, rng, trace)
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    D = H - y0
+    vx = W * (.5 + rng.uniform(-.1, .1))
+    quay = scene.get("market_quay")
+    if quay:
+        from .scenes import water_colors, glint
+        wf, wn = water_colors(scene)
+        yq = y0 + D * .16
+        # far shore: low hazed hills with tiny houses
+        cv.poly([(0, y0 + 1)] + [(x, y0 - H * (.03 + .02 * math.sin(x / W * 7 + 1))) for x in range(0, W + 4, 4)] + [(W, y0 + 1)],
+                L.ground(_mix((96, 120, 110), ctx.haze_color, .5)))
+        for y in range(int(y0) + 1, int(yq)):
+            row = cv.px[y]
+            for x in range(W):
+                p = row[x]
+                p[0], p[1], p[2] = L.ground(_mix(wf, wn, (y - y0) / max(1, yq - y0)))
+        for k in range(int(W / (6 * u))):
+            wy = rng.uniform(y0 + 1, yq - 1)
+            wx = rng.uniform(0, W)
+            for j in range(int(rng.uniform(1.5, 4) * u)):
+                _put(cv, wy, wx + j, L.ground(glint(scene)), keep)
+        for k in range(rng.randint(2, 4)):   # moored boats beyond the quay
+            bx = W * (k + rng.uniform(.2, .8)) / 4
+            by = yq - D * rng.uniform(.0, .05)
+            s = D * .0045 * (1 + (by - y0) / D)
+            hull = L.ground(rng.choice([(190, 60, 50), (60, 90, 150), (236, 232, 220)]))
+            cv.poly([(bx - 9 * s * u, by - 3 * s * u), (bx + 9 * s * u, by - 3 * s * u), (bx + 6 * s * u, by), (bx - 6 * s * u, by)], hull)
+            _rectp(cv, bx - .4 * u, by - 22 * s * u, bx + .4 * u + 1, by - 3 * s * u, L.ground((90, 70, 54)))
+            cv.poly([(bx + u, by - 21 * s * u), (bx + 8 * s * u, by - 5 * s * u), (bx + u, by - 5 * s * u)], L.ground((240, 236, 226)))
+        _rectp(cv, 0, yq, W, yq + max(2, 1.6 * u), L.ground((200, 192, 178)))
+        _rectp(cv, 0, yq + max(2, 1.6 * u), W, yq + max(3, 2.6 * u), L.ground((120, 112, 104)))
+        cobbles(cv, ctx, yq + max(3, 2.6 * u), rng, vx, base=(162, 150, 134))
+    else:
+        facades(cv, ctx, scene, rng, y0 + 1)
+        cobbles(cv, ctx, y0 + 1, rng, vx)
+    if scene.get("setting2") == "market":
+        kind = "fish" if scene.get("market_fish") else "flowers" if scene.get("market_flower") else "produce"
+        stalls = []
+        for k in range(6):
+            side = -1 if k % 2 == 0 else 1
+            t = [.3, .3, .52, .52, .86, .86][k] * rng.uniform(.92, 1.08)
+            Xw = side * W * rng.uniform(.36, .5)
+            x = vx + Xw * t
+            stalls.append((t, x, side))
+        for t, x, side in sorted(stalls):
+            yb = y0 + D * t
+            s = t * u * 1.7
+            if x + 13 * s < -2 or x - 13 * s > W + 2:
+                continue
+            _stall(cv, ctx, scene, x, yb, s, kind, rng, keep, side)
+        if not quay:   # bunting across the square
+            for k in range(2):
+                ya = y0 - H * rng.uniform(.12, .2)
+                sag = H * .05
+                cols = [(220, 60, 60), (240, 200, 60), (60, 130, 200), (80, 170, 90), (240, 240, 236)]
+                n = int(W / (4.5 * u))
+                for j in range(n + 1):
+                    fx = j / n
+                    xx = fx * W
+                    yy = ya + sag * 4 * fx * (1 - fx) + k * H * .05
+                    for xs_ in range(int(xx), int(xx + W / n) + 1):
+                        fx2 = xs_ / W
+                        _put(cv, ya + sag * 4 * fx2 * (1 - fx2) + k * H * .05, xs_, (60, 50, 48), keep)
+                    if j % 2 == 0:
+                        c = L.ground(cols[(j // 2 + k) % len(cols)])
+                        fh = int(3.6 * u)
+                        for d in range(fh):
+                            half = (fh - d) * .45
+                            for e in range(-int(half), int(half) + 1):
+                                _put(cv, yy + 1 + d, xx + e, c if e <= 0 else _sc(c, .82), keep)
+        trace.append("world: %s market -> stalls on both sides%s" % (kind, ", quay and boats" if quay else ", bunting"))
+    ctx.planes = {"far": (y0 - H * .3, y0 + 2), "mid": (y0, y0 + D * .5), "near": (y0 + D * .5, H)}
+    trace.append("world: square -> townhouses + cobbles" if not quay else "world: quay -> water, boats, cobbled quay")
+
+
+def _bush(cv, cx, cy, r, base, sun_right, G, keep, flowers=None, seed=0):
+    """a foliage mass made of clumps: each clump lit on its top / sun side, dark crescent beneath (pixel-art leaves)"""
+    sx = 1 if sun_right else -1
+    clumps = []
+    n = max(3, int(r / 1.6))
+    for k in range(n):
+        a = _h(seed, k) * math.pi * 2
+        d = r * .55 * math.sqrt(_h(seed, k, 1))
+        clumps.append((cx + math.cos(a) * d * 1.2, cy + math.sin(a) * d * .7 - r * .2, r * (.42 + .25 * _h(seed, k, 2))))
+    for x0, y0_, rr in sorted(clumps, key=lambda c: c[1]):
+        for dy in range(-int(rr) - 1, int(rr) + 2):
+            for dx in range(-int(rr) - 1, int(rr) + 2):
+                d = math.hypot(dx, dy * 1.1)
+                if d > rr:
+                    continue
+                ang = (dx * sx * .7 - dy) / max(.5, d)
+                if d > rr - 1.2 and ang < -.3:
+                    c = _sc(base, .68)
+                elif ang > .5 and d > rr * .3:
+                    c = _mix(base, (250, 246, 190), .3)
+                else:
+                    c = base
+                _put(cv, y0_ + dy, x0 + dx, G(c), keep)
+    if flowers:
+        for k in range(int(r * .9)):
+            a = _h(seed, k, 5) * math.pi * 2
+            d = r * .8 * math.sqrt(_h(seed, k, 6))
+            fx, fy = cx + math.cos(a) * d * 1.2, cy + math.sin(a) * d * .6 - r * .35
+            c = flowers[k % len(flowers)]
+            _put(cv, fy, fx, G(c), keep)
+            _put(cv, fy, fx + 1, G(_sc(c, .8)), keep)
+
+
+def deck(cv, ctx, y_top, rng, base=(176, 128, 86), Pn=None):
+    """rule (deck): a wooden deck = boards running away from the viewer to the vanishing point, each board its own
+    flat tone, 1px dark seams, staggered butt joints in depth, far boards merging into one tone"""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    D = H - y0
+    vx = W * (.5 + rng.uniform(-.15, .15))
+    Pn = Pn or 9 * u
+    tones = [base, _sc(base, 1.08), _sc(base, .93), _mix(base, (200, 170, 130), .3)]
+    for y in range(max(int(y_top), int(y0) + 1), H):
+        t = (y + .5 - y0) / D
+        P = Pn * t
+        depth = 1 / t
+        row = cv.px[y]
+        for x in range(W):
+            if cv.ids[y][x]:
+                continue
+            r = (x + .5 - vx) / t / Pn
+            i = math.floor(r)
+            f = r - i
+            if P < 2.5:
+                c = base
+            elif f < 1.0 / P:
+                c = _sc(base, .62)
+            else:
+                seg = depth / .5 + _h(i) * 3
+                if seg - math.floor(seg) < .03 * P / 3:
+                    c = _sc(base, .7)
+                else:
+                    c = tones[int(_h(i, math.floor(seg)) * 4)]
+                    if f < 2.0 / P and P > 5:
+                        c = _mix(c, (255, 240, 210), .2)   # board edge catches the light
+            c = _mix(c, ctx.haze_color, max(0.0, .3 * (1 - t / .4)))
+            p = row[x]
+            p[0], p[1], p[2] = L.ground(c)
+
+
+def roof_garden(cv, ctx, scene, rng, trace):
+    """rule (settings2, roof garden): raised wooden planters full of leafy clumps and flowers line the parapet, two
+    big ones frame the near corners, string lights sag across at dusk / night - the middle stays clear"""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    G = L.ground
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    sun_right = ctx.sun[0] >= W / 2
+    wood = (156, 108, 70)
+    greens = [(70, 140, 60), (90, 156, 70), (60, 120, 70)]
+    deck(cv, ctx, y0 + 1, rng)
+    fl = [(236, 80, 90), (250, 210, 70), (246, 246, 240), (190, 100, 210), (250, 140, 60)]
+    # far row along the parapet
+    x = rng.uniform(0, W * .08)
+    k = 0
+    while x < W:
+        pw = W * rng.uniform(.14, .22)
+        if not (W * .38 < x + pw / 2 < W * .62):
+            ph = 4 * u
+            yb = y0 + 2 * u
+            _rectp(cv, x, yb - ph, x + pw, yb, G(wood))
+            _rectp(cv, x, yb - ph, x + pw, yb - ph + max(1, .7 * u), G(_sc(wood, 1.2)))
+            for bx in range(int(x), int(x + pw), max(3, int(4 * u))):
+                _rectp(cv, bx, yb - ph + 1, bx + 1, yb, G(_sc(wood, .75)))
+            for j in range(max(1, int(pw / (6 * u)))):
+                _bush(cv, x + (j + .5) * pw / max(1, int(pw / (6 * u))), yb - ph - 1.5 * u, 3.4 * u, greens[(j + k) % 3],
+                      sun_right, G, keep, fl if (j + k) % 2 == 0 else None, seed=k * 31 + j)
+        x += pw + W * rng.uniform(.04, .1)
+        k += 1
+    # near corner planters (cropped by the frame)
+    for side in (-1, 1):
+        cx = W * (.5 + side * .42)
+        yb = H + 2 * u
+        pw, ph = W * .3, H * .14
+        x0 = cx - pw / 2
+        _rectp(cv, x0, yb - ph, x0 + pw, yb, G(wood))
+        _rectp(cv, x0, yb - ph, x0 + pw, yb - ph + max(1, 1.2 * u), G(_sc(wood, 1.2)))
+        for bx in range(int(x0), int(x0 + pw), max(4, int(6 * u))):
+            _rectp(cv, bx, yb - ph + 2, bx + 1, yb, G(_sc(wood, .72)))
+        for j in range(3):
+            _bush(cv, x0 + pw * (j + .5) / 3, yb - ph - 4 * u, 8.5 * u, greens[j % 3], sun_right, G, keep,
+                  fl if j != 1 else None, seed=side * 7 + j)
+    if scene.get("time") in ("sunset", "night"):
+        for k in range(2):
+            ya, yb_ = y0 - H * rng.uniform(.16, .26), y0 - H * rng.uniform(.16, .26)
+            sag = H * .06
+            for xx in range(W):
+                f = xx / W
+                yy = ya + (yb_ - ya) * f + sag * 4 * f * (1 - f) + k * H * .06
+                _put(cv, yy, xx, (60, 52, 50), keep)
+                if xx % max(4, int(6 * u)) == 0:
+                    _put(cv, yy + 1, xx, (255, 226, 140), keep)
+                    _put(cv, yy + 2, xx, (255, 240, 190), keep)
+    trace.append("world: roof garden -> planters along the parapet, framing planters, %s" %
+                 ("string lights" if scene.get("time") in ("sunset", "night") else "no lights by day"))
+
+
+# ------------------------------------------------------------------ shop interiors
+# shop kind -> words that name it, goods on the shelves, wall colour, floor
+SHOPS = {
+    "bakery": (r"bakery|bakeries|bakehouse|patisserie|boulangerie|bakeshop", "bread", (236, 214, 176), "checker"),
+    "florist": (r"florist|flower shop|flower store|flower stall indoors", "flowerpots", (214, 226, 206), "tiles"),
+    "toyshop": (r"toy shop|toyshop|toy store|toystore", "toys", (236, 206, 190), "planks"),
+    "candy": (r"candy shop|candy store|sweet shop|sweetshop|confectionery|confectioner", "jars", (240, 208, 222), "checker"),
+    "pottery": (r"pottery studio|pottery shop|pottery workshop|potter's (?:studio|workshop|shop)|ceramics studio|ceramic studio", "pots", (222, 206, 184), "concrete"),
+    "artstudio": (r"art studio|artist's studio|artists studio|artist studio|painter's studio|painting studio|atelier",
+                  "canvases", (232, 228, 218), "planks"),
+    "apothecary": (r"apothecary|pharmacy|alchemist's|alchemy lab|potion shop|tea shop|teashop|spice shop", "bottles",
+                   (200, 186, 150), "planks"),
+    "wineshop": (r"wine shop|wine cellar|winery shop|liquor store|pub|tavern", "bottles", (150, 104, 74), "stone"),
+    "musicshop": (r"music shop|music store|guitar shop|instrument shop", "guitars", (196, 176, 150), "planks"),
+    "bookshop": (r"bookshop|book shop|bookstore|book store|antique shop|antiques shop|curio shop", "books", (176, 140, 100), "planks"),
+}
+GOODS_PAL = {
+    "toys": [(220, 60, 60), (60, 120, 210), (250, 200, 50), (70, 170, 90), (180, 110, 70)],
+    "jars": [(240, 90, 120), (250, 200, 60), (120, 200, 90), (150, 110, 220), (250, 150, 60), (90, 200, 220)],
+    "pots": [(186, 104, 70), (120, 150, 170), (216, 200, 170), (150, 90, 60), (90, 120, 100)],
+    "bottles": [(70, 120, 70), (120, 60, 50), (60, 90, 140), (180, 150, 70), (130, 90, 140)],
+    "books": [(120, 42, 40), (42, 62, 104), (52, 92, 62), (156, 116, 52), (92, 62, 42), (204, 186, 146)],
+    "flowerpots": [(236, 70, 90), (250, 210, 60), (246, 246, 240), (190, 100, 210), (250, 140, 60)],
+}
+
+
+def find_shop(text):
+    for kind, (pat, *_r) in SHOPS.items():
+        if re.search(r"\b(?:%s)\b" % pat, text):
+            return kind
+    return None
+
+
+def _good(cv, kind, x, yb, sz, k, G, keep, sun_right):
+    """one item standing on a shelf at (x, yb), about sz px tall"""
+    sx = 1 if sun_right else -1
+    pal = GOODS_PAL.get(kind)
+    if kind == "bread":
+        # a loaf: a domed tan oval, a lit top, two darker score marks; every third one a long baguette
+        r = sz * .55
+        long_ = k % 3 == 2
+        rx = r * (1.8 if long_ else 1.0)
+        for dy in range(-int(r) - 1, 1):
+            for dx in range(-int(rx) - 1, int(rx) + 2):
+                if (dx / max(1, rx)) ** 2 + (dy / max(1, r)) ** 2 > 1:
+                    continue
+                c = (204, 146, 80)
+                if dy < -r * .55:
+                    c = (232, 186, 120)
+                elif dy > -r * .2:
+                    c = (160, 104, 56)
+                _put(cv, yb + dy, x + dx, G(c), keep)
+        for j in (-1, 1):
+            _put(cv, yb - r * .6, x + j * rx * .35, G((150, 96, 50)), keep)
+            _put(cv, yb - r * .6 - 1, x + j * rx * .35 + 1, G((150, 96, 50)), keep)
+        return rx * 2 + 2
+    if kind == "canvases":
+        w, h = sz * 1.3, sz * 1.0
+        frame = (90, 66, 50)
+        top = yb - h
+        _rectp(cv, x - w / 2, top, x + w / 2, yb, G(frame))
+        sky = [(120, 170, 220), (240, 170, 110), (60, 70, 120), (200, 210, 230)][k % 4]
+        land = [(90, 150, 80), (200, 120, 70), (60, 100, 90), (220, 200, 120)][(k + 1) % 4]
+        _rectp(cv, x - w / 2 + 1, top + 1, x + w / 2 - 1, top + h * .6, G(sky))
+        _rectp(cv, x - w / 2 + 1, top + h * .6, x + w / 2 - 1, yb - 1, G(land))
+        _put(cv, top + h * .3, x + w * .15, G((250, 230, 150)), keep)
+        return w + 3
+    if kind == "guitars":
+        c = [(180, 110, 50), (200, 60, 50), (60, 60, 70), (220, 190, 140)][k % 4]
+        r = sz * .28
+        for cy, rr in ((yb - r, r), (yb - r * 2.3, r * .8)):
+            for dy in range(-int(rr) - 1, int(rr) + 2):
+                for dx in range(-int(rr) - 1, int(rr) + 2):
+                    if dx * dx + dy * dy <= rr * rr:
+                        _put(cv, cy + dy, x + dx, G(c if dx * sx <= 0 else _sc(c, .8)), keep)
+        _put(cv, yb - r, x, G((40, 30, 30)), keep)
+        for t in range(int(sz * .55)):
+            _put(cv, yb - r * 3 - t, x, G((90, 60, 40)), keep)
+        return r * 2 + 3
+    # generic shelf goods: jars, pots, bottles, toys, books, potted flowers
+    c = pal[k % len(pal)]
+    if kind == "books":
+        w = max(1, int(sz * .22))
+        h = sz * (.7 + .3 * _h(k, 1))
+        _rectp(cv, x, yb - h, x + w, yb, G(c))
+        _rectp(cv, x, yb - h, x + w, yb - h + 1, G(_mix(c, (255, 250, 230), .3)))
+        return w
+    if kind == "bottles":
+        w, h = sz * .3, sz * (.75 + .2 * _h(k))
+        _rectp(cv, x - w / 2, yb - h * .65, x + w / 2, yb, G(c))
+        _rectp(cv, x - w / 5, yb - h, x + w / 5 + 1, yb - h * .65, G(c))
+        _put(cv, yb - h * .5, x + (w / 2 - 1) * sx, G(_mix(c, (255, 255, 255), .6)), keep)
+        return w + 2
+    if kind in ("jars", "flowerpots"):
+        w, h = sz * .5, sz * .6
+        glass = (210, 226, 230) if kind == "jars" else (176, 100, 70)
+        _rectp(cv, x - w / 2, yb - h, x + w / 2, yb, G(glass))
+        if kind == "jars":
+            for dy in range(int(h * .7)):
+                for dx in range(int(w) - 2):
+                    if _h(x + dx, yb - dy) < .55:
+                        _put(cv, yb - 1 - dy, x - w / 2 + 1 + dx, G(pal[int(_h(dx, dy, k) * len(pal))]), keep)
+            _rectp(cv, x - w / 2 - 1, yb - h - 1.5, x + w / 2 + 1, yb - h, G((150, 110, 80)))
+        else:
+            for j in range(4):
+                fx = x + (j - 1.5) * w * .3
+                fy = yb - h - 1 - (j % 2)
+                _put(cv, fy, fx, G((60, 130, 50)), keep)
+                _put(cv, fy - 1, fx, G(c), keep)
+                _put(cv, fy - 1, fx + 1, G(pal[(k + j) % len(pal)]), keep)
+                _put(cv, fy - 2, fx, G(pal[(k + j + 1) % len(pal)]), keep)
+        return w + 2
+    if kind == "pots":
+        r = sz * .35
+        for dy in range(-int(r * 1.6), 1):
+            fy = (dy + r * .8) / (r * .8)
+            half = r * (1 - .35 * fy * fy) if fy > -1.2 else r * .5
+            for dx in range(-int(half), int(half) + 1):
+                _put(cv, yb + dy, x + dx, G(c if dx * sx <= half * .2 else _sc(c, .78)), keep)
+        return r * 2 + 2
+    if kind == "toys":
+        if k % 3 == 0:   # a ball
+            r = sz * .3
+            for dy in range(-int(2 * r), 1):
+                for dx in range(-int(r) - 1, int(r) + 2):
+                    if dx * dx + (dy + r) ** 2 <= r * r:
+                        _put(cv, yb + dy, x + dx, G(c if (dx * sx - (dy + r)) < r * .3 else _mix(c, (255, 255, 255), .3)), keep)
+            return r * 2 + 2
+        if k % 3 == 1:   # stacked blocks
+            b = sz * .3
+            for j in range(2):
+                cc = pal[(k + j) % len(pal)]
+                _rectp(cv, x - b / 2 + j, yb - b * (j + 1), x + b / 2 + j, yb - b * j, G(cc))
+            return b + 3
+        r = sz * .26     # a teddy: body + head + ears
+        bc = (170, 110, 70)
+        for cy, rr in ((yb - r, r), (yb - r * 2.4, r * .75)):
+            for dy in range(-int(rr) - 1, int(rr) + 2):
+                for dx in range(-int(rr) - 1, int(rr) + 2):
+                    if dx * dx + dy * dy <= rr * rr:
+                        _put(cv, cy + dy, x + dx, G(bc), keep)
+        for j in (-1, 1):
+            _put(cv, yb - r * 3.1, x + j * r * .6, G(bc), keep)
+        return r * 2 + 3
+    return sz * .5
+
+
+def shop(cv, ctx, scene, rng, trace):
+    """rule (settings2, shop): a shop / studio interior = its back wall lined with shelf units FULL of its goods
+    (loaves at a bakery, jars at a sweet shop, canvases at an art studio ...), a shop window on the sun side, a
+    counter running across the mid ground with more goods on it, pendant lamps; the floor in perspective"""
+    from .scenes import window, _floor, warm_night
+    kind = scene.get("shop")
+    pat, goods, wallc, floor = SHOPS[kind]
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    G = lambda c: c
+    night = scene.get("time") == "night"
+    k_ = .62 if night else 1.0
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    sun_right = ctx.sun[0] >= W / 2
+    ctx.haze_color = _sc(wallc, .9)
+    _rectp(cv, 0, 0, W, y0 + 1, _sc(wallc, k_))
+    _rectp(cv, 0, y0 - 3 * u, W, y0 + 1, _sc(wallc, k_ * .82))          # skirting
+    # window on the sun side, shelves elsewhere
+    ww = W * .26
+    wx = W * (.66 if sun_right else .08)
+    window(cv, ctx, scene, k_, wx, y0 * .16, ww, y0 * .56)
+    wood = (132, 88, 56) if kind != "artstudio" else (170, 150, 120)
+    shelf_x = [(W * .04, wx - W * .05)] if sun_right else [(wx + ww + W * .05, W * .96)]
+    if kind == "artstudio":
+        shelf_x = []
+        # canvases hung all over the wall and leaning against it
+        k = 0
+        x = W * .04
+        for row_y in (y0 * .42, y0 * .78):
+            x = W * (.04 + .04 * (row_y > y0 * .5))
+            while x < W * .96:
+                if not (wx - 8 * u < x < wx + ww + 4 * u):
+                    sz = (y0 * .22) * (1.0 if row_y < y0 * .5 else .75) * rng.uniform(.8, 1.2)
+                    x += _good(cv, "canvases", x + sz * .65, row_y, sz, k, G, keep, sun_right)
+                    k += 1
+                else:
+                    x += 4 * u
+                x += rng.uniform(1, 4) * u
+    for x0, x1 in shelf_x:
+        if x1 - x0 < 10 * u:
+            continue
+        _rectp(cv, x0 - u, y0 * .08, x1 + u, y0 - 3 * u, _sc(wood, k_ * .7))             # unit back
+        nsh = 4
+        for r in range(nsh):
+            yb = y0 * .08 + (y0 * .8) * (r + 1) / nsh
+            sz = (y0 * .8) / nsh * .78
+            x = x0 + 1.5 * u
+            k = r * 7
+            while x < x1 - sz * .4:
+                w = _good(cv, goods, x + sz * .35, yb - 1, sz, k, lambda c: _sc(c, k_), keep, sun_right)
+                x += max(1.0, w) + (1 if goods != "books" else 0)
+                k += 1
+            _rectp(cv, x0 - u, yb, x1 + u, yb + max(2, 1.4 * u), _sc(wood, k_ * 1.1))      # shelf board
+        for sx_ in (x0 - u, x1):
+            _rectp(cv, sx_, y0 * .08, sx_ + max(2, 1.6 * u), y0 - 3 * u, _sc(wood, k_ * .9))   # stiles
+    _floor(cv, ctx, floor, {"checker": (226, 220, 206), "tiles": (200, 206, 200), "planks": (150, 102, 66),
+                            "concrete": (170, 168, 160), "stone": (140, 130, 120)}[floor], k_,
+           c2=(120, 110, 104) if floor == "checker" else None)
+    if night:
+        warm_night(cv, H)
+    # counter across the mid ground (a little off-centre, never under the subject's feet line)
+    if kind not in ("artstudio",):
+        cy = y0 + (H - y0) * .2
+        ch = H * .14
+        cx0, cx1 = (W * .02, W * .55) if sun_right else (W * .45, W * .98)
+        top_c = (190, 150, 110) if kind != "candy" else (240, 236, 230)
+        _rectp(cv, cx0, cy - ch, cx1, cy, _sc(wood, k_))
+        for bx in range(int(cx0), int(cx1), max(4, int(5 * u))):
+            _rectp(cv, bx, cy - ch + 2, bx + 1, cy, _sc(wood, k_ * .75))
+        _rectp(cv, cx0 - u, cy - ch - 2 * u, cx1 + u, cy - ch, _sc(top_c, k_))
+        x = cx0 + 3 * u
+        k = 3
+        while x < cx1 - 4 * u:
+            sz = ch * .55
+            w = _good(cv, goods if goods not in ("books", "canvases", "guitars") else "pots", x + sz * .35,
+                      cy - ch - 2 * u, sz, k, lambda c: _sc(c, k_), keep, sun_right)
+            x += max(2.0, w) + 2 * u
+            k += 1
+    else:
+        # an easel with a canvas, a paint-spattered stool
+        ex = W * (.22 if sun_right else .78)
+        eb = y0 + (H - y0) * .25
+        for dx in (-5, 0, 5):
+            for t in range(int(H * .3)):
+                _put(cv, eb - t, ex + dx * u * (1 - t / (H * .3)) * .6, (120, 86, 60), keep)
+        _good(cv, "canvases", ex, eb - H * .13, H * .14, 1, G, keep, sun_right)
+        for j in range(14):
+            _put(cv, y0 + (H - y0) * rng.uniform(.1, .9), rng.uniform(0, W),
+                 [(220, 60, 60), (60, 120, 210), (250, 200, 50), (250, 250, 250)][j % 4], keep)
+    # pendant lamps
+    for lx in (W * .3, W * .7):
+        for t in range(int(y0 * .1)):
+            _put(cv, t, lx, (60, 50, 46), keep)
+        lc = (250, 220, 150) if night else (210, 190, 150)
+        for dy in range(int(3 * u)):
+            for dx in range(-int(2 * u + dy * .6), int(2 * u + dy * .6) + 1):
+                _put(cv, y0 * .1 + dy, lx + dx, lc if dy < 2 * u else _sc(lc, .8), keep)
+    ctx.planes = {"far": (0, y0), "mid": (y0, y0 + (H - y0) * .3), "near": (y0 + (H - y0) * .3, H)}
+    trace.append("world: %s -> shelves full of %s, window, %s" % (kind, goods, "easel" if kind == "artstudio" else "counter"))
 
 
 def _put(cv, y, x, c, keep):
