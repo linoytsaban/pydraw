@@ -952,6 +952,27 @@ def draw_watering_can(cv, ctx, inst):
         pts = arc_pts(*P(-.1, .62), w * .2, h * .3, math.pi, 2 * math.pi, 10)
         chain(cv, pts, lw(cv, h * .04), scale(c, .85), L)
     cv.poly(quad(bx0, y - h * .1, bx1, y - h * .06), L.shade(scale(c, .75), 0, 0, 1))
+    if (getattr(inst, "attrs", None) or {}).get("pour"):
+        # rule (night characters 2, watering): a can in use sprinkles - fans of drops arc out of the rose and fall
+        # to the plant below it
+        drop = (150, 205, 240)
+        fall = h * (2.6 if getattr(inst, "held_by", None) is not None else .8)
+        # continuous thin streams (single drops were merged away as specks by the pixel clean-up)
+        to = getattr(inst, "pour_to", None)
+        for i in range(4):
+            vx = (.22 + .12 * i) * w
+            prev = None
+            for j in range(0, 9):
+                t = j / 8
+                X = rx + f * vx * t
+                Y = ry + fall * t * t + h * .04
+                if to is not None:   # aimed: a ballistic arc from the rose onto the plant (spread across its top)
+                    ex, ey = to[0] + (i - 1.5) * to[2] * .18, to[1]
+                    X = rx + (ex - rx) * t
+                    Y = ry + (ey - ry) * t * t - h * .25 * t * (1 - t)
+                if prev is not None:
+                    cv.capsule(prev[0], prev[1], X, Y, lw(cv, h * .03, .6), drop)
+                prev = (X, Y)
 
 
 # ================================================================ beach and camp

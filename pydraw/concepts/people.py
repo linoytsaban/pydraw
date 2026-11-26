@@ -109,6 +109,10 @@ ROLES = {
                     vest=(120, 80, 45), boots=True, shoes=(110, 65, 35), belt=True, main="top", gender="f"),
     "ninja": dict(top=BLACK, bottom=BLACK, sleeves=True, hat="ninja", shoes=BLACK, belt="red", main="top",
                   hand="ninja_sword", gender="m"),
+    # night characters 2 (critic C21): samurai = dark red lamellar armour laced in rows, dark wide hakama, a topknot,
+    # a katana in the hand (it was a generic person in a coat)
+    "samurai": dict(top=(150, 36, 42), bottom=(42, 42, 58), sleeves=True, stripes="lamellar", belt=True, hair="bun",
+                    hair_col=BLACK, shoes=(60, 45, 35), hand="ninja_sword", main="top", gender="m"),
     "clown": dict(top=(240, 200, 40), bottom=(40, 120, 210), sleeves=True, hat="clown", face="clown", dots=True,
                   shoes=(220, 40, 40), big_shoes=True, neck="ruff", main="top"),
     "farmer": dict(top=(200, 55, 50), bottom=(60, 95, 160), sleeves=False, hat="straw", overalls=True, plaid=True,
@@ -143,7 +147,7 @@ WORD_ROLE = {
     "king": "king", "queen": "queen", "princess": "princess", "prince": "prince",
     "knight": "knight",
     "wizard": "wizard", "sorcerer": "wizard", "mage": "wizard", "witch": "witch",
-    "pirate": "pirate", "cowboy": "cowboy", "cowgirl": "cowgirl", "ninja": "ninja", "clown": "clown",
+    "pirate": "pirate", "cowboy": "cowboy", "cowgirl": "cowgirl", "ninja": "ninja", "samurai": "samurai", "ronin": "samurai", "clown": "clown",
     "farmer": "farmer", "scientist": "scientist", "chemist": "scientist",
     "businessman": "business", "businesswoman": "business", "businessperson": "business",
     "student": "student", "schoolboy": "student", "schoolgirl": "student",
@@ -825,6 +829,8 @@ def draw_person(cv, ctx, inst):
              if _night_on("astride") else ()):
         f = -1 if bound.facing == "left" else 1   # rule: a rider faces where the mount/vehicle faces
     word, role_name, age, gender = _role_age(getattr(inst, "word", ""))
+    if getattr(inst, "age_hint", None):
+        age = inst.age_hint   # night characters 2 (group): the children of "a family of four"
     inst.hand = (x + f * inst.w * .35, y - H * .45)   # fallback; replaced by the drawn near hand below
     R = ROLES.get(role_name, {})
     skin = rng.choice(SKINS)
@@ -1489,6 +1495,10 @@ def draw_person(cv, ctx, inst):
         if stripes == "pirate":
             # rule: pirate = bold horizontal red/white stripes on the shirt
             base = shirt if int((py - sh_y) / max(1.2, h * .035)) % 2 == 0 else (200, 40, 45)
+        elif stripes == "lamellar" and int((py - sh_y) / max(1.5, h * .032)) % 2 == 1 and py - sh_y > h * .02:
+            # rule (night characters 2): lamellar armour = rows of plates, every other row a shade darker, gold lacing
+            u_ = (px - tcx(py)) / max(1.5, h * .045)
+            base = (205, 165, 70) if abs(u_ - round(u_)) < .12 else scale(shirt, .72)
         elif stripes == "reflect" and abs((py - sh_y) - h * .2) < h * .018:
             base = (235, 235, 210)               # rule: firefighter coat = reflective silver band round the middle
         elif stripes == "jersey" and abs((px - tcx(py)) - f * h * .0) < h * .012:

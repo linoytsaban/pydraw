@@ -654,7 +654,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   chest up on straight front legs, head high, tail along the ground (a cat's curls round the paws). "a black cat
   sitting on a fence" keeps its sleek profile (it had become a front-facing blob); a cat on a window / shelf (the
   layout makes such riders "flying") still becomes the sit character. Dressed / expressive pets stay characters.
-- flatsup (layout, the "rider can't dwarf its support" rule): flat ground things (aspect >= 2.5, on_top <= .5: rug,
+- flatpad (layout, the "rider can't dwarf its support" rule): flat ground things (aspect >= 2.5, on_top <= .5: rug,
   puddle, lily pad) don't shrink what stands on them; a lily pad / puddle grows to 1.4x its stander's width instead
   ("a frog playing guitar on a lily pad": big frog on a big pad, was a speck far out on the water).
 - puddle (new concept objects4.puddle + characters + physics2.h_splash skip + imagine skip + compose after_riders hook):
@@ -667,3 +667,30 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   leash is a slack red line from the hand anchor to the dog's collar (below its head anchor); hands3d
   (models_person "join" arm pose): holding hands in 3D, the inner arm reaches out to the partner's hand.
   Sheet: /home/ubuntu/pydraw/out/night/characters2/r2/a/00_3d.png, 02_3d.png, m1/d3/.
+## night characters 2, round 2: groups of 3-6 read as one group
+- characters._group (knob group=0), run from characters.frame after the character framing: 3-6 of the same creature
+  ("four kids", "a group of penguins", "a family of four", "five cats") stand shoulder to shoulder (step .78 of a
+  member's width for people, .82 animals; .5 / .55 when "huddled / together / snuggled / crowded"), the middle ones a
+  step nearer (drawn last, a shallow arc), side animals turned in, +-6% height variety, and the group is framed to ~70%
+  of the width (up to x1.6; was an evenly spaced row of specks). A family = the two at the ends are the adults, the
+  ones between are children (inst.age_hint, read by people.py and the 3D person: big heads, .68-.74 height).
+  Gathered round one thing ("three friends laughing around a campfire": all three stood on the same x, two hidden):
+  members split to both sides of the thing facing it, with 3 (odd) one stands just behind it. Skipped for interacting
+  pairs, riders, back-row staggered crowds, flyers / swimmers / runners.
+- sheets: /home/ubuntu/pydraw/out/night/characters2/r3/pairs.png (before | after, pixel), r3/a3.png (pixel + 3D).
+- routed: "five cats sitting in a row on a wall" loses the wall (-> room, cats on the window) - language/scene.
+- readto (characters._interactions kind "readto" + stage): "a grandpa reading a book to his grandson", "a mother
+  reading a story to her children": both sit close side by side turned to each other, the reader holds a book (a
+  storybook is added when none is named), the listener smiles. Before: the reader held a book out at arm's length
+  across an empty field, the child standing far off. Sheet: r4/b2.png (before) vs r4/a2.png (after), r4/a2_3d.png.
+  (3D: people sitting on the ground are cropped at the bottom of the frame - routed to render3d.)
+- emoover (characters): "crying / laughing / fretting over a broken toy": over = the reason, so the creature is next
+  to the thing, sitting by it (the boy stood as a speck on top of a pile of blocks).
+- samurai role (people.ROLES, critic C21): dark red lamellar armour (rows of plates, gold lacing; stripes "lamellar"),
+  dark hakama, topknot, katana; "ronin" too. 3D gets the role colours (roles3d).
+- watering (characters + misc3.draw_watering_can + characters._stage_watering, critic C23): "a robot watering a
+  single flower", "a girl watering the plants": the waterer holds a watering can (added when not named; a robot may
+  hold it), stands beside the plant with the can on the plant's side, and thin continuous water streams arc from the
+  rose onto the plant (single drops were merged away as specks by the pixel clean-up). Sheet: r5/w.png.
+- kite3d (pydraw3d/interact, critic C22): a held kite in 3D flies up and beside the flyer on a string (it sat on the
+  raised hand, covering the face). Sheet: r5/a/04_3d.png.

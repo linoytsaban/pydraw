@@ -179,7 +179,7 @@ def m_person(col, inst=None):
     words = set(word.split())
     k = getattr(inst, "k", 0) or 0
     attrs = (e.get("attrs") if e else None) or getattr(inst, "attrs", None) or {}
-    child = bool(words & CHILD)
+    child = bool(words & CHILD) or getattr(inst, "age_hint", None) == "child"
     old = bool(words & {"old", "elderly", "grandfather", "grandmother", "grandpa", "grandma", "aged"})
     female = bool(words & FEMALE) or (not (words & MALE) and k % 2 == 1)
     # ---- colours

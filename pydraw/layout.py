@@ -658,10 +658,10 @@ def layout(scene, W, H, rng, trace):
                     k = _mt * .94 / it.h
                     it.h *= k
                     it.w *= k
-                flat_ = _E.get("flatsup", "1") != "0" and float(b.info.get("aspect", 1) or 1) >= 2.5 and b.info.get("on_top", 1) <= .5
-                # (night characters 2, flatsup): standing on a rug / in a puddle is not sitting on a box - no shrink
+                flat_ = _E.get("flatpad", "1") != "0" and float(b.info.get("aspect", 1) or 1) >= 2.5 and b.info.get("on_top", 1) <= .5
+                # (night characters 2, flatpad): standing on a rug / in a puddle is not sitting on a box - no shrink
                 if flat_ and b.concept in ("lily pad", "puddle") and it.w > b.w * .7 and len(sibs) == 1:
-                    k = it.w * 1.4 / b.w   # (flatsup) the pad / puddle grows round its stander, not the stander shrinks
+                    k = it.w * 1.4 / b.w   # (flatpad) the pad / puddle grows round its stander, not the stander shrinks
                     b.w *= k
                     b.h *= k
                     it.y = b.y - b.h * b.info["on_top"]

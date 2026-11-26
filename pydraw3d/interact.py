@@ -167,6 +167,12 @@ def place(it, obj, trace):
             hk = getattr(host.parts, "grip", {}) or {}
             g = hk.get(it.concept, .42)
             obj.base = w - np.array([0, obj.scale * g, 0])         # rule: a hand holds a thing a little below its middle
+        elif n == "hand_top" and it.concept == "kite" and _night_on("kite3d"):
+            # rule (night characters 2, kite3d; critic C22): a flown kite is up in the air above and beside the flyer
+            # on a string (it sat on the raised hand, covering the face)
+            side = -1.0 if getattr(b, "facing", None) == "left" else 1.0
+            obj.base = w + np.array([side * host.scale * .55, host.scale * .6, host.scale * .15])
+            obj._string_from = w
         elif n == "hand_top":
             obj.base = w - np.array([0, obj.scale * .05, 0])
         else:
@@ -234,6 +240,12 @@ def extras(objs, Obj, trace):
     from .models import Part
     from pydraw.registry import CONCEPTS
     by_inst = {id(o.inst): o for o in objs if getattr(o, "inst", None) is not None}
+    for o in objs:   # kite strings (kite3d): hand -> the kite's lower tip, slightly slack
+        p0 = getattr(o, "_string_from", None)
+        if p0 is None:
+            continue
+        p1 = o.base + np.array([0, o.scale * .1, 0])
+        out += _line(p0, p1, .1, o.scale * .006, (240, 240, 235), Part, Obj)
     for o in objs:
         dog = getattr(getattr(o, "inst", None), "leash_to", None)
         if dog is None or id(dog) not in by_inst:
@@ -276,3 +288,30 @@ def extras(objs, Obj, trace):
         out.append(lo_)
         trace.append("3d: leash from %s's hand to the %s's collar" % (o.inst.concept, dog.concept))
     return out
+
+
+def _line(p0, p1, sag_k, rad, col, Part, Obj):
+    """a slack line between two world points as one dressing Obj (leash, kite string)"""
+    span = float(np.linalg.norm(p1 - p0))
+    if span < 1e-3:
+        return []
+    pts = []
+    for i in range(11):
+        t = i / 10
+        q = p0 * (1 - t) + p1 * t
+        q[1] -= span * sag_k * 4 * t * (1 - t)
+        pts.append(q)
+    lo = np.min(pts, 0)
+    base = np.array([(p0[0] + p1[0]) / 2, lo[1], (p0[2] + p1[2]) / 2])
+    loc = [((q - base) / span).astype(np.float32) for q in pts]
+    r = rad / span
+
+    def fn(p, loc=loc, r=r):
+        d = None
+        for i in range(len(loc) - 1):
+            e = S.capsule(p, loc[i], loc[i + 1], r)
+            d = e if d is None else np.minimum(d, e)
+        return d
+    o = Obj([Part(fn, col, spec=.3, rough=.55)], base, span, 0.0, "line", 1.2)
+    o.col, o.target, o.cname = col, None, None
+    return [o]
