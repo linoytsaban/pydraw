@@ -110,6 +110,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     ctx.haze_color = (200, 220, 240)
     cv = Canvas(W, H, ss=ss)
     cv.id_concept = {}
+    cv.id_inst = {}
     cv.unit = H / 128.0
     bg = SCENES.get(scene["place"], SCENES["field"])
     if scene["place"] in ("beach", "water"):
@@ -141,6 +142,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         oid[0] += 1
         cv.cur_id = oid[0]
         cv.id_concept[oid[0]] = it.concept   # wave 12 (mood): which object each id is
+        cv.id_inst[oid[0]] = it   # night pixel round 3: post passes (cast shadow, reflection, fog depth) read the instance
         outline_ids.add(oid[0])
         if it.info.get("animal") or it.concept in ("person", "fruit", "apple", "pear", "orange", "banana"):
             ctx.organic_ids.add(oid[0])   # read by pixelcraft.form_shadow (organic forms only)

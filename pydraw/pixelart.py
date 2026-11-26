@@ -155,6 +155,9 @@ def finish(cv, outline_ids, trace, dither=6.0):
             cv.px = _pc.form_shadow(np.asarray(cv.px, float), np.asarray(cv.ids), getattr(cv, "light_dx", 0), trace,
                                      only=getattr(cv, "organic_ids", None)).tolist()
         cv.px = [[list(p) for p in row] for row in _celband(cv.px, cv.ids, trace, organic=getattr(cv, "organic_ids", None))]
+        if getattr(cv, "moonlit_skip", None) is not None:
+            from .atmos import moonlit_late
+            moonlit_late(cv, trace)   # night pixel round 3: objects cooled to moonlight, band by band
         dither = float(_EXP.get("cdither", 0.0))   # rule: no screen-door dither; gradients become clean bands
     craft = LOOK == "clean" and _EXP.get("craft", "1") != "0"
     if craft:
@@ -215,6 +218,9 @@ def finish(cv, outline_ids, trace, dither=6.0):
         k = float(_EXP.get("rimpx", "1"))
         sx = 1 if getattr(cv, "light_dx", 0) >= 0 else -1
         key = (255, 240, 215) if getattr(cv, "time", "day") != "night" else (190, 205, 255)
+        if getattr(cv, "time", "day") == "sunset" and _EXP.get("goldrim", "1") != "0" and _EXP.get("atmos", "1") != "0":
+            # rule (night pixel round 3): golden hour = a strong warm rim on the sun side of everything
+            key, k = (255, 186, 112), k * 1.8
         oset = set(out)
         hits = []
         for x, y in out:
@@ -266,6 +272,12 @@ def finish(cv, outline_ids, trace, dither=6.0):
             A2, naa = pc.hand_aa(A, I, O, trace)
             if naa:
                 A = pc.snap_to(A2, (A2 != A).any(-1), pal)
+        if getattr(cv, "sky_y0", None) is not None and _EXP.get("skydither", "1") != "0" and _EXP.get("atmos", "1") != "0" and craft:
+            from .atmos import sky_dither
+            A = sky_dither(A, np.asarray(ids, np.int64), cv.sky_y0, trace)
+        if getattr(cv, "retro", None):
+            from .retro import snap as _retro_snap
+            A = _retro_snap(A, cv.retro, trace)   # night pixel round 3: console palettes (game boy, pico-8, nes...)
         for y in range(H):
             for x in range(W):
                 px[y][x][0], px[y][x][1], px[y][x][2] = A[y, x]
