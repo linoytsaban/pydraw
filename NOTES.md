@@ -532,3 +532,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - moon3d=1: on the moon the sky is black (stars, the Earth as a shaded blue / green / cloud disc away from the sun),
   hard white sun, little ambient; grey regolith with craters (dark floors, bright rims, three sizes).
   out/night/render3d/moon_after.png
+- (round 8b) whale model rebuilt as one smooth tapered body along the arc (the ellipsoid chain looked lumpy and
+  worse than the family whale in "a giant whale swimming through the clouds"), pale belly band visible, no built-in
+  draft (whales also swim through skies). out/night/render3d/whale_sky_after.png
