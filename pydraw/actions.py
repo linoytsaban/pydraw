@@ -278,6 +278,27 @@ def apply(scene, trace):
                 scene["relations"] = [(x, r, y) for x, r, y in scene["relations"] if y != b and x != b]
                 scene["relations"].append((anim[0], "holding", b))
                 trace.append("actions: shared %s held between them" % ents[b]["concept"])
+    # rule (night, knob flee=0): "a mouse running / fleeing / escaping from a cat" = a chase seen from the prey's side:
+    # the prey runs away from the other creature, which runs after it
+    import os as _os
+    if dict(kv.split("=") for kv in _os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv).get("flee", "1") != "0":
+        for i, t in enumerate(toks):
+            if t not in ("running", "runs", "fleeing", "flees", "escaping", "escapes", "racing", "dashing") or i + 1 >= len(toks) \
+                    or toks[i + 1] not in ("from", "away"):
+                continue
+            prv = [k for k in anim if pos[k] is not None and pos[k] < i]
+            nxt = [k for k in anim if pos[k] is not None and pos[k] > i]
+            if not prv or not nxt:
+                continue
+            a, b = max(prv, key=lambda k: pos[k]), min(nxt, key=lambda k: pos[k])
+            if a == b or (ents[a].get("attrs") or {}).get("flee_from") is not None:
+                continue
+            ents[a]["pose"] = "running"
+            ents[a].setdefault("attrs", {})["flee_from"] = b
+            if ents[b].get("pose") in (None, "standing"):
+                ents[b]["pose"] = "running"
+                ents[b].setdefault("attrs", {}).setdefault("action", "chase")
+            trace.append("actions: %s runs from %s (chase)" % (ents[a]["concept"], ents[b]["concept"]))
     # rule: "walking a dog" = the dog walks too
     for i, t in enumerate(toks):
         if t in ("walking", "walks") and i + 2 < len(toks) and toks[i + 1] in DET:

@@ -398,3 +398,22 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   sweat drop.
 - 3D: the staging (positions, facing) carries over; no hugging arms in 3D yet.
 - parse regression 612/613 unchanged. Sheet: out/night/characters/r2/pairs_px.png
+## night characters round 3: horse gallop, flee, quarrels, sleeping pets, hoofed manes, boots / mittens / apron
+- concepts/animals.draw_equine (run2): galloping horse / zebra = suspended phase (fore legs reach / fold, hind legs
+  stretch back, lifted over the shadow, tail + mane streaming) + speed lines + dust (animals.gallop_leg, motion_marks).
+  Critic C15 / review [10]: horses were the most-asked runner and stood stiff.
+- actions (knob flee=0): "X running / fleeing / escaping from Y" = chase from the prey's side (X flees, Y runs after).
+- characters._interactions "argue" (arguing / fighting / quarrelling / bickering ... over / about X): angry by default,
+  face to face, the prize removed from "above" and laid on the ground between them, at most .45 of the smaller one's
+  height. Critic C2: "two cats arguing over a fish" stacked both cats behind a giant fish (one hidden).
+- concepts/core.quad (sleep2): sleeping dog / cat = head low and forward on its paws, closed-eye arc, tail lying back,
+  z z Z rising (core.zzz). Critic C9: the sleeping cat lay with its head up, awake.
+- character2d head (hoofmane): a hoofed animal's mane is a forelock + crest, not a lion's ring (giraffe read as poodle).
+- outfits (outfit2): boots are worn (were giant separate objects): characters (sit: front paws + hind feet; biped:
+  feet; birds too; brown unless the wearer is brownish -> near-black), people (the existing boots rule, brown or the
+  named colour), 3D (sit paws + shafts; person / biped shoes + shin shafts). "in rain boots" parsed as 'on' -> wearing.
+  Mittens / gloves (a dropped word) colour paws / hands. "a woman in an apron" wears a bib apron (was dropped; white
+  on a white top -> red). Worn things always get a "wearing" relation (no added table to hold a worn scarf).
+- parse regression 612/613 unchanged. Sheet: out/night/characters/r3/pairs_px.png
+- mixed: "a duck in yellow rain boots" now a front-facing bird character with boots (before: a proper mallard + two
+  giant boots); the bird character loses the mallard's green head.

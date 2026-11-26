@@ -577,6 +577,12 @@ def head_wear(wear, H, f=1, person=False):
 
 
 # ---------------------------------------------------------------- wearables on body anchors
+def _on(name):
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
 def _cape2():
     import os
     ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
@@ -766,6 +772,13 @@ def sit_model(lk, expr, chibi, wear, f=1, wing_up=False):
         pc = tuple(lk["hooves"]) if lk.get("hooves") else _lt(legc, .12)
         paws = [lambda p, s=s: S.ellipsoid(p, np.array([s * .1, .035, -.2]), np.array([.065, .036, .075])) for s in (-1, 1)]
         paws += [lambda p, s=s: S.ellipsoid(p, np.array([s * .25, .03, -.07]), np.array([.07, .032, .1])) for s in (-1, 1)]
+        bw_ = next((w for w in wear if w.get("item") == "boots"), None)
+        if bw_ is not None and _cape2() and _on("outfit2"):
+            # rule (night, outfit2): boots on a sitting character = paws in the boot colour + shafts up the front legs
+            from pydraw.character2d import _boot_default
+            pc = tuple(bw_["color"]) if bw_.get("color") else _boot_default(fur)
+            shafts = [lambda p, s=s: S.capsule(p, np.array([s * .1, .14, -.165]), np.array([s * .1, .04, -.18]), .065) for s in (-1, 1)]
+            P.append(Part(_U(shafts), pc, spec=.4, rough=.45))
         P.append(Part(_U(paws), pc, spec=.15, rough=.7))
         P += tail3d(lk, np.array([-f * .12, .06, .22]), expr, 1.0, f)
         if lk.get("spikes"):

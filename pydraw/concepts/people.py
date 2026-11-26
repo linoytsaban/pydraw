@@ -828,6 +828,9 @@ def draw_person(cv, ctx, inst):
             R = dict(R, top=gc or WHITE, bottom=gc or WHITE, sleeves=True, boots=True, shoes=(200, 200, 205), main="top")
         elif k in ("shirt", "sweater") and gc:
             R = dict(R, top=gc, main="top", sleeves=(k == "sweater") or R.get("sleeves"))
+        elif k == "apron" and _night_on("outfit2"):
+            # rule (night): "a woman in an apron" wears it (the outfit kind had no rule and was dropped)
+            R = dict(R, apron=gc or (248, 246, 240), apron_default=gc is None)
         elif k == "cape" and _cape2():
             # rule (night): "a man in a cape" / "a girl in a red cape" wears the cape (it used to be dropped)
             R = dict(R, cape=gc or R.get("cape") or (200, 35, 40))
@@ -837,6 +840,13 @@ def draw_person(cv, ctx, inst):
     if first_col and R:
         # rule: the prompt colour (= the first coloured garment) goes on that garment, not on a later coat or vest
         R["main"] = "cape" if first_col == "cape" and R.get("cape") and _cape2() else "coat" if first_col in ("jacket", "coat", "labcoat") and R.get("coat") else "dress" if R.get("dress") and first_col in ("dress", "gown", "robe") else "top"
+    if _night_on("outfit2"):
+        for wi in A.get("wear") or []:
+            if wi.get("item") == "boots":
+                # rule (night): worn boots = the boot rule (shoe colour up the shin), brown unless coloured
+                R = dict(R, boots=True, shoes=tuple(wi["color"]) if wi.get("color") else (95, 62, 40))
+            elif wi.get("item") == "mittens":
+                R = dict(R, mittens=tuple(wi["color"]) if wi.get("color") else (200, 50, 55))
     if A.get("face") == "eyepatch":
         R = dict(R, face="eyepatch")              # rule: "with an eye patch" = the pirate eyepatch
 
@@ -1262,6 +1272,8 @@ def draw_person(cv, ctx, inst):
             _taper(cv, L, mid[0], mid[1], elb[0], elb[1], ar * .98, ar * .9, col_skin)
             _taper(cv, L, sho[0], sho[1], mid[0], mid[1], ar * 1.16, ar * 1.08, col_sleeve)
         hand_c = col_skin if role_name != "knight" else scale(metal, .8)
+        if R.get("mittens"):
+            hand_c = R["mittens"] if front else far(R["mittens"])
         hx2, hy2 = _seg(wri, ar * .75, a2)
         skin_ids(True)
         lit_ellipse(cv, L, hx2, hy2, ar * 1.0, ar * 1.12, hand_c, rot=a2 * -.3)
@@ -1370,6 +1382,20 @@ def draw_person(cv, ctx, inst):
         if big:   # collar edge
             for s_ in (-1, 1):
                 cv.capsule(tx0 + s_ * rx * .5, sh_y - h * .004, tx0 + f * h * .005, sh_y + h * .045, max(.5, h * .004), scale(shirt, .78))
+    if R.get("apron") and pose != "sitting":
+        # rule (night): an apron = a bib from mid chest to the knees over the clothes, neck strap, waist tie, a pocket
+        ac = R["apron"]
+        if R.get("apron_default") and sum(shirt) > 600:
+            ac = (205, 90, 75)   # a white apron vanishes on a white top: default to a red one there
+        at_, ab_ = sh_y + h * .07, y - h * .25
+        aw0, aw1 = tw * .75, hw * 1.15
+        cv.poly([(tx0 - aw0, at_), (tx0 + aw0, at_), (torso_x + aw1, ab_), (torso_x - aw1, ab_)],
+                lambda px, py: L.shade(ac, (px - tx0) / (aw1 * 2.4), 0, .95))
+        for s_ in (-1, 1):
+            cv.capsule(tx0 + s_ * aw0 * .8, at_, tx0 + s_ * rx * .45, sh_y - h * .004, max(.5, h * .006), scale(ac, .8))
+        cv.capsule(torso_x - hw * 1.05, waist_y, torso_x + hw * 1.05, waist_y, max(.5, h * .008), scale(ac, .8))
+        cv.poly([(torso_x - aw1 * .45, waist_y + h * .05), (torso_x + aw1 * .45, waist_y + h * .05),
+                 (torso_x + aw1 * .43, waist_y + h * .1), (torso_x - aw1 * .43, waist_y + h * .1)], scale(ac, .9))
     if R.get("buttons"):
         for k in range(3):                         # chef's double-breasted buttons
             for s in (-1, 1):

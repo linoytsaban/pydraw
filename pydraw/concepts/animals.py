@@ -214,8 +214,40 @@ def giraffe_pattern(F, patch, line):
 
 
 # ---------------------------------------------------------------- horse + zebra
+def _night_on(name):
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
+def gallop_leg(F, hip, knee, hoof, r0, r1, col, hoof_c=None, pattern=None):
+    """a leg with a free foot (running): hip -> knee -> hoof / paw anywhere, not planted on the ground"""
+    F.cap(hip[0], hip[1], knee[0], knee[1], r0, col, pattern)
+    F.cap(knee[0], knee[1], hoof[0], hoof[1], r1, col, pattern)
+    if hoof_c:
+        F.cap(hoof[0], hoof[1], hoof[0] + .006, hoof[1] - .012, r1 * 1.15, hoof_c)
+
+
+def motion_marks(F, back_u, vs, ground_lift=0.0):
+    """rule (night, run2): speed lines streak behind a runner (at heights vs) and dust puffs kick up on the ground"""
+    sl = (236, 236, 230)
+    for k, v in enumerate(vs):
+        u0 = back_u - .03 * k
+        F.cap(u0, v, u0 - .2 + .05 * (k % 2), v, max(.006, .55 * F.px / F.s), sl, lit=False, alpha=.75)
+    for du, r in ((-.0, .045), (-.12, .035), (-.22, .025)):
+        X, Y = F.P(back_u + .1 + du, 0)
+        F.cv.ellipse(X, Y + ground_lift * F.s - r * F.s * .5, r * F.s * 1.3, r * F.s, (214, 200, 172), 0, .8)
+
+
 def draw_equine(cv, ctx, inst, zebra=False):
     F = Frame(cv, ctx, inst)
+    run = inst.pose == "running" and _night_on("run2")
+    if run:
+        # rule (night, run2): a galloping horse = the suspended phase - fore legs reaching / folded, hind legs
+        # stretched back, body lifted over its shadow, tail and mane streaming; the frame shrinks to fit the stride
+        F.s *= .9
+        F.x += F.f * .07 * F.s
+        F.y -= .07 * F.s
     c = coat_of(inst, None)
     if zebra:
         # rule: zebra prompt colour is the base coat, stripes stay dark (black zebra -> white stripes)
@@ -241,12 +273,18 @@ def draw_equine(cv, ctx, inst, zebra=False):
     if zebra:
         F.taper([(-.47, .70), (-.53, .60), (-.55, .48)], .018, .014, base, pat)
         F.taper([(-.55, .50), (-.56, .40), (-.55, .33)], .03, .02, mane)    # rule: zebra tail ends in a dark tuft
+    elif run:
+        F.taper([(-.46, .7), (-.57, .69), (-.67, .64), (-.76, .6), (-.84, .58)], .06, .04, mane, fur(F, .25, 7))
     else:
         F.taper([(-.46, .7), (-.54, .6), (-.57, .46), (-.57, .32), (-.53, .2)], .06, .04, mane,
                 fur(F, .25, 7))      # rule: a long flowing horse tail, the signature from behind
     # far legs (darker)
-    F.leg((.24, .48), (.28, .22), .27, .058 * k, .03 * k, far, HOOF, pattern=pat if zebra else None)
-    F.leg((-.30, .5), (-.38, .23), -.33, .068 * k, .03 * k, far, HOOF, pattern=pat if zebra else None)
+    if run:
+        gallop_leg(F, (.24, .48), (.34, .33), (.27, .22), .058 * k, .03 * k, far, HOOF, pat if zebra else None)
+        gallop_leg(F, (-.30, .5), (-.46, .34), (-.66, .27), .068 * k, .03 * k, far, HOOF, pat if zebra else None)
+    else:
+        F.leg((.24, .48), (.28, .22), .27, .058 * k, .03 * k, far, HOOF, pattern=pat if zebra else None)
+        F.leg((-.30, .5), (-.38, .23), -.33, .068 * k, .03 * k, far, HOOF, pattern=pat if zebra else None)
     # body: haunch + barrel + chest
     F.blob([("e", -.28, .57, .18 * k, .18 * k), ("e", 0, .545, .34, .17 * k), ("e", .25, .57, .16 * k, .18 * k),
             ("c", .25, .6, .32, .74, .14 * k), ("c", .32, .74, .38, .85, .11 * k), ("c", .38, .85, .43, .92, .08)],
@@ -260,6 +298,10 @@ def draw_equine(cv, ctx, inst, zebra=False):
             F.cap(u - .045, v + .02, u - .065, v + .06, .018, mane if i % 2 == 0 else (236, 234, 228))
     else:
         F.taper([(.22, .76), (.29, .86), (.36, .94), (.41, .985)], .035, .03, mane, fur(F, .3, 9))
+        if run:   # the mane streams back off the crest
+            for t in (.2, .5, .8):
+                u, v = .22 + .19 * t, .78 + .2 * t
+                F.cap(u, v, u - .09, v + .025, .016, mane)
         F.cap(.45, .97, .48, .925, .02, mane)       # forelock
     # head: wedge from poll to muzzle
     F.ell(.455, .9, .075, .065, base, pattern=pat)
@@ -274,6 +316,14 @@ def draw_equine(cv, ctx, inst, zebra=False):
     F.dot(.485, .905, .013, EYE)
     F.dot(.625, .78, .009, (20, 16, 16))
     # near legs
+    if run:
+        gallop_leg(F, (.27, .48), (.43, .4), (.58, .33), .062 * k, .032 * k, base, HOOF, pat if zebra else None)
+        gallop_leg(F, (-.26, .51), (-.33, .3), (-.2, .14), .072 * k, .032 * k, base, HOOF, pat if zebra else None)
+        if not zebra:
+            F.cap(.48, .37, .58, .33, .033, leg_lo)
+            F.cap(-.27, .25, -.2, .14, .033, leg_lo)
+        motion_marks(F, -.62, (.72, .55, .4), .07)
+        return
     F.leg((.27, .48), (.31, .22), .33, .062 * k, .032 * k, base if zebra else base, HOOF, pattern=pat if zebra else None)
     F.leg((-.26, .51), (-.35, .23), -.29, .072 * k, .032 * k, base, HOOF, pattern=pat if zebra else None)
     if not zebra:

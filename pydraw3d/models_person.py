@@ -11,7 +11,13 @@ crying, shouting, scared) and closed eyes when asleep.
 Model frame: standing height 1, faces -z (the camera), base y=0 (the seat when sitting on something).
 Anchors (pydraw3d.pose.Model): hand, hands, hand_top, seat, head. Pure numpy SDFs, no learned anything."""
 import math
+import os
 import numpy as np
+
+
+def _night_on(name):
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
 from .models import model, Part, V, darker
 from . import sdf as S
 from .models_animals import rcone, chain
@@ -418,6 +424,21 @@ def m_person(col, inst=None):
         parts.append(Part(vee, (240, 240, 236), spec=.2, rough=.5))
         parts.append(Part(lambda p: S.capsule(Tt.inv_pts(p), (0, sv(.755), -.072), (0, sv(.64), -.075), .011), (150, 30, 40), spec=.3, rough=.5))
     parts.append(Part(U(skin_fns), skin, k=.015, spec=.25, rough=.45))
+    bw_ = next((w for w in wear if w.get("item") == "boots"), None)
+    if bw_ is not None and _night_on("outfit2"):
+        # rule (night, outfit2): worn boots = the shoes in the boot colour plus a shaft up the lower shin
+        from pydraw.character2d import _boot_default
+        shoes = tuple(bw_["color"]) if bw_.get("color") else _boot_default(tuple(look["fur"]) if look else top)
+
+        def boots_fn(p):
+            d = None
+            for s_ in (-1, 1):
+                kn, an = np.asarray(legs[s_][1], float), np.asarray(legs[s_][2], float)
+                top_ = an + (kn - an) * .5
+                q = seg(p, top_, an, .05 * LT, .046 * LT)
+                d = q if d is None else np.minimum(d, q)
+            return d
+        parts.append(Part(boots_fn, shoes, k=.01, spec=.45, rough=.4))
     parts.append(Part(shoes_fn, shoes, k=.01, spec=.5, rough=.35))
     # belt line between top and trousers (not on dresses)
     if bkind in ("pants", "jeans", "shorts") and full in (None, "outfit", "uniform", "overalls"):

@@ -110,6 +110,8 @@ NO_CHAR_POSES = {"running", "swimming", "flying", "sleeping", "lying", "jumping"
 HUG_VERBS = {"hugging", "hugs", "hug", "cuddling", "cuddles", "embracing", "embraces", "snuggling", "snuggles"}
 GIVE_VERBS = {"handing", "hands", "giving", "gives", "passing", "passes", "offering", "offers"}
 DANCE_VERBS = {"dancing", "dances", "dance", "waltzing", "waltzes"}
+ARGUE_VERBS = {"arguing", "argue", "argues", "fighting", "fight", "fights", "quarrelling", "quarreling", "bickering",
+               "squabbling", "squabble", "squabbles", "tussling"}
 
 
 def _interactions(scene, ents, toks, pos, crea, trace):
@@ -118,7 +120,8 @@ def _interactions(scene, ents, toks, pos, crea, trace):
     them in contact and the drawers pose arms / heads toward the partner. Animals that hug or dance stand up as
     characters (arms to hug with) unless their partner is a person (then they sit and get hugged); hugs are happy."""
     for i, t in enumerate(toks):
-        kind = "hug" if t in HUG_VERBS else "give" if t in GIVE_VERBS else "dance" if t in DANCE_VERBS else None
+        kind = "hug" if t in HUG_VERBS else "give" if t in GIVE_VERBS else "dance" if t in DANCE_VERBS else \
+            "argue" if t in ARGUE_VERBS else None
         if kind is None:
             continue
         prv = [k for k in crea if pos[k] is not None and pos[k] < i]
@@ -137,6 +140,14 @@ def _interactions(scene, ents, toks, pos, crea, trace):
             # "a cat and a dog dancing" (the and-group before the verb), "a cat dancing with a dog"
             grp = [k for k in prv if k != a and "and" in toks[pos[k]:pos[a]]]
             b = grp[-1] if grp else next((k for k in nxt if "with" in toks[i:pos[k]]), None)
+        prize = None
+        if kind == "argue" and i + 1 < len(toks) and toks[i + 1] in ("over", "about"):
+            # rule (night): "arguing over a fish" = the fish lies BETWEEN the two (it was "above" them: the two cats
+            # stood stacked behind it, one hidden)
+            pb = b if b is not None else (a if ents[a].get("count", 1) >= 2 else None)
+            prize = next((k for k, e in enumerate(ents) if k not in (a, pb) and pos[k] is not None and pos[k] > i), None)
+            if prize is not None:
+                scene["relations"] = [(x, r, y) for x, r, y in scene["relations"] if not (y == prize and r in ("above", "over"))]
         if b is None and ents[a].get("count", 1) >= 2:
             b = a
         if b is None or any((ents[k].get("attrs") or {}).get("inter") for k in (a, b)):
@@ -145,6 +156,10 @@ def _interactions(scene, ents, toks, pos, crea, trace):
             e = ents[k]
             at = e.setdefault("attrs", {})
             at["inter"] = {"kind": kind, "with": o, "lead": k == a}
+            if prize is not None:
+                at["inter"]["prize"] = prize
+            if kind == "argue" and not e.get("expression"):
+                e["expression"] = "angry"
             animal = e["concept"] != "person"
             if kind in ("hug", "dance") and animal and family_of(e["concept"]) in PAW_FAMILIES:
                 if ents[o]["concept"] != "person" or kind == "dance":
@@ -233,6 +248,9 @@ def _worn_item(e, toks, at):
         return {"item": "headphones", "style": None, "color": col}
     if c == "t shirt":
         return {"item": "_garment", "style": None, "color": col}
+    if c == "boot" and _night_on("outfit2"):
+        # rule (night): boots are worn on the feet (they used to stand beside the wearer as giant objects)
+        return {"item": "boots", "style": "rain" if "rain" in w or "wellington" in w else None, "color": col}
     return None
 
 
@@ -309,6 +327,8 @@ def apply(scene, trace):
     absorbed = []
     owner_of = {}
     for a, r, b in list(rels):
+        if r == "on" and a in crea and b not in crea and ents[b]["concept"] == "boot" and _night_on("outfit2"):
+            r = "wearing"   # "a man in rain boots" parses as 'on'
         if r not in ("wearing", "in_a") or a not in crea or b in crea:
             continue
         item = _worn_item(ents[b], toks, pos[b])
@@ -322,7 +342,7 @@ def apply(scene, trace):
         owner_of[b] = a
     # rule: a wearable the parser left unrelated ("a man in a top hat and a bow tie") belongs to the creature named
     # before it when a wearing word ("wearing", "in", "with", "dressed") stands between them
-    WEAR_C = {"hat", "crown", "helmet", "graduation cap", "sunglasses", "tie", "scarf", "backpack", "headphones"}
+    WEAR_C = {"hat", "crown", "helmet", "graduation cap", "sunglasses", "tie", "scarf", "backpack", "headphones", "boot"}
     related = {x for a_, r_, b_ in rels for x in (a_, b_)}
     for b_, e_ in enumerate(ents):
         if b_ in absorbed or b_ in related or b_ in crea or pos[b_] is None:
@@ -346,7 +366,8 @@ def apply(scene, trace):
                "sombrero": ("hat", "sombrero"), "fedora": ("hat", "fedora"), "bowler": ("hat", "bowler"), "toque": ("hat", "chef"),
                "tiara": ("hat", "tiara"), "monocle": ("glasses", "monocle"), "bandana": ("scarf", None), "scarves": ("scarf", None),
                "scarf": ("scarf", None), "bowtie": ("bowtie", None), "bowties": ("bowtie", None), "earmuffs": ("headphones", None),
-               "goggles": ("glasses", "clear"), "spectacles": ("glasses", "clear"), "eyeglasses": ("glasses", "clear")}
+               "goggles": ("glasses", "clear"), "spectacles": ("glasses", "clear"), "eyeglasses": ("glasses", "clear"),
+               "mittens": ("mittens", None), "mitten": ("mittens", None), "gloves": ("mittens", None)}
     from .understanding import COLORS
     for i, t in enumerate(toks):
         if t not in DROPPED:
@@ -373,7 +394,7 @@ def apply(scene, trace):
     # entity["worn_on"] = the wearer's index; the renderers make no separate object for it
     for b in set(absorbed):
         ents[b]["worn_on"] = owner_of.get(b)
-        if owner_of.get(b) is not None and not any(r_ in ("wearing", "in_a") and b_ == b for a_, r_, b_ in scene["relations"]):
+        if owner_of.get(b) is not None and not any(r_ in (("wearing",) if _night_on("outfit2") else ("wearing", "in_a")) and b_ == b for a_, r_, b_ in scene["relations"]):
             scene["relations"].append((owner_of[b], "wearing", b))
     # ---- clothes (parser outfits) and roles -> items; anthro triggers
     for k, e in enumerate(ents):
@@ -790,6 +811,20 @@ def _stage_pairs(scene, insts, W, H, trace):
             left.dance, right.dance = (right, -1), (left, 1)
             left.facing, right.facing = "right", "left"
             trace.append("characters: %s and %s dance together" % (left.concept, right.concept))
+        elif kind == "argue":
+            # rule (night): a quarrel = face to face, leaning in, the thing they fight over on the ground between them
+            sep = .5 * (a.h + b.h)
+            left.x, right.x = cx - sep / 2, cx + sep / 2
+            left.facing, right.facing = "right", "left"
+            pz = (a.attrs or {}).get("inter", {}).get("prize")
+            for o in insts:
+                if pz is not None and o.ent == pz and hasattr(o, "x") and o.bound is None:
+                    k_ = min(1.0, min(a.h, b.h) * .45 / max(o.h, 1e-6))
+                    o.h *= k_
+                    o.w *= k_
+                    o.x, o.y, o.d = cx, ga + 1, d * .99
+                    break
+            trace.append("characters: %s and %s quarrel face to face" % (left.concept, right.concept))
         elif kind == "give":
             sep = .3 * (a.h + b.h) if (a.concept == "person" and b.concept == "person") else .36 * (a.h + b.h)
             left.x, right.x = cx - sep / 2, cx + sep / 2

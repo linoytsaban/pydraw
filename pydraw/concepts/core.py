@@ -111,6 +111,21 @@ def _night_on(name):
     return ev.get(name, "1") != "0"
 
 
+def zzz(F, u, v, night=False, k=1.0):
+    """rule (night, sleep2): sleep reads from a trail of z's rising from the head, small to big (a comic convention)"""
+    c = (70, 60, 120) if not night else (225, 225, 245)
+    for i, (du, dv, r) in enumerate(((0, 0, .035), (-.06, .08, .05), (-.14, .19, .068))):
+        r *= k
+        a, b = F.P(u + du * k - r, v + dv * k + r)
+        c2, d2 = F.P(u + du * k + r, v + dv * k + r)
+        e, g = F.P(u + du * k - r, v + dv * k - r)
+        h2, i2 = F.P(u + du * k + r, v + dv * k - r)
+        w = max(.5, r * F.s * .28)
+        F.cv.capsule(a, b, c2, d2, w, c)
+        F.cv.capsule(c2, d2, e, g, w, c)
+        F.cv.capsule(e, g, h2, i2, w, c)
+
+
 def quad(cv, ctx, inst, P):
     """Side-view dog/cat: one soft body blob (haunch, barrel, chest, neck, head, snout) on two-segment legs."""
     cat = P.get("cat", False)
@@ -129,6 +144,11 @@ def quad(cv, ctx, inst, P):
     hu = bl + (.12 if not cat else .1) + (.02 if P.get("puppy") else 0)
     hv = vb + bt + (.17 if not cat else .13) + (-.02 if P.get("puppy") else 0)
     tu, tv = -bl - bt * .75, vb + bt * .45     # tail root
+    asleep = inst.pose == "sleeping" and _night_on("sleep2")
+    if asleep:
+        # rule (night, sleep2): a sleeping dog / cat rests its head low and forward on its paws (it used to lie with
+        # its head up, eyes open - "awake")
+        hu, hv = bl + hr * .9 + .05, vb + bt * .15
     eh = P.get("ear_h", .2 if cat else .1)
     # rule: auto-fit: the skeleton is measured and scaled so ears, tail and nose stay inside the box
     top = max(hv + hr + (eh if P["ears"] in ("up", "cat") else .02), tv + (.42 if cat else .3))
@@ -240,6 +260,8 @@ def quad(cv, ctx, inst, P):
         F.ell(tu + .02, tv + .02, .04, .035, base, pattern=pattern)
     elif tail == "stub_up":
         F.taper([(tu + .02, tv), (tu - .01, tv + .1), (tu - .02, tv + .15)], .035, .025, base, pattern)
+    elif tail == "cat" and asleep:
+        F.taper([(tu + .02, tv - .02), (tu - .12, tv - .07), (tu - .24, tv - .08), (tu - .31, tv - .03)], .032, .026, base, pattern)
     elif tail == "cat" and run:
         F.taper([(tu + .02, tv - .02), (tu - .1, tv + .04), (tu - .2, tv + .1), (tu - .29, tv + .17)], .032, .026, base, pattern)
     elif tail == "cat":
@@ -329,7 +351,18 @@ def quad(cv, ctx, inst, P):
     # --- face
     eye = P.get("eye", (60, 36, 20))
     ex, ey = hu + hr * .4, hv + hr * .22
-    if cat:
+    if asleep:
+        # closed eye = a little downward arc, and a "z z Z" drifting up from the head
+        er = .03 if P.get("puppy") else .024
+        F.cap(ex - er * 1.2, ey + er * .2, ex, ey - er * .35, max(.006, er * .3), EYE, lit=False)
+        F.cap(ex, ey - er * .35, ex + er * 1.1, ey + er * .1, max(.006, er * .3), EYE, lit=False)
+        if cat:
+            F.dot(hu + hr * .98, hv - hr * .22, .014, PINK if inst.color != "pink" else (150, 60, 80))
+        else:
+            nx, ny = (hu + sn + snr * .55, hv - hr * .32) if sn > .05 else (hu + hr * 1.02 + snr * .2, hv - hr * .3)
+            F.dot(nx, ny, max(snr * .55, .02), NOSE)
+        zzz(F, hu - hr * .2, hv + hr * 1.3, night=ctx.time == "night")
+    elif cat:
         er = .028 if P.get("puppy") else .022
         glow = ctx.time == "night"
         ec = (215, 255, 120) if glow else (eye if inst.color != "black" else (232, 200, 50))
