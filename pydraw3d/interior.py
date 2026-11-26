@@ -23,7 +23,7 @@ ROOM_FURNITURE = {
     "supermarket": [("shelf", 1.8, .2), ("shelf", 1.8, .2)],
     "garage": [("shelf", 1.8, .2), ("toolbox", .6, .3)],
 }
-SKIP_WORDS = {"bookshelf": {"bookshelf", "bookcase", "shelf", "book", "books"},
+SKIP_WORDS = {"bookshelf": {"bookshelf", "bookcase", "shelf"},
               "floor lamp": {"lamp", "floor lamp", "light", "lantern", "candle"},
               "potted plant": {"potted plant", "plant", "flower", "flowers", "vase", "tree", "cactus", "houseplant"}}
 
@@ -79,9 +79,11 @@ class Interior:
             sc = h * upm
             half = .5 * sc * asp / z
             ok = None
-            for tries in range(16):
+            for tries in range(24):
                 side = 1 if (tries + len(placed)) % 2 == 0 else -1
-                uc = side * rng.uniform(.18, .5)
+                # night wave rule: later tries may stand at the frame edges (half cut off, framing the room), so a big
+                # central subject no longer leaves a library without bookshelves
+                uc = side * (rng.uniform(.18, .5) if tries < 12 else rng.uniform(.45, .85))
                 lo, hi = uc - half, uc + half
                 if any(not (hi < a - .03 or lo > b + .03) for a, b in self.usub + placed):
                     continue
@@ -147,7 +149,7 @@ class Interior:
                     c[rr > .94] = lin((230, 225, 210))
                 else:
                     # round braided jute
-                    c = lin((180, 150, 100)) * (.8 + .25 * (np.sin(rr * 60) > 0))[:, None]
+                    c = lin((180, 150, 100)) * (.9 + .1 * (np.sin(rr * 60) > 0))[:, None]   # (night: softer braid, read as rings)
                 a_[inside] = c * wool
         wm = wallm & ~win & ~frame
         if self.kind == "throne room" and wm.any():
@@ -159,6 +161,14 @@ class Interior:
             mort = (np.abs(yy / .32 - np.round(yy / .32)) < .05) | (np.abs(u - np.round(u)) < .03)
             blk = (.78 + .22 * vnoise(np.floor(u) * 3.1, row * 2.7, self.seed + 9))[:, None]
             a_[wm] = np.where(mort[:, None], lin((150, 145, 135)), lin((122, 118, 112)) * blk)
+        elif self.kind in ("garage", "supermarket") and wm.any():
+            # a garage: bare grey concrete with stains; a supermarket: white wall tiles
+            xx, yy = q[wm, 0] / m, q[wm, 1] / m
+            if self.kind == "garage":
+                a_[wm] = lin((150, 150, 146)) * (.82 + .22 * fbm2(xx * 1.5, yy * 1.5, 4, self.seed + 3))[:, None]
+            else:
+                tile = (np.abs(xx / .3 - np.round(xx / .3)) < .03) | (np.abs(yy / .3 - np.round(yy / .3)) < .03)
+                a_[wm] = np.where(tile[:, None], lin((200, 200, 200)), lin((238, 240, 240)))
         elif self.kind == "library" and wm.any():
             # a library's walls are dark wood panelling
             xx, yy = q[wm, 0] / m, q[wm, 1] / m
@@ -177,8 +187,8 @@ class Interior:
             st = (np.sin(xx * 2 * math.pi / .18) > .3) * .06
             dm = .04 * (np.sin(xx * 25) * np.sin(q[wm, 1] / m * 25) > .4)
             a_[wm] = a_[wm] * (1 - st - dm)[:, None] + lin((240, 235, 220)) * (st + dm)[:, None]
-        # paintings
-        for px, py, pw, ph, style, hh in self.pictures:
+        # paintings (not in a garage / supermarket)
+        for px, py, pw, ph, style, hh in (self.pictures if self.kind not in ("garage", "supermarket") else ()):
             lx, ly = (q[:, 0] - px) / (pw * .5), (q[:, 1] - py) / (ph * .5)
             inside = wallm & (np.abs(lx) < 1) & (np.abs(ly) < 1)
             if not inside.any():
@@ -207,6 +217,11 @@ class Interior:
             c[fr] = lin((60, 40, 28)) if hh < .6 else lin((190, 150, 70))
             a_[inside] = c
         # window: a view instead of a white rectangle, plus curtains on both sides
+        if win.any() and self.kind == "garage":
+            # a garage's opening is a roll-up door: horizontal metal slats
+            wy = q[win, 1] / m
+            a_[win] = lin((185, 188, 190)) * (.8 + .2 * (np.sin(wy * 2 * math.pi / .12) > 0))[:, None]
+            return a_
         if win.any():
             wx = (q[win, 0] - self.win_x) / (.55 * m)
             wy = (q[win, 1] / m - .9) / 1.1     # 0 bottom .. 1 top of the window

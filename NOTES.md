@@ -486,3 +486,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 6c) critic2: plot3d below ~100 px returned an all-black frame: natural.spectral_sharpen's low band
   (2/n .. .02 c/px) is empty for n < 100 -> mean of nothing = NaN. The band now reaches 4/n and an empty band skips
   the sharpening. Renders >= 200 px unchanged (same band).
+## night wave (render3d) round 6d: rooms dressed (critic2 review of bf5e9ff)
+- garage: grey concrete walls, a roll-up door instead of the window + curtains, no paintings; supermarket: white
+  wall tiles, no paintings. Furniture may stand at the frame edges when a big subject fills the middle (a library
+  with a sleeping cat had no bookshelf); the bookshelf is only skipped when a shelf / bookcase is in the prompt
+  (was: any "book"). Round jute rug braid softer (it read as the ring artefact).
+- hand models: fireplace / hearth (brick body, arched opening, mantel, logs, emissive fire - it lights the room at
+  night; was a little lit house), throne (gilded high back, red cushion, dais; ready - the parser currently turns
+  "sitting on a throne in a great hall" into place=throne room + a "great hall" building entity, language).
+- sheet: out/night/render3d/rooms2_ab_sheet.png
