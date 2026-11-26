@@ -350,6 +350,63 @@ def firelight(A, I, cv, scene, trace):
     return glow
 
 
+def candle_room(A, I, cv, ctx, scene, trace):
+    """rule (night pixel2, candlelit): "by candlelight" with no named light: a small candle stands on the floor beside
+    the subject (toward the picture's centre) and is the room's only light - the picture falls off from the flame
+    in three flat warm rings into a dark room (critic P13)"""
+    insts = getattr(cv, "id_inst", None) or {}
+    H, W = I.shape
+    u = H / 128.0
+    best = None
+    for k in insts:
+        bb = _bbox(I == k)
+        if bb is None:
+            continue
+        area = (bb[1] - bb[0] + 1) * (bb[3] - bb[2] + 1)
+        if best is None or area > best[0]:
+            best = (area, bb, (getattr(cv, "id_concept", None) or {}).get(k, ""))
+    if best is None:
+        cx, gy, top = W / 2, H * .85, H * .6
+    else:
+        y_a, y_b, x_a, x_b = best[1]
+        side = 1 if (x_a + x_b) / 2 < W / 2 else -1
+        cx = (x_b + 3 * u) if side > 0 else (x_a - 3 * u)
+        cx = min(W - 4 * u, max(4 * u, cx))
+        gy, top = min(H - 2 * u, y_b), y_a
+        if any(w in str(best[2]) for w in ("table", "desk")):   # a candlelit dinner: the candle stands on the table
+            cx, gy, top = x_a + (x_b - x_a) * .88, y_a + .5 * u, y_a - (y_b - y_a) * .8
+    # the candle: brass dish, cream stick, two-tone flame
+    def box(x0, y0_, x1, y1, c):
+        x0, x1, y0_, y1 = int(round(x0)), int(round(x1)), int(round(y0_)), int(round(y1))
+        for y in range(max(0, y0_), min(H, y1)):
+            for x in range(max(0, x0), min(W, x1)):
+                if I[y, x] == 0:
+                    A[y, x] = c
+                    st.append((x, y, c, 0))   # re-stamped after the palette snap (it ate the thin stick and flame)
+    st = getattr(cv, "text_stamps", None)
+    if st is None:
+        st = cv.text_stamps = []
+    sh = max(6 * u, (gy - top) * .2)
+    box(cx - 3 * u, gy - 1.2 * u, cx + 3 * u, gy + .3 * u, (170, 126, 56))
+    box(cx - 2.2 * u, gy - 1.6 * u, cx + 2.2 * u, gy - 1.2 * u, (214, 170, 84))
+    box(cx - 1.1 * u, gy - 1.6 * u - sh, cx + 1.1 * u, gy - 1.6 * u, (244, 236, 214))
+    box(cx + .4 * u, gy - 1.6 * u - sh, cx + 1.1 * u, gy - 1.6 * u, (214, 200, 176))
+    fy = gy - 1.6 * u - sh
+    box(cx - .9 * u, fy - 3.4 * u, cx + .9 * u, fy - .2 * u, (255, 160, 50))
+    box(cx - .45 * u, fy - 2.4 * u, cx + .45 * u, fy - .5 * u, (255, 246, 200))
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    R = H * .62
+    d = np.hypot((xx - cx) / R, (yy - fy) / (R * .9))
+    L = np.select([d < .3, d < .6, d < .9], [1.05, .92, .8], .68)
+    warm = np.select([d < .3, d < .6, d < .9], [.3, .22, .15], .1)
+    warm = np.where(I > 0, warm * .45, warm)   # things keep their own colour (a blue robe went grey)
+    flame = (np.abs(xx - cx) < 1.2 * u) & (yy > fy - 3 * u) & (yy < fy)
+    L[flame] = 1.0
+    warm[flame] = 0
+    A[:] = A * L[..., None] * (1 - warm[..., None]) + np.array([255, 170, 80.]) * warm[..., None]
+    trace.append("atmos: candlelit room - a candle by the subject, light falls off in rings")
+
+
 MOONS = {"full moon", "crescent moon", "moon", "half moon", "harvest moon", "blood moon"}
 
 
@@ -679,6 +736,168 @@ def snow_cover(A, I, cv, ctx, scene, trace):
     trace.append("atmos: snow-covered ground%s, %d roof columns capped" % (" with wheel tracks" if scene["place"] in PAVED else "", n))
 
 
+GLOW_WORDS = {"glowing", "glow", "glows", "luminous", "bioluminescent", "radiant", "shining", "glittering", "incandescent",
+              "phosphorescent", "neon", "lit", "lighted", "illuminated", "fluorescent", "gleaming"}
+
+
+def _glow_targets(scene):
+    """words named right after a glow adjective ("glowing crystals", "a luminous jellyfish")"""
+    w = re.findall(r"[a-z]+", (scene.get("text") or "").lower())
+    out = set()
+    for i, t in enumerate(w):
+        if t in GLOW_WORDS:
+            for n in w[i + 1:i + 4]:
+                if n in ("a", "an", "the", "and", "with", "of", "in", "on"):
+                    break
+                out.add(n)
+                out.add(n[:-1] if n.endswith("s") else n)
+                out.add(n[:-2] if n.endswith("es") else n)
+    return out
+
+
+def glowing(A, I, cv, ctx, scene, trace, indoor):
+    """rule (night pixel2, glowing): a thing named "glowing / luminous / bioluminescent ..." is a light source: its own
+    colours lift toward a bright saturated version of its average colour, and it throws two flat rings of that colour
+    on the ground, walls and nearby things - strongest where it is dark (night, caves, under water, rooms at night)"""
+    tg = _glow_targets(scene)
+    if not tg:
+        return
+    insts = getattr(cv, "id_inst", None) or {}
+    H, W = I.shape
+    u = H / 128.0
+    dark = scene["time"] == "night" or scene["place"] in ("cave", "underwater", "space")
+    gain = 1.0 if dark else (.6 if indoor else .4)
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    n = 0
+    hit = [k for k, it in insts.items() if ({str(getattr(it, "concept", "")), str(getattr(it, "word", "") or "")}
+                                            | {str(getattr(it, "concept", "")).split()[-1] if getattr(it, "concept", "") else ""}) & tg]
+    if hit and scene["place"] == "cave":
+        A[I == 0] *= .55   # a cave lit by glowing things is dim everywhere else
+    for k, it in insts.items():
+        names = {str(getattr(it, "concept", "")), str(getattr(it, "word", "") or "")}
+        names |= {x.split()[-1] for x in names if x}
+        if not names & tg:
+            continue
+        m = I == k
+        bb = _bbox(m)
+        if bb is None:
+            continue
+        c = A[m].mean(0)
+        c = c - c.min() * .5
+        c = np.clip(c * (250.0 / max(1.0, c.max())), 0, 255)   # bright, saturated version of its colour
+        A[m] = A[m] * .5 + c * .5
+        core = m & (A.sum(-1) > np.percentile(A[m].sum(-1), 70))
+        A[core] = A[core] * .5 + np.array([255, 255, 245.]) * .5
+        cy, cx = (bb[0] + bb[1]) / 2, (bb[2] + bb[3]) / 2
+        h = bb[1] - bb[0] + 1
+        R = min(H * .3, max(10 * u, 1.3 * h))   # a tight halo (2x height read as a spotlight disc)
+        d = np.hypot((xx - cx) / R, (yy - cy) / R)
+        g = np.where(d < .6, .42, np.where(d < 1.0, .2, 0.0)) * gain
+        g[m] = 0
+        A[:] = A * (1 - g[..., None]) + c * g[..., None]
+        n += 1
+    if n:
+        trace.append("atmos: %d glowing things light their surroundings" % n)
+
+
+ROUGH = {"storm", "stormy", "tempest", "rough", "choppy", "gale", "hurricane", "typhoon", "squall", "thunderstorm",
+         "waves", "wave", "surf", "crashing"}
+
+
+def rough_sea(scene):
+    """a storm or rough water named over open water"""
+    return scene["place"] in ("water", "sea", "ocean", "beach") and (bool(toks(scene) & ROUGH) or stormy(scene))
+
+
+def storm_sea(A, I, cv, ctx, scene, trace, wr, rng):
+    """rule (night pixel2, stormsea): a storm at sea is heavy swell, not a mirror: rows of waves in perspective (small
+    and dense at the horizon, big near the viewer) in four flat tones - trough, face, lit crest, broken white foam
+    caps - and a ring of foam where a hull or body meets the water"""
+    from .shading import fbm
+    H, W = I.shape
+    ya, yb = int(wr[0]), int(min(H, wr[1]))
+    night = scene["time"] == "night"
+    if night:
+        tones = [(18, 28, 44), (30, 44, 64), (52, 70, 92), (150, 166, 186)]
+    elif scene["time"] == "sunset":
+        tones = [(44, 40, 64), (70, 62, 88), (110, 96, 120), (232, 214, 210)]
+    else:
+        tones = [(34, 56, 70), (52, 82, 96), (86, 118, 128), (226, 234, 236)]
+    tones = [np.array(c, float) for c in tones]
+    for y in range(ya, yb):
+        t = (y - ctx.y0) / max(1.0, H - ctx.y0)
+        z = 1.0 / (t + .04)
+        for x in range(W):
+            if I[y, x] != 0:
+                continue
+            X = (x - W / 2) / W * z
+            # long swells crossing at a slight angle + a broken chop on top
+            ph = math.sin(z * 9.0 + X * 2.0 + 1.4 * math.sin(X * 1.7 + z * .8)) + .35 * (fbm(X * 3.5, z * 3.0, 21) - .5) * 2
+            if ph > .98:
+                c = tones[3] if fbm(X * 6, z * 3, 23) > .4 else tones[2]
+            elif ph > .7:
+                c = tones[2]
+            elif ph > -.2:
+                c = tones[1]
+            else:
+                c = tones[0]
+            A[y, x] = c
+    # foam where things sit in the water
+    insts = getattr(cv, "id_inst", None) or {}
+    n = 0
+    u = H / 128.0
+    for k in insts:
+        m = I == k
+        cols = np.where(m.any(0))[0]
+        if not len(cols):
+            continue
+        for x in cols:
+            yb_ = np.where(m[:, x])[0].max()
+            if not (ya <= yb_ < yb):
+                continue
+            for dy in range(1, int(1.5 * u) + 2):
+                yy = yb_ + dy
+                if yy < H and I[yy, x] == 0 and (x + dy) % 4:
+                    A[yy, x] = tones[3]
+                    n += 1
+    trace.append("atmos: storm sea - perspective swell in 4 tones, %d foam px at the hulls" % n)
+
+
+def thaw_patches(A, I, cv, ctx, scene, trace):
+    """rule (night pixel2, thaw): in a thaw the snow ground opens into flat patches of new grass (and a few bare
+    earth spots), shaped by a coarse noise field squashed by perspective; a 1 px wet grey-blue rim on the snow side"""
+    from .shading import fbm
+    H, W = I.shape
+    y0 = ctx.y0
+    grass = np.array((118, 158, 84.))
+    grass2 = np.array((96, 136, 70.))
+    earth = np.array((128, 104, 80.))
+    rim = np.array((176, 188, 206.))
+    yy0 = int(y0) + 2
+    if yy0 >= H:
+        return
+    M = np.zeros((H, W))
+    for y in range(yy0, H):
+        t = (y - y0) / max(1.0, H - y0)
+        z = 1.0 / (t + .06)   # ground-plane depth: patches are round on the ground, squashed by perspective
+        for x in range(W):
+            M[y, x] = fbm((x - W / 2) / W * z * 3.2 + 11, z * 1.1, 5)
+    open_ = (M > .58) & (I == 0)
+    open_[:yy0] = False
+    edge = np.zeros_like(open_)
+    edge[1:] |= open_[:-1] & ~open_[1:]
+    edge[:-1] |= open_[1:] & ~open_[:-1]
+    edge[:, 1:] |= open_[:, :-1] & ~open_[:, 1:]
+    edge[:, :-1] |= open_[:, 1:] & ~open_[:, :-1]
+    edge &= (I == 0) & ~open_
+    edge[:yy0] = False
+    A[edge] = A[edge] * .3 + rim * .7
+    hi = M > .66
+    A[open_ & ~hi] = grass
+    A[open_ & hi] = np.where(((np.arange(W)[None, :] // 3 + np.arange(H)[:, None]) % 7 == 0)[..., None], earth, grass2)[open_ & hi]
+    trace.append("atmos: thaw - grass patches open in the snow")
+
+
 PAVED = {"street", "alley", "rooftop", "station", "airport", "stadium", "court"}
 
 
@@ -833,16 +1052,23 @@ def pre(cv, ctx, scene, rng, trace):
     if night and not indoor and on("moonlit") and scene["place"] not in ("space", "moon", "underwater"):
         cv.moonlit_skip = list(st["hits"])   # applied after the cel bands (pixelart.finish -> moonlit_late): before them
         # the cooled low-contrast noise of a roof split into camouflage blotches
-    if night and on("firelight"):
+    if (night or (dusk and on("duskfire"))) and on("firelight"):   # (duskfire: lanterns are lit at dusk too)
         cv.fire_glow = firelight(A, I, cv, scene, trace)
         if cv.fire_glow is not None and getattr(cv, "moonlit_skip", None) is None:
             g = cv.fire_glow
             ob = (I > 0) & (g > 0)
             A[ob] = A[ob] * (1 - g[ob][:, None]) + np.array([255, 168, 84.]) * g[ob][:, None]
+    if night and indoor and scene.get("_candle") and on("candlelit"):
+        candle_room(A, I, cv, ctx, scene, trace)
+    if on("glowing"):
+        glowing(A, I, cv, ctx, scene, trace, indoor)
     if night and on("moonkeep"):
         moon_keep(A, I, cv, ctx, scene, trace)
     wr = getattr(ctx, "water_rows", None)
     water = None
+    if wr and not indoor and on("stormsea") and rough_sea(scene):
+        storm_sea(A, I, cv, ctx, scene, trace, wr, rng)
+        wr = None   # a rough sea mirrors nothing and has no glitter path
     if wr and on("reflect"):
         water = reflections(A, I, cv, ctx, scene, trace, wr)
     if wr and on("glitter"):
@@ -860,6 +1086,9 @@ def pre(cv, ctx, scene, rng, trace):
         spring_petals(A, I, cv, ctx, scene, trace, rng)
     if not indoor and _dawn(scene) and scene.get("weather") is None and scene["place"] not in ("space", "underwater", "sky", "water", "beach"):
         dawn_mist(A, I, cv, ctx, scene, trace, rng)
+    from .scenes import _thaw
+    if not indoor and on("thaw") and scene["place"] == "snow" and _thaw(scene):
+        thaw_patches(A, I, cv, ctx, scene, trace)
     if not indoor and on("cast") and scene["place"] not in ("space", "underwater", "sky"):
         cast_shadows(A, I, cv, ctx, scene, trace, water)
     if not indoor and on("snowcap") and snowy(scene):
@@ -886,7 +1115,54 @@ def post(cv, ctx, scene, rng, trace, st, kinds):
         wind(A, I, cv, ctx, scene, trace, rng)
     if "fog" in kinds:
         fog2(A, I, cv, ctx, scene, trace, rng)
+        from .scenes import INDOOR
+        if on("mistfg") and scene.get("weather_src") != "mood" and scene["place"] not in INDOOR | PAVED | {"space", "underwater", "sky", "water", "city", "street"}:
+            fog_fringe(A, I, cv, ctx, scene, trace, rng)
     cv.px = A.tolist()
+
+
+def fog_fringe(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, mistfg): a misty / foggy view gets a dark foreground fringe of grass blades along the
+    bottom edge - the darkest values in the picture sit nearest the eye, so the fog reads as distance instead of a
+    pale wash over everything (misty dawns were one pastel tone top to bottom)"""
+    H, W = I.shape
+    y0 = ctx.y0
+    if H - y0 < H * .2:
+        return
+    wr = getattr(ctx, "water_rows", None) or ()
+    if any(r >= H - 3 for r in wr) and scene["place"] in ("water", "sea", "ocean", "lake"):
+        return
+    u = H / 128.0
+    base = A[H - 2][I[H - 2] == 0]
+    if not len(base):
+        return
+    g = base.mean(0)
+    night = scene["time"] == "night"
+    dark = g * (.38 if not night else .55) + np.array([10, 14, 24.]) * (.4 if not night else .2)
+    mid = g * .6 + np.array([8, 12, 18.]) * .3
+    hmax = max((H - y0) * .3, H * .09)
+    x = 0
+    tips = np.zeros(W)
+    while x < W:
+        # clumps of blades: a low base mound with a few tall leaning blades
+        cw = rng.randint(int(4 * u), int(12 * u) + 1)
+        hh = rng.uniform(.4, 1.0) * hmax
+        for i in range(cw):
+            xx = x + i
+            if xx >= W:
+                break
+            t = abs(i - cw / 2) / (cw / 2 + 1e-6)
+            tips[xx] = max(tips[xx], (1 - t * t) * hh * (rng.uniform(.5, 1.0) if i % 2 else rng.uniform(.2, .6)))
+        x += cw + rng.randint(0, int(3 * u) + 1)
+    base_h = 1.6 * u
+    for xx in range(W):
+        top = H - max(base_h, tips[xx])
+        y1 = H - base_h - .35 * (tips[xx] - base_h) if tips[xx] > base_h else H
+        for y in range(max(0, int(top)), H):
+            if I[y, xx] != 0:
+                continue
+            A[y, xx] = mid if (y < y1 and (xx + y) % 3 == 0) else dark
+    trace.append("atmos: dark foreground grass fringe in the mist")
 
 
 def sky_dither(A, I, y0, trace):

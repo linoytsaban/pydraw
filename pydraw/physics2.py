@@ -314,8 +314,9 @@ def draw_bolt(cv, ctx, scene, rng, W, y0, u):
     for i, p in enumerate(parent):
         if p >= 0 and i in ms and not day:
             cv.capsule(P[p][0], P[p][1], P[i][0], P[i][1], 2.2 * u, (170, 180, 255), alpha=.35)
+    br = day and _aon("bolt3")
     for i, p in enumerate(parent):
-        if p >= 0:
+        if p >= 0 and not br:   # (bolt3: by day the whole bolt is stamped after the finish, below)
             cv.capsule(P[p][0], P[p][1], P[i][0], P[i][1], (.7 if i in ms else .3) * u, ((235, 242, 255) if day else (255, 255, 235)) if i in ms else (215, 220, 255))
     if day:
         # the pixel palette had no near-white for a few bolt pixels on a grey storm sky (it came out yellow-green):
@@ -323,14 +324,17 @@ def draw_bolt(cv, ctx, scene, rng, W, y0, u):
         st = getattr(cv, "text_stamps", None)
         if st is None:
             st = cv.text_stamps = []
+        # rule (night pixel2, bolt3): the thin side branches snapped to pale yellow too - stamp them a cooler, dimmer
+        # blue-white so the bolt stays one electric colour (main channel brightest)
         for i, p in enumerate(parent):
-            if p >= 0 and i in ms:
+            if p >= 0 and (i in ms or br):
                 (ax, ay), (bx, by) = P[p], P[i]
                 n = int(max(abs(bx - ax), abs(by - ay))) + 1
                 for k in range(n + 1):
                     x, y = int(ax + (bx - ax) * k / n), int(ay + (by - ay) * k / n)
-                    if 0 <= x < cv.w and 0 <= y < cv.h and not cv.ids[y][x]:
-                        st.append((x, y, (240, 246, 255), 0))
+                    for xx in ((x, x + 1) if br and i in ms else (x,)):   # the main channel 2 px wide
+                        if 0 <= xx < cv.w and 0 <= y < cv.h and not cv.ids[y][xx]:
+                            st.append((xx, y, (240, 246, 255) if i in ms else (196, 206, 238), 0))
 
 
 def ground_fx(cv, ctx, scene, trace):

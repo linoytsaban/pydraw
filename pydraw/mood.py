@@ -500,6 +500,31 @@ def _night_hint(scene, text, trace):
     trace.append("mood: a moon / stars in the prompt -> night")
 
 
+CANDLE_WORDS = {"candlelight", "candlelit", "lamplight", "lamplit"}
+
+
+def _candle_hint(scene, text, trace):
+    """rule (night pixel2, candlelit): "by candlelight / candlelit / lamplight" is a dark interior lit by a warm flame:
+    night unless the prompt names its time, a room when it names no place, and a candle on hand if no light source
+    is named (critic P13: "a wizard reading a giant spellbook by candlelight" was a bright street at noon)"""
+    from .pixelcraft import on
+    if not on("candlelit") or not on("atmos"):
+        return
+    low = text.lower()
+    toks = set(re.findall(r"[a-z]+", low))
+    if not (toks & CANDLE_WORDS or "candle light" in low or "lamp light" in low):
+        return
+    from .understanding import SETTINGS
+    if not any(SETTINGS.get(t, (None,))[0] == "time" for t in toks - {"candlelight", "candlelit"}):
+        scene["time"] = "night"
+    if not scene.get("place"):
+        scene["place"] = "room"
+    if not any(e.get("concept") in ("candle", "lantern", "lamp", "torch", "campfire", "fireplace", "oil lamp")
+               for e in scene.get("entities") or ()):
+        scene["_candle"] = True   # pixel: atmos.candle_room draws a small candle by the subject and its light
+    trace.append("mood: candlelight -> lamp-lit interior at night")
+
+
 def _sky_show(scene, text):
     """rule (night pixel round 3, skyshow=0 off): a prompt that names something to see in the sky (northern lights,
     stars, a rainbow, fireworks) never gets a mood's fog / rain / snow vote that would hide it"""
@@ -541,6 +566,7 @@ def apply(scene, text, trace, renderer="pixel"):
     and store the grade recipe in scene['mood'] for the renderers' finishing passes. Returns the recipe or None."""
     import os
     _night_hint(scene, text, trace)
+    _candle_hint(scene, text, trace)
     _fog_hint(scene, text, trace, renderer)
     _season_hint(scene, text, trace)
     if renderer == "pixel" and (scene.get("vary") or {}).get("mood", "neutral") in ("warm", "neutral"):
@@ -746,12 +772,18 @@ def grade_px(cv, scene, skip=(), y0=None):
         if scene.get("time") == "night" and _on("nightvig"):
             k *= .45   # rule (night pixel round 3): night is already dark at the edges; a full vignette crushed the
             # frame to black with a hard stepped rectangle in the middle
+        # rule (night pixel2, vigroom): in a room the rings fall on a flat painted wall and read as a big bright dome
+        # over the window ("a cozy kitchen in the morning"): pixel rooms get no vignette (the light is in the room)
+        from .scenes import INDOOR as _IN
+        if scene.get("place") in _IN and _on("vigroom"):
+            k = 0.0
+        e0, e1, e2 = .38, .6, .8
         for y in range(H):
             row = cv.px[y]
             for x in range(W):
                 d = ((x - W / 2) ** 2 + (y - H / 2) ** 2) / ((W / 2) ** 2 * 2)
-                step = 0 if d < .38 else 1 if d < .6 else 2 if d < .8 else 3
-                if step:
+                step = 0 if d < e0 else 1 if d < e1 else 2 if d < e2 else 3
+                if step and k:
                     f = 1 - k * step / 3
                     p = row[x]
                     p[0] *= f; p[1] *= f; p[2] *= f

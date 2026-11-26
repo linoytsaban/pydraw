@@ -67,8 +67,18 @@ def _sunny(scene):
     if v is None:
         from .atmos import on, toks
         v = scene["_sunny"] = bool(on("sunnysnow") and scene.get("time") != "night" and not scene.get("weather")
-                                   and toks(scene) & {"sunny", "clear", "sunshine", "sunlit", "bluebird", "cloudless"})
+                                   and bool(toks(scene) & {"sunny", "clear", "sunshine", "sunlit", "bluebird", "cloudless"}
+                                            or (on("thaw") and _thaw(scene))))
     return v
+
+
+def _thaw(scene):
+    """rule (night pixel2, thaw): a melting / thawing snow scene, or snow under a spring / summer sun, is a thaw:
+    sunny, no snowfall, grass showing through the snow (critic P12 "a snowman melting in the spring sun")"""
+    from .atmos import toks
+    t = toks(scene)
+    return bool(t & {"melting", "melts", "melt", "thaw", "thawing", "melted"}) or (
+        scene.get("season") in ("spring", "summer") and bool(t & {"sun", "sunny", "sunshine", "warm"}))
 
 
 def _dawn(scene):
@@ -840,9 +850,13 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
 
     # rule: walls are nearly flat with a faint paint texture (gradients band badly in pixel art), a touch brighter
     # near the window by day (or round a warm lamp pool at night) so the back plane has a light source
+    _wflat = _wall_steps(cv)
+
     def wallc(x, y):
         glow = (.06 - .1 * abs(x - wcx) / W) if not night else (.14 - .25 * abs(x - lampx) / W)
         v = .94 + .04 * (y / y0) + max(-.03, glow) + .03 * _wt(cv) * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 13) - .5)
+        if _wflat:
+            v = _wflat(y, y0)
         if kind == "bedroom" and (x % stripe) < W * .02:   # wallpaper stripes
             v *= .94
         return scale(wall, k * v)
@@ -955,8 +969,12 @@ def table(cv, ctx, scene, rng, trace):
         return 1 + (.09 * (1 - abs(dx) * 2) ** .5 if abs(dx) < .5 else 0)
 
     # rule: the wall is flat paint lit a little from the window side, and darkens just above the table (contact shade)
+    _wflat = _wall_steps(cv)
+
     def wallc(x, y):
         v = .93 + .05 * (y / y0) + .05 - .1 * abs(x - lsx) / W + .03 * _wt(cv) * (fbm(x * .05 * 128 / W, y * .05 * 128 / W, 13) - .5)
+        if _wflat:
+            v = _wflat(y, y0) + .01
         v -= .08 * max(0, 1 - (y0 - y) / (H * .05))
         return scale(wall, k * v)
     cv.rows(0, y0, wallc)
@@ -1271,6 +1289,17 @@ def _wt(cv):
         if on("flatwall"):
             return 0.0
     return 1.0
+
+
+def _wall_steps(cv):
+    """rule (night pixel2 round 1, wallsteps): in pixel art the wall's light falls in flat horizontal steps (a darker
+    ceiling band, then plain paint). The smooth window glow (x) plus height gradient (y) had diagonal iso-lines that
+    the palette snapped into big pastel pyramids and grey diagonal wedges on bedroom / living-room walls."""
+    if getattr(cv, "ss", 2) == 1:
+        from .atmos import on
+        if on("flatwall") and on("wallsteps"):
+            return lambda y, y0: .9 if y < y0 * .07 else .96
+    return None
 
 
 def _has(scene, *names):

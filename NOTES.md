@@ -450,3 +450,32 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - retro: pico-8 / NES / C64 snapping uses a light 4x4 ordered dither (a pine forest became big diagonal green
   slashes); no forest sun shafts under a console palette.
 - mist keeps some sky colour (sky density x.6 for mist / mood fog: "a misty dawn over a rice field" was beige mono).
+## night pixel2 round 1 (second pixel shift): walls, bolt branches, mist depth, candlelight, thaw
+- wallsteps (scenes._wall_steps): pixel room / table walls are flat paint in two horizontal steps (darker ceiling
+  band). The smooth window glow (x) + height gradient (y) had diagonal iso-lines that the palette snapped into the
+  "diagonal pastel wedges" (pink pyramid over the window, grey diagonal bands) on living-room / bedroom walls.
+- bolt3 (physics2.draw_bolt): by day the whole bolt is stamped after the pixel finish - main channel 2 px white,
+  side branches 1 px cool blue-white (they snapped to pale yellow / yellow-green edges before).
+- mistfg (atmos.fog_fringe): a misty / foggy natural view (not mood fog, not streets / water / indoors) gets a dark
+  foreground fringe of grass blades along the bottom edge, so the darkest values sit nearest the eye and the fog
+  reads as depth. Tried and dropped: keeping full contrast in the mood grade under weather fog (mistcon) - the far
+  hill vanished into the pink dawn fog and a misty lake boat went purple.
+- candlelit (mood._candle_hint + atmos.candle_room): "by candlelight / candlelit / lamplight" = night, a room when
+  no place is named, and (no named light) a small candle stamped beside the subject, or on the table for a candlelit
+  dinner; the room falls off from the flame in 4 flat warm rings (critic P13).
+- thaw (scenes._thaw, atmos.thaw_patches): melting / thawing snow, or snow + spring/summer sun = sunny thaw day (no
+  snowfall) with grass patches opening in the snow, round on the ground plane (critic P12).
+- not mine: P11 bear fishing underwater = layout.choose_place "underwater concept present" (salmon) -> scene.
+- sheets: /home/ubuntu/pydraw/out/night/pixel2/sheet_r1_pairs.png, s_r1b.png, s_fog.png, s_c.png, sheet_plain_pairs.png
+  (before = master e306063, seed 0). Plain prompts: only room / table walls change (wedges gone).
+## night pixel2 round 2: storm seas, glowing things, rooms without vignette domes, lanterns at dusk
+- stormsea (atmos.storm_sea): a storm / rough / choppy / waves prompt over open water = rows of swell in perspective
+  (dense at the horizon, big near), four flat tones (trough, face, crest, broken white caps), foam where hulls meet
+  the water; no mirror reflection or glitter path on a rough sea.
+- glowing (atmos.glowing): "glowing / luminous / bioluminescent / radiant / neon ..." + a noun = that thing is a light:
+  its colours lift toward a bright saturated version of itself with a pale core, and it throws a tight two-step halo
+  of its colour (strong where it is dark: night, caves, under water; a cave lit by glowing things is dim elsewhere).
+- vigroom (mood.grade_px): no stepped vignette in pixel rooms - its first ring drew a big bright dome over the window
+  on the flat wall ("a cozy kitchen in the morning").
+- duskfire: lanterns / lamps / fires light their pools at dusk / evening too, not only at night.
+- sheet: /home/ubuntu/pydraw/out/night/pixel2/sheet_r2_pairs.png (before = master e306063), s_glow.png, s_sea.png.
