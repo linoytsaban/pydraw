@@ -1710,3 +1710,15 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   ("a fishmonger at the harbour" = fish stalls on the quay); "<anything> stall" = the market. Coffee / ice cream /
   pizza shops keep their cafe backgrounds. The counter now stands in front of the shelves (it read as a wainscot).
   Sheet: out/wave13_world/r11a.png (12 fresh shop prompts, off | on), z15.png, z16.png.
+## wave 13 world, round 7: armour metal, waterfall, form-light hookup
+- armour (matpx, knob armour=0): a person whose outfit is armour (or a knight / paladin) and robots get the metal
+  mark on their grey parts; metal is now drawn per horizontal run, so each plate / limb gets its own near-white streak
+  with a dark reflection beside it (it was one line across the whole figure). Subtle at 192 (critic5: knight read as
+  a boxy robot with no highlight). Sheet z17.png / z18.png.
+- falls (world.waterfall, knob falls=0): the waterfall feature = a cliff with the old trapezoid silhouette but two big
+  facets (sun side lit), long ledges with a moss line and a dark undercut, fissures, moss on the rim; the cascade is
+  broken vertical streaks in three water tones sliding past each other with a white foam lip; a foaming pool with
+  rings and a pale mist rising from it. Was a grey slab with a white stripe. Sheet z19.png.
+- matpx reads the form lane's light where it has a value (formlight.light returns NaN outside / None before its
+  pass); the band rank fills the rest.
+- garden beds: bigger bushes, denser blooms, near blooms as a plus of petals with a pale eye.

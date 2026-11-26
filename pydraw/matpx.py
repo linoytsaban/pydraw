@@ -46,7 +46,8 @@ CONCEPT_MAT = {
     "fireplace": [], "igloo": [],
     "tree": [("green", "foliage", {}), ("brown", "bark", {})], "tree stump": [("brown", "bark", {})],
     "potted plant": [("green", "foliage", {"clump": .7})], "haystack": [("dom", "straw", {})],
-    "scarecrow": [], "rock": [("dom", "rockface", {})],
+    "scarecrow": [], "rock": [("dom", "rockface", {})], "robot": [("grey", "metal", {})],
+    "knight": [("grey", "metal", {})],   # (pseudo-concept: a person whose outfit is armour, see paint_all)
 }
 # "made of" materials (it.material from materials.py) -> our marks
 MADE_OF = {"wood": ("wood", {}), "stone": ("stone", {}), "brick": ("brick", {}), "marble": ("stone", {"course": 1.4}),
@@ -127,11 +128,12 @@ class Part:
         self.band = np.full(M.shape, -1, int)
         self.band[ys, xs] = bi
         n = len(ramp)
-        if light is not None:
-            self.lv = np.where(M, light, 0.0)
-        else:
-            self.lv = np.zeros(M.shape)
-            self.lv[ys, xs] = bi / max(1, n - 1) if n > 1 else .6
+        self.lv = np.zeros(M.shape)
+        self.lv[ys, xs] = bi / max(1, n - 1) if n > 1 else .6
+        if light is not None:   # the form lane's key light where it has a value, the band rank elsewhere
+            light = np.asarray(light, float)
+            ok = M & np.isfinite(light)
+            self.lv[ok] = light[ok]
 
     def _step(self, b, j, k, hue_to):
         """the ramp colour j steps from band b - only when it is a near neighbour of the same hue family (a plank's
@@ -390,23 +392,28 @@ def rockface(P, u, light_dx, seed=0, **_):
 
 
 def metal(P, u, light_dx, seed=0, **_):
-    """rule (metal): polished metal = hard value jumps - a 1-2 px near-white streak a third in from the lit edge, a dark
-    reflection band beside it, the far edge a band lighter (environment bounce)"""
+    """rule (metal): polished metal = hard value jumps - on every plate / limb (each horizontal run of the surface, so
+    an arm and a torso each get their own) a 1-2 px near-white streak a third in from the lit edge with a dark
+    reflection beside it; runs too narrow for a streak get one lit edge pixel"""
     p = P.p
     sx = 1 if light_dx >= 0 else -1
-    w = p.x1 - p.x0
-    xs = int(p.x0 + w * (.68 if sx > 0 else .32))
     sw = max(1, int(round(.8 * u)))
     for y in range(p.y0, p.y1 + 1):
-        row = np.nonzero(p.M[y])[0]
-        if len(row) < 3:
+        row = p.M[y].astype(int)
+        if not row.any():
             continue
-        l, r = row.min(), row.max()
-        xc = int(l + (r - l) * (.68 if sx > 0 else .32))
-        for t in range(sw):
-            P.put(y, xc + t * sx, "l", 3)
-        P.put(y, xc - sx, "d", 1)
-        P.put(y, xc - 2 * sx, "d", 2)
+        d = np.diff(np.concatenate(([0], row, [0])))
+        for l, r in zip(np.nonzero(d == 1)[0], np.nonzero(d == -1)[0] - 1):
+            if r - l < 2:
+                continue
+            if r - l < 5:
+                P.put(y, r - 1 if sx > 0 else l + 1, "l", 2)
+                continue
+            xc = int(l + (r - l) * (.68 if sx > 0 else .32))
+            for t in range(sw):
+                P.put(y, xc + t * sx, "l", 3)
+            P.put(y, xc - sx, "d", 1)
+            P.put(y, xc - 2 * sx, "d", 2)
 
 
 def glass(P, u, light_dx, seed=0, **_):
@@ -518,6 +525,10 @@ def paint_all(cv, A, I, trace):
             continue
         if m:
             continue   # tints, patterns and other made-of materials keep their own look
+        if c == "person" and it is not None and on("armour") and (
+                any((o or {}).get("kind") in ("armor", "armour") for o in ((getattr(it, "attrs", None) or {}).get("outfit") or []))
+                or (getattr(it, "word", "") or "") in ("knight", "knights", "paladin", "crusader")):
+            c = "knight"   # rule: armour is polished metal - a highlight streak on every plate (critic5: knight = boxy robot)
         for part, name, kw in CONCEPT_MAT.get(c, ()):
             reqs.append((oid, name, part, kw))
     if not reqs:

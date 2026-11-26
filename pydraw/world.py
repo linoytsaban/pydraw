@@ -1136,7 +1136,6 @@ def _good(cv, kind, x, yb, sz, k, G, keep, sun_right):
         _rectp(cv, x + w * .45, yb - h, x + w * .55 + 1, yb, G(_sc(c, .8)))
         return w + 1
     if kind == "produce":
-        kind = "toys" if False else "produce"
         c = [(214, 40, 40), (246, 150, 30), (240, 210, 50), (100, 170, 60), (130, 60, 140)][k % 5]
         r = sz * .2
         for j in range(3):
@@ -1561,6 +1560,98 @@ def forest_interior(cv, ctx, scene, rng, trace):
         ", light shafts" if not night and not snow else ""))
 
 
+# ------------------------------------------------------------------ waterfall
+def waterfall(cv, ctx, scene, rng, trace):
+    """rule (falls): a waterfall = a rocky cliff (stepped ledges, lit faces on the sun side, dark cracks, moss on the
+    ledges) cut by a cascade of falling water drawn as broken vertical streaks in three water tones (white, pale blue,
+    blue) that slide past each other, a white foam lip where the river tips over, a foaming pool with rings, and a
+    pale mist rising from the pool"""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    G = L.ground
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    sun_right = ctx.sun[0] >= W / 2
+    sx = 1 if sun_right else -1
+    wx = W * (.7 if ctx.sun[0] < W / 2 else .3)
+    top, bot = y0 - H * .32, y0 + (H - y0) * .25
+    cw0, cw1 = W * .26, W * .3
+    rock = (104, 98, 92) if scene.get("place") != "jungle" else (86, 92, 76)
+    # the cliff: the old trapezoid silhouette with a jagged rim; two big facets (the half on the sun side lit, the
+    # other in shade), a few long horizontal ledges each with a moss line on top and a dark undercut, long fissures
+    base_l, base_r = wx - W * .22, wx + W * .26
+    rim = []
+    for k in range(13):
+        f = k / 12
+        rim.append((wx - W * .16 + f * W * .36, top + H * (.04 * (1 - math.sin(f * math.pi)) + rng.uniform(-.012, .012))))
+    pts = [(base_l, bot)] + rim + [(base_r, bot)]
+    ledges = sorted(rng.uniform(top + H * .06, bot - H * .04) for _ in range(3))
+    fiss = [wx + rng.uniform(-.18, .2) * W for _ in range(3)]
+
+    def cliff(x, y):
+        lit = (x > wx) == sun_right
+        c = _mix(rock, (236, 218, 190), .2) if lit else _sc(rock, .74)
+        for ly in ledges:
+            if 0 <= y - ly < max(1, u):
+                return _mix((92, 140, 66), ctx.haze_color, .1)
+            if 0 <= ly - y < max(1, u) * 1.5:
+                c = _sc(c, .7)
+        if any(abs(x - fx) < .6 * u for fx in fiss) and _h(int(y / max(1, 4 * u)), int(x)) < .7:
+            c = _sc(c, .75)
+        return G(_mix(c, ctx.haze_color, .1))
+    cv.poly(pts, cliff)
+    moss = G((84, 132, 62))
+    for x_, y_ in rim:
+        for q in range(int(4 * u)):
+            _put(cv, y_ + 1, x_ + q - 2 * u, moss, keep)
+    # the cascade
+    lip = top + H * .015
+    tones = [(246, 250, 252), (196, 226, 240), (130, 186, 222)]
+    for xx in range(int(wx - W * .05), int(wx + W * .06) + 1):
+        if not (0 <= xx < W):
+            continue
+        col = int(xx / max(1, u))
+        seg_y = lip + _h(col, 1) * 6 * u
+        y = int(lip)
+        while y < bot:
+            ln = int((3 + 7 * _h(col, y)) * u)
+            tone = tones[int(_h(col, y, 2) * 3)]
+            if y < lip + 4 * u:
+                tone = tones[0]
+            for k in range(ln):
+                yy = y + k
+                if yy >= bot or yy >= H:
+                    break
+                if not cv.ids[yy][xx]:
+                    p = cv.px[yy][xx]
+                    p[0], p[1], p[2] = tone if scene.get("time") != "night" else _sc(tone, .55)
+                    keep.add((yy, xx))
+            y += ln
+        # spray at the edges of the fall
+    for k in range(int(30 * u)):
+        ex = wx + (rng.choice((-1, 1))) * W * rng.uniform(.05, .075)
+        ey = rng.uniform(lip, bot)
+        _put(cv, ey, ex, G((236, 244, 250)), keep)
+    # pool, foam rings, mist
+    for dy in range(-int(H * .03), int(H * .035)):
+        for dx in range(-int(W * .2), int(W * .2) + 1):
+            if (dx / (W * .2)) ** 2 + (dy / (H * .035)) ** 2 > 1:
+                continue
+            d = math.hypot(dx / (W * .2), dy / (H * .035))
+            c = (230, 242, 248) if d < .35 or (.62 < d < .7) else (88, 148, 190)
+            _put(cv, bot + dy, wx + dx, G(c), keep)
+    for y in range(int(bot - H * .1), int(bot + H * .02)):
+        a = .35 * (1 - abs(y - (bot - H * .03)) / (H * .07))
+        if a <= 0 or not (0 <= y < H):
+            continue
+        for xx in range(int(wx - W * .16), int(wx + W * .16)):
+            if 0 <= xx < W and not cv.ids[y][xx]:
+                p = cv.px[y][xx]
+                p[0], p[1], p[2] = _mix(tuple(p), (240, 246, 250), a * (1 - abs(xx - wx) / (W * .16)))
+    trace.append("world: waterfall -> stepped mossy cliff, streaked cascade with a foam lip, foaming pool, mist")
+
+
 # ------------------------------------------------------------------ gardens
 GARDEN_FLOWERS = {"rose": [(214, 40, 60), (240, 120, 150), (250, 246, 240)], "tulip": [(226, 52, 60), (250, 204, 52), (240, 120, 168)],
                   "lavender": [(150, 110, 210), (180, 150, 230)], "sunflower": [(250, 200, 40)],
@@ -1653,21 +1744,26 @@ def garden(cv, ctx, scene, rng, trace):
                     if (dx / max(1, rw)) ** 2 + (dy / max(1, rh)) ** 2 <= 1:
                         _put(cv, by + dy, bx + dx, G((112, 84, 60)), keep)
             n = max(3, int(rw / (2.2 * u)))
-            br = max(2.0, 3.0 * u * sz * (.5 + t))
+            br = max(2.0, 3.8 * u * sz * (.5 + t))
             for j in range(n):
                 fx = bx + (j - (n - 1) / 2) * rw * 1.7 / max(1, n)
                 fy = by - rh * .1 + (rh * .4 if j % 2 else -rh * .2)
                 _bush(cv, fx, fy, br, (64, 124, 56), sun_right, G, keep, None, seed=int(bx) + j)
             # blooms: dense little clusters over the bushes (each 2x2 with a lit pixel)
-            for j in range(int(rw * rh / (2.2 * u * u))):
+            for j in range(int(rw * rh / (1.6 * u * u))):
                 a_ = _h(bx, j) * 6.283
                 d_ = math.sqrt(_h(bx, j, 1))
                 fx, fy = bx + math.cos(a_) * d_ * rw * .95, by - br * .9 + math.sin(a_) * d_ * rh * .9
                 c = fl[int(_h(bx, j, 2) * len(fl))]
+                big = t > .5 and _h(bx, j, 3) < .5
                 _put(cv, fy, fx, G(c), keep)
                 _put(cv, fy, fx + 1, G(_sc(c, .85)), keep)
                 _put(cv, fy + 1, fx, G(_sc(c, .75)), keep)
                 _put(cv, fy - 1, fx + (1 if sun_right else 0), G(_mix(c, (255, 250, 236), .35)), keep)
+                if big:   # near blooms: a plus of petals with a pale eye
+                    _put(cv, fy, fx - 1, G(c), keep)
+                    _put(cv, fy - 1, fx, G(c), keep)
+                    _put(cv, fy, fx, G(_mix(c, (255, 240, 160), .5)), keep)
     ctx.planes = {"far": (y0 - H * .2, y0 + 2), "mid": (y0, y0 + D * .5), "near": (y0 + D * .5, H)}
     trace.append("world: garden -> hedge, flower border, beds of %s, striped lawn, gravel path" % (scene.get("garden_flower") or "mixed flowers"))
 

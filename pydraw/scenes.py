@@ -2779,6 +2779,11 @@ HORIZON.update({"restaurant": .55, "cafe": .55, "library": .56, "classroom": .55
 INDOOR |= {"restaurant", "cafe", "library", "classroom", "supermarket", "garage", "cave", "throne room"}
 
 
+def _wf_on():
+    from .world import on
+    return on("falls")
+
+
 def features(cv, ctx, scene, rng, trace):
     """Scenery features named in the prompt, drawn after the setting and before objects."""
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
@@ -2790,7 +2795,10 @@ def features(cv, ctx, scene, rng, trace):
     if "cracks" in fs or "dunes" in fs:
         from .physics2 import ground_fx   # wave 12: simulated ground (drying cracks, Werner dunes)
         ground_fx(cv, ctx, scene, trace)
-    if "waterfall" in fs and scene["place"] not in INDOOR | {"space"}:
+    if "waterfall" in fs and scene["place"] not in INDOOR | {"space"} and cv.ss == 1 and _wf_on():
+        from .world import waterfall   # wave 13 (world): mossy cliff, streaked cascade, foam, pool, mist
+        waterfall(cv, ctx, scene, rng, trace)
+    elif "waterfall" in fs and scene["place"] not in INDOOR | {"space"}:
         # rule: a waterfall = a dark cliff with a white-blue cascade falling into a foaming pool
         wx = W * (.7 if ctx.sun[0] < W / 2 else .3)
         top, bot = y0 - H * .3, y0 + (H - y0) * .25
