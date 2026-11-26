@@ -895,3 +895,13 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   birdhouse; "a chandelier / lamp hanging over a dining table" with no outdoor word -> indoors (room / kitchen);
   "a giraffe peeking into a second floor window" -> outdoors: a house is added, the window mounted high on its front,
   the giraffe beside it (the parser had put it in a room).
+
+## night 2026-11-26: critic shift 3, round 1 (agent critic3)
+- Outputs under out/night/critic3/ (render.py / pair.py / ab.sh copied from critic2 with the path changed; snapshot trees in
+  critic3/trees/<sha>, made with `git archive -o <worktree>/x.tar <sha>` then tar -x; the guard refuses -o outside the worktree).
+- Whole-master check b99eff0 vs d9e8909 (gen_m1.txt, pair_gm1_b99*.png): clearly better overall; regressions = "two otters holding hands"
+  become upright bear-like bipeds (characters), ducks at the park pond shrink to specks. render3d and pixel2 were not on master yet.
+- Reviews: pixel2 5036640..0926833 mostly BETTER (silhouette ground bands = flat stripes), 071caa6 BETTER (jungle crescent persists);
+  render3d 11abb61/813de37 NEUTRAL (sea biome too narrow); scene 98fd685 MIXED (hiding behind = beside now); characters2 b23017e NEUTRAL.
+- Round 13 failures on critic3-integ (master + pixel2 + render3d, scratch branch, never merged): prompts_r13.txt, sheet_r13_integ1*.png.
+- Crash sweep master b99eff0 seed 31: pixel 0/300, 3D 0/40.
