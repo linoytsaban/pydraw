@@ -1013,6 +1013,12 @@ def draw_headphones(cv, ctx, inst):
 
 
 # ---------------------------------------------------------------- small props
+def _night_on(name):
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
 def draw_balloon(cv, ctx, inst):
     L, x, y, w, h = ctx.L, inst.x, inst.y, inst.w, inst.h
     c = color_of(inst)
@@ -1021,10 +1027,14 @@ def draw_balloon(cv, ctx, inst):
     cy = y - h + ry
     # string: wavy, leaning toward the canvas centre so a bunch reads as tied together
     end_x = x + (cv.w / 2 - x) * .25
+    end_y = y
+    hb = getattr(inst, "bound", None)
+    if hb is not None and getattr(inst, "held_by", None) is not None and getattr(hb, "hand", None) and _night_on("inter"):
+        end_x, end_y = hb.hand   # rule (night): a held balloon's string ends in the holder's hand
     pts = []
     for i in range(9):
         t = i / 8
-        pts.append((x + (end_x - x) * t + math.sin(t * 9) * w * .07, cy + ry + h * .04 + (y - cy - ry - h * .04) * t))
+        pts.append((x + (end_x - x) * t + math.sin(t * 9) * w * .07 * (1 - t * .7), cy + ry + h * .04 + (end_y - cy - ry - h * .04) * t))
     chain(cv, pts, max(.35, U(cv) * .4), (90, 90, 95))
     # rule: egg-shaped body (narrower at the knot) + knot + strong glossy highlight = balloon
     lit_ellipse(cv, L, x, cy, rx, ry, c)

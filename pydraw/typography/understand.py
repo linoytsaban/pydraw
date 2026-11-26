@@ -81,6 +81,13 @@ STYLE_ADJ = r"(?:big|large|small|tiny|bold|thick|thin|fancy|elegant|curly|cursiv
             r"lowercase|serif|sans|serif|gothic|retro|vintage|glowing|shiny|sparkly|bright|dark|light|" + "|".join(COLOR_WORDS) + r")"
 
 
+
+def _readact():
+    """night knob (PYDRAW_EXP readact=0 restores the old reading-as-writing rule)"""
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get("readact", "1") != "0"
+
 def _style_from(words, spec, colors=True):
     """read writing-style words ("in red cursive letters", "handwritten", "in gold") into the spec"""
     w = " ".join(words).lower()
@@ -220,6 +227,15 @@ def extract(text, trace=None):
             words.append(t)
         if not words or (words[0].lower() in ("a", "an", "the") and len(words) == 1):
             continue
+        trig = m.group(0).lower().split()
+        if trig and trig[-1] == "reading" and re.search(r"\b(?:a|an|the|my|his|her|their|our)\s+$", work[:m.start()], re.I) and _readact():
+            continue   # rule (night): "a reading lamp / reading glasses / a reading nook" - an adjective, not writing
+        READABLE = {"book", "books", "newspaper", "newspapers", "magazine", "map", "letter", "comic", "comics", "novel",
+                    "poem", "story", "stories", "storybook", "scroll", "manga", "paper", "note"}
+        if trig and trig[-1] in ("read", "reads", "reading") and words[0].lower() in ("a", "an", "the", "his", "her", "its",
+                                                                                   "their", "my", "some", "this") \
+                and (not _carrier_before(work, m.start()) or any(w.lower() in READABLE for w in words[1:3])) and _readact():
+            continue   # rule (night): "a girl reading a book" is the activity of reading, not writing that reads "a book"
         if m.group(0).lower().strip().endswith(("the word", "with the word")):
             words = words[:1]   # rule: "the word X" = one word
         endpos = m.end() + len(" ".join(words))
