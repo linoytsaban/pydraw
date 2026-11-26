@@ -13,7 +13,8 @@ def layout_rule(insts, W, H, trace):
         return
     for it in insts:
         b = getattr(it, "bound", None)
-        if it.rel != "on" or b is None or b.concept not in PERCHES or not it.info.get("animal") or not hasattr(it, "x") \
+        if it.rel != "on" or b is None or (b.concept not in PERCHES and (getattr(b, "word", "") or "").split()[-1:] != ["branch"]) \
+                or not (it.info.get("animal") or it.info.get("height", 9) <= 1.5) or not hasattr(it, "x") \
                 or getattr(it, "attach_kind", None):   # (night: hanging animals are placed by pydraw/attach.py)
             continue
         side = -1 if it.x <= W / 2 else 1          # limb comes in from this edge

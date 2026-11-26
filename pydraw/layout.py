@@ -93,7 +93,9 @@ def layout(scene, W, H, rng, trace):
     focal = float(H)
     scene["place"] = choose_place(scene, trace)
     if scene["place"] in ("mountains", "field", "forest", "farm", "park", "savanna") and any(
-            CONCEPTS[e["concept"]]["setting"] in ("water", "underwater") and CONCEPTS[e["concept"]]["animal"] for e in scene["entities"]):
+            CONCEPTS[e["concept"]]["setting"] in ("water", "underwater") and CONCEPTS[e["concept"]]["animal"]
+            and not (e.get("pose") in ("walking", "standing", "running", "sitting", "sleeping", "lying") and _E0.get("landwalk", "1") != "0")
+            for e in scene["entities"]):   # (night: "five ducks waddling in a row" walk on land)
         trace.append("layout: sea animal on land -> water (with %s behind)" % scene["place"])
         scene["place"] = "water"   # rule: a whale near a mountain is in the water, not on grass
     fv = scene.get("vary", {}).get("field_variant")
@@ -105,11 +107,13 @@ def layout(scene, W, H, rng, trace):
         trace.append("layout: only sea creatures -> underwater")
     place = scene["place"]
     from .attach import relations as _attach_rel   # night (scene): flags on towers, signs on fronts, hanging things
-    _attach_rel(scene, trace)
     from .surface import mark as _surface_mark   # night (scene): "a cracked rock" -> entity surface state
-    _surface_mark(scene, trace)
     from .stage import pre as _stage_pre   # night (scene): "a knight facing a dragon" -> turned toward
-    _stage_pre(scene, trace)
+    for _f in (_attach_rel, _surface_mark, _stage_pre):
+        try:
+            _f(scene, trace)
+        except Exception as _ex:   # a staging rule must never take the picture down
+            trace.append("layout: %s skipped (%s)" % (_f.__module__, str(_ex)[:80]))
     place = scene["place"]   # (the night pre-passes may move the scene: shop front -> street, at sea -> water, room)
     if place in ROOMS and "dining table" in CONCEPTS:
         # rule: in a room, tabletop things stand on a table (added if the prompt names no support)
@@ -958,9 +962,12 @@ def layout(scene, W, H, rng, trace):
             else:
                 it.facing = "left" if it.x > W / 2 else "right"
     from .stage import post as _stage   # night (scene): watcher in the foreground, opponents face, fed birds on the ground
-    _stage(insts, scene, W, H, y0, trace)
     from .attach import layout_rule as _attach
-    _attach(insts, scene, W, H, y0, trace)
+    for _f in (_stage, _attach):
+        try:
+            _f(insts, scene, W, H, y0, trace)
+        except Exception as _ex:   # a staging rule must never take the picture down
+            trace.append("layout: %s skipped (%s)" % (_f.__module__, str(_ex)[:80]))
     from .perch import layout_rule as _perch
     _perch(insts, W, H, trace)
     for it in insts:

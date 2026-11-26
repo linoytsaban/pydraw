@@ -60,7 +60,7 @@ WALLS = {"wall", "fence", "brick wall", "stone wall"}
 CLIMBERS = {"owl", "bird", "squirrel", "cat", "kitten", "monkey", "koala", "sloth", "parrot", "raccoon", "chameleon",
             "lemur", "chimpanzee", "orangutan", "leopard", "snake", "eagle", "crow", "robin", "toucan", "woodpecker", "bat"}
 # mounted things: (centre height as a fraction of the host, width as a fraction of the host width)
-FRONT_ANCHOR = {"tower": (.68, .62), "lighthouse": (.45, .5), "house": (.42, .25), "tree": (.2, .14), "pine": (.15, .14),
+FRONT_ANCHOR = {"door": (.68, .5), "tower": (.68, .62), "lighthouse": (.45, .5), "house": (.42, .25), "tree": (.2, .14), "pine": (.15, .14),
                 "wall": (.55, .3), "fence": (.55, .3), "church": (.62, .14), "castle": (.45, .18), "barn": (.6, .2), "red barn": (.6, .2)}
 # where a sign board sits on a building front: board centre height fraction, board width fraction
 SIGN_ANCHOR = {"house": (.38, .42), "red barn": (.5, .4), "barn": (.5, .4), "church": (.35, .4)}
@@ -132,8 +132,11 @@ def relations(scene, trace):
         if s in drop or o in drop:
             continue
         # "a turtle carrying a tiny house on its back", "an elephant with a monkey on its back"
-        if rel in ("holding", "next_to") and re.search(r"\bon (?:its|his|her|their|the) backs?\b", text) and \
+        _mb = re.search(r"\bon (?:its|his|her|their|the) backs?\b", text)
+        if rel in ("holding", "next_to") and _mb and 0 <= _pos(text, ents[o]) < _mb.start() and \
                 CONCEPTS.get(ents[s]["concept"], {}).get("animal") and ents[s]["concept"] != "person" and o > s:
+            # (only when the thing is named BEFORE "on its back": "an otter floating on its back holding a starfish" is
+            # the otter lying on its back)
             ents[o]["attach"] = "back" if not CONCEPTS.get(ents[o]["concept"], {}).get("animal") else None
             if ents[o]["attach"] is None:
                 ents[o].pop("attach")
@@ -275,6 +278,13 @@ def relations(scene, trace):
             changed = True
             continue
         # other mounted things: "a clock on a tower", "a window in the tree's trunk", "a door on the wall"
+        if rel == "next_to" and co in MOUNTABLE and cs == "door" and co not in ("door", "window") and not side:
+            # "a red door with a wreath": the wreath hangs on the door
+            eo["attach"] = "front"
+            new.append((o, "on", s))
+            trace.append("attach: the %s hangs on the door" % _word(eo))
+            changed = True
+            continue
         if rel == "on" and cs in MOUNTABLE and es.get("count", 1) <= 2 and (is_building(co) or co in TREE_HOSTS or co in WALLS or co in FRONT_ANCHOR) \
                 and not (cs == "window" and co in ("house",) and not es.get("peek")):
             es["attach"] = "front"
@@ -290,6 +300,45 @@ def relations(scene, trace):
             changed = True
             continue
         new.append((s, rel, o))
+    related = {(a_, b_) for a_, r_, b_ in new} | {(b_, a_) for a_, r_, b_ in new}
+    for i, e in enumerate(ents):
+        for j, h in enumerate(ents):
+            if i == j or (i, j) in related:
+                continue
+            ch = CONCEPTS.get(h["concept"], {})
+            # "a jaguar resting on a jungle branch" (the parser kept no relation): on the limb
+            if (h["concept"] in PERCH_HOSTS or _word(h).split()[-1] in PERCH_HOSTS) and CONCEPTS.get(e["concept"], {}).get("animal") \
+                    and re.search(r"\bon\s+(?:a|an|the|its|some)?\s*(?:\w+\s+)?(?:branch|bough|limb)\b", text):
+                new.append((i, "on", j))
+                related |= {(i, j), (j, i)}
+                trace.append("attach: the %s is on the %s" % (_word(e), _word(h)))
+                changed = True
+            # "a firefighter rescuing a kitten from a tree": the kitten is up in the tree
+            elif (h["concept"] in TREE_HOSTS or _word(h) in TREE_HOSTS) and _climber(e["concept"]) and \
+                    re.search(r"\b(?:from|out of|down from)\s+(?:a|an|the)?\s*(?:\w+\s+)?tree\b", text) and _pos(text, e) < _pos(text, h):
+                new.append((i, "on", j))
+                e["attach"] = "intree"
+                related |= {(i, j), (j, i)}
+                trace.append("attach: the %s is up in the %s (rescued from it)" % (_word(e), _word(h)))
+                changed = True
+    # rule: "an otter floating on its back", "a duck floating": an animal floating is on the water
+    if re.search(r"\bfloat\w*\b", text) and any(CONCEPTS.get(e["concept"], {}).get("animal") and
+                                                   CONCEPTS[e["concept"]].get("setting") in ("water", "beach", "underwater") for e in ents) \
+            and scene.get("place") in (None, "sky", "field", "beach"):
+        scene["place"] = "water"
+        for e in ents:
+            c_ = CONCEPTS.get(e["concept"], {})
+            if c_.get("animal") and not c_.get("flying") and (e.get("pose") in ("floating", "flying") or
+                                                               (e.get("pose") is None and c_.get("setting") in ("water", "beach", "underwater"))):
+                e["pose"] = "swimming"
+        trace.append("attach: a sea animal floating -> on the water")
+    from .layout import ROOMS as _ROOMS
+    if scene.get("place") in _ROOMS and any(e["concept"] in TREE_HOSTS for e in ents) and not re.search(
+            r"\b(room|kitchen|bedroom|bathroom|office|classroom|library|garage|cafe|restaurant|indoors?|inside|house|home|hall)\b", text):
+        # rule: a tree in the picture with no room word is outdoors (the kitten made it a living room with a tree on the rug)
+        scene["place"] = "field"
+        scene["room"] = None
+        trace.append("attach: a tree and no room named -> outdoors")
     # rule: "a nest ... with eggs": the eggs lie in the nest (whatever the "with" bound to)
     nests = [i for i, e in enumerate(ents) if e["concept"] in NESTS]
     if nests:
@@ -410,6 +459,24 @@ def layout_rule(insts, scene, W, H, y0, trace):
     ents = scene["entities"]
     for it in insts:
         it.view = (W, H, y0)   # (3D rebuilds perch limbs from the 2D box: pydraw3d/attach.limb3d)
+    place = scene.get("place")
+    from .layout import ROOMS
+    for it in insts:
+        if it.concept == "door" and place in ROOMS and getattr(it, "bound", None) is None and hasattr(it, "x") \
+                and _EXP.get("walldoor", "1") != "0" and y0 > H * .2:
+            # rule: a door in a room is IN the back wall (its sill on the floor line), not a slab standing on the rug
+            asp = it.w / max(1e-6, it.h)
+            it.h = y0 * .82
+            it.w = it.h * asp
+            it.y = y0 + max(2.0, (H - y0) * .07)   # (just in front of the wall line: 3D back-projects depth from it)
+            it.d = max(getattr(o, "d", 0) for o in insts if hasattr(o, "d")) * 1.5 + 1
+            it.shadow_skip = True
+            it.haze = 0.0
+            others = [o for o in insts if o is not it and hasattr(o, "x") and getattr(o, "bound", None) is None]
+            if others:   # the door is on the side away from the subject, or behind it for "at / by the door"
+                sx = others[0].x
+                it.x = sx + (W * .17 if sx < W / 2 else -W * .17)
+            trace.append("attach: the door is set in the back wall")
     for it in insts:
         e = ents[it.ent] if isinstance(it.ent, int) and it.ent < len(ents) else {}
         kind = e.get("attach")
