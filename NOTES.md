@@ -590,3 +590,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   the lightest sky.
 - frozen river: a river feature under "frozen" is drawn as ice with a snowy bank and pale skate streaks.
 - sheets: g_c3.png, g_fr.png.
+- chimney (physics2.draw_puffs + atmos.chimney_smoke): smoke whose host is a house / cabin / cottage / barn / factory
+  no longer draws its free-standing puff cloud beside the house; the chimney is found as the clearest narrow bump on
+  the host's top silhouette and a column of growing, curling, downwind-drifting puffs (lit top, shaded underside)
+  rises from it (a factory drawn by the sim itself smokes from its own stack). Sheet g_ch.png.

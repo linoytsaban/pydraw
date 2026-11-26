@@ -280,9 +280,20 @@ HANDLERS = [h_frost, h_ivy, h_web, h_melt, h_rods, h_crumple, h_reef, h_pour, h_
 
 
 # ------------------------------------------------------------------ pixel-renderer effects
+CHIMNEY_HOSTS = {"house", "cabin", "cottage", "log cabin", "farmhouse", "barn", "hut", "chalet", "lodge", "factory", "bakery"}
+
+
 def draw_puffs(cv, ctx, inst, res):
     """smoke / steam particles above a pixel-art host: translucent soft discs, lit from above"""
     X, r, op, col = res["X"], res["r"], res["op"], res["col"]
+    import re as _re
+    from pydraw.atmos import on as _aon
+    hm = _re.search(r"host=([a-z ]+?)(:|$)", str(getattr(inst, "concept", "")))
+    if getattr(cv, "ss", 2) == 1 and _aon("chimney") and hm and "smoke" in str(inst.concept) and hm.group(1) in CHIMNEY_HOSTS:
+        # rule (night pixel2, chimney): smoke "from the chimney" rises from the host's chimney (atmos.chimney_smoke);
+        # the free-standing puff cloud laid out beside the house read as a grey blob in the sky
+        cv.chimney_hosts = set(getattr(cv, "chimney_hosts", set())) | {hm.group(1)}
+        return
     f = -1 if getattr(inst, "facing", None) == "left" else 1
     cid = cv.cur_id
     cv.cur_id = None

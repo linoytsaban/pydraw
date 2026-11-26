@@ -986,6 +986,65 @@ def night_room(A, I, cv, ctx, scene, trace):
         trace.append("atmos: %d screens glow blue" % n)
 
 
+def chimney_smoke(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, chimney): smoke from a house's chimney - the chimney is the narrow bump on the top of the
+    house's silhouette; from it a column of overlapping puffs rises, growing, curling and drifting downwind, two
+    flat tones (lit top, shade) and thinning out (critic: the smoke was a separate grey blob beside the house)"""
+    insts = getattr(cv, "id_inst", None) or {}
+    H, W = I.shape
+    u = H / 128.0
+    hosts = cv.chimney_hosts
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    night = scene["time"] == "night"
+    lit = np.array((214, 216, 222.) if not night else (120, 124, 150.))
+    shade = np.array((168, 170, 182.) if not night else (84, 88, 116.))
+    drift = rng.choice([-1, 1])
+    n = 0
+    ks = [k for k, it in insts.items() if str(getattr(it, "concept", "")) in hosts]
+    if not ks:   # the sim drew its own host (a factory): smoke from that drawing
+        ks = [k for k, it in insts.items() if str(getattr(it, "concept", "")).startswith("sim fx=smoke")]
+    for k in ks:
+        m = I == k
+        bb = _bbox(m)
+        if bb is None:
+            continue
+        y_a, y_b, x_a, x_b = bb
+        topp = np.full(W, H)
+        cols = np.nonzero(m.any(0))[0]
+        for x in cols:
+            topp[x] = np.nonzero(m[:, x])[0].min()
+        best, bump = None, 1.5
+        wd = max(4, int((x_b - x_a) * .25))
+        for x in cols:
+            lo, hi = max(x_a, x - wd), min(x_b, x + wd)
+            ring = [topp[j] for j in range(lo, hi + 1) if abs(j - x) > 2 and topp[j] < H]
+            if not ring:
+                continue
+            b_ = np.median(ring) - topp[x]
+            if b_ > bump:
+                best, bump = x, b_
+        if best is None:
+            continue
+        cx, cy = float(best), float(topp[best]) - 1
+        hgt = y_b - y_a
+        smoke = np.zeros((H, W))
+        shd = np.zeros((H, W), bool)
+        for i in range(18):
+            t = i / 18
+            px = cx + drift * (t ** 1.6) * hgt * .7 + math.sin(t * 7) * 1.5 * u
+            py = cy - t * hgt * 1.0
+            r = (2.2 + 6.5 * t) * u
+            mm = np.hypot(xx - px, (yy - py) * 1.1) < r
+            smoke[mm] = np.maximum(smoke[mm], 1.0 - .55 * t if t < .6 else .6 - .5 * (t - .6))
+            shd |= mm & (yy > py + r * .3)
+        smoke[I != 0] = 0
+        col = np.where(shd[..., None], shade, lit)
+        A[:] = A * (1 - smoke[..., None]) + col * smoke[..., None]
+        n += 1
+    if n:
+        trace.append("atmos: chimney smoke from %d houses" % n)
+
+
 def caustics(A, I, cv, ctx, scene, trace):
     """rule (night pixel2, caustics): under water the sea floor is laced with bright caustic light - a net of thin
     wavy lines (two crossing wave fields, where they meet), squashed by perspective, fading with depth"""
@@ -1886,6 +1945,8 @@ def pre(cv, ctx, scene, rng, trace):
     if not indoor and on("beams") and (night or dusk or scene.get("weather") == "fog"):
         light_beams(A, I, cv, ctx, scene, trace, rng)
     tk = toks(scene)
+    if getattr(cv, "chimney_hosts", None) and on("chimney"):
+        chimney_smoke(A, I, cv, ctx, scene, trace, rng)
     if on("caustics") and scene["place"] == "underwater" and scene["time"] != "night":
         caustics(A, I, cv, ctx, scene, trace)
     if on("magic") and tk & {"enchanted", "magical", "magic", "fairy", "fairies", "mystical", "fairytale", "spell",
