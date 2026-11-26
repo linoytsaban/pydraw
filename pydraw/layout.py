@@ -1038,6 +1038,11 @@ def layout(scene, W, H, rng, trace):
             if (it.x - hb.x) * side < 0:
                 it.x = hb.x + side * abs(it.x - hb.x)
                 trace.append("layout: %s turned to the %s's front" % (it.concept, hb.concept))
+    try:   # wave 13 (director): shot, depth staging, thirds + lead room, horizon off the head (pydraw/director.py)
+        from .director import post as _direct
+        y0 = _direct(insts, scene, W, H, y0, trace)
+    except Exception as _ex:
+        trace.append("layout: director skipped (%s)" % str(_ex)[:80])
     for it in insts:
         trace.append("layout: %r" % it)
     return insts, y0

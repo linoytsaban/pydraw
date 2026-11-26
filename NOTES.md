@@ -1794,3 +1794,76 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
   stacked discs -> a big stepped disc); firelight's ground pool is 3 faint steps; a glowing thing (atmos.glowing) is
   emissive for the light pass (the jellyfish had got a dark orange shadow side); a lamp / lantern's own glass is lit
   warm at night (the lantern body was unlit grey). Sheet r4/glow2.png (master | form).
+## wave 13, director lane, round 1: shot, camera moves in on lone subjects, depth staging, thirds, depth planes
+- pydraw/director.py (hook at the end of layout(); 2D only: plot() sets scene["_director"], 3D keeps pydraw3d/camera.py):
+  - shot (knob shot): wide for landscape-scale subjects outdoors (lighthouse / castle / house >= 4 m) and a boat at sea; the
+    subject steps back to ~.42-.52 H. Close-up / camera words / mood camera, tabletop, studio, sky, space untouched.
+  - hero (knob hero): a lone subject IS the picture. A lone standing person (with what it holds / wears) gets an American
+    shot: head at .08 H, frame cut at the shins (a full figure at .5-.6 H was a 40 px stick - critic5's #1 template tell).
+    A lone animal / thing (with its seat / rider / held things) fills ~.68 H, <= .66 W for side views (lead room), <= .8 W
+    otherwise. hero2: a cast of 2-3 creatures closes up and grows to ~.58 H. Skipped for lonely / tiny / far moods.
+  - stagger (knob stagger): 2-4 unrelated creatures / small things on one ground line -> the subject in front, the others a
+    step back (x.72-.8 about the horizon) overlapping 16% (copies keep a gap: counting), zig-zag for 3+. Trees / houses never.
+  - thirds (knob thirds): candidates (centre / left third / right third x depth push x stagger pattern) scored by rules on
+    the boxes (crop, headroom, centre of interest on a third, lead room x3, tangents with frame / each other / horizon through
+    the head, overlap > 30% (12% for copies), mass balance, thumbnail readability); best kept. Pure arithmetic.
+  - horizon (knob horizon): an outdoor horizon through the subject's head band moves just above the head or below the chin.
+- pydraw/planes.py (hooks in compose): midplane (knob midplane): 2-3 small bushes / rocks between subject and horizon,
+  perspective-sized, slightly hazed, drawn before the objects (overlap = depth); not at night / fog, never when the prompt
+  names bushes / rocks. foreground (knob fgframe): a dark, cool clump of grass / reeds / dune grass / dry grass at the
+  open bottom corner (one lit blade band), never over an object or the sun; wide shots 5 seeds in 6, others 1 in 3 (critic5:
+  not a new template). Its pixels join ctx.near_bg. The top-corner branch is off (fgbranch=1): it read as a dark cloud.
+- sheets (L = director=0, R = on, 192 tiles): out/wave13_director/ab7.png (16 people / animals), ab7b.png (16 mixed),
+  q48a.png + q48b.png (critic5's QUALITY set, not tuned on; looked at after the rules were written).
+- weak: the cast does not grow for 3 wide-spread animals; interiors with wall-hung subjects (cat on a windowsill) untouched;
+  wide shots of houses leave an empty foreground; no value-contrast term yet (needs a preview render).
+## wave 13, director lane, round 2: copies recede, framed on a creature under a big thing, shot variety
+- stagger now also takes 2-6 copies of one thing incl. scenery ("four trees on a hill", "a row of houses", "two
+  sailboats"): the row recedes in depth from the subject (1 / .8 / .72 / .64) or zig-zags for 3+; copies keep a gap.
+- herounder (knob herounder): a creature under / by a big thing (a fox next to a pine) whose box is < .42 H -> the camera
+  frames the creature at ~.5 H, the tree's crown may leave the frame.
+- hero: a lone standing person is an American shot on 2 seeds in 3 and a big full figure (.84 H, feet in) on the third, so
+  people are not one template.
+- medium push-back only when the subject is its group's root (a cat next to a fireplace shrank).
+- sheets: out/wave13_director/ab10.png (copies), ab11.png (under / by), ab8.png (mixed 12), seeds.png (4 seeds of a person).
+## wave 13, director lane, round 3: horizon on a third, scenery is never the hero, a tent under the stars
+- horizon3 (knob horizon3): an outdoor horizon near the middle (+-.07 H) moves to a third: .62 H (head and shoulders
+  against the sky) for people / tall subjects / wide shots, .38 H (more ground) for low animals and groups; never
+  through the head, never within .08 H of anyone's feet; camera words / mood camera keep theirs.
+- hero: a creature next to big scenery (row "back": a princess by a castle) no longer scales the scenery up as if it
+  were the subject; herounder only crops trees / bushes; a person in a boat (vehicle) still gets the camera moving in.
+- skyover (stage.py, knob skyover; critic4 S8): in a sky scene a ground thing named after "over / above / under" ("a night
+  sky full of shooting stars over a tent") stays on the ground instead of floating among the stars.
+- sheets: out/wave13_director/q48a_r3.png, q48b_r3.png (L master | R r3), ab13.png (r2 | r3 horizon), sky.png.
+## wave 13, director lane, round 4: still life on a table = tabletop close-up
+- tabletop (director.pre, called in plot() before layout; knob tabletop): "a bowl of fruit on a wooden table", "a teapot
+  and two cups on a table", "a vase of flowers on a table": when one uncoloured table is the only support, everything
+  else is a tabletop thing standing ON it (relation "on" only - "above" / "and" keep the table: GenEval position and
+  two-object prompts) and nothing is alive, the table entity is dropped and the place becomes "table" (the camera at
+  table height, the table top as the ground, front edge in frame) - the same rule 3D already had. Was: a whole small
+  table in a room with the things as specks on it. 0 of 553 GenEval prompts touched. "a cat on a table" untouched.
+- sheet: out/wave13_director/ab14.png (L master | R on).
+## wave 13, director lane, round 5: figure-ground separation (tried, OFF by default)
+- separate (planes.separate, hook after the mood grade in compose.finish; knob separate=1 to enable): when the subject's
+  median value is within 30 levels of the background ring around it, the background (ids 0 only) is pushed away from it
+  with a wide falloff (<= 16%, ~.12 H). Looked at on p0 (ab15.png): in pixel art the palette snap turns the soft falloff
+  into stepped rings and a pink blob behind the cabin chimney - the sticker-halo look critic4 flagged. Left off; a
+  value check belongs in the search (move the subject / horizon so it sits against a contrasting band) rather than a
+  repaint.
+## wave 13, director lane, round 6: critic5 review of r1+r2 acted on
+- foreground clump: no dark grass on snow or sand (snowy scenes, beach and desert dropped - the foreground must belong
+  to its ground); medium shots 1 seed in 6, never after the camera moved in on a hero (scene["_hero"]); wide shots alternate
+  the corner by seed (behind the subject on odd rolls) - it landed bottom-right every time. QUALITY 48: 1 tile has it now.
+- girl under the oak (critic5 34): the parse loses "under" (tree is its own root) -> a lone creature + one nearby tree
+  is framed on the creature (child words count .64 of the box), crown cropped to at most 1/3 (_frame_under shared).
+- lead room: a big side-view animal's centre of interest is its body (offset <= .12 W + 8 px), not its snout - the fox
+  walking right was pushed so its head sat on the right third with the body behind.
+- sheets: out/wave13_director/q48a_r6.png, q48b_r6.png (L master | R r6), ab17.png (under a tree / fox walking).
+## wave 13, director lane, round 7: critic5 16:14 acted on
+- tabletop close-up now OFF by default (tabletop=1): as drawn the table vanished and an empty bowl filled a brown band.
+  Needs the table's front lip, overlapping objects at .5-.6 H and the containers' contents (critic5) before it helps.
+- hero / hero2 never blow up a composite stand-in ("sim ..." concept) held by or standing with the subject ("an old sailor
+  smoking a pipe" = a grey smoke box twice as big).
+- stage.py skyover: "under a (blue) sky" keeps ground things on the ground ("a field of wildflowers under a blue sky":
+  the flowers floated in the sky scene; now receding rows on the ground strip). The sky is still sunset there (vary /
+  light lane: "blue sky" should pin day).

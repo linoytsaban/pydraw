@@ -144,6 +144,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                     v = l + (p[i] - l) * (1 - .35 * k)
                     p[i] = v + (hc[i] - v) * .18 * k
     features(cv, ctx, scene, rng, trace)
+    from .planes import midplane as _midplane   # wave 13 (director): small hazed bushes / rocks between subject and horizon
+    _midplane(cv, ctx, scene, insts, trace)
     concepts_used = {it.concept for it in insts}
     ctx.deco_flowers = scene["place"] == "field" and "flower" not in concepts_used and scene["time"] != "night" and not scene.get("sparse")
     riders = [it for it in insts if it.rel == "on" and it.pose != "flying"]
@@ -336,6 +338,8 @@ def finish(cv, ctx, scene, rng, insts, trace):
             import numpy as _np
             cv.light, cv.sun, cv.y0 = ctx.L, ctx.sun, ctx.y0
             cv.px = _fl.apply(_np.asarray(cv.px, float), _np.asarray(cv.ids, _np.int64), cv, trace, smooth=True).tolist()
+    from .planes import foreground as _fgplane   # wave 13 (director): the nearest plane (grass / reeds / a branch)
+    _fgplane(cv, ctx, scene, insts, trace)
     weather(cv, ctx, scene, rng, trace)
     if EXP.get("grade", "1") == "1":
         # rule: colour grade (warm highlights, cool shadows; +0.13 judge aesthetic), except on objects whose
@@ -344,6 +348,8 @@ def finish(cv, ctx, scene, rng, insts, trace):
     if scene.get("mood"):
         from .mood import grade_px   # wave 12: mood palette, contrast, exposure, haze, vignette, dutch angle
         grade_px(cv, scene, skip=ctx.colored_ids, y0=y0)
+    from .planes import separate as _separate   # wave 13 (director): subject value vs the background right behind it
+    _separate(cv, scene, insts, trace)
     # vignette (rule: darken corners to focus the subject; pixel art skips it because it bands into rings)
     if cv.ss == 1 or scene.get("style") in ("comic", "pop", "sketch"):
         return
