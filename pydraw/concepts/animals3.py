@@ -2,7 +2,7 @@
 Same convention as animals.py: a local side-view Frame (u forward toward the head, v up from the ground, both in
 units of inst.h) so every recipe works at any size and mirrors with inst.facing."""
 from ..kit import *
-from .animals import Frame, fur, EYE, HOOF, IVORY
+from .animals import Frame, fur, EYE, HOOF, IVORY, start_run, gallop, motion_marks
 from .animals2 import on_water, clip_above, ripple, body_belly, chain, WHITE, BLACK, CREAM, PINK
 
 TAN = (214, 186, 140)
@@ -206,15 +206,24 @@ def draw_leopard(cv, ctx, inst):
     T = 1.35 if snow else 1.0                              # rule: snow leopards carry a thick long tail
     hr0 = .095 if cheetah else (.13 if jaguar else .125)
     fit(F, -.94, .68 if cheetah else .73, .42 * L + .32 + hr0 * .9 + .03)
+    run = start_run(F, inst)
     # tail: long, low, curling up; dark tip
-    F.taper([(-.5, .6), (-.64, .5), (-.74, .38), (-.84, .32), (-.9, .38)], .028 * T, .026 * T, base, spots)
-    F.ell(-.9, .4, .026 * T, .03 * T, dark)
-    if cheetah:
+    if run:   # streaming out straight behind
+        F.taper([(-.5, .6), (-.64, .61), (-.78, .63), (-.9, .66), (-.98, .7)], .028 * T, .026 * T, base, spots)
+        F.ell(-.98, .71, .026 * T, .03 * T, dark)
+    else:
+        F.taper([(-.5, .6), (-.64, .5), (-.74, .38), (-.84, .32), (-.9, .38)], .028 * T, .026 * T, base, spots)
+        F.ell(-.9, .4, .026 * T, .03 * T, dark)
+    if cheetah and not run:
         F.ell(-.88, .34, .03, .02, (245, 240, 230))      # rule: cheetah tail ends in a white tip after dark rings
     lv = .42 * L
     # far legs
-    F.leg((.3, lv), (.31, .22 * L), .33, .055, .038, far, pattern=farpat)
-    F.leg((-.36, lv + .02), (-.43, .24 * L), -.37, .062, .038, far, pattern=farpat)
+    if run:
+        gallop(F, (.3, lv), .055, .038, far, True, False, pattern=farpat, paw=far)
+        gallop(F, (-.36, lv + .02), .062, .038, far, False, False, pattern=farpat, paw=far)
+    else:
+        F.leg((.3, lv), (.31, .22 * L), .33, .055, .038, far, pattern=farpat)
+        F.leg((-.36, lv + .02), (-.43, .24 * L), -.37, .062, .038, far, pattern=farpat)
     # body: lean in the cheetah, heavy in the jaguar
     k = 1.0 if cheetah else (1.3 if jaguar else 1.22)    # rule: a deep chest keeps the cat from looking stick-like
     by = lv + .1
@@ -235,6 +244,11 @@ def draw_leopard(cv, ctx, inst):
         # rule: black "tear lines" from the eye to the mouth mark a cheetah
         F.cap(.575 + hx, hy + .015, .6 + hx, hy - .08, .011, dark, lit=False)
     # near legs
+    if run:
+        gallop(F, (.33, lv), .058, .04, base, True, True, pattern=spots, paw=belly)
+        gallop(F, (-.3, lv + .02), .065, .04, base, False, True, pattern=spots, paw=belly)
+        motion_marks(F, -1.0, (.7, .55, .4), .07)
+        return
     F.leg((.33, lv), (.34, .22 * L), .37, .058, .04, base, pattern=spots)
     F.leg((-.3, lv + .02), (-.36, .24 * L), -.31, .065, .04, base, pattern=spots)
     F.ell(.4, .03, .06, .03, belly)

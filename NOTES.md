@@ -461,6 +461,212 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - "with holes / rips (in the elbows)" no longer leaves hole blobs; the condition pass makes the thing torn.
 - person nouns: a first-sense person whose 2nd / 3rd sense is an artifact ("hanger") is the artifact, unless a
   human -ing verb follows ("campers telling stories").
+
+## night 2026-11-25/26: critic round 1 (agent critic)
+- What: 5 rounds x 25 fresh real-person prompts (out/night/critic/prompts_r1..r5.txt, held out) rendered on master d9e8909
+  in pixel (all) and 3D (subsets); every tile looked at; ~90 failure items routed by lane on out/night/BOARD.md.
+- Recurring failures: open-vocab nouns landing in the white 'blob' family (puddle = WordNet puddle.n.01 clay -> fridge-like
+  box; hallway, clothesline, rope, tree hole, square), "under the stars" -> star entities in daylight, "X shaped like / made
+  of Y" hybrids lost, attachments ("on its back", "tied to", "in its trunk") placed apart, tiny dragons (rider rule scales
+  the sleeper to the coin pile; a sleeping flier -> sky setting), windy -> stormy similar_to -> rain (mood.py), 3D
+  whole-picture pixel fallback when a worn thing lacks a model (worn_on not yet set at the missing-model check).
+- Reviews: independent before/after on FRESH held-out sets (out/night/critic/gen_*.txt, kept off the board as targets)
+  for characters 9a78b15/c39f081/a3e32c9/a2153c1/586b534, pixel 844444e/fb3bd17/72c2792/fb73c1b, language 589bc09,
+  render3d a19fb8a/e8b511d; pair sheets out/night/critic/pair_*.png.
+- Tools: bench/critic_render.py (prompts file -> tiles + sheet, pixel|3d, pool of N), bench/critic_pair.py (before|after).
+  No behaviour change, so no knob.
+## night (2026-11-25/26) characters round 1: full flowing cape, running gallop, chase heading
+- character2d.cape_back / cape_front (knob PYDRAW_EXP cape2=0): a cape is a full cloth shape hung from the shoulders
+  BEHIND the body, wider than the silhouette on both sides (sit plan: past the haunches), the trailing side (away from
+  the facing) lifts and billows, scalloped hem, folds from the shoulders to the hem crests, darker lining where the
+  hem lifts; in front the two cape edges drape over the shoulders and down both sides of the chest (drawn before the
+  head), gold clasp at the throat. Shaded like a cylinder, saturated (it used to be one dark brown triangle mostly hidden
+  behind a sitting fox: only the collar + clasp read). Birds / frogs get their own shoulder + body anchors (R.body).
+- characters.cape_default: a cape with no colour named is red unless the wearer is red/orange (fox) -> royal blue.
+  Shared by both renderers.
+- people.py: "a man in a cape" / "a girl in a red cape" dropped the cape (outfit kind cape had no rule) -> R["cape"];
+  a coloured cape is the prompt colour's "main" mass. The person cape now flows too (same rules). "superhero" is a role
+  (suit + cape) - it used to be a plain red outfit; 3D persons in caped roles (superhero, king, vampire, magician) wear
+  the role's cape (ROLE_KIT) - all under cape2.
+- 3D (pydraw3d/characters.body_wear, cape2): cape flares to ~1.6x the body width at the hem, billows back, vertical
+  ripples, scalloped hem lifting at the corners; the sit model reports body_w + fur for the flare and the colour rule.
+- concepts/core.quad (knob run2=0): a running dog / cat is drawn in the flying gallop (front legs reaching, hind legs
+  stretched back, airborne over its shadow, cat tail streaming), with speed lines and dust puffs behind. It used to
+  stand still: "a dog chasing a cat" showed two standing dogs.
+- characters.stage (layout hook via frame, knob chase2=0): the chased one heads AWAY from the chaser (both face the
+  same way); it used to turn and face the chaser. (Fox / rabbit drawers have no gallop yet.)
+- parse regression 612/613 (only the known book-stack change). Sheet: out/night/characters/r1/pairs_px.png
+## night characters round 2: two-character interactions (hug / dance / hand over), kneeling, scared + surprised faces
+- characters._interactions (parse post-pass, knob PYDRAW_EXP inter=0): hug / cuddle / embrace, dance / waltz, hand /
+  give / pass / offer between two creatures (or "two X") -> attrs["inter"] = {kind, with, lead}. Animals that hug or
+  dance stand up as biped characters (arms) unless the partner is a person (then they sit and get hugged); hugs are
+  happy (default expression).
+- characters.stage (via frame; frame now keeps a pair's size relation - a hugged rabbit no longer outgrows the bear):
+  hug side by side = overlap .2 x summed heights, heads lean in cheek to cheek, the first-drawn one's arm goes BEHIND the
+  partner (only its paw shows on the far shoulder, drawn by an after_draw hook on the partner), the second's arm goes
+  over the first's shoulders; a much smaller partner (< .72) is hugged from behind (big one's arms drawn after the small
+  one, round its chest; small one holds them); person + animal = animal in front, the person kneels (knob kneel=0)
+  and the hand shows on the animal's far shoulder; person + person = both near arms reach round (IK).
+  dance = held inner paws between them at shoulder height, outer arms flung up, outer foot kicks, a music note.
+  hand over = facing each other an arm's reach apart, both near hands meet at the midpoint (IK reach for people:
+  people._reach, inst.reach), a held balloon / kite flies above the meeting point.
+- concepts/people.py: "kneeling" pose (one knee up, one on the ground; it was ignored); a held balloon's / kite's
+  string ends in the holder's hand (objects2.draw_balloon, people.draw_kite; critic C6: the kite string ran to the
+  ground past the girl).
+- character2d.person_expr (knob pexpr=0): surprised / scared people read from the eyes: default brows + smile painted
+  out, whites with small pupils, brows up (surprised arcs / worried tilt), big O mouth or a tight grimace with teeth +
+  sweat drop.
+- 3D: the staging (positions, facing) carries over; no hugging arms in 3D yet.
+- parse regression 612/613 unchanged. Sheet: out/night/characters/r2/pairs_px.png
+## night characters round 3: horse gallop, flee, quarrels, sleeping pets, hoofed manes, boots / mittens / apron
+- concepts/animals.draw_equine (run2): galloping horse / zebra = suspended phase (fore legs reach / fold, hind legs
+  stretch back, lifted over the shadow, tail + mane streaming) + speed lines + dust (animals.gallop_leg, motion_marks).
+  Critic C15 / review [10]: horses were the most-asked runner and stood stiff.
+- actions (knob flee=0): "X running / fleeing / escaping from Y" = chase from the prey's side (X flees, Y runs after).
+- characters._interactions "argue" (arguing / fighting / quarrelling / bickering ... over / about X): angry by default,
+  face to face, the prize removed from "above" and laid on the ground between them, at most .45 of the smaller one's
+  height. Critic C2: "two cats arguing over a fish" stacked both cats behind a giant fish (one hidden).
+- concepts/core.quad (sleep2): sleeping dog / cat = head low and forward on its paws, closed-eye arc, tail lying back,
+  z z Z rising (core.zzz). Critic C9: the sleeping cat lay with its head up, awake.
+- character2d head (hoofmane): a hoofed animal's mane is a forelock + crest, not a lion's ring (giraffe read as poodle).
+- outfits (outfit2): boots are worn (were giant separate objects): characters (sit: front paws + hind feet; biped:
+  feet; birds too; brown unless the wearer is brownish -> near-black), people (the existing boots rule, brown or the
+  named colour), 3D (sit paws + shafts; person / biped shoes + shin shafts). "in rain boots" parsed as 'on' -> wearing.
+  Mittens / gloves (a dropped word) colour paws / hands. "a woman in an apron" wears a bib apron (was dropped; white
+  on a white top -> red). Worn things always get a "wearing" relation (no added table to hold a worn scarf).
+- parse regression 612/613 unchanged. Sheet: out/night/characters/r3/pairs_px.png
+- mixed: "a duck in yellow rain boots" now a front-facing bird character with boots (before: a proper mallard + two
+  giant boots); the bird character loses the mallard's green head.
+## night characters round 4: every runner gallops, sitting pets, two at a table (chess / tea)
+- concepts/animals.start_run + gallop (run2): one shared gallop for side-view four-leggers (near fore reaches, far fore
+  folds, near hind pushes under, far hind stretches back, airborne, motion marks); used by fox / wolf (canine, brush
+  streams out), lion / tiger (bigcat), deer, and a mid-hop rabbit. Critic review: "a fox chasing a rabbit" stood still.
+- characters drawing mode (sitchar): a quadruped with pose "sitting" is drawn as the sitting character (the side-view
+  drawers have no sitting pose: "a dog sitting and begging" stood, sunk in the grass).
+- characters._table_scene (knob table=0): "playing chess / checkers / dominoes", "having / drinking / sharing tea /
+  coffee" between two (and-group or "two X") -> a dining table (unless named), chessboard or teapot + 2 cups ON it,
+  both pinned next to it (a dragon no longer flies off). stage: table centred, the two either side facing it; people
+  sit on a drawn stool (people.py stool: hips at seat height, thighs level) with hands reaching to the tabletop; pets
+  sit up and are scaled to see over it; things on the table capped (board .5, cups .2 of the table width). Critic C1
+  (knight + dragon tea: sword fight + lone cup) and C16 (chess: standing apart, no board).
+- parse regression 612/613. Sheet: out/night/characters/r4/pairs_px.png
+- mixed: "a black cat sitting on a fence" is now the front-facing sitting character (before: a sleek profile cat).
+## night characters round 5: activity props, things in the mouth, peeking, party hats
+- characters._activity_props (knob props=0): knitting (sit; on the chair named: "knitting in a rocking chair" was
+  "in_a" = worn) -> needles + swatch + yarn ball; stirring a pot / cauldron -> ladle into it, staged right at the pot
+  facing it; delivering mail / letters / parcels or a postman / mailman -> satchel (strap + flap bag) + blue cap + a
+  letter held up (animals stand up as characters); named letters / envelopes are absorbed (giant envelopes on the road).
+  people.py: hand items knitting / ladle / letter, satchel, "postman" role words (were unknown: "a postman" drew nothing).
+- actions (knob mouth2=0): the thing right before "in its mouth / beak / paws" is held by the nearest creature before
+  it, even when the parser tied it to something else (C11 leash hung on the door). core.quad reports the MOUTH as the
+  dog's / cat's hand when it holds something (the held thing was drawn at the chest / not at all).
+  Not fixed: layout refuses animal holds over .8 m (a stick in a dog's mouth stands beside it) - layout.py, asked scene.
+- characters (knob peek=0): peeking / hiding / lurking behind X = at X's depth just behind it, half the body past its
+  edge, facing out, toward the middle of the frame; the pair framed big (critic C17: the clown was a speck far behind
+  a tiny tree); a rock / sofa cover shrinks to ~1.2x the peeker.
+- characters._hat_style (knob party=0): plain "hats" at a party / birthday are party hats (C18 hamster wore a fedora).
+- tests: test_parse + test_render 28 passed (on r4). parse regression 612/613. Sheet: out/night/characters/r5/pairs_px.png
+## night characters round 6: "reading a book" is reading, dozing characters, crowds of dressed animals, 3D hug / hand over
+- typography/understand.py (knob readact=0): "a girl reading a book" / "a cat reading a newspaper" / "a bear in a
+  sweater reading a book" were cut out as WRITING ("a book" painted on a default sign, the book and the reading pose
+  lost). An unquoted "read / reads / reading" + article is the activity unless a carrier precedes it and the words are
+  not a readable thing (book, newspaper, magazine, map, letter, comic, novel, ...). "a sign reading the end" unchanged.
+- characters (knob asleep=0): a sleeping mammal / bird whose side-view drawer has no sleeping pose (everything but dogs
+  and cats) dozes as the sitting character: eyes shut (soft downward arcs), small mouth, ears relaxed, z z Z rising
+  (character2d.zzz2d). Mixed: a lying bear in a cave becomes a sitting dozing bear (reads "asleep", not "lying").
+- characters (knob crowd=0): dressed animals up to 6 (was 3) are characters ("five cats wearing party hats" were five
+  tiny profile cats with floating hats).
+- 3D (models_person, knob inter=0): hug = both arms forward round the partner + a 60 degree turn to each other; hand
+  over = the near hand held out (the cup meets in the middle); partners in any interaction turn to each other.
+  Sheet: out/night/characters/r6/sheet_3d_interactions.png
+- parse regression 612/613. Sheet: out/night/characters/r6/pairs_px.png
+## night characters round 7 (critic gc3 / gc4 follow-ups)
+- leopard / cheetah / jaguar gallop (animals3.draw_leopard via animals.start_run/gallop); "X running / racing / chasing
+  after Y" = chase (actions, knob flee=0); jumping / leaping / hopping use the same suspended phase, higher (run2).
+- characters: "a dog with a newspaper in its mouth" stood up as a reading teddy - an operator-precedence bug made
+  ANY held sheet / book family thing an anthro trigger (knob mouth2=0 restores the old expression).
+- table scenes: things on the moved / resized table sit on its top; a chessboard is flat (<= .22 table height) - it
+  floated above the table.
+- typography (readact): "a reading lamp / reading glasses" (reading as an adjective after an article) is not writing.
+- not mine: the seated old lady drawn chalk-white (critic gc4 [0]) is the same on master for "an old lady sitting in
+  a rocking chair": pale skin (255,219,186) + white top + grey hair wash out indoors (pixel palette / lighting).
+## night characters round 8: 3D role outfits, dozing in 3D, small-face smile
+- 3D (models_person, knob roles3d=0): a role word dresses the 3D person in the pixel renderer's role colours
+  (people.ROLES top / bottom / shoes / sleeves / robe or gown): knight = steel grey + helm (was a blue t-shirt and jeans,
+  critic C7), firefighter yellow + red helmet, chef whites, wizard blue robe. Sheet: out/night/characters/r8/roles_3d.png
+- 3D head3d: the "asleep" expression shuts the eyes (as sleepy).
+- character2d (knob smallmouth=0): a neutral character mouth under ~3.6 px is one small upturned smile; the "w" closed
+  into a dark blob that read as bared teeth on small sitting dogs.
+## night characters round 9: the reader is on the branch, dozing people
+- characters (knob reperch=0): "an owl reading a newspaper on a branch" - the parser hung "on a branch" on the held
+  thing, so the owl stood on the grass beside a fallen branch (critic gm1 [1]); a small held / used thing "on" a
+  support (branch, bench, chair, log, rock, fence, roof ...) moves the support to its holder; eating up there = holding
+  the food (a squirrel eating an acorn on a branch holds it on the branch).
+- actions: dozing / napping = sleeping. characters (asleep): a person sleeping in a seat (armchair, sofa, bench,
+  hammock ...) sits in it, eyes shut, z's (character2d.expression_extra "asleep"; critic gm1 [2]: the grandpa stood on
+  the armchair seat).
+## night characters round 10: holding hands, sharing an umbrella, walking the dog on a leash, fishing rods, leaps
+- characters._interactions (knobs inter / share / leash): "holding hands / paws" (animals stand up side by side, inner
+  hands joined between them; people reach to the middle), "sharing an umbrella / under an umbrella" (close together,
+  one canopy held up between them by the lead, sized to cover both; animals stand up), "walking her / his / the dog"
+  (the dog trots ahead, a slack red leash from the walker's lowered hand to the collar, drawn by people.py after the
+  walker). Survey: bear + rabbit had a closed umbrella lying on the beach between them; the girl walked away from a
+  leash-less dog.
+- people.py hand item "rod" (fishing / angling, every person of the and-group): a long rod angled up and out, line and
+  a red float. ("fishing rod" itself is still not a concept - language L16.)
+- core.quad: jumping / leaping dogs and cats leap (the gallop stretched, high over the shadow).
+- reperch now also moves a held instrument's support to the player ("a frog playing a guitar on a lily pad" sits on
+  the pad - mixed: the frog is now small out on the water, before it was big on the shore).
+- Sheet: out/night/characters/r10/pairs_px.png (also covers r9: owl on the branch, dozing grandpa, squirrel + acorn).
+## night characters round 11: hoofed / horned character heads, pillow fights
+- character2d (knob longface=0): hoofed animals get a long face (taller than wide, low wide muzzle); long-necked ones
+  (giraffe) a bigger head; horn kinds from the taxon (characters.look horn_kind): antlers / palmate = branching beams
+  with upward tines, ossicones = two furry stalks with dark knobs, ram = curls beside the ears; antlered and
+  long-necked heads get sideways ears; a few patches on a giraffe's face. Before: deer / reindeer = cats, giraffe /
+  horse / zebra = lion-maned poodles (critic C13, integration r4[4]).
+- characters._activity_props "pillow fight": every person swings a pillow overhead (feathers), laughing, face to face
+  (argue staging without the anger); the named pillow is absorbed (it was a giant pillow between two standing kids).
+- Sheet: out/night/characters/r11/pairs_px.png
+- r11b: "walking her dog on a leash": the leash noun is absorbed by the walker (it became a box the dog stood on, the
+  woman stood on the dog - critic gc5); relations on / above / in between walker and dog are dropped.
+## night characters round 12: dancing people, bubbles, lassos
+- people.py (knob pdance=0): a dancing person raises both arms in an arch and points the near foot (it stood still);
+  a dancing couple (characters stage) holds near hands between them with the far arms flung up.
+- hand items (props): blowing bubbles = a wand at the lips + a drift of thin cyan / pink soap rings with a white glint
+  (a filled translucent disc posterised into grey lumps); lasso / lariat = a rope loop twirled overhead, line to the
+  hand. Tools go to the nearest PERSON before the word (the cowboy, not his horse); the named lasso / bubbles noun is
+  absorbed (the lasso was a grey box).
+## night characters round 13: pets in the arms, petting, any mount ridden astride, 3D activity props
+- characters (knob cradle=0): a person holding / carrying a small animal (dog, cat, lamb, rabbit, teddy ...) cradles it
+  at the chest as a small happy sitting character (~.3 of the holder; both hands at the chest); hugging / cuddling a
+  baby animal or a teddy bear = holding it up in the arms. actions: "in her arms" also takes an animal (it only took
+  things). Before: the pet stood beside the person, calf-sized.
+- characters._interactions "pet" (knob petting=0): petting / stroking / patting / brushing an animal = the person at its
+  head end, facing it, the near hand on its head (kneeling for a small one).
+- people.py (knob astride=0): unicorn, zebra, deer, reindeer, llama, cow, dragon, bear, lion, tiger, dog are ridden
+  astride (a girl lay on her back on a unicorn).
+- 3D (models_person, props): the activity tools in 3D - rod + line + float, lasso loop overhead, soap bubbles (glossy
+  spheres), pillow overhead, letter, ladle, yarn ball + needles; arm poses to match. out/night/characters/r13/props_3d.png
+- pixel sheet (after only): out/night/characters/r13/pets_px_after.png
+## night characters round 14: people doing things (kick, jump rope, climb, yoga, meditate, paper plane, picnic)
+- people.py poses (knob ppose=0): kicking (near leg swung up at the ball, arms swing against it), jumping (off the
+  ground, knees tucked), climbing (one knee high, hands up on the trunk), yoga (tree pose: foot at the other knee,
+  palms together overhead), meditating (seated, hands on the knees).
+- characters._activity_props: "kicking a (soccer) ball" puts the ball (1/8 of a person) at the kicking foot (it was a
+  beach-ball-sized ball held at the side); "jumping / skipping rope" = jump + a rope loop under the feet (the rope noun
+  was a grey box); "climbing a tree" = half way up the trunk, in front of it (the kid floated above a tiny tree);
+  "doing yoga", "meditating"; "a paper airplane" = a small folded dart held up (it drew an airliner on the road).
+- picnic (knob picnic=0): "having a picnic" = everyone sits round a red-and-white checked blanket (drawn by the
+  farthest picnicker), a picnic basket in the middle (added unless a basket is named). Before: people standing in a row.
+- full test suite (tests/): 45 passed (on r12). Sheet: out/night/characters/r14/pairs_px.png
+## night characters round 15 (scene's asks)
+- animals2.draw_primate (knob hang2=0): hanging (pose "hanging" or scene's inst.attach_kind == "hang") = both long arms
+  straight up gripping the top of the box (scene puts the limb there), body dangling, legs hanging, tail curling down.
+- characters + people.py (knob pbackpack=0): a person's worn backpack is absorbed and drawn by people.py on the back
+  (the layout's worn-thing anchor put it at head height on a child).
+- r15b people.py (knob paleskin=0): a pale-skinned person in a plain white top (no role, no prompt colour) gets a
+  coloured top - pale skin + white top + grey hair washed into one grey-white "ghost" in the palette (critic gc4[0],
+  pixel bounced it back to characters). Sheet: out/night/characters/r15_pale.png
 ## night 2026-11-25/26 pixel round 1: light that tells the time, atmosphere (pydraw/atmos.py, pixel renderer only)
 - new pydraw/atmos.py, run from scenes.weather after all objects are drawn, before the grade (cv.ss == 1 only).
   Knob atmos=0 turns all of it off (craft=0 too); per rule: cast, reflect, glitter, moonlit, nightwin, fog2, rain2,
@@ -556,3 +762,16 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - retro: pico-8 / NES / C64 snapping uses a light 4x4 ordered dither (a pine forest became big diagonal green
   slashes); no forest sun shafts under a console palette.
 - mist keeps some sky colour (sky density x.6 for mist / mood fog: "a misty dawn over a rice field" was beige mono).
+
+## night 2026-11-25/26: critic rounds 2-8 + integration previews (agent critic, shift 1)
+- Fresh rounds 6-8 (out/night/critic/prompts_r6..r8.txt) rendered on a scratch merge of all lane heads (branch critic-integ in the
+  critic worktree, never merged): shows what would ship. Rounds 1-5 re-rendered on the merge: most r1-r5 failures fixed
+  (pair sheets out/night/critic/pair_r{1..5}_integ1.png, 3D pair_r{2,3,4}_3d_integ.png).
+- Merge conflicts the lead will hit: typography/understand.py (characters + language both add a reading-activity skip),
+  compose.py (pixel id_inst vs scene _oid; language condition hook vs scene cracks hook), NOTES.md. Union of both sides works.
+- Crash found (pre-existing since d9e8909): layout.py flyer placement sib.index(it) ValueError for a flyer bound 'above'/'on' a
+  host without .x ("a girl flying on the back of a giant bird", "X flying over Y"); ~1% of random template prompts.
+  bench/critic_crash_sweep.py finds it. 3D: occasional NaN cast at pydraw3d/__init__.py final image (res 64).
+- Independent reviews on FRESH held-out sets (out/night/critic/gen_*.txt) for every lane commit; verdicts on the board.
+  Regressions flagged: owl moon hidden (pixel), lost owl perch when reading (characters), lamp+mushroom split (language, fixed),
+  geese clone bridge (language, fixed), flee pose facing away (characters), snow swooshes (pixel, fixed), dusk city haze (pixel).

@@ -40,7 +40,7 @@ _v("dancing dances", "dancing", "dance")
 _v("cheering cheers celebrating", None, "cheer")
 _v("pointing", None, "point")
 _v("singing sings", None, "sing")
-_v("sleeping sleeps snoozing snoozes", "sleeping")
+_v("sleeping sleeps snoozing snoozes dozing dozes napping naps", "sleeping")
 _v("sitting sits", "sitting")
 _v("lying", "lying")
 _v("walking walks strolling strolls marching marches wandering wanders hiking hikes", "walking")
@@ -57,6 +57,11 @@ HAND_WORDS = {"hand", "hands", "paw", "paws", "arms"}
 FACE_VERBS = {"sharing", "share", "shares", "meeting", "meet", "meets", "greeting", "greets", "talking", "chatting",
               "kissing", "hugging", "dancing", "arguing", "fighting", "playing"}
 DET = {"a", "an", "the", "two", "three", "four", "some", "one", "his", "her", "its", "their", "little", "big", "small", "young", "old", "cute", "baby"}
+
+
+def _os_env():
+    import os
+    return os.environ.get("PYDRAW_EXP", "")
 
 
 def _toks(text):
@@ -241,6 +246,30 @@ def apply(scene, trace):
             else:
                 rels.append((a, r, b))
         scene["relations"] = rels
+        # rule (night, knob mouth2=0): "a dog by the door with a leash in its mouth" - the thing right before
+        # "in its mouth" is held by the nearest creature before it, even when the parser tied it to something else
+        # (the leash hung 'on' the door)
+        if dict(kv.split("=") for kv in _os_env().split(",") if "=" in kv).get("mouth2", "1") != "0":
+            for i in range(len(toks) - 2):
+                if toks[i] != "in" or toks[i + 1] not in ("its", "his", "her", "their") or toks[i + 2] not in MOUTH_WORDS | HAND_WORDS:
+                    continue
+                th = [k for k in range(len(ents)) if pos[k] is not None and pos[k] < i]
+                if not th:
+                    continue
+                t_ = max(th, key=lambda k: pos[k])
+                if pos[t_] != i - 1:
+                    continue
+                ow = [k for k in anim if pos[k] is not None and pos[k] < pos[t_] and k != t_]
+                if not ow:
+                    continue
+                o_ = max(ow, key=lambda k: pos[k])
+                had = any(a == o_ and r == "holding" and b == t_ for a, r, b in scene["relations"])
+                scene["relations"] = [(a, r, b) for a, r, b in scene["relations"] if a != t_ and not (b == t_ and r != "holding")]
+                if had:
+                    continue
+                scene["relations"].append((o_, "holding", t_))
+                ents[o_].setdefault("attrs", {}).setdefault("action", "carry")
+                trace.append("actions: %s held in %s's %s" % (ents[t_]["concept"], ents[o_]["concept"], toks[i + 2]))
     # rule: "balancing X on its nose / head" = holding it there
     for k in anim:
         at = ents[k].get("attrs") or {}
@@ -278,6 +307,40 @@ def apply(scene, trace):
                 scene["relations"] = [(x, r, y) for x, r, y in scene["relations"] if y != b and x != b]
                 scene["relations"].append((anim[0], "holding", b))
                 trace.append("actions: shared %s held between them" % ents[b]["concept"])
+    # rule (night, knob flee=0): "a mouse running / fleeing / escaping from a cat" = a chase seen from the prey's side:
+    # the prey runs away from the other creature, which runs after it
+    import os as _os
+    if dict(kv.split("=") for kv in _os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv).get("flee", "1") != "0":
+        for i, t in enumerate(toks):
+            if t in ("running", "runs", "racing", "dashing", "sprinting", "chasing") and i + 1 < len(toks) and toks[i + 1] == "after":
+                # "a cheetah running after a gazelle" = the cheetah chases: the gazelle flees from it
+                prv = [k for k in anim if pos[k] is not None and pos[k] < i]
+                nxt = [k for k in anim if pos[k] is not None and pos[k] > i]
+                if prv and nxt:
+                    a, b = max(prv, key=lambda k: pos[k]), min(nxt, key=lambda k: pos[k])
+                    if a != b and (ents[b].get("attrs") or {}).get("flee_from") is None:
+                        ents[a]["pose"] = "running"
+                        ents[a].setdefault("attrs", {}).setdefault("action", "chase")
+                        ents[b]["pose"] = "running"
+                        ents[b].setdefault("attrs", {})["flee_from"] = a
+                        trace.append("actions: %s runs after %s (chase)" % (ents[a]["concept"], ents[b]["concept"]))
+                continue
+            if t not in ("running", "runs", "fleeing", "flees", "escaping", "escapes", "racing", "dashing") or i + 1 >= len(toks) \
+                    or toks[i + 1] not in ("from", "away"):
+                continue
+            prv = [k for k in anim if pos[k] is not None and pos[k] < i]
+            nxt = [k for k in anim if pos[k] is not None and pos[k] > i]
+            if not prv or not nxt:
+                continue
+            a, b = max(prv, key=lambda k: pos[k]), min(nxt, key=lambda k: pos[k])
+            if a == b or (ents[a].get("attrs") or {}).get("flee_from") is not None:
+                continue
+            ents[a]["pose"] = "running"
+            ents[a].setdefault("attrs", {})["flee_from"] = b
+            if ents[b].get("pose") in (None, "standing"):
+                ents[b]["pose"] = "running"
+                ents[b].setdefault("attrs", {}).setdefault("action", "chase")
+            trace.append("actions: %s runs from %s (chase)" % (ents[a]["concept"], ents[b]["concept"]))
     # rule: "walking a dog" = the dog walks too
     for i, t in enumerate(toks):
         if t in ("walking", "walks") and i + 2 < len(toks) and toks[i + 1] in DET:

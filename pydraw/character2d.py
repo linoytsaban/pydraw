@@ -24,6 +24,13 @@ TONGUE = (235, 110, 120)
 GOLD2 = (225, 180, 60)
 
 
+def _on(name):
+    """night-wave knobs (PYDRAW_EXP name=0 turns a rule off), read at call time"""
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get(name, "1") != "0"
+
+
 def _dk(c, k=.62):
     return (c[0] * k, c[1] * k, c[2] * k * 1.05 + 3)
 
@@ -138,6 +145,10 @@ def face(cv, L, R, lk, expr, chibi, fur):
                 closed_happy(ex_, ey_)
             else:
                 open_eye(ex_, ey_)
+    elif ex == "asleep":
+        for ex_, ey_ in eyes:   # rule (night): asleep = eyes shut, a soft downward arc
+            _arc(cv, ex_, ey_ - er * .35, er * 1.0, er * .75, math.pi * .12, math.pi * .88, max(w, er * .26), ink2)
+        zzz2d(cv, hx + f * rx * 1.05, hy - ry * 1.05, ry * .22, _lum(fur) < 70)
     elif ex == "sleepy":
         for ex_, ey_ in eyes:   # rule: sleepy = heavy half-closed lids (lid colour over the top half + lash line)
             open_eye(ex_, ey_)
@@ -213,9 +224,15 @@ def face(cv, L, R, lk, expr, chibi, fur):
             cv.capsule(a[0], a[1], b[0], b[1], lw, INK)
     elif ex == "sleepy":
         cv.ellipse(mx, my + mw * .35, max(.7, mw * .3), max(.7, mw * .34), MOUTH)
+    elif ex == "asleep":
+        cv.ellipse(mx, my + mw * .3, max(.6, mw * .2), max(.6, mw * .14), MOUTH)
     else:
         if kind == "frog":
             _arc(cv, mx, my - mw * .6, mw, mw * .7, math.pi * .2, math.pi * .8, lw, INK, 6)
+        elif mw < 3.6 and _on("smallmouth"):
+            # rule (night): at small sizes the "w" closes into a dark blob that reads as bared teeth - draw one small
+            # upturned smile instead
+            _arc(cv, mx, my - mw * .15, mw * .55, mw * .42, math.pi * .15, math.pi * .85, max(.5, lw * .8), _dk(INK, 1.0), 5)
         else:   # the friendly "w" mouth of a cartoon animal
             for s in (-1, 1):
                 _arc(cv, mx + s * mw * .38, my, mw * .4, mw * .4, math.pi * .1, math.pi * .9, lw, INK, 4)
@@ -235,7 +252,7 @@ def face(cv, L, R, lk, expr, chibi, fur):
 
 # ---------------------------------------------------------------- heads
 def _ear_angle(expr, base):
-    return base + {"angry": 38, "scared": 48, "sad": 62, "crying": 55, "surprised": -8, "sleepy": 22}.get(expr, 0)
+    return base + {"angry": 38, "scared": 48, "sad": 62, "crying": 55, "surprised": -8, "sleepy": 22, "asleep": 30}.get(expr, 0)
 
 
 def ears(cv, L, R, lk, expr, back=True):
@@ -294,7 +311,8 @@ def head(cv, L, R, lk, expr, chibi):
     fur = lk["fur"]
     kind = lk["kind"]
     R.top = hy - ry
-    if lk.get("mane"):
+    crest = bool(lk.get("mane") and lk.get("hooves") and _on("hoofmane"))
+    if lk.get("mane") and not crest:
         for k in range(12):   # rule: a lion's mane = a ring of lobes behind the head
             a = k * math.pi / 6
             lit_ellipse(cv, L, hx + math.cos(a) * rx * 1.08, hy + math.sin(a) * ry * 1.0, rx * .42, ry * .42, lk["mane"])
@@ -306,6 +324,10 @@ def head(cv, L, R, lk, expr, chibi):
             px, py = -math.sin(a), math.cos(a)
             cv.poly([(hx + math.cos(a) * rx * .7 + px * rx * .3, hy + math.sin(a) * ry * .7 + py * ry * .3), (tx, ty),
                      (hx + math.cos(a) * rx * .7 - px * rx * .3, hy + math.sin(a) * ry * .7 - py * ry * .3)], lk["spikes"])
+    longface = bool(lk.get("hooves") and kind == "mammal" and _on("longface"))
+    if longface and (lk.get("neck", 0) > .5 or lk.get("horn_kind") in ("antlers", "palmate", "ossicones")):
+        # giraffe / deer ears stick out sideways under the ossicones / antlers (upright ears made a cat with antlers)
+        lk = dict(lk, ears="side", ear_size=max(lk.get("ear_size", 1.0), 1.1))
     if kind == "mammal" or kind == "primate":
         ears(cv, L, R, lk, expr, back=True)
     if kind == "bird" and lk.get("comb"):
@@ -324,6 +346,16 @@ def head(cv, L, R, lk, expr, chibi):
             for k in range(8):
                 a = math.pi * (1.1 + k * .11)
                 lit_ellipse(cv, L, hx + math.cos(a) * rx * .7, hy + math.sin(a) * ry * .75, rx * .32, ry * .3, _lt(fur, .2))
+    if longface and lk.get("spots") and lk.get("neck", 0) > .5:
+        for dx, dy in ((-.45, -.25), (.42, -.3), (-.3, .1), (.35, .12)):   # a few patches on the giraffe's face
+            cv.ellipse(hx + dx * rx, hy + dy * ry, rx * .14, ry * .1, lk["spots"])
+    if crest:
+        # rule (night): a hoofed animal's mane (horse, giraffe, zebra) is a forelock on the brow and a crest on top,
+        # not a lion's ring (a giraffe character read as a poodle / lion)
+        mc = lk["mane"]
+        for k, dx in enumerate((-.22, .0, .22)):
+            lit_ellipse(cv, L, hx + dx * rx + R.f * rx * .05, hy - ry * (.86 + (.08 if k == 1 else 0)), rx * .2, ry * .26, mc)
+        cv.poly([(hx - rx * .18, hy - ry * .78), (hx + rx * .18, hy - ry * .78), (hx + R.f * rx * .06, hy - ry * .35)], mc)
     # markings
     if lk.get("stripes") and kind == "mammal":
         sc = lk["stripes"]
@@ -361,6 +393,8 @@ def head(cv, L, R, lk, expr, chibi):
         mz = lk.get("muzzle") or (_lt(fur, .5) if sn >= .05 else None)
         mw, mh = rx * (.48 + min(sn, .15) * 1.2), ry * (.34 + min(sn, .15) * 1.0)
         my_ = hy + ry * .42
+        if longface:   # the long muzzle sits low and wide at the bottom of the long face
+            mw, mh, my_ = rx * .78, ry * .4, hy + ry * .55
         if lk.get("pig"):
             cv.ellipse(fx, my_ - ry * .02, rx * .36, ry * .26, _dk(lk["nose_col"], .92))
             cv.ellipse(fx, my_ - ry * .05, rx * .32, ry * .22, lk["nose_col"])
@@ -387,7 +421,27 @@ def head(cv, L, R, lk, expr, chibi):
                     for k in (-1, 0, 1):
                         cv.capsule(fx + s * mw * .65, my_ + k * mh * .18, fx + s * (mw * .65 + rx * .5), my_ + k * mh * .32 - mh * .1,
                                    .5, _dk(mz or fur, .5), alpha=.8)
-        if lk.get("horns"):
+        hk = lk.get("horn_kind") if _on("longface") else None
+        if lk.get("horns") and hk in ("antlers", "palmate"):
+            ac = (196, 172, 130)
+            for s in (-1, 1):   # rule (night): antlers = a branching beam sweeping up and out, tines pointing up
+                bx0, by0 = hx + s * rx * .32, hy - ry * .78
+                bx1, by1 = hx + s * rx * 1.05, hy - ry * 1.75
+                aw = max(.6, rx * .08)
+                cv.capsule(bx0, by0, (bx0 + bx1) / 2 + s * rx * .1, (by0 + by1) / 2, aw, ac)
+                cv.capsule((bx0 + bx1) / 2 + s * rx * .1, (by0 + by1) / 2, bx1, by1, aw * .9, ac)
+                for t_ in (.35, .7):
+                    tx_, ty_ = bx0 + (bx1 - bx0) * t_ + s * rx * .1, by0 + (by1 - by0) * t_
+                    cv.capsule(tx_, ty_, tx_ - s * rx * .12, ty_ - ry * .35, aw * .8, ac)
+        elif lk.get("horns") and hk == "ram":
+            for s in (-1, 1):   # rule (night): ram horns curl round beside the ears
+                _arc(cv, hx + s * rx * .75, hy - ry * .35, rx * .38, ry * .36, (math.pi * 1.6 if s > 0 else math.pi * 1.4),
+                     (math.pi * 3.3 if s > 0 else -math.pi * .3), max(.8, rx * .14), (215, 200, 170), 9)
+        elif lk.get("horns") and longface and (lk.get("neck", 0) > .5 or hk == "ossicones"):
+            for s in (-1, 1):   # rule (night): giraffe ossicones = two short furry stalks with dark knobbed tips
+                cv.capsule(hx + s * rx * .28, hy - ry * .78, hx + s * rx * .36, hy - ry * 1.25, max(.6, rx * .1), _dk(fur, .9))
+                cv.ellipse(hx + s * rx * .36, hy - ry * 1.28, max(.7, rx * .13), max(.7, rx * .12), (95, 60, 40))
+        elif lk.get("horns"):
             for s in (-1, 1):
                 cv.poly([(hx + s * rx * .35, hy - ry * .8), (hx + s * rx * .65, hy - ry * .75), (hx + s * rx * .75, hy - ry * 1.35)],
                         L.shade((235, 222, 190), s * .4, -.5, .8))
@@ -609,13 +663,96 @@ def headphones(cv, L, R, col):
         lit_ellipse(cv, L, R.hx + s * R.rx * 1.0, R.hy + R.ry * .05, R.rx * .22, R.ry * .32, c)
 
 
+def _cape_col(wi, R):
+    if wi.get("color"):
+        return tuple(wi["color"])
+    from .characters import cape_default
+    return cape_default(getattr(R, "fur", None))
+
+
+def _qcurve(a, m, b, n=8):
+    """quadratic curve through a, m (passed at t=.5), b"""
+    cx, cy = 2 * m[0] - (a[0] + b[0]) / 2, 2 * m[1] - (a[1] + b[1]) / 2
+    return [((1 - t) ** 2 * a[0] + 2 * (1 - t) * t * cx + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * cy + t * t * b[1])
+            for t in [i / n for i in range(n + 1)]]
+
+
+def cape_back(cv, L, R, c, U):
+    """rule (night, cape2): a full cape seen from the front - it hangs from the shoulders BEHIND the body, reaches
+    past the silhouette on both sides, and flows: the trailing side (away from the facing) lifts and billows out,
+    the hem is scalloped, folds run from the shoulders to the hem crests, and where the hem lifts the darker lining
+    shows. Stays saturated (lit from the key side like a cylinder) so it reads as cloth, not shadow."""
+    f = R.f
+    sx, sy = R.shoulders
+    sw = R.sh_w
+    bx, by, bw, bh = R.body
+    W = max(sw * 1.05, bw)
+    top = sy - U * .01
+    bot = R.ground - U * .025
+    H = bot - top
+    lead_t, trail_t = (sx + f * sw * .95, top), (sx - f * sw * .95, top)
+    lead_b = (sx + f * (W * 1.5 + U * .03), bot)
+    trail_b = (sx - f * (W * 1.65 + U * .2), bot - H * .2)
+    lead = _qcurve(lead_t, (sx + f * (W * 1.2 + U * .015), top + H * .5), lead_b)
+    trail = _qcurve(trail_b, (sx - f * (W * 1.45 + U * .13), top + H * .5), trail_t)
+    n = 18
+    hem = []
+    for i in range(1, n):
+        t = i / n
+        x_ = lead_b[0] + (trail_b[0] - lead_b[0]) * t
+        y_ = lead_b[1] + (trail_b[1] - lead_b[1]) * t ** 1.6
+        y_ -= abs(math.sin(t * math.pi * 3)) * U * .03   # scallops: the hem rises between the fold crests
+        hem.append((x_, y_))
+    pts = [trail_t] + lead[:] + hem + trail
+    lining = mix(_dk(c, .55), (40, 20, 60), .25)
+    cv.poly(pts, lambda px, py: L.shade(c, max(-1, min(1, (px - sx) / (W * 2.6))), -.1, .92))
+    # lining: the inside of the lifted trailing hem (a band along the hem's far third)
+    lin = [(x_, y_) for (x_, y_) in hem if (x_ - sx) * -f > W * .55]
+    if len(lin) >= 2:
+        up = [(x_ + f * U * .015, y_ - U * .045 - (abs(x_ - sx) - W * .55) * .12) for (x_, y_) in lin]
+        cv.poly(lin + [trail_b] + [(trail_b[0] + f * U * .03, trail_b[1] - U * .06)] + up[::-1], lining)
+    # folds: from under the shoulders to the hem crests (where the scallops hang lowest)
+    for k in (1, 2, 3):
+        t = k / 3.0 - 1 / 6.0
+        hx_ = lead_b[0] + (trail_b[0] - lead_b[0]) * t
+        hy_ = lead_b[1] + (trail_b[1] - lead_b[1]) * t ** 1.6
+        x0_ = sx + f * sw * (.6 - 1.2 * t)
+        cv.capsule(x0_, top + H * .18, hx_, hy_ - U * .02, max(.5, U * .007), _dk(c, .7), alpha=.85)
+    R.cape_col = c
+
+
+def cape_front(cv, L, R, wear, U):
+    """rule (night, cape2): the cape's front edges drape over the shoulders and fall down both sides of the chest,
+    so a front-facing character shows cloth inside its silhouette too (drawn before the head)"""
+    if not _on("cape2") or not getattr(R, "body", None):
+        return
+    for wi in wear:
+        if wi["item"] != "cape":
+            continue
+        c = getattr(R, "cape_col", None) or _cape_col(wi, R)
+        nx, ny, nw = R.neck
+        sx, sy = R.shoulders
+        sw = R.sh_w
+        bx, by, bw, bh = R.body
+        R.layer(SUB["back"])
+        for s in (-1, 1):
+            pts = [(nx + s * nw * .28, ny - nw * .08), (sx + s * sw * 1.12, sy - U * .005), (bx + s * bw * 1.08, by + bh * .3),
+                   (bx + s * bw * .94, by + bh * .55), (bx + s * bw * .72, by + bh * .15), (nx + s * nw * .32, ny + nw * .35)]
+            cv.poly(pts, L.shade(c, s * .3, -.2, .92))
+            cv.capsule(nx + s * nw * .32, ny + nw * .3, bx + s * bw * .68, by + bh * .12, max(.5, U * .007), _dk(c, .72))
+        R.layer(0)
+
+
 def back_items(cv, L, R, wear, U):
     """things worn behind the body: cape, backpack (drawn before the body)"""
     f = R.f
     R.layer(SUB["back"])
     for wi in wear:
         if wi["item"] == "cape":
-            c = tuple(wi["color"]) if wi.get("color") else (200, 35, 40)
+            c = _cape_col(wi, R)
+            if _on("cape2") and getattr(R, "body", None):
+                cape_back(cv, L, R, c, U)
+                continue
             sx, sy = R.shoulders
             sw = R.sh_w
             bot = R.ground - U * .04
@@ -627,6 +764,8 @@ def back_items(cv, L, R, wear, U):
                 xa = sx - sw + 2 * sw * t
                 xb = sx - sw * 1.5 - f * U * .18 + (2.9 * sw) * t
                 cv.capsule(xa, sy + U * .05, xb, bot - U * .01, max(.5, U * .006), _dk(c, .62))
+        elif wi["item"] == "satchel":
+            pass   # drawn in front (front_items)
         elif wi["item"] == "backpack":
             c = tuple(wi["color"]) if wi.get("color") else (200, 80, 50)
             bx_ = R.cx - f * R.sh_w * 1.05
@@ -639,7 +778,7 @@ def back_items(cv, L, R, wear, U):
 
 def front_items(cv, L, R, wear, U):
     """backpack straps, neckwear, glasses, headphones, hats, in drawing order"""
-    order = {"backpack": 0, "cape": 0.5, "scarf": 1, "tie": 1, "bowtie": 2, "glasses": 3, "headphones": 4, "hat": 5}
+    order = {"backpack": 0, "cape": 0.5, "satchel": .7, "scarf": 1, "tie": 1, "bowtie": 2, "glasses": 3, "headphones": 4, "hat": 5}
     for wi in sorted(wear, key=lambda w: order.get(w["item"], 9)):
         it = wi["item"]
         R.layer(SUB.get({"backpack": "back", "scarf": "neck", "tie": "neck", "bowtie": "neck", "cape": "neck"}.get(it, it), .45))
@@ -649,13 +788,25 @@ def front_items(cv, L, R, wear, U):
             for s in (-1, 1):
                 x = sx + s * R.sh_w * .55
                 cv.capsule(x, sy, x - s * R.sh_w * .1, sy + R.chest_h * .7, max(.6, U * .012), _dk(c, .8))
+        elif it == "satchel" and getattr(R, "body", None):
+            # rule (night): a satchel = a strap across the chest and a flap bag at the hip, an envelope peeking out
+            c = tuple(wi["color"]) if wi.get("color") else (125, 82, 45)
+            sx, sy = R.shoulders
+            bx, by, bw, bh = R.body
+            hx_, hy_ = bx + R.f * bw * .95, by + bh * .55
+            cv.capsule(sx - R.f * R.sh_w * .85, sy, hx_, hy_ - bh * .2, max(.6, U * .012), _dk(c, .8))
+            cv.poly([(hx_ - bw * .42, hy_ - bh * .32), (hx_ + bw * .42, hy_ - bh * .32), (hx_ + bw * .38, hy_ + bh * .3),
+                     (hx_ - bw * .38, hy_ + bh * .3)], L.shade(c, R.f * .3, 0, .9))
+            cv.poly([(hx_ - bw * .3, hy_ - bh * .42), (hx_ + bw * .3, hy_ - bh * .42), (hx_ + bw * .26, hy_ - bh * .3), (hx_ - bw * .26, hy_ - bh * .3)],
+                    (246, 244, 236))
+            cv.poly([(hx_ - bw * .42, hy_ - bh * .32), (hx_ + bw * .42, hy_ - bh * .32), (hx_ + bw * .4, hy_), (hx_ - bw * .4, hy_)], _dk(c, .85))
         elif it in ("bowtie", "tie", "scarf"):
             neckwear(cv, L, R, it, wi.get("color"))
         elif it == "cape":
             # rule (combos): a cape reads from the front by its collar over the shoulders and the clasp at the throat
-            c = tuple(wi["color"]) if wi.get("color") else (200, 35, 40)
+            c = getattr(R, "cape_col", None) or _cape_col(wi, R)
             nx, ny, nw = R.neck
-            for s_ in (-1, 1):
+            for s_ in ((-1, 1) if not (_on("cape2") and getattr(R, "body", None)) else ()):
                 cv.poly([(nx + s_ * nw * .15, ny - nw * .05), (nx + s_ * nw * 1.15, ny - nw * .1), (nx + s_ * nw * 1.05, ny + nw * .35),
                          (nx + s_ * nw * .2, ny + nw * .25)], L.shade(c, s_ * .4, -.2, .9))
             cv.ellipse(nx, ny + nw * .1, max(.8, nw * .16), max(.8, nw * .16), (235, 195, 70))
@@ -695,12 +846,30 @@ def draw(cv, ctx, inst):
     R = Rig()
     R.cv, R.base = cv, cv.cur_id
     R.f = -1 if inst.facing == "left" else 1
+    R.fur = lk["fur"]
     if mode == "biped":
         _biped(cv, L, inst, R, lk, expr, chibi, wear)
     else:
         _sit(cv, L, inst, R, lk, expr, chibi, wear)
     inst.head = (R.hx, R.hy, R.rx, R.ry, R.f)
+    inst.rig = R
     cv.cur_id = R.base
+    run_after(inst)
+
+
+def run_after(inst):
+    """rule (night): what a partner drawn earlier puts OVER this one (hugging arms, a paw on the far shoulder)"""
+    for fn in inst.__dict__.pop("after_draw", []) or []:
+        fn()
+
+
+def _note(cv, x, y, r, fur):
+    """a music note (dancing): head, stem, flag - dark, or light on a dark character"""
+    c = (60, 40, 90) if _lum(fur) > 70 else (240, 230, 250)
+    r = max(1.0, r)
+    cv.ellipse(x, y, r * 1.1, r * .8, c, rot=-.4)
+    cv.capsule(x + r * .9, y - r * .1, x + r * .9, y - r * 3.0, max(.5, r * .22), c)
+    cv.capsule(x + r * .9, y - r * 3.0, x + r * 2.0, y - r * 2.2, max(.5, r * .22), c)
 
 
 def _fit(inst, top_frac, half_w_frac):
@@ -730,6 +899,12 @@ def _sit(cv, L, inst, R, lk, expr, chibi, wear):
         hy += U * .03   # rule: a sad / sleepy head hangs a little
     R.hx, R.hy, R.ry = x + f * U * .02, hy, U * hr
     R.rx = R.ry * (1.08 if kind not in ("frog",) else 1.45)
+    if lk.get("hooves") and kind == "mammal" and _on("longface"):
+        # rule (night): a hoofed animal's face is long (horse, giraffe, deer): taller than wide; a giraffe's head is
+        # also bigger on its long neck (it read as a tiny poodle head)
+        R.ry *= 1.3 if neck else 1.08
+        R.rx = R.ry * .8
+        R.hy -= R.ry * .1
     belly = lk.get("belly") or lk.get("bib") or (_lt(fur, .45) if kind == "mammal" else None)
     bcx, bcy = x, g - U * body_h * .5
     bw, bh = U * (.27 if kind != "frog" else .36), U * body_h * .55
@@ -737,6 +912,11 @@ def _sit(cv, L, inst, R, lk, expr, chibi, wear):
     R.sh_w = bw * .8
     R.chest_h = U * body_h * .5
     R.neck = (R.hx, R.hy + R.ry * .95, R.rx * .95)
+    R.body = (bcx, bcy, bw, bh)
+    if kind == "bird":
+        R.shoulders, R.sh_w, R.body = (x, g - U * .62), U * .2, (bcx, g - U * .42, U * .3, U * .42)
+    elif kind == "frog":
+        R.shoulders, R.body = (x, g - U * .3), (bcx, g - U * .17, U * .3, U * .17)
     back_items(cv, L, R, wear, U)
     if kind in ("mammal", "primate", "reptile"):
         tail(cv, L, R, lk, expr, x - f * bw * .55, g - U * .06, U)
@@ -751,9 +931,15 @@ def _sit(cv, L, inst, R, lk, expr, chibi, wear):
         lit_ellipse(cv, L, bcx, g - U * .42, U * .3, U * .42, fur)                # egg body
         if lk.get("belly"):
             lit_ellipse(cv, L, bcx + f * U * .02, g - U * .3, U * .19, U * .26, lk["belly"])
+        bc_ = _wear_col(wear, "boots", _boot_default(fur)) if _on("outfit2") else None
         for s in (-1, 1):
             fc = (240, 160, 50)
-            cv.ellipse(bcx + s * U * .1, g - U * .015, U * .07, U * .03, fc)
+            if bc_ is not None:
+                R.layer(SUB["clothes"])
+                boot(cv, L, bcx + s * U * .1, g, U, U * .05, bc_, s, .12)
+                R.layer(0)
+            else:
+                cv.ellipse(bcx + s * U * .1, g - U * .015, U * .07, U * .03, fc)
         R.hy = g - U * (.74 + (.03 if chibi else 0))
         R.ry = U * hr * .95
         R.rx = R.ry * 1.05
@@ -784,20 +970,39 @@ def _sit(cv, L, inst, R, lk, expr, chibi, wear):
                         pattern=(lambda px, py, b: lk["spots"] if lk.get("spots") and (int(px / max(1, U * .06)) + int(py / max(1, U * .07))) % 3 == 0 else b))
         for s in (-1, 1):   # haunches
             lit_ellipse(cv, L, bcx + s * bw * .75, g - U * .1, U * .14, U * .11, fur)
-            cv.ellipse(bcx + s * bw * 1.0, g - U * .02, U * .09, U * .035, _dk(fur, .85) if not lk.get("hooves") else lk["hooves"])
+            if _on("outfit2") and any(w_["item"] == "boots" for w_ in wear):
+                R.layer(SUB["clothes"])   # boots on the hind feet too
+                bcol = _wear_col(wear, "boots", _boot_default(fur))
+                lit_ellipse(cv, L, bcx + s * bw * 1.0, g - U * .03, U * .1, U * .045, _dk(bcol, .9))
+                cv.capsule(bcx + s * bw * 1.0 - U * .08, g - U * .004, bcx + s * bw * 1.0 + U * .08, g - U * .004, max(.5, U * .01), _dk(bcol, .55))
+                R.layer(0)
+            else:
+                cv.ellipse(bcx + s * bw * 1.0, g - U * .02, U * .09, U * .035, _dk(fur, .85) if not lk.get("hooves") else lk["hooves"])
         lit_ellipse(cv, L, bcx, bcy, bw, bh, fur, pattern=_stripes(lk, bcx, bcy, bw) if lk.get("stripes") else None)
         if belly:
             lit_ellipse(cv, L, bcx + f * bw * .05, bcy + bh * .1, bw * .55, bh * .75, belly)
         if lk.get("spots"):
             for k, (dx, dy) in enumerate(((-.5, -.3), (.45, -.1), (-.2, .35), (.55, .4), (-.6, .25))):
                 cv.ellipse(bcx + dx * bw, bcy + dy * bh, bw * .16, bh * .12, lk["spots"])
+        bc_ = _wear_col(wear, "boots", _boot_default(fur)) if _on("outfit2") else None
+        mit = _wear_col(wear, "mittens", (200, 50, 55)) if _on("outfit2") else None
         for s in (-1, 1):   # front legs
             lx = bcx + s * bw * .38
             lc = fur if not lk.get("eye_patch") or lk.get("mask") else lk["eye_patch"]   # panda: black legs
             lit_capsule(cv, L, lx, bcy - bh * .2, lx, g - U * .05, U * .055, lc)
             pc = lk["hooves"] if lk.get("hooves") else _lt(lc, .15)
-            lit_ellipse(cv, L, lx + s * U * .005, g - U * .03, U * .07, U * .04, pc)
+            if bc_ is not None:
+                R.layer(SUB["clothes"])
+                boot(cv, L, lx, g, U, U * .055, bc_, s, .14)
+                R.layer(0)
+            elif mit is not None:
+                R.layer(SUB["clothes"])
+                lit_ellipse(cv, L, lx + s * U * .005, g - U * .035, U * .08, U * .05, mit)
+                R.layer(0)
+            else:
+                lit_ellipse(cv, L, lx + s * U * .005, g - U * .03, U * .07, U * .04, pc)
     _clothes_sit(cv, L, R, wear, U, bcx, bcy, bw, bh, kind)
+    cape_front(cv, L, R, wear, U)
     R.layer(0)
     head(cv, L, R, lk, expr, chibi)
     front_items(cv, L, R, wear, U)
@@ -855,10 +1060,12 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
     R.ry = U * hr
     R.rx = R.ry * (1.08 if kind != "frog" else 1.4)
     R.neck = (R.hx, sh_y + U * .01, sw * 1.05)
+    R.body = (x, (sh_y + hip_y) / 2 + U * .01, U * (.15 if kind != "frog" else .16) * (1.1 if chibi else 1.0), U * torso * .6)
     gw = _garments(wear)
     act = at.get("action")
     holding = getattr(inst, "holding", None)
     pc = _lt(fur, .1)                                  # paw colour
+    mit = _wear_col(wear, "mittens", (200, 50, 55)) if _on("outfit2") else None
     leg_c = fur
     if "overalls" in gw or "robe" in gw:
         leg_c = tuple(gw.get("overalls", gw.get("robe"))["color"] or (60, 95, 160))
@@ -896,6 +1103,69 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
         hands[f] = (x + f * (sw + U * .12), sh_y - U * .1)
         if act == "cheer":
             hands[-f] = (x - f * (sw + U * .12), sh_y - U * .1)
+    # ---- night: interactions (hug / dance / hand over), staged by characters.stage
+    inter_on = _on("inter")
+    hug = getattr(inst, "hug", None) if inter_on else None
+    role = getattr(inst, "hug_role", None)
+    dance = getattr(inst, "dance", None) if inter_on else None
+    rch = (getattr(inst, "reach", None) or {}).get("front") if inter_on else None
+    defer = False
+    kick = None
+    if hug is not None:
+        side = 1 if hug.x > x else -1 if hug.x < x else f
+        p_sh = g - (g - sh_y) * hug.h / max(1e-6, inst.h)       # partner's shoulder line (same ground)
+        if role in ("first", "second"):
+            # rule: side-by-side hug = cheek to cheek (heads lean in), the arm toward the partner goes round its
+            # shoulders: the one drawn first reaches BEHIND (only its paw shows on the far shoulder), the second over
+            R.hx += side * U * .045
+            R.hy += U * .015
+            pr = getattr(hug, "rig", None)
+            if role == "second" and pr is not None:
+                hands[side] = (pr.cx + side * pr.sh_w * .95, pr.shoulders[1] + U * .03)
+            else:
+                tgt = (hug.x + side * hug.h * .1, p_sh + U * .04)
+                hands[side] = (x + side * (sw + U * .1), sh_y + U * .07)
+                pc_ = _lt(fur, .12) if not lk.get("eye_patch") or lk.get("mask") else lk["eye_patch"]
+                ar_ = U * .045 * (1.1 if chibi else 1)
+
+                def _paw(tgt=tgt, pc_=pc_, ar_=ar_, base=R.base):
+                    old = cv.cur_id
+                    cv.cur_id = base
+                    lit_ellipse(cv, L, tgt[0], tgt[1], ar_ * 1.3, ar_ * 1.2, pc_)
+                    cv.cur_id = old
+                hug.__dict__.setdefault("after_draw", []).append(_paw)
+            hands[-side] = (x - side * (sw + U * .02), sh_y + U * torso * .8)
+        elif role == "back":
+            # rule: a big one hugs a small one from behind: both arms come round the small one's chest, drawn
+            # after it; the big head bows a little over the small one's head
+            cy_ = hug.y - hug.h * .42
+            for s_ in (-1, 1):
+                hands[s_] = (hug.x + s_ * hug.h * .07, cy_)
+            R.hy += U * .02
+            defer = True
+        elif role == "front":
+            # the hugged one holds the arms around it (paws up at the chest)
+            for s_ in (-1, 1):
+                hands[s_] = (x + s_ * tw * .45, sh_y + U * torso * .38)
+    elif dance is not None or (inter_on and act == "dance"):
+        partner = dance[0] if dance is not None else None
+        side = (1 if partner.x > x else -1) if partner is not None else f
+        if partner is not None:
+            # rule: dancing together = the inner paws held between them at shoulder height, the outer arm flung up
+            hands[side] = ((x + partner.x) / 2, sh_y + U * .02)
+        else:
+            hands[side] = (x + side * (sw + U * .14), sh_y - U * .02)
+        hands[-side] = (x - side * (sw + U * .1), sh_y - U * .2)
+        kick = -side   # the outer foot kicks out
+        if getattr(inst, "hands_only", False):
+            hands[side] = ((x + partner.x) / 2, sh_y + U * torso * .55) if partner is not None else hands[side]
+            hands[-side] = (x - side * (sw + U * .05), sh_y + U * torso * .8)
+            kick = None
+    if rch is not None and hug is None:
+        hands[f] = rch   # rule: handing something over = the near paw reaches out to the meeting point
+    letter = at.get("prop") == "letter" and _on("props")
+    if letter and not holding:
+        hands[f] = (x + f * (sw + U * .1), sh_y - U * .04)
     sleeve = None
     for k_ in ("jacket", "shirt", "robe", "dress"):
         if k_ in gw and not (k_ == "shirt" and (gw[k_].get("style") == "sweater" and False)):
@@ -916,14 +1186,30 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
             lit_capsule(cv, L, sx_, sy_, ex_, ey_, arm_r, c)
             lit_capsule(cv, L, ex_, ey_, hx_, hy_, arm_r * .92, c)
         R.layer(0)
-        if kind != "bird":
+        if kind != "bird" and mit is not None:
+            R.layer(SUB["clothes"])
+            lit_ellipse(cv, L, hx_, hy_, arm_r * 1.4, arm_r * 1.3, mit if front else _dk(mit, .85))
+            cv.capsule(hx_ - arm_r * 1.1, hy_ - arm_r * 1.0, hx_ + arm_r * 1.1, hy_ - arm_r * 1.0, max(.5, arm_r * .35), _lt(mit, .5))
+            R.layer(0)
+        elif kind != "bird":
             lit_ellipse(cv, L, hx_, hy_, arm_r * 1.25, arm_r * 1.2, pc if not front else _lt(fur, .12) if not lk.get("eye_patch") or lk.get("mask") else lk["eye_patch"])
-    arm(-f, False)
+    if not defer:
+        arm(-f, False)
     # ---- legs and feet
     lr = U * .062 * (1.15 if chibi else 1)
     for s in (-1, 1):
         lx = x + s * tw * .45
         c = leg_c if s == f else _dk(leg_c, .85)
+        if kick == s and kind not in ("frog", "bird"):
+            # rule (night): a dance kick - the outer leg swings out and up, the foot pointed
+            fx_, fy_ = lx + s * U * .16, g - U * .13
+            lc = c if not (lk.get("eye_patch") and not lk.get("mask")) or "overalls" in gw else lk["eye_patch"]
+            R.layer(SUB["clothes"] if leg_c != fur else 0)
+            lit_capsule(cv, L, lx, hip_y - U * .02, fx_, fy_, lr, lc)
+            R.layer(0)
+            fc = lk["hooves"] if lk.get("hooves") else _lt(fur, .1) if not (lk.get("eye_patch") and not lk.get("mask")) else lk["eye_patch"]
+            lit_ellipse(cv, L, fx_ + s * U * .03, fy_ + U * .01, U * .075, U * .04, fc, rot=s * .5)
+            continue
         if kind == "frog":
             lit_capsule(cv, L, lx, hip_y, lx + s * U * .03, g - U * .03, lr, c)
             cv.ellipse(lx + s * U * .06, g - U * .015, U * .09, U * .03, _dk(fur, .85))
@@ -938,6 +1224,11 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
             R.layer(0)
             fc = lk["hooves"] if lk.get("hooves") else _lt(fur, .1) if not (lk.get("eye_patch") and not lk.get("mask")) else lk["eye_patch"]
             lit_ellipse(cv, L, lx + f * U * .025, g - U * .03, U * .075, U * .04, fc)
+        bc_ = _wear_col(wear, "boots", _boot_default(fur)) if _on("outfit2") else None
+        if bc_ is not None:
+            R.layer(SUB["clothes"])
+            boot(cv, L, lx, g, U, lr, bc_ if s == f else _dk(bc_, .85), f, .15)
+            R.layer(0)
     # ---- torso
     tcx, tcy = x, (sh_y + hip_y) / 2 + U * .01
     tc = fur
@@ -950,14 +1241,34 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
         lit_ellipse(cv, L, tcx + f * tw * .05, tcy + U * .02, tw * .62, U * torso * .45, belly)
     # garments over the torso
     _clothes_biped(cv, L, R, gw, U, tcx, tcy, tw, torso, hip_y, g, f)
+    cape_front(cv, L, R, wear, U)
     R.layer(0)
     # head and the near arm
     head(cv, L, R, lk, expr, chibi)
     front_items(cv, L, R, [w for w in wear if w["item"] not in ("hat",)], U)
-    arm(f, True)
-    if two:
-        arm(-f, True)
+    if defer:
+        def _arms():
+            old = cv.cur_id
+            cv.cur_id = R.base
+            arm(-f, True)
+            arm(f, True)
+            cv.cur_id = old
+        hug.__dict__.setdefault("after_draw", []).append(_arms)
+    else:
+        arm(f, True)
+        if two or (role == "front") or (dance is not None or (inter_on and act == "dance")):
+            arm(-f, True)
     front_items(cv, L, R, [w for w in wear if w["item"] == "hat"], U)
+    if letter and not holding:
+        ex_, ey_ = hands[f]
+        ew_ = U * .07
+        cv.poly([(ex_ - ew_, ey_ - ew_ * 1.2), (ex_ + ew_, ey_ - ew_ * 1.2), (ex_ + ew_, ey_ - ew_ * .05), (ex_ - ew_, ey_ - ew_ * .05)], (246, 244, 236))
+        cv.capsule(ex_ - ew_ * .9, ey_ - ew_ * 1.1, ex_, ey_ - ew_ * .55, max(.4, U * .005), (180, 175, 165))
+        cv.capsule(ex_, ey_ - ew_ * .55, ex_ + ew_ * .9, ey_ - ew_ * 1.1, max(.4, U * .005), (180, 175, 165))
+        cv.ellipse(ex_ + f * ew_ * .6, ey_ - ew_ * .9, max(.6, ew_ * .2), max(.6, ew_ * .2), (210, 50, 50))
+        lit_ellipse(cv, L, ex_, ey_, U * .05, U * .045, _lt(fur, .12))
+    if ((dance is not None and dance[1] > 0) or (inter_on and act == "dance" and dance is None)) and not getattr(inst, "hands_only", False):
+        _note(cv, R.hx - (dance[1] if dance is not None else f) * R.rx * 1.9, R.hy - R.ry * 1.3, R.ry * .5, fur)
     hx_, hy_ = hands[f]
     if two:
         hx_, hy_ = (hands[-1][0] + hands[1][0]) / 2, (hands[-1][1] + hands[1][1]) / 2
@@ -1049,9 +1360,98 @@ def expression_extra(cv, hx, hy, rx, ry, f, skin, expr):
             ex_ = fx + e * rx * .34
             cv.ellipse(ex_, ey - ry * .06, rx * .2, ry * .12, scale(skin, .92))
             cv.capsule(ex_ - rx * .16, ey + ry * .02, ex_ + rx * .16, ey + ry * .02, max(.5, ry * .05), INK)
+    elif expr == "asleep" and _on("asleep"):
+        for e in (-1, 1):   # rule (night): asleep = lids fully shut (a soft arc) + z's rising from the head
+            ex_ = fx + e * rx * .34
+            cv.ellipse(ex_, ey - ry * .02, rx * .2, ry * .13, scale(skin, .95))
+            _arc(cv, ex_, ey - ry * .06, rx * .15, ry * .09, math.pi * .1, math.pi * .9, max(.5, ry * .05), INK, 5)
+        zzz2d(cv, hx + f * rx * 1.2, hy - ry * 1.1, max(1.0, ry * .25))
     elif expr == "winking":
         ex_ = fx + f * rx * .34
         cv.ellipse(ex_, ey, rx * .17, ry * .13, skin)
         _arc(cv, ex_, ey + ry * .1, rx * .14, ry * .12, math.pi * 1.15, math.pi * 1.85, max(.5, ry * .05), INK, 5)
         mx, my = fx + f * rx * .08, hy + ry * .64
         cv.ellipse(mx, my + ry * .02, rx * .22, ry * .1, MOUTH)
+
+
+def person_expr(cv, hx, hy, rx, ry, f, skin, hair, expr):
+    """rule (night, pexpr): surprised / scared on a person's face read from the EYES first - the friendly default
+    brows and smile are painted out, the eyes become whites with small pupils, the brows jump up (surprised: high
+    arcs; scared: tilted up in the middle) and the mouth opens (surprised: a big O; scared: a tight grimace with
+    teeth), plus a sweat drop when scared. Same anchors as people._face (3/4 head facing f)."""
+    fx = hx + f * rx * .2
+    ey = hy + ry * .14
+    big = ry >= 9.5
+    dark = (38, 26, 24)
+    browc = scale(hair, .62) if sum(hair) < 560 else (150, 145, 145)
+    sk = scale(skin, .97)
+    my, mx = hy + ry * (.64 if big else .6), fx + f * rx * (.08 if big else .05)
+    # paint out the default brows and smile
+    for e, k in ((1, .34), (-1, .36)):
+        ex = fx + f * e * rx * k
+        cv.ellipse(ex, ey - ry * .3, rx * .2, ry * .1, sk)
+    cv.ellipse(mx, my + ry * .02, rx * .3, ry * .1, sk)
+    for e, k, sz in ((1, .34, 1.0), (-1, .36, .86)):
+        ex = fx + f * e * rx * k
+        ew, eh = rx * .15 * sz * (1.15 if big else 1.25), ry * .15 * (1.2 if big else 1.3)
+        cv.ellipse(ex, ey, ew, eh, (248, 246, 242))
+        pr = max(.55, ew * (.36 if expr == "surprised" else .28))
+        cv.ellipse(ex + f * ew * .1, ey + eh * .05, pr, pr * 1.1, dark)
+        if big:
+            _arc(cv, ex, ey, ew, eh, math.pi * 1.0, math.pi * 2.0, max(.5, ry * .03), dark, 6)
+        bw = max(.5, ry * .05)
+        if expr == "surprised":
+            _arc(cv, ex, ey - eh * 1.6, ew * 1.15, eh * .7, math.pi * 1.1, math.pi * 1.9, bw, browc, 5)
+        else:   # worried: the inner end (toward the nose, -f*e side) is raised
+            inner, outer = ex - f * e * ew * 1.1, ex + f * e * ew * 1.15
+            cv.capsule(inner, ey - eh * 2.3, outer, ey - eh * 1.5, bw, browc)
+    if expr == "surprised":
+        cv.ellipse(mx, my + ry * .06, rx * .13, ry * .16, dark)
+        if big:
+            cv.ellipse(mx, my + ry * .13, rx * .08, ry * .06, (200, 90, 100))
+    else:
+        mw = rx * .22
+        cv.ellipse(mx, my + ry * .04, mw, ry * .075, dark)
+        cv.capsule(mx - mw * .75, my + ry * .04, mx + mw * .75, my + ry * .04, max(.5, ry * .035), (245, 243, 238))
+        if ry >= 6:
+            sx, sy = hx - f * rx * .7, hy - ry * .35
+            cv.poly([(sx, sy - ry * .2), (sx - ry * .08, sy), (sx + ry * .08, sy)], TEAR)
+            cv.ellipse(sx, sy + ry * .02, ry * .09, ry * .09, TEAR)
+
+
+def _boot_default(fur):
+    """boots are brown, unless the wearer is brownish itself - then near-black, so they read as boots"""
+    b = (120, 70, 40)
+    if fur and sum((a - c) ** 2 for a, c in zip(fur, b)) ** .5 < 110:
+        return (50, 45, 55)
+    return b
+
+
+def _wear_col(wear, item, default):
+    for wi in wear:
+        if wi["item"] == item:
+            return tuple(wi["color"]) if wi.get("color") else default
+    return None
+
+
+def boot(cv, L, x, g, U, r, col, f, h=.13):
+    """rule (night, outfit2): a boot over a paw - shaft up the lower leg, a rounded toe forward, a darker sole and a
+    turned-down cuff, so it reads as footwear even at 2-3 px wide"""
+    top = g - U * h
+    lit_capsule(cv, L, x, top, x, g - U * .035, r * 1.12, col)
+    lit_ellipse(cv, L, x + f * r * .45, g - U * .03, r * 1.55, U * .042, col)
+    cv.capsule(x - f * r * .8, g - U * .006, x + f * r * 1.7, g - U * .006, max(.5, U * .01), _dk(col, .55))
+    cv.capsule(x - r * 1.2, top + U * .01, x + r * 1.2, top + U * .01, max(.6, U * .016), _lt(col, .25))
+
+
+def zzz2d(cv, x, y, r, light=False):
+    """rule (night): a z z Z trail rising up and out from a sleeping head (screen space; r = the small z's half size)"""
+    c = (70, 60, 120) if not light else (225, 225, 245)
+    r = max(1.0, r)
+    for i, (dx, dy, k) in enumerate(((0, 0, 1.0), (r * 1.6, -r * 2.4, 1.4), (r * 3.6, -r * 5.2, 1.9))):
+        rr = r * k
+        cx, cy = x + dx, y + dy
+        w = max(.5, rr * .3)
+        cv.capsule(cx - rr, cy - rr, cx + rr, cy - rr, w, c)
+        cv.capsule(cx + rr, cy - rr, cx - rr, cy + rr, w, c)
+        cv.capsule(cx - rr, cy + rr, cx + rr, cy + rr, w, c)
