@@ -498,3 +498,8 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 6e) point-light soft shadows (light._shadow_dirs: lamps, windows, fires at night) run in the compiled kernel
   (runtime.c pd_shadow_dirs, same loop). Images equal except a lamp scene (max 15 levels on 0.2% of pixels: float
   order); the gain is small (night scenes with lights, ~1 s).
+## night wave (render3d) round 7a: group framing for small subjects (gzoom)
+- outside tabletops, with the layout camera (no director): when the subjects' screen box is small (zoom window <
+  .8 frame), the camera zooms (window of the same pinhole, at most 1.6x) so the group spans ~60% of the width, base
+  low, horizon kept >= 20% from the top outdoors. Fires on 3 of 18 varied prompts (girl + birthday cake specks in a
+  field, sailboat on a stormy sea, owl); the rest unchanged (byte-identical). Sheet out/night/render3d/gzoom_ab_sheet.png

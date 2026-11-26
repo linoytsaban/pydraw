@@ -1288,6 +1288,34 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             zoom = (wx0, wy0, Wn / R)
             trace.append("3d: tabletop framing - zoom x%.2f on the group" % (R / Wn))
         trace.append("3d: tabletop group box x %.0f-%.0f y %.0f-%.0f" % (gx0, gx1, gy0, gy1))
+    elif camd is None and place not in ("table", "sky", "space", "moon") and KX.get("gzoom", "1") == "1":
+        # night wave rule (gzoom=0 off): small subjects in a big frame (two figures at the edge of a room, a girl and
+        # a cake specks in a field): the camera zooms in (a window of the layout view, at most 1.6x) so the group
+        # spans ~60% of the frame width, its base low in the frame; never when the group already fills it
+        subj = [o for o in objs if o.inst is not None and not getattr(o, "dressing", False)]
+        px = []
+        for o in subj:
+            if not hasattr(o, "pbox"):
+                _accel.compute_bounds(o)
+            hw_ = .5 * float(o.box[1][0] - o.box[0][0]) * o.scale if getattr(o, "box", None) is not None else .6 * o.radius
+            Z_ = max(o.base[2] - .3 * o.radius, 1e-3)
+            for dx in (-1, 1):
+                for yy in (o.base[1], o.base[1] + o.scale):
+                    px.append((R / 2 + (o.base[0] + dx * hw_) * f / Z_, y0 - (yy - cam) * f / Z_))
+        if px:
+            px = np.array(px)
+            gx0, gx1, gy0, gy1 = px[:, 0].min(), px[:, 0].max(), px[:, 1].min(), px[:, 1].max()
+            Wn = max((gx1 - gx0) / .6, (gy1 - gy0) / .62, R / 1.6)
+            # keep the horizon in the picture (>= 20% from the top), else a zoom on a low group shows only ground
+            if world is not None or not studio:
+                Wn = max(Wn, (gy1 - y0) / .72)
+            if Wn < R * .8:
+                wx0 = (gx0 + gx1) / 2 - Wn / 2
+                wy0 = max(gy1 - .84 * Wn, gy0 - .3 * Wn)
+                if world is not None or not studio:
+                    wy0 = min(wy0, y0 - .2 * Wn)
+                zoom = (wx0, wy0, Wn / R)
+                trace.append("3d: group framing - zoom x%.2f on the subjects" % (R / Wn))
 
     def rays(xp, yp):
         if camd is not None:
