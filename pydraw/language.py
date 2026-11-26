@@ -159,7 +159,12 @@ SETTINGS_ADD = {"hill": "field", "hilltop": "field", "hillock": "field", "knoll"
 
 def _phrases(toks, trace):
     out, i, n = [], 0, len(toks)
+    tail_ = []
     while i < n:
+        if tail_ and toks[i] == "zzeos":
+            for w_ in tail_:
+                out += ["by", "a", w_]
+            tail_ = []
         hit = next(((a, b) for a, b in PHRASES if tuple(toks[i:i + len(a)]) == a), None)
         if hit:
             out += list(hit[1])
@@ -195,6 +200,15 @@ def _phrases(toks, trace):
                 trace.append("language: '%s' after a noun is a verb -> %s" % (toks[i], g))
                 i += 1
                 continue
+        if out and _stable_noun(out[-1]) and not _animate_word(out[-1]) and not _stable_noun(toks[i]) \
+                and (toks[i],) and person_noun(toks[i]) and on("person"):
+            # rule: "a lighthouse keeper", "a bus driver": the person, by the thing that names the job
+            w_ = out.pop()
+            out.append(toks[i])
+            tail_.append(w_)   # "by a <thing>" goes at the end of the sentence, so the person's verbs stay the person's
+            trace.append("language: '%s %s' -> %s by a %s" % (w_, toks[i], toks[i], w_))
+            i += 1
+            continue
         if toks[i] in ("passing", "carrying", "holding", "riding", "following", "chasing", "watching") and out \
                 and out[-1] in ("a", "an", "the") and on("clause"):
             trace.append("language: 'a %s X' is an adjective here" % toks[i])   # "a passing ship" is not passed
@@ -247,6 +261,8 @@ def _phrases(toks, trace):
                 continue
         out.append(toks[i])
         i += 1
+    for w_ in tail_:
+        out += ["by", "a", w_]
     return out
 
 
@@ -271,7 +287,7 @@ def _animate_word(w):
     from .understanding import index
     from .registry import CONCEPTS
     h = index().get((w,))
-    if h and (h[0] == "person" or CONCEPTS.get(h[0], {}).get("animal")):
+    if h and (h[0] in ("person", "robot", "snowman", "alien", "astronaut", "teddy bear") or CONCEPTS.get(h[0], {}).get("animal")):
         return True
     if person_noun(w):
         return True
