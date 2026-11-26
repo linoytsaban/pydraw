@@ -1623,3 +1623,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   table height, the table top as the ground, front edge in frame) - the same rule 3D already had. Was: a whole small
   table in a room with the things as specks on it. 0 of 553 GenEval prompts touched. "a cat on a table" untouched.
 - sheet: out/wave13_director/ab14.png (L master | R on).
+## wave 13, director lane, round 5: figure-ground separation (tried, OFF by default)
+- separate (planes.separate, hook after the mood grade in compose.finish; knob separate=1 to enable): when the subject's
+  median value is within 30 levels of the background ring around it, the background (ids 0 only) is pushed away from it
+  with a wide falloff (<= 16%, ~.12 H). Looked at on p0 (ab15.png): in pixel art the palette snap turns the soft falloff
+  into stepped rings and a pink blob behind the cabin chimney - the sticker-halo look critic4 flagged. Left off; a
+  value check belongs in the search (move the subject / horizon so it sits against a contrasting band) rather than a
+  repaint.

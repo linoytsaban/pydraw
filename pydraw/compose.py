@@ -332,6 +332,8 @@ def finish(cv, ctx, scene, rng, insts, trace):
     if scene.get("mood"):
         from .mood import grade_px   # wave 12: mood palette, contrast, exposure, haze, vignette, dutch angle
         grade_px(cv, scene, skip=ctx.colored_ids, y0=y0)
+    from .planes import separate as _separate   # wave 13 (director): subject value vs the background right behind it
+    _separate(cv, scene, insts, trace)
     # vignette (rule: darken corners to focus the subject; pixel art skips it because it bands into rings)
     if cv.ss == 1 or scene.get("style") in ("comic", "pop", "sketch"):
         return

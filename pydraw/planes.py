@@ -321,3 +321,47 @@ def midplane(cv, ctx, scene, insts, trace):
         did += 1
     if did:
         trace.append("director: mid plane - %d small rocks / bushes between subject and horizon (hazed with distance)" % did)
+
+
+def separate(cv, scene, insts, trace):
+    """(knob separate) figure-ground: a painter makes the subject read by its VALUE against what is right behind it.
+    When the subject's median value is within ~30 levels of the background around it (a brown bear on a brown bank,
+    a grey knight on a grey sky), the background next to the subject (not other objects, never the subject) is pushed
+    away from the subject's value - darker behind a light subject, lighter behind a dark one - fading out over ~12%
+    of the frame, at most ~16%. A wide soft falloff, not a sticker halo."""
+    if not _ev_on("separate") or not on() or not scene.get("_director") or scene.get("style"):
+        # (off by default: in pixel art the palette snap turns the soft falloff into stepped rings / a pink blob
+        # behind a chimney - the "sticker halo" critic4 flagged; PYDRAW_EXP separate=1 to try it)
+        return
+    import numpy as np
+    from scipy import ndimage
+    oids = [getattr(it, "_oid", None) for it in insts if hasattr(it, "x") and it.ent == 0 and getattr(it, "_oid", None)]
+    if not oids:
+        return
+    I = np.asarray(cv.ids)
+    M = np.isin(I, oids)
+    H, W = I.shape
+    if M.sum() < H * W * .01:
+        return
+    A = np.asarray(cv.px, float)
+    lum = A @ np.array([.3, .59, .11])
+    dist = ndimage.distance_transform_edt(~M)
+    ring = (dist > 0) & (dist < H * .04) & (I == 0)
+    if ring.sum() < 20:
+        return
+    ls, lr = float(np.median(lum[M])), float(np.median(lum[ring]))
+    gap = abs(ls - lr)
+    if gap >= 30:
+        return
+    amt = min(.16, (30 - gap) / 30 * .16)
+    fall = np.clip(1 - dist / (H * .12), 0, 1) ** 1.5 * ((I == 0) & (dist > 0))
+    if ls >= lr:
+        A2 = A * (1 - amt * fall)[..., None]
+    else:
+        A2 = A + (255 - A) * (amt * fall)[..., None]
+    ys, xs = np.nonzero(fall)
+    for y, x in zip(ys.tolist(), xs.tolist()):
+        p = cv.px[y][x]
+        p[0], p[1], p[2] = A2[y, x, 0], A2[y, x, 1], A2[y, x, 2]
+    trace.append("director: figure-ground - subject value %.0f vs background %.0f -> background %s behind it (%.0f%%)"
+                 % (ls, lr, "darkened" if ls >= lr else "lightened", amt * 100))
