@@ -592,7 +592,10 @@ class World:
             if B.get("headlands"):
                 # rule: a coast has rocky headlands at the sides, so the sea is framed
                 u = np.abs(xm / np.maximum(zm, 1))
-                H = np.maximum(H, 160 * mh_s ** 1.2 * smooth(.2, .45, u) * smooth(80, 300, zs))
+                hl = 160 * mh_s ** 1.2 * smooth(.2, .45, u) * smooth(80, 300, zs)
+                # night wave fix (knob seafix=0): max(H, 0) where there is no headland flattened the whole sea to the
+                # water level -> no water at all, the beach read as a desert. Raise only where a headland stands.
+                H = np.where(hl > 1e-6, np.maximum(H, hl), H) if self.KX.get("seafix", "1") == "1" else np.maximum(H, hl)
         elif water == "harbour":
             zq = max(self.zwm, self.float_back) + 38 + 4 * fbm2(xm / 40, xm * 0, 2, sd)
             Hw = -4.0

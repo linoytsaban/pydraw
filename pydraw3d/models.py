@@ -232,3 +232,31 @@ def load_all():
 def fallback(col, aspect):
     col = col or (150, 150, 160)
     return [Part(lambda p: S.rbox(p, V(0, .5, 0), (.5 * aspect, .5, .3), .08), col, rough=.6)]
+
+
+# ---------------- night wave (render3d) ----------------
+@model("snowman", aspect=.62)
+def m_snowman(col, inst=None):
+    """rule: a snowman is three stacked snowballs (big, medium, small) with coal eyes and buttons, a carrot nose
+    pointing at the camera, twig arms and a scarf at the neck (the generator family gave a cone-bodied person)"""
+    snow = col or (246, 248, 252)
+
+    def body(p):
+        d = S.sphere(p, V(0, .25, 0), .26)
+        d = S.smin(d, S.sphere(p, V(0, .6, 0), .19), .04)
+        return S.smin(d, S.sphere(p, V(0, .86, 0), .135), .03)
+
+    def coal(p):
+        pts = [(-.045, .9, -.12), (.045, .9, -.12), (0, .66, -.185), (0, .58, -.19), (0, .5, -.175)]
+        d = S.sphere(p, V(*pts[0]), .017)
+        for c in pts[1:]:
+            d = np.minimum(d, S.sphere(p, V(*c), .017))
+        return d
+    nose = lambda p: S.capsule(p, (0, .86, -.12), (.012, .845, -.25), .016)
+    arms = lambda p: np.minimum(S.capsule(p, (-.17, .64, 0), (-.34, .8, -.02), .012),
+                                S.capsule(p, (.17, .64, 0), (.33, .76, -.03), .012))
+    scarf = lambda p: np.minimum(S.torus(p, V(0, .745, 0), .115, .028),
+                                 S.capsule(p, (.06, .73, -.1), (.08, .6, -.14), .022))
+    return [Part(body, snow, spec=.25, rough=.75, tex="speckle", sss=.4), Part(coal, (25, 25, 28), spec=.4, rough=.4),
+            Part(nose, (235, 120, 30), rough=.6), Part(arms, (95, 65, 40), rough=.9, tex="bark"),
+            Part(scarf, (200, 40, 40), rough=.85)]

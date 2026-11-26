@@ -394,3 +394,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - sheet: out/night/render3d/relief_ab_sheet.png (16 prompts: before = pixel fallback | after = 3D with reliefs).
   Reads well for flat-ish things (ladder, ferris wheel, anchor, barn, temple, traffic cone); round things (skull,
   globe) look like pillows / cookies, still better than switching style. Render 6-13 s each.
+## night wave (render3d) round 2b: snowman, worn things in front, the beach has a sea again
+- snowman: hand model (three snowballs, coal eyes/buttons, carrot nose toward the camera, twig arms, red scarf);
+  the generator family gave a cone-bodied person.
+- wornfront=1: a worn thing drawn as its own object (sunglasses relief on a snowman) moves along the camera ray to the
+  wearer's front surface (it sat at the wearer's centre, inside the head).
+- seafix=1 (world.py): the beach / coast "headlands" rule did H = max(H, headland) with headland = 0 in the middle,
+  which lifted the whole sea to the water level: no water anywhere, every beach read as a desert (critic R13).
+- sheet: out/night/render3d/beach_ab_sheet.png (8 beach prompts, before | after).

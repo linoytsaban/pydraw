@@ -722,6 +722,26 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     if camd is not None:
         O = camd.O
         zfar = max([float(np.linalg.norm(o.base - O)) for o in objs] + [cam * 8]) * 6
+    if KX.get("wornfront", "1") == "1":
+        # night wave rule: a worn thing the wearer's model does not draw itself (sunglasses on a snowman, a relief hat)
+        # sits on the wearer's FRONT surface as seen from the camera, not at the wearer's centre (inside the head)
+        for o in objs:
+            wb = getattr(o.inst, "worn_by", None) if o.inst is not None else None
+            host = [h_ for h_ in objs if h_ is not o and h_.ent == wb] if wb is not None else []
+            if not host:
+                continue
+            c_ = o.base + np.array([0, .5 * o.scale, 0])
+            dvec = c_ - O
+            L_ = float(np.linalg.norm(dvec))
+            dvec = dvec / max(L_, 1e-9)
+            ts = np.linspace(max(L_ - 2.5 * host[0].radius, 0), L_, 160)
+            dd = host[0].dist(O + ts[:, None] * dvec[None, :])
+            inside = np.nonzero(dd < 0)[0]
+            if len(inside) and ts[inside[0]] < L_:
+                shift = (L_ - ts[inside[0]]) + .06 * o.scale
+                o.base = o.base - dvec * shift
+                o.center = o.center - dvec * shift
+                trace.append("3d: %s worn on the front of %s" % (o.name, host[0].name))
 
     zen, hor, sunc, sun_i, amb = SKIES[tod]
     zen, hor, sunc = lin(zen), lin(hor), lin(sunc)
