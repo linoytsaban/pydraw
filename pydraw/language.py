@@ -154,6 +154,25 @@ PHRASES = [  # (tokens, replacement): fixed phrases whose words mislead the word
     (("christmas", "eve"), ("winter", "night")), (("christmas", "village"), ("snowy", "village")),
     (("christmas", "market"), ("snowy", "market")), (("christmas", "morning"), ("winter", "morning")),
 ]
+# rule (shift 2): "a ball of yarn" / "a coil of rope" name ONE thing whose model already has that form (strands family)
+PHRASES2 = []
+for _w in ("yarn", "wool", "twine", "string"):
+    PHRASES2 += [(("balls", "of", _w), ("yarns",)), (("ball", "of", _w), ("yarn",)), (("skeins", "of", _w), ("yarns",)),
+                 (("skein", "of", _w), ("yarn",))]
+for _w in ("rope", "cord", "cable", "line"):
+    PHRASES2 += [(("coil", "of", _w), (_w,)), (("coils", "of", _w), (_w + "s",)), (("length", "of", _w), (_w,))]
+PHRASES2 += [(("fishing", "net"), ("net",)), (("fishing", "nets"), ("nets",)), (("tree", "hole"), ("tree", "hollow"))]
+# rule (shift 2, critic L53-L57): figures of speech and compound places that misled the word loop
+PHRASES3 = [(("in", "the", "world"), ()), (("in", "the", "whole", "world"), ()), (("in", "all", "the", "world"), ()),
+            (("on", "earth"), ()), (("on", "the", "planet"), ()), (("in", "the", "universe"), ()),
+            (("kitchen", "island"), ("kitchen", "table")), (("mushroom", "forest"), ("forest", "with", "giant", "mushrooms")),
+            (("mushroom", "forests"), ("forest", "with", "giant", "mushrooms")),
+            (("blanket", "fort"), ("tent", "in", "a", "bedroom")), (("pillow", "fort"), ("tent", "in", "a", "bedroom")),
+            (("afraid", "of", "the", "dark"), ("scared", "at", "night")), (("scared", "of", "the", "dark"), ("scared", "at", "night")),
+            (("in", "the", "dark"), ("at", "night")), (("wooden", "floors"), ()), (("wood", "floors"), ()),
+            (("hardwood", "floors"), ()), (("hardwood", "floor"), ()), (("wooden", "floor"), ("floor",)), (("tiled", "floor"), ("floor",)),
+            (("tiled", "floors"), ()), (("marble", "floors"), ()), (("checkered", "floor"), ("floor",))]
+ROYAL = {"prince": "crown", "princess": "tiara", "king": "crown", "queen": "crown", "emperor": "crown", "empress": "crown"}
 SHAPE_GIVERS = {"pumpkin", "watermelon", "melon", "mushroom", "strawberry", "pear", "acorn", "egg", "pineapple", "teapot",
                 "shoe", "boot", "seashell", "shell", "barrel", "bottle"}
 SHAPE_HEADS = {"carriage", "coach", "house", "cottage", "hut", "car", "boat", "bus", "castle", "lamp", "tower", "home"}
@@ -174,6 +193,12 @@ SETTINGS_ADD = {"hill": "field", "hilltop": "field", "hillock": "field", "knoll"
                 "junkyard": "field", "scrapyard": "field", "dump": "field", "campsite": "forest", "campground": "forest"}
 
 
+def _animal_tok(w):
+    from .registry import CONCEPTS, SYNONYMS
+    c = (SYNONYMS.get(w) or SYNONYMS.get(w[:-1] if w.endswith("s") else w) or (None,))[0]
+    return bool(c and CONCEPTS.get(c, {}).get("animal"))
+
+
 def _phrases(toks, trace):
     out, i, n = [], 0, len(toks)
     tail_ = []
@@ -182,7 +207,8 @@ def _phrases(toks, trace):
             for w_ in tail_:
                 out += ["by", "a", w_]
             tail_ = []
-        hit = next(((a, b) for a, b in PHRASES if tuple(toks[i:i + len(a)]) == a), None)
+        hit = next(((a, b) for a, b in (PHRASES + (PHRASES2 if on("strands2") else []) + (PHRASES3 if on("figure") else []))
+                    if tuple(toks[i:i + len(a)]) == a), None)
         if hit and hit[1] == ("dusk",) and any(t in ("night", "midnight", "nighttime", "evening", "dusk", "sunset", "twilight",
                                                     "dawn", "sunrise", "moon", "moonlit", "starry") for t in toks):
             hit = (hit[0], ())   # lit windows: the time the prompt names wins
@@ -193,6 +219,13 @@ def _phrases(toks, trace):
             out += list(hit[1])
             trace.append("language: '%s' -> %s" % (" ".join(hit[0]), " ".join(hit[1])))
             i += len(hit[0])
+            continue
+        if toks[i] in ROYAL and out and on("royal") and _animal_tok(out[-1]):
+            # rule (critic L49): "a frog prince" is a frog (with a crown), not a human prince
+            trace.append("language: '%s %s' -> a %s with a %s" % (out[-1], toks[i], out[-1], ROYAL[toks[i]]))
+            if not any(t in ("crown", "tiara", "crowned") for t in toks):
+                out += ["with", "a", ROYAL[toks[i]]]
+            i += 1
             continue
         if toks[i] in ("building", "making", "sculpting", "carving") and out and out[-1] not in NOUN_GAP and i + 1 < n \
                 and toks[i + 1] in ("a", "an", "the", "his", "her", "their", "some") and on("building"):
@@ -658,6 +691,9 @@ def _toks(text):
 
 
 def post(scene, trace):
+    if on() and on("frame") and re.search(r"\bpostcards?\b", scene.get("text", "").lower()):
+        scene["frame"] = "postcard"   # rule (shift 2, critic L38): "a postcard of X" = X printed on a postcard
+        trace.append("language: postcard -> the picture is printed on a postcard")
     if not on() or not scene.get("entities"):
         return scene
     try:
@@ -675,6 +711,11 @@ def post(scene, trace):
             _young(scene, toks, pos, trace)
         if on("old"):
             _old(scene, toks, pos, trace)
+        if on("bridgekind"):
+            _bridges(scene, toks, pos, trace)
+        if on("sharing"):
+            _sharing(scene, toks, pos, trace)
+
         if on("pier") and not scene.get("place") and any(
                 e["concept"] == "marina" and (e.get("word") or "").split()[-1:] in (["pier"], ["piers"], ["dock"], ["docks"],
                                                                                   ["jetty"], ["wharf"], ["boardwalk"])
@@ -687,6 +728,54 @@ def post(scene, trace):
 
 
 OLD = {"old", "ancient", "aged", "elderly", "aging", "ageing", "venerable", "age"}
+
+
+ROPE_BRIDGE = {"rope", "suspension", "hanging", "swinging", "swaying", "wobbly", "rickety", "vine", "jungle"}
+
+
+def _bridges(scene, toks, pos, trace):
+    """rule (shift 2): "a rope / suspension / rickety bridge" is strung planks between posts (was a stone arch bridge
+    that looked like a ruin when frayed); "a wooden / plank / timber bridge" is a low timber deck with a rail"""
+    for k, e in enumerate(scene["entities"]):
+        if e["concept"] != "bridge" or pos[k] is None:
+            continue
+        before = toks[max(0, pos[k] - 3):pos[k]]
+        kind = "rope" if ROPE_BRIDGE & set(before) else "plank" if ({"wooden", "wood", "plank", "timber", "log"} & set(before)
+                                                                     or e.get("material") == "wood") else None
+        if kind:
+            e.setdefault("attrs", {})
+            if e["attrs"] is None:
+                e["attrs"] = {}
+            e["attrs"]["bridge_kind"] = kind
+            e["info_override"] = dict(e.get("info_override") or {}, on_top=.4 if kind == "rope" else .36)   # walk on the deck
+            trace.append("language: %s bridge -> strung %s bridge" % (" ".join(before), kind))
+
+
+SHARE_SEATS = {"bench", "couch", "bed", "sofa", "blanket", "picnic blanket", "rug", "log", "hammock", "swing", "chair", "armchair",
+               "boat", "sled", "seat", "cushion", "pillow"}
+
+
+def _sharing(scene, toks, pos, trace):
+    """rule (shift 2: "a cat and a dog sharing a bowl of milk" had the cat HOLD the bowl): sharing a thing = all the
+    sharers gather round it (the thing between them); sharing a seat / bed / blanket = they are all on it"""
+    if not any(t in ("sharing", "share", "shares", "shared") for t in toks):
+        return
+    from .registry import CONCEPTS
+    i = next(k for k, t in enumerate(toks) if t in ("sharing", "share", "shares", "shared"))
+    ents = scene["entities"]
+    subs = [k for k, p in enumerate(pos) if p is not None and p < i and (CONCEPTS.get(ents[k]["concept"], {}).get("animal")
+                                                                         or ents[k]["concept"] in ("person", "robot", "teddy bear"))]
+    objs = [k for k, p in enumerate(pos) if p is not None and p > i]
+    if not subs or not objs:
+        return
+    o = min(objs, key=lambda k: pos[k])
+    seat = ents[o]["concept"] in SHARE_SEATS or (ents[o].get("word") or "") in SHARE_SEATS
+    rel = "on" if seat else "next_to"
+    rels = [r for r in scene["relations"] if not (r[0] in subs and r[2] == o)]
+    for k in subs:
+        rels.append((k, rel, o))
+    scene["relations"][:] = rels
+    trace.append("language: sharing -> %s %s the %s" % ("+".join(ents[k]["concept"] for k in subs), rel, ents[o]["concept"]))
 
 
 def _old(scene, toks, pos, trace):
@@ -862,8 +951,54 @@ def sea_things(scene, trace):
         trace.append("language: wave / surfboard with no place -> beach")
 
 
+def small_counts(scene, trace):
+    """rule (shift 2: "a dozen balls of yarn" drew 12 balls as big as the kittens): several small things next to an
+    animal / person keep a believable size against it (at least ~1/3 of its height) instead of being compressed up to
+    its size, and stay on the floor beside it (no added table)"""
+    if not on("smallcount"):
+        return
+    from .registry import CONCEPTS
+    ents = scene.get("entities", [])
+    live = [CONCEPTS[e["concept"]]["height"] * e.get("size", 1.0) for e in ents
+            if e["concept"] in CONCEPTS and (CONCEPTS[e["concept"]].get("animal") or e["concept"] == "person")]
+    if not live:
+        return
+    href = max(live)
+    for e in ents:
+        c = CONCEPTS.get(e["concept"])
+        if not c or c.get("animal") or e["concept"] == "person" or c.get("sim") or (e.get("count") or 1) < 2:
+            continue
+        h = c["height"] * e.get("size", 1.0)
+        if h > .3 or h * 1.6 > href or c["setting"] == "table" or e.get("worn_on") is not None:
+            continue
+        at = e.get("attrs")
+        if at is None:
+            at = e["attrs"] = {}
+        if at.get("fixed_scale"):
+            continue
+        at["fixed_scale"] = at["small_count"] = True
+        if h < .25 * href:
+            e["size"] = e.get("size", 1.0) * min(.25 * href, 3 * h) / h
+        trace.append("language: %d small %s keep their size beside the %.2f m subject" % (e["count"], e["concept"], href))
+
+
+def strands_beside(scene, trace):
+    """rule (shift 2): mending nets / coiling a rope = working beside the heap or coil, not holding it overhead"""
+    if not on("strands2"):
+        return
+    from .registry import CONCEPTS
+    rels = scene.get("relations", [])
+    for k, (s_, r, o) in enumerate(rels):
+        if r in ("toward", "holding") and o < len(scene["entities"]) and \
+                (CONCEPTS.get(scene["entities"][o]["concept"], {}).get("open_vocab") or {}).get("family") in ("coil", "net"):
+            rels[k] = (s_, "next_to", o)
+            trace.append("language: %s works beside the %s (not held)" % (scene["entities"][s_]["concept"], scene["entities"][o]["concept"]))
+
+
 def after_imagine(scene, trace):
     drop_blob_strands(scene, trace)
+    strands_beside(scene, trace)
+    small_counts(scene, trace)
     sea_things(scene, trace)
     derived_tint(scene, trace)
     village(scene, trace)

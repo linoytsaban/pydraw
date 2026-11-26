@@ -775,3 +775,38 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - Independent reviews on FRESH held-out sets (out/night/critic/gen_*.txt) for every lane commit; verdicts on the board.
   Regressions flagged: owl moon hidden (pixel), lost owl perch when reading (characters), lamp+mushroom split (language, fixed),
   geese clone bridge (language, fixed), flee pose facing away (characters), snow swooshes (pixel, fixed), dusk city haze (pixel).
+## night wave, lane "language" shift 2, round 1: ropes / nets / yarn get models, small counted things, rope bridges
+- strands family (pydraw3d/families/strands.py; both renderers, pixel draws the family model as a sprite): rope /
+  cord / hawser = a coil (stacked rings + loose end), net = a heaped fishing net (mesh of cords over a dark mound,
+  cork floats), yarn / thread = wound ball with a trailing end (several balls with no colour named get different
+  colours), chandelier = chain + arms with lit candles + crystal drops (hangs in the air), bird feeder = hook, roof,
+  seed tube, tray with perches. Replaces shift 1's "drop strands" (rope / nets are drawn again). Phrases: "ball(s) /
+  skein of yarn / wool / string" = yarn, "coil of rope" = rope, "fishing net" = net. Mending / coiling = beside the
+  net / coil, not held overhead. Knob PYDRAW_LANG_OFF=strands2.
+- small counted things (knob smallcount): several small things (< .3 m, not table things) beside a much bigger animal
+  / person keep a believable size (>= 1/4 of it, real ratio otherwise; no illustration-scale blow-up, no 12% floor)
+  and take no room in the row: layout scatters them just behind / among / in front of the others (layout.py, guarded).
+  "two kittens playing with a dozen balls of yarn" = kittens among coloured yarn balls (was 12 soccer balls in rows).
+- bridges (knob bridgekind): "rope / suspension / rickety / swinging / jungle bridge" = strung planks between post
+  pairs with sagging hand ropes and hangers (pixel structures.py + 3D bridge family style "rope"); "wooden / plank /
+  timber bridge" (or material wood) = low timber deck on posts with a rail (pixel) / beam bridge in wood (3D).
+  Things on them stand on the deck (info_override on_top).
+- meter: dev6 (fresh, written before changes) 62.5 -> 77.8%; held-out 79.9 -> 81.8% (never tuned on).
+- sheet (before = master 8c34c7c): /home/ubuntu/pydraw/out/night/language2/r1/sheet_px.png ; 3D: r1d/sheet_3d.png
+## night wave, lane "language" shift 2, round 2: figures of speech, frog princes, postcards, ice cream trucks, sharing
+- figures / compound places (knob figure): "in the world", "on earth", "on the planet", "in the universe" are dropped
+  (drew a planet; critic L53); "kitchen island" = kitchen table (was a sand island); "mushroom forest" = forest with
+  giant mushrooms; "blanket / pillow fort" = a tent in a bedroom (was a stone castle); "afraid / scared of the dark" =
+  scared at night; "in the dark" = at night; "wooden / hardwood / tiled floors" are not objects (were a barrel / two
+  blobs; also open vocab now skips plural framing words: floors, walls; knob stopplural).
+- royal animals (knob royal): "<animal> prince / princess / king / queen" = that animal with a crown (critic L49 drew
+  a human prince and no frog).
+- frames (pydraw/frames.py, knob frame): "a postcard of / from X" = the picture printed on a postcard: cream card
+  border, perforated stamp, wavy postmark (both renderers; pixel after styles, 3D after mood.post_image).
+- landmark: "eiffel tower" / lattice tower / pylon: pixel concept (concave lattice legs, arch, platforms, needle) and a
+  3D model (pydraw3d/models_landmarks.py). Was a medieval stone tower.
+- ice cream truck (pixel, knob icecreamtruck): mint box, scalloped awning over a serving window with tubs, candy
+  stripe, a giant cone on the roof (was a plain white box truck; critic L39). 3D still the plain truck.
+- sharing (knob sharing): "X and Y sharing Z" = both beside Z (Z between them); sharing a bench / bed / couch / blanket
+  = both on it (was: X holds Z).
+- sheets: /home/ubuntu/pydraw/out/night/language2/r2/sheet_px.png ; 3D: r2e/sheet_3d.png
