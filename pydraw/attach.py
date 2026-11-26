@@ -107,6 +107,7 @@ def relations(scene, trace):
             if e["concept"] == "roof" and "house" in CONCEPTS:
                 e["concept"], e["word"] = "house", "house"
                 trace.append("attach: a roof alone -> the house it tops")
+    _peek_window(scene, trace)
     try:
         _shop_front(scene, trace)
     except Exception as ex:   # a staging rule must never take the render down
@@ -209,6 +210,15 @@ def relations(scene, trace):
             trace.append("attach: the %s sits in the %s" % (_word(es), _word(eo)))
             changed = True
             continue
+        # "a birdhouse on a pole with a bird": the "with" phrase belongs to the subject on top, so the bird perches on it
+        if rel == "next_to" and CONCEPTS.get(co, {}).get("animal") and CONCEPTS.get(co, {}).get("flying") \
+                and CONCEPTS.get(co, {}).get("height", 9) < 1 and any(r_ == "on" and o_ == s and s_ != o for s_, r_, o_ in rels) and not side:
+            top_ = next(s_ for s_, r_, o_ in rels if r_ == "on" and o_ == s and s_ != o)
+            if not CONCEPTS.get(ents[top_]["concept"], {}).get("animal"):
+                new.append((o, "on", top_))
+                trace.append("attach: the %s perches on the %s" % (_word(eo), _word(ents[top_])))
+                changed = True
+                continue
         # "a girl blowing out candles on a birthday cake": a person / animal is not ON a much smaller tabletop thing
         hc, oc_ = CONCEPTS.get(cs, {}), CONCEPTS.get(co, {})
         if rel == "on" and (hc.get("animal") or cs == "person") and oc_.get("setting") == "table" and \
@@ -266,7 +276,7 @@ def relations(scene, trace):
             continue
         # other mounted things: "a clock on a tower", "a window in the tree's trunk", "a door on the wall"
         if rel == "on" and cs in MOUNTABLE and es.get("count", 1) <= 2 and (is_building(co) or co in TREE_HOSTS or co in WALLS or co in FRONT_ANCHOR) \
-                and not (cs == "window" and co in ("house",)):
+                and not (cs == "window" and co in ("house",) and not es.get("peek")):
             es["attach"] = "front"
             new.append((s, rel, o))
             trace.append("attach: the %s is mounted on the %s" % (_word(es), _word(eo)))
@@ -314,6 +324,11 @@ def relations(scene, trace):
                 new = [r for r in new if not ({r[0], r[2]} == {s, o})]
                 new.append((s, "on", o))
                 ents[s]["attach"] = "peg" if (co in PEGS or _word(ents[o]) in PEGS) else "over"
+                if ents[s]["attach"] == "over" and scene.get("place") in (None, "field", "park", "street") and not re.search(
+                        r"\b(outside|outdoors?|garden|park|field|meadow|yard|patio|terrace|beach|forest|street|picnic)\b", text):
+                    # rule: a lamp / chandelier hanging over a table is indoors (the ceiling it hangs from)
+                    scene["place"] = "kitchen" if "kitchen" in text else "room"
+                    trace.append("attach: hanging over a table -> indoors")
                 trace.append("attach: the %s hangs %s the %s" % (_word(ents[s]), "on" if ents[s]["attach"] == "peg" else "over", _word(ents[o])))
                 scene["unknown"] = [u for u in scene.get("unknown", []) if u != m.group(1)]
                 changed = True
@@ -556,6 +571,9 @@ def draw_cord(cv, ctx, it):
 def _front(it, b, W, H, trace):
     """a mounted thing sits on the host's front face (a clock on a tower's face, a window in a trunk)"""
     cy, wf = FRONT_ANCHOR.get(b.concept, (.55, .3))
+
+    if it.concept == "window" and getattr(it, "peek", False):
+        cy, wf = .6, .26   # an upper-floor window someone tall looks into
     if b.concept not in FRONT_ANCHOR and (CONCEPTS.get(b.concept, {}).get("open_vocab") or {}).get("family") in ("tree",):
         cy, wf = FRONT_ANCHOR["tree"]
     asp = it.w / max(1e-6, it.h)
@@ -904,3 +922,24 @@ def _climb(it, b, W, H, y0, trace):
     it.shadow_skip = True
     it.attach = ("climb", (side * .1, .28))
     trace.append("attach: %s climbs the %s trunk at y=%.0f" % (it.concept, b.concept, it.y))
+
+
+def _peek_window(scene, trace):
+    """rule: "a giraffe peeking into a second floor window": a tall creature looking IN at a window is outside a house
+    (the parser made it a room); the window goes high on the house front, the creature stands beside it"""
+    text = (scene.get("text") or "").lower()
+    ents = scene["entities"]
+    if not re.search(r"\b(peek\w*|peer\w*|look\w*|peep\w*|star\w*|gaz\w*)\s+(?:in|into|through|in at)\s+(?:a|an|the)?\s*(?:\w+\s+){0,3}windows?\b", text):
+        return
+    win = [i for i, e in enumerate(ents) if e["concept"] == "window"]
+    tall = [i for i, e in enumerate(ents) if CONCEPTS.get(e["concept"], {}).get("animal") and CONCEPTS[e["concept"]].get("height", 0) >= 2.5]
+    if not win or not tall or "house" not in CONCEPTS or any(is_building(e["concept"]) for e in ents):
+        return
+    ents.append({"concept": "house", "word": "house", "count": 1, "color": None, "shade": 1.0, "size": 1.0, "pose": None, "facing": None})
+    h = len(ents) - 1
+    scene["relations"] = [r for r in scene["relations"] if win[0] not in (r[0], r[2])] + [(win[0], "on", h), (tall[0], "next_to", h)]
+    ents[win[0]].pop("wall", None)
+    ents[win[0]]["peek"] = True
+    scene["place"] = "field"
+    scene["room"] = None
+    trace.append("attach: the %s looks in at a window of a house, from outside" % ents[tall[0]]["concept"])

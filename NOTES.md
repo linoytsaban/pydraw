@@ -441,3 +441,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   2D limb box (pydraw3d/attach.limb3d via interact.place; before it was a tiny stick model and the owl floated);
   climbers move to the trunk's front face; attachment placement in 3D is wrapped so it can never crash a render.
 - sheet: out/night/scene/r6_px.png r6_3d.png (before = knobs off).
+## night round 5 (scene lane): critic crash sweep + cf80e1d review leftovers
+- the rider-on-flyer crash family ("X flying / jumping over Y" with Y a flyer, critic sweep 4/400) is covered by the
+  round-4 ordering fix; own sweeps: 400 random attachment/staging prompts in pixel and 40 in 3D, 0 crashes.
+- attach.py: "a birdhouse on a pole with a bird" -> the "with" belongs to the subject on top: the bird perches on the
+  birdhouse; "a chandelier / lamp hanging over a dining table" with no outdoor word -> indoors (room / kitchen);
+  "a giraffe peeking into a second floor window" -> outdoors: a house is added, the window mounted high on its front,
+  the giraffe beside it (the parser had put it in a room).

@@ -186,3 +186,16 @@ def test_round4_riders_climbers_roofs():
     assert [e["concept"] for e in sc["entities"]] == ["cat", "house"]
     sc, insts, tr = _lay("a girl blowing out candles on a birthday cake")
     assert _by(insts, lambda i: i.concept == "person").rel != "on"
+
+
+def test_round5_perch_on_subject_indoor_lamp_peek():
+    sc, insts, tr = _lay("a birdhouse on a pole with a bird")
+    bird = _by(insts, lambda i: i.concept == "bird")
+    assert bird.bound is not None and bird.bound.concept == "birdhouse"
+    sc, insts, tr = _lay("a chandelier hanging over a dining table")
+    assert sc["place"] not in ("field", "park")
+    sc, insts, tr = _lay("a tall giraffe peeking into a second floor window")
+    assert sc["place"] == "field" and any(i.concept == "house" for i in insts)
+    for p in ("a pirate flying over a dragon in autumn", "a dragon jumping over a cake in the clouds",
+              "a family of rabbits flying over a cloud in a kitchen"):   # crash sweep (critic)
+        _lay(p)

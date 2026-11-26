@@ -166,6 +166,8 @@ def layout(scene, W, H, rng, trace):
                 insts[-1].surface = e["surface"]
             if e.get("attach"):
                 insts[-1].attach_kind = e["attach"]   # night (scene): pydraw/attach.py
+            if e.get("peek"):
+                insts[-1].peek = True
     y0 = H * (HORIZON.get(place, .5) + scene.get("vary", {}).get("horizon_dy", 0))
     if scene.get("camera") == "high":   # rule: seen from above = high horizon, more ground
         y0 = H * .22
