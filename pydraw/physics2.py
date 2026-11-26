@@ -206,7 +206,7 @@ def h_splash(scene, toks, text, trace):
     if not any(t in ("splash", "splashing", "splashes", "raindrop") for t in toks):
         return
     i, e = _find(scene, toks, concepts={"puddle", "pond"}, words={"puddle"})
-    if e is None:
+    if e is None or (e.get("attrs") or {}).get("stood_in"):   # night characters 2: someone splashing IN the puddle
         return
     name = composite("splash", dict(seed=0), e["concept"], trace, setting="street")
     if name:

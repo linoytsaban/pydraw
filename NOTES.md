@@ -895,3 +895,80 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   birdhouse; "a chandelier / lamp hanging over a dining table" with no outdoor word -> indoors (room / kitchen);
   "a giraffe peeking into a second floor window" -> outdoors: a house is added, the window mounted high on its front,
   the giraffe beside it (the parser had put it in a room).
+## night characters 2, round 1: restore the better looks (shift one's mixed items), puddles
+- doze2 (characters asleep rule + animals.Frame.dot + compose sink): a sleeping bear / fox / wolf / lion / deer ...
+  (quadruped, concept height >= .3, not in a container, no expression) keeps its side view lying sunk in the grass; the
+  eye dot of a sleeping side-view animal is drawn shut (downward arc) with z's rising from the head; long-legged
+  sleepers sink deeper (deer .4, horse .42, lion .4 ... of the box) so the belly rests on the ground. Before (shift one)
+  they all sat up as dozing teddies; small ones (hamster in a teacup) still do.
+- duckboots (characters + animals2.draw_duck): a duck that only wears boots stays the side-view mallard with chunky
+  wellies on its legs (prompt colour, default yellow); as a sit character it had become a brown penguin.
+- sit2 (core.quad + characters + compose): dogs and cats get a real side-view sitting pose - haunch on the ground,
+  chest up on straight front legs, head high, tail along the ground (a cat's curls round the paws). "a black cat
+  sitting on a fence" keeps its sleek profile (it had become a front-facing blob); a cat on a window / shelf (the
+  layout makes such riders "flying") still becomes the sit character. Dressed / expressive pets stay characters.
+- flatpad (layout, the "rider can't dwarf its support" rule): flat ground things (aspect >= 2.5, on_top <= .5: rug,
+  puddle, lily pad) don't shrink what stands on them; a lily pad / puddle grows to 1.4x its stander's width instead
+  ("a frog playing guitar on a lily pad": big frog on a big pad, was a speck far out on the water).
+- puddle (new concept objects4.puddle + characters + physics2.h_splash skip + imagine skip + compose after_riders hook):
+  a flat lens of water (sky colour, brown when muddy) with a wet lip and glints; a creature in / splashing in it stands
+  in the middle with ripple rings, a splasher throws a crown of drops drawn in front of it; the puddle is sized to its
+  stander. Before: an open-vocab white box beside the animal.
+- sheets: /home/ubuntu/pydraw/out/night/characters2/m1/{sheet,sl,pu,si}.png (before = same tree with the knobs off).
+- 3D: puddle model (models.m_puddle: wet lip + glossy water disc, drops when splashing; without it a puddle prompt fell
+  back to the pixel renderer); leash3d (interact.extras, called once after the object loop in plot3d): the walker's
+  leash is a slack red line from the hand anchor to the dog's collar (below its head anchor); hands3d
+  (models_person "join" arm pose): holding hands in 3D, the inner arm reaches out to the partner's hand.
+  Sheet: /home/ubuntu/pydraw/out/night/characters2/r2/a/00_3d.png, 02_3d.png, m1/d3/.
+## night characters 2, round 2: groups of 3-6 read as one group
+- characters._group (knob group=0), run from characters.frame after the character framing: 3-6 of the same creature
+  ("four kids", "a group of penguins", "a family of four", "five cats") stand shoulder to shoulder (step .78 of a
+  member's width for people, .82 animals; .5 / .55 when "huddled / together / snuggled / crowded"), the middle ones a
+  step nearer (drawn last, a shallow arc), side animals turned in, +-6% height variety, and the group is framed to ~70%
+  of the width (up to x1.6; was an evenly spaced row of specks). A family = the two at the ends are the adults, the
+  ones between are children (inst.age_hint, read by people.py and the 3D person: big heads, .68-.74 height).
+  Gathered round one thing ("three friends laughing around a campfire": all three stood on the same x, two hidden):
+  members split to both sides of the thing facing it, with 3 (odd) one stands just behind it. Skipped for interacting
+  pairs, riders, back-row staggered crowds, flyers / swimmers / runners.
+- sheets: /home/ubuntu/pydraw/out/night/characters2/r3/pairs.png (before | after, pixel), r3/a3.png (pixel + 3D).
+- routed: "five cats sitting in a row on a wall" loses the wall (-> room, cats on the window) - language/scene.
+- readto (characters._interactions kind "readto" + stage): "a grandpa reading a book to his grandson", "a mother
+  reading a story to her children": both sit close side by side turned to each other, the reader holds a book (a
+  storybook is added when none is named), the listener smiles. Before: the reader held a book out at arm's length
+  across an empty field, the child standing far off. Sheet: r4/b2.png (before) vs r4/a2.png (after), r4/a2_3d.png.
+  (3D: people sitting on the ground are cropped at the bottom of the frame - routed to render3d.)
+- emoover (characters): "crying / laughing / fretting over a broken toy": over = the reason, so the creature is next
+  to the thing, sitting by it (the boy stood as a speck on top of a pile of blocks).
+- samurai role (people.ROLES, critic C21): dark red lamellar armour (rows of plates, gold lacing; stripes "lamellar"),
+  dark hakama, topknot, katana; "ronin" too. 3D gets the role colours (roles3d).
+- watering (characters + misc3.draw_watering_can + characters._stage_watering, critic C23): "a robot watering a
+  single flower", "a girl watering the plants": the waterer holds a watering can (added when not named; a robot may
+  hold it), stands beside the plant with the can on the plant's side, and thin continuous water streams arc from the
+  rose onto the plant (single drops were merged away as specks by the pixel clean-up). Sheet: r5/w.png.
+- kite3d (pydraw3d/interact, critic C22): a held kite in 3D flies up and beside the flyer on a string (it sat on the
+  raised hand, covering the face). Sheet: r5/a/04_3d.png.
+## night characters 2, round 3: meals at a table, high fives, a pet's ball
+- meal2 (characters._table_scene): "a couple having dinner by candlelight", "two friends eating lunch": the two sit at
+  a table facing each other with a plate each (the named meal doubled, or plates added) and a candle when the prompt
+  says candlelight / candlelit / romantic. Before: two people standing in a field beside a plate on the grass.
+- highfive (characters._interactions + stage + character2d): "a bear high-fiving a raccoon", "two kids giving a high
+  five": the hands-together staging (animals stand up) with the joined hands raised above the heads.
+- smallball: a dog / cat chasing / playing with a ball gets a small ball (size .4, fixed scale) - a beach ball twice
+  the dog's size rolled beside it. ("a beach ball" / a coloured ball keep their size.)
+- babyarms: a person holding a baby (word baby / infant / newborn) cradles it (cradled, sitting; .36 of the holder).
+  Small visible change in pixel (the baby was already held at chest height).
+- tried and dropped: "carrying his daughter on his shoulders" (the child drawn standing on / over the carrier's head
+  reads as a stick; needs a straddling seated child pose in people.py).
+- sheet: /home/ubuntu/pydraw/out/night/characters2/r6/pairs.png (12 interaction prompts, knobs off | on).
+- critic2 gc7/gc8 follow-ups: a sleeping wolf's amber eye is shut too (doze2); "two friends sitting around a campfire"
+  - a pair bound next to one thing gathers round it like the 3-6 groups (both were drawn inside the fire); a group
+  all standing ON one flat grounded support (aspect >= 1.4) spreads across its top and the support grows under it
+  (they were stacked on one spot); birdmail (C24): "an owl delivering a letter" = the bird flies with the letter
+  (no cap + satchel on a bird); roleword: a role / age word with an adjective left in it ("brave knight", "little
+  girl") still finds the role / age from its last word; 3D high five = the inner arm up high (join_high).
+- sheets: /home/ubuntu/pydraw/out/night/characters2/r7/b.png (before) vs r7/a.png, r7/a3.png (high five).
+- night characters 2 known mixed / open: a dog sitting by a fireplace is now a small side-view sitting dog (the old
+  front-facing sit character was bigger and cuter; sit2=0 restores it); shoulder rides (no straddling child pose);
+  wolf howl pose (C26); "a sad clown" reads weakly at small size (C27); ducks waddling stay on water (layout's
+  "sea animal on land -> water", scene); ice / blanket lookalikes break "on the ice" / "on a picnic blanket" groups.
+  Final check sheet: /home/ubuntu/pydraw/out/night/characters2/final/pairs.png (12 fresh prompts, knobs off | on).

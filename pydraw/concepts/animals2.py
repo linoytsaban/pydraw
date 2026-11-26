@@ -126,7 +126,19 @@ def draw_duck(cv, ctx, inst):
     water = on_water(ctx, inst)
     lift = -.12 if water else .16      # rule: on water the bottom of the body sits below the surface
     # legs on land
-    if not water:
+    wear = (getattr(inst, "attrs", None) or {}).get("wear") or []
+    bootc = None
+    if (getattr(inst, "attrs", None) or {}).get("profile_boots"):
+        bootc = next((tuple(w["color"]) for w in wear if w["item"] == "boots" and w.get("color")), (235, 200, 40))
+    if not water and bootc:
+        # rule (night characters 2, duckboots): rain boots on a duck = two chunky wellies on its legs, toes forward
+        for du, sh in ((-.07, .78), (.07, 1.0)):
+            bc = scale(bootc, sh)
+            F.cap(du, .19, du + .005, .07, .055, bc)
+            F.cap(du - .01, .04, du + .07, .035, .035, bc)
+            F.cap(du - .02, .012, du + .085, .012, .012, scale(bc, .55), lit=False)
+            F.cap(du - .045, .2, du + .05, .2, .012, scale(bc, 1.12) if sum(bc) < 600 else scale(bc, .85), lit=False)
+    elif not water:
         for du, sh in ((-.06, .8), (.06, 1.0)):
             F.cap(du, .17, du + .02, .03, .018, scale(ORANGE_BILL, sh))
             F.ell(du + .07, .02, .07, .022, scale(ORANGE_BILL, sh))
@@ -218,8 +230,11 @@ def draw_canine(cv, ctx, inst, wolf=False):
         F.taper([(.5, .73), (.62, .69), (.72, .66)], .075, .04, base)
         F.cap(.52, .67, .68, .645, .03, mix(base, (238, 232, 220), .55))
         F.dot(.73, .665, .026, BLACK)
-        F.dot(.55, .77, .02, (235, 200, 80))
-        F.dot(.553, .77, .01, BLACK)
+        if inst.pose == "sleeping":
+            F.dot(.55, .77, .018, EYE)   # night characters 2 (doze2): a sleeping wolf's amber eye is shut (Frame.dot)
+        else:
+            F.dot(.55, .77, .02, (235, 200, 80))
+            F.dot(.553, .77, .01, BLACK)
     else:
         # snout: long and pointed (rule: a narrow pointed snout separates fox/wolf from dog)
         F.taper([(.5, .72), (.6, .68), (.69, .65)], .065, .028, base)

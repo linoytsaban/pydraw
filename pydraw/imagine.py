@@ -756,7 +756,7 @@ def _surreal_scale(scene, trace):
         ha = CONCEPTS[ea["concept"]]["height"] * ea.get("size", 1)
         hb = CONCEPTS[eb["concept"]]["height"] * eb.get("size", 1)
         tiny = ea.get("size", 1) < 1 or any((" %s %s" % (w, (ea.get("word") or "").split()[-1] if ea.get("word") else "")) in text for w in TINY_WORDS)
-        if tiny and ha > .8 * hb and CONCEPTS[eb["concept"]]["height"] < 3:
+        if tiny and ha > .8 * hb and CONCEPTS[eb["concept"]]["height"] < 3 and eb["concept"] != "puddle":   # a little girl IN a puddle
             new = .55 * hb / CONCEPTS[ea["concept"]]["height"]
             ea["size"] = new
             from .understanding import _attrs
