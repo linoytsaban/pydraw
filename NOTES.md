@@ -1647,3 +1647,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - stage.py skyover: "under a (blue) sky" keeps ground things on the ground ("a field of wildflowers under a blue sky":
   the flowers floated in the sky scene; now receding rows on the ground strip). The sky is still sunset there (vary /
   light lane: "blue sky" should pin day).
+## wave 13, director lane, round 8: two creatures flanking one thing
+- flank (knob flank): two creatures next_to one thing on either side (kids either side of a snowman / tent / campfire, dogs
+  either side of a doghouse) stood as a mirror image; the one that is not the subject steps back (x.84 toward the horizon,
+  18% toward the thing) so the group has a front and a back. Sheet out/wave13_director/ab18.png (L flank=0 | R on).

@@ -465,6 +465,28 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
         scene["_hero"] = True
 
 
+def _flank(placed, subj, W, H, y0, trace):
+    """(knob flank) two creatures flanking one thing (kids either side of a sandcastle / snowman / table) stand like a
+    mirror image; the one on the far side steps back (x.84, toward the thing) so the group has a front and a back"""
+    for head in placed:
+        fl = [it for it in placed if it.bound is head and it.rel == "next_to" and (it.info.get("animal") or it.concept == "person")
+              and it.pose != "flying"]
+        if len(fl) != 2 or abs(fl[0].y - fl[1].y) > H * .03:
+            continue
+        a, b = sorted(fl, key=lambda it: it.x)
+        if not (a.x < head.x < b.x):
+            continue
+        back = b if (a is subj or (a.ent == subj.ent and a.k == 0)) else a
+        kids = [back] + [o for o in placed if o.bound is back]
+        for it in kids:
+            _xf(it, .84, back.x, y0)
+        dx = (head.x - back.x) * .18
+        for it in kids:
+            it.x += dx
+        trace.append("director: of the two %s flanking the %s, one steps back" % (back.concept, head.concept))
+        return
+
+
 def post(insts, scene, W, H, y0, trace):
     """layout hook: shot, depth staging, thirds placement and horizon, chosen by a small rule-scored search -> y0"""
     if not on() or not insts or not scene.get("_director"):
@@ -486,6 +508,8 @@ def post(insts, scene, W, H, y0, trace):
     sym = m.get("sym", 0) > .5
     if on("hero") and shot == "medium":
         _hero(scene, placed, subj, W, H, y0, m, trace)
+    if on("flank"):
+        _flank(placed, subj, W, H, y0, trace)
     groups = _groups(placed)
     allx0 = min(it.x - it.w / 2 for it in placed)
     allx1 = max(it.x + it.w / 2 for it in placed)
