@@ -449,6 +449,10 @@ def layout_rule(insts, scene, W, H, y0, trace):
             e["mounted"] = True
         elif kind == "intree":
             _intree(it, b, insts, W, H, y0, trace)
+        if getattr(b, "d", None) is not None and getattr(it, "d", None) is not None and it.d <= b.d:
+            # (3D places instances in depth order: an attached thing must come after its host, or it is placed with no
+            # host to hang on and lands far away - the teddy in a jar did)
+            it.d = b.d * 1.0001 + 1e-6
 
 
 def _flag(it, b, ents, W, H, trace):
@@ -787,7 +791,7 @@ def snap_top(cv, host, r):
     hid = getattr(host, "_oid", None)
     if hid is None:
         return
-    xs = [int(r.x + dx * r.w * .25) for dx in (-1, 0, 1)]
+    xs = [int(r.x + dx * r.w * .25) for dx in (0, -1, 1)]   # (the centre column first)
     tops = []
     for x in xs:
         if not 0 <= x < cv.w:
@@ -798,8 +802,10 @@ def snap_top(cv, host, r):
                 break
     if not tops:
         return
-    t = sorted(tops)[len(tops) // 2]
-    sink = {"back": .08, "stuffed": .45}.get(getattr(r, "attach_kind", None), .04)
+    t = sorted(tops)[len(tops) // 2] if len(tops) == 3 else tops[0]
+    if len(tops) == 3 and tops[0] < t:   # a thin host (a post, a mast): the centre column is the top it rests on
+        t = tops[0]
+    sink = {"back": .08, "stuffed": .45, "topper": .06}.get(getattr(r, "attach_kind", None), .04)
     r.y = t + r.h * sink
 
 
@@ -860,7 +866,7 @@ def _topper(it, b, W, H, trace):
     frac = .18 if b.concept not in TREE_HOSTS else .12
     if b.info.get("height", 9) < 1.0:
         frac = .45   # rule: on a small host (a crown on a cake) the topper is a good share of it, not a crumb
-    it.h = max(H * .05, b.h * frac)
+    it.h = min(max(H * .05, b.h * frac, it.h if b.info.get("height", 9) < 2 else 0), b.h * .6)   # (a bell on a post keeps its own size)
     it.w = it.h * asp
     it.x = b.x
     it.y = b.y - b.h * (.97 if b.concept not in ("barn", "red barn", "house") else .99) + it.h * .1

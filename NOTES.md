@@ -448,3 +448,14 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   birdhouse; "a chandelier / lamp hanging over a dining table" with no outdoor word -> indoors (room / kitchen);
   "a giraffe peeking into a second floor window" -> outdoors: a house is added, the window mounted high on its front,
   the giraffe beside it (the parser had put it in a room).
+## night round 6 (scene lane): peeking from behind, toppers on small hosts, fresh-prompt sheet
+- stage.py _peek_behind (knob stage=0): "a fox peeking out from behind a tree", "a cat hiding behind a fence" -> the
+  peeker stands a hair behind the cover's base line at its edge (drawn first, partly hidden), turned to the open side.
+- toppers keep their own size on a small host (a bell on a post was a crumb) and snap to the host's DRAWN top; snap_top
+  prefers the centre column (a thin post / mast: the side columns only hit its base plate).
+- fed animals are a bit bigger (.26 of the feeder: chickens read as chickens).
+- an attached thing is ordered just behind its host in depth (3D places instances in depth order: the teddy in a jar
+  was placed before its jar and landed far away, invisible).
+- fresh 16-prompt sheet (never tuned on): out/night/scene/r7_px.png r7_3d.png - windmill flag, harbour boat flag, toy
+  shop front with TOYS, lantern from a cherry tree at night, eagle in a pine, poppy field rows, teddy in a jar, frog
+  driving a car, family of ducks better; raccoon/trash can, wolves facing, parrot on shoulder unchanged.

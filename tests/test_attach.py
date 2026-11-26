@@ -196,6 +196,12 @@ def test_round5_perch_on_subject_indoor_lamp_peek():
     assert sc["place"] not in ("field", "park")
     sc, insts, tr = _lay("a tall giraffe peeking into a second floor window")
     assert sc["place"] == "field" and any(i.concept == "house" for i in insts)
+    sc, insts, tr = _lay("a fox peeking out from behind a tree")
+    fox, tree = _by(insts, lambda i: i.concept == "fox"), _by(insts, lambda i: i.concept == "tree")
+    assert fox.y < tree.y and fox.d > tree.d and abs(fox.x - tree.x) < tree.w * .6
+    sc, insts, tr = _lay("a cracked old bell on a wooden post")
+    bell = _by(insts, lambda i: i.concept == "bell")
+    assert bell.h > bell.bound.h * .2
     for p in ("a pirate flying over a dragon in autumn", "a dragon jumping over a cake in the clouds",
               "a family of rabbits flying over a cloud in a kitchen"):   # crash sweep (critic)
         _lay(p)
