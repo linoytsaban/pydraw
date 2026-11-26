@@ -791,7 +791,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         # night wave rule (cityview=0 off): with nothing (or only small things) in the street, the facade row stands
         # further back so the picture shows a street receding to a skyline, not one grey wall filling the frame
         _small = all(o.scale < .6 * cam for o in objs)
-        street = (zc_ + (26.0 if (_small and KX.get("cityview", "1") == "1") else 9.0) * upm, upm, seed)
+        _cv = KX.get("cityview", "1") == "1"
+        street = (zc_ + ((26.0 if _small else 16.0) if _cv else 9.0) * upm, upm, seed)
     sc = Scene3D(objs, backdrop_z=wall_z, cove=(.35 * wall_z if place == "studio" else .0), street=street)
     sc.glassy = {k for k, o in enumerate(objs) if any(getattr(pt, "glass", 0) for pt in o.parts)} if LIGHT else set()
 

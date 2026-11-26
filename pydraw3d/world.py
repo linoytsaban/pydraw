@@ -19,6 +19,7 @@ How it renders (fast on CPU):
 - rule: dressing never duplicates a prompted concept (no trees if the prompt has a tree, no houses if it has a
   house...) and stays secondary: it starts behind the subjects, is small with distance and fades into haze."""
 import math
+import re
 import numpy as np
 
 # ------------------------------------------------------------------------------------------------ noise
@@ -632,7 +633,8 @@ class World:
             cone = 820 * np.clip(1 - r / 2300, 0, 1) ** 1.25 - 160 * smooth(300, 120, r)
             H = np.maximum(H, cone)
             self.volc = (xv, zv)
-        if self.biome in ("mountains", "snow", "valley", "glacier", "snowforest") and " mountain" in " " + self.text \
+        if self.biome in ("mountains", "snow", "valley", "glacier", "snowforest", "lake", "river", "meadow", "forest", "farm", "village",
+                          "snowvillage") and re.search(r"\bmountains?\b(?! goat| lion| bike| bik)", self.text) \
                 and self.KX.get("massif", "1") == "1":
             # night wave rule (massif=0 off): a prompt that names a mountain gets ONE: a big ridged massif centred a
             # little off-axis far behind the subjects (critic3: "a mountain" was a meadow with a row of pines);
