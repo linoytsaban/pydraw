@@ -922,3 +922,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - Reviews: pixel2 5bf6ec4 BETTER (verified fixes), 86703fa BETTER (chimney plume; campfire smoke still a slab), 21c9179 BETTER (bare
   prompts varied; night horse too dark, city band behind rural animals, "a village" still empty); language2 69401c6 BETTER (planet /
   sand-island / fridge-box lookalikes fixed; net = dome, kids on top of the blanket fort).
+
+## night 2026-11-26: critic shift 3, round 4 (agent critic3)
+- New master ec64a97 (characters2 + language2): crash seed 34 pixel 0/300, 3D 0/40; changed-only sheets via out/night/critic3/diffpair.py
+  (diff_gm1_b99_ec6.png, diff_gc9_b23_ec6.png): frog king, old couple, z's better; nets = green domes, acorns lost, yarn ball outgrows kitten.
+- integ4 (scratch critic3-integ4 0b649ef = ec64a97 + scene 98fd685 + pixel2 18b3e87 + render3d a46a553): one code conflict
+  (pydraw3d/models.py puddle vs snowman, keep both); crash seed 35 pixel 0/300, 3D 0/40. Round 19: pair_r19_px_vs_3d.png.
+- Reviews: pixel2 18b3e87 BETTER (after-rain clearing, bare seasons; bare snow/winter/spring weak), render3d a46a553 BETTER (small).
