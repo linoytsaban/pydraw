@@ -288,7 +288,44 @@ def draw_wall(cv, ctx, inst):
         return L.shade((200, 195, 185) if mortar else scale(base, k), 0, 0, 1)
     cv.poly([(x0, y), (x1, y), (x1, y0), (x0, y0)], face)
     cv.poly([(x0 - 1, y0), (x1 + 1, y0), (x1 + 1, y0 - h * .07), (x0 - 1, y0 - h * .07)], L.shade((190, 185, 175), 0, -1, .3))
-    if "graffiti" in inst.word:
+    from ..atmos import on as _aon
+    if "graffiti" in inst.word and _aon("graffiti2"):
+        # rule (night pixel2, graffiti2): graffiti = a row of fat bubble-letter shapes (rounded slabs of varied
+        # width, dark outline, two-tone fill, white shine, paint drips) plus thin spray tags and a star / arrow
+        # (critic P15: the old overlapping ovals read as hats); still abstract, so no misspelt words
+        rng = inst.rng
+        rows = 1 if h < 30 * u else 2
+        for r_ in range(rows):
+            col = rng.choice([(240, 70, 120), (60, 200, 230), (250, 210, 40), (120, 220, 90), (160, 90, 230), (250, 130, 40)])
+            col2 = rng.choice([(250, 250, 250), (30, 30, 40), (250, 210, 40), (60, 200, 230)])
+            lh = h * (.42 if rows == 1 else .3)
+            cy = y0 + h * (.5 if rows == 1 else (.3 + .42 * r_))
+            gx = x0 + w * rng.uniform(.05, .15)
+            while gx < x1 - w * .12:
+                lw = lh * rng.uniform(.7, 1.15)
+                tilt = rng.uniform(-.2, .2) * lh
+                lh_ = lh * rng.uniform(.85, 1.15)
+                pts = [(gx, cy - lh_ / 2 + tilt), (gx + lw, cy - lh_ / 2 - tilt), (gx + lw, cy + lh_ / 2 - tilt), (gx, cy + lh_ / 2 + tilt)]
+                o = max(1.0, 1.3 * u)
+                cv.poly([(px_ - o if i in (0, 3) else px_ + o, py_ - o if i < 2 else py_ + o) for i, (px_, py_) in enumerate(pts)], (22, 20, 28))
+                cv.poly(pts, col)
+                cv.poly([pts[0], pts[1], (pts[1][0], (pts[1][1] + pts[2][1]) / 2), (pts[0][0], (pts[0][1] + pts[3][1]) / 2)],
+                        tuple(min(255, int(c_ * 1.15 + 20)) for c_ in col))
+                if rng.random() < .5:   # a counter hole, like a bubble O / A / P
+                    hx, hy = gx + lw / 2, cy - lh * .05
+                    cv.ellipse(hx, hy, lw * .16, lh * .14, (22, 20, 28))
+                cv.ellipse(gx + lw * .25, cy - lh * .3, max(.6, .6 * u), max(.6, .6 * u), (255, 255, 255))   # shine
+                if rng.random() < .45:   # drip
+                    dx_ = gx + rng.uniform(.2, .8) * lw
+                    cv.capsule(dx_, cy + lh / 2, dx_, cy + lh / 2 + rng.uniform(1.5, 4) * u, max(.4, .35 * u), col)
+                gx += lw * rng.uniform(.6, .8)
+            # a thin spray tag line through / under the letters in the second colour
+            tx = x0 + w * rng.uniform(.1, .5)
+            for k in range(14):
+                ax = tx + k * w * .03
+                cv.capsule(ax, cy + lh * .62 + math.sin(k * 1.3) * 2 * u, ax + w * .03, cy + lh * .62 + math.sin((k + 1) * 1.3) * 2 * u,
+                           max(.4, .4 * u), col2)
+    elif "graffiti" in inst.word:
         # rule: graffiti = bold overlapping colour blobs and outlines, never letters
         for k in range(6):
             col = inst.rng.choice([(240, 70, 120), (60, 200, 230), (250, 210, 40), (120, 220, 90), (160, 90, 230)])

@@ -532,3 +532,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - tallgrass (atmos.tall_grass): "tall / long / high / wild / overgrown grass", prairie, savanna, grassland = long
   blades in three greens (gold in a savanna's autumn palette / dark at night) rising in front of everything, taller
   toward the viewer, one breeze lean; a blade rooted well behind a thing is hidden by it. Sheet g_tg.png.
+- graffiti2 (concepts/shapes.draw_wall): graffiti = rows of fat overlapping bubble-letter slabs (dark outline, lit top
+  half, counter holes, shine, drips) with a thin spray tag in a second colour - still abstract, no misspelt words
+  (critic2 P15: the overlapping ovals read as hats). Sheet g_gr.png. -> language: "a wall covered in graffiti" makes
+  two wall entities (graffiti -> wall synonym), so two walls stack.
