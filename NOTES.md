@@ -498,3 +498,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - reperch now also moves a held instrument's support to the player ("a frog playing a guitar on a lily pad" sits on
   the pad - mixed: the frog is now small out on the water, before it was big on the shore).
 - Sheet: out/night/characters/r10/pairs_px.png (also covers r9: owl on the branch, dozing grandpa, squirrel + acorn).
+## night characters round 11: hoofed / horned character heads, pillow fights
+- character2d (knob longface=0): hoofed animals get a long face (taller than wide, low wide muzzle); long-necked ones
+  (giraffe) a bigger head; horn kinds from the taxon (characters.look horn_kind): antlers / palmate = branching beams
+  with upward tines, ossicones = two furry stalks with dark knobs, ram = curls beside the ears; antlered and
+  long-necked heads get sideways ears; a few patches on a giraffe's face. Before: deer / reindeer = cats, giraffe /
+  horse / zebra = lion-maned poodles (critic C13, integration r4[4]).
+- characters._activity_props "pillow fight": every person swings a pillow overhead (feathers), laughing, face to face
+  (argue staging without the anger); the named pillow is absorbed (it was a giant pillow between two standing kids).
+- Sheet: out/night/characters/r11/pairs_px.png

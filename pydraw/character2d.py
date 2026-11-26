@@ -324,6 +324,10 @@ def head(cv, L, R, lk, expr, chibi):
             px, py = -math.sin(a), math.cos(a)
             cv.poly([(hx + math.cos(a) * rx * .7 + px * rx * .3, hy + math.sin(a) * ry * .7 + py * ry * .3), (tx, ty),
                      (hx + math.cos(a) * rx * .7 - px * rx * .3, hy + math.sin(a) * ry * .7 - py * ry * .3)], lk["spikes"])
+    longface = bool(lk.get("hooves") and kind == "mammal" and _on("longface"))
+    if longface and (lk.get("neck", 0) > .5 or lk.get("horn_kind") in ("antlers", "palmate", "ossicones")):
+        # giraffe / deer ears stick out sideways under the ossicones / antlers (upright ears made a cat with antlers)
+        lk = dict(lk, ears="side", ear_size=max(lk.get("ear_size", 1.0), 1.1))
     if kind == "mammal" or kind == "primate":
         ears(cv, L, R, lk, expr, back=True)
     if kind == "bird" and lk.get("comb"):
@@ -342,6 +346,9 @@ def head(cv, L, R, lk, expr, chibi):
             for k in range(8):
                 a = math.pi * (1.1 + k * .11)
                 lit_ellipse(cv, L, hx + math.cos(a) * rx * .7, hy + math.sin(a) * ry * .75, rx * .32, ry * .3, _lt(fur, .2))
+    if longface and lk.get("spots") and lk.get("neck", 0) > .5:
+        for dx, dy in ((-.45, -.25), (.42, -.3), (-.3, .1), (.35, .12)):   # a few patches on the giraffe's face
+            cv.ellipse(hx + dx * rx, hy + dy * ry, rx * .14, ry * .1, lk["spots"])
     if crest:
         # rule (night): a hoofed animal's mane (horse, giraffe, zebra) is a forelock on the brow and a crest on top,
         # not a lion's ring (a giraffe character read as a poodle / lion)
@@ -386,6 +393,8 @@ def head(cv, L, R, lk, expr, chibi):
         mz = lk.get("muzzle") or (_lt(fur, .5) if sn >= .05 else None)
         mw, mh = rx * (.48 + min(sn, .15) * 1.2), ry * (.34 + min(sn, .15) * 1.0)
         my_ = hy + ry * .42
+        if longface:   # the long muzzle sits low and wide at the bottom of the long face
+            mw, mh, my_ = rx * .78, ry * .4, hy + ry * .55
         if lk.get("pig"):
             cv.ellipse(fx, my_ - ry * .02, rx * .36, ry * .26, _dk(lk["nose_col"], .92))
             cv.ellipse(fx, my_ - ry * .05, rx * .32, ry * .22, lk["nose_col"])
@@ -412,7 +421,27 @@ def head(cv, L, R, lk, expr, chibi):
                     for k in (-1, 0, 1):
                         cv.capsule(fx + s * mw * .65, my_ + k * mh * .18, fx + s * (mw * .65 + rx * .5), my_ + k * mh * .32 - mh * .1,
                                    .5, _dk(mz or fur, .5), alpha=.8)
-        if lk.get("horns"):
+        hk = lk.get("horn_kind") if _on("longface") else None
+        if lk.get("horns") and hk in ("antlers", "palmate"):
+            ac = (196, 172, 130)
+            for s in (-1, 1):   # rule (night): antlers = a branching beam sweeping up and out, tines pointing up
+                bx0, by0 = hx + s * rx * .32, hy - ry * .78
+                bx1, by1 = hx + s * rx * 1.05, hy - ry * 1.75
+                aw = max(.6, rx * .08)
+                cv.capsule(bx0, by0, (bx0 + bx1) / 2 + s * rx * .1, (by0 + by1) / 2, aw, ac)
+                cv.capsule((bx0 + bx1) / 2 + s * rx * .1, (by0 + by1) / 2, bx1, by1, aw * .9, ac)
+                for t_ in (.35, .7):
+                    tx_, ty_ = bx0 + (bx1 - bx0) * t_ + s * rx * .1, by0 + (by1 - by0) * t_
+                    cv.capsule(tx_, ty_, tx_ - s * rx * .12, ty_ - ry * .35, aw * .8, ac)
+        elif lk.get("horns") and hk == "ram":
+            for s in (-1, 1):   # rule (night): ram horns curl round beside the ears
+                _arc(cv, hx + s * rx * .75, hy - ry * .35, rx * .38, ry * .36, (math.pi * 1.6 if s > 0 else math.pi * 1.4),
+                     (math.pi * 3.3 if s > 0 else -math.pi * .3), max(.8, rx * .14), (215, 200, 170), 9)
+        elif lk.get("horns") and longface and (lk.get("neck", 0) > .5 or hk == "ossicones"):
+            for s in (-1, 1):   # rule (night): giraffe ossicones = two short furry stalks with dark knobbed tips
+                cv.capsule(hx + s * rx * .28, hy - ry * .78, hx + s * rx * .36, hy - ry * 1.25, max(.6, rx * .1), _dk(fur, .9))
+                cv.ellipse(hx + s * rx * .36, hy - ry * 1.28, max(.7, rx * .13), max(.7, rx * .12), (95, 60, 40))
+        elif lk.get("horns"):
             for s in (-1, 1):
                 cv.poly([(hx + s * rx * .35, hy - ry * .8), (hx + s * rx * .65, hy - ry * .75), (hx + s * rx * .75, hy - ry * 1.35)],
                         L.shade((235, 222, 190), s * .4, -.5, .8))
@@ -870,6 +899,12 @@ def _sit(cv, L, inst, R, lk, expr, chibi, wear):
         hy += U * .03   # rule: a sad / sleepy head hangs a little
     R.hx, R.hy, R.ry = x + f * U * .02, hy, U * hr
     R.rx = R.ry * (1.08 if kind not in ("frog",) else 1.45)
+    if lk.get("hooves") and kind == "mammal" and _on("longface"):
+        # rule (night): a hoofed animal's face is long (horse, giraffe, deer): taller than wide; a giraffe's head is
+        # also bigger on its long neck (it read as a tiny poodle head)
+        R.ry *= 1.3 if neck else 1.08
+        R.rx = R.ry * .8
+        R.hy -= R.ry * .1
     belly = lk.get("belly") or lk.get("bib") or (_lt(fur, .45) if kind == "mammal" else None)
     bcx, bcy = x, g - U * body_h * .5
     bw, bh = U * (.27 if kind != "frog" else .36), U * body_h * .55

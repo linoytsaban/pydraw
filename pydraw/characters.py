@@ -127,6 +127,8 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
             kind = "ladle"
         elif t in ("fishing", "fishes", "angling"):
             kind = "rod"
+        elif t == "pillow" and i + 1 < len(toks) and toks[i + 1] in ("fight", "fights", "fighting"):
+            kind = "pillow"
         elif t in ("delivering", "delivers", "deliver", "carrying", "bringing") and any(w in MAIL_WORDS for w in toks[i + 1:i + 3]):
             kind = "mail"
         elif t in MAIL_ROLES:
@@ -140,6 +142,23 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
         e = ents[k]
         at = e.setdefault("attrs", {})
         person = e["concept"] == "person"
+        if kind == "pillow":
+            # rule (night): a pillow fight = everyone swings a pillow overhead, face to face, feathers flying
+            ppl = [j for j in crea if ents[j]["concept"] == "person"]
+            for j in ppl:
+                ents[j].setdefault("attrs", {})["prop"] = "pillow"
+                ents[j]["expression"] = ents[j].get("expression") or "laughing"
+            for j, e2 in enumerate(ents):
+                if e2["concept"] in ("pillow", "cushion") and ppl:
+                    e2["worn_on"] = ppl[0]
+                    scene["relations"] = [(a_, r_, b_) for a_, r_, b_ in scene["relations"] if j not in (a_, b_)]
+                    scene["relations"].append((ppl[0], "wearing", j))
+            if len(ppl) >= 2 or (ppl and ents[ppl[0]].get("count", 1) >= 2):
+                a_, b_ = (ppl[0], ppl[1]) if len(ppl) >= 2 else (ppl[0], ppl[0])
+                for x_, o_ in ((a_, b_), (b_, a_)):
+                    ents[x_]["attrs"]["inter"] = {"kind": "argue", "with": o_, "lead": x_ == a_}
+            trace.append("characters: pillow fight (%d people)" % len(ppl))
+            continue
         if kind == "rod":
             # "a boy and his grandfather fishing": every person of the and-group fishes
             grp_ = [k] + [j for j in prv if j != k and ents[j]["concept"] == "person" and "and" in toks[pos[j]:pos[k]]]
@@ -828,7 +847,7 @@ def look(concept, color=None, word=None):
                  belly=cc(P.get("belly")), muzzle=cc(P.get("muzzle")), ear_col=cc(P.get("ear_col"), fur),
                  nose_col=cc(P.get("nose_col"), (40, 32, 32)), eye_patch=cc(P.get("eye_patch")), mask=cc(P.get("mask")),
                  tail=P.get("tail_kind", "thin"), tail_len=float(P.get("tail", .3) or 0), tail_col=cc(P.get("tail_col"), fur),
-                 tail_tip=cc(P.get("tip_col")), tail_rings=cc(P.get("tail_rings")), horns=P.get("horns", "none") != "none",
+                 tail_tip=cc(P.get("tip_col")), tail_rings=cc(P.get("tail_rings")), horns=P.get("horns", "none") != "none", horn_kind=P.get("horns", "none"),
                  trunk=float(P.get("trunk", 0) or 0) > 0, tusks=float(P.get("tusks", 0) or 0) > 0,
                  spikes=(cc(P.get("spike_col"), _shade(fur, .6)) if float(P.get("spikes", 0) or 0) > 0 else None),
                  fluffy=float(P.get("fluffy", 0) or 0) > .5, hooves=cc(P.get("hoof_col")) if P.get("feet") == "hooves" else None,

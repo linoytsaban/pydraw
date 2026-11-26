@@ -410,6 +410,16 @@ def _draw_hand_item(cv, L, kind, hx, hy, h, f, y, col):
         cv.capsule(hx + f * h * .02, hy + h * .05, bx_, by_ - h * .02, max(.4, h * .003), yc)
         lit_ellipse(cv, L, bx_, by_, h * .028, h * .025, yc)
         cv.capsule(bx_ - h * .02, by_ - h * .008, bx_ + h * .02, by_ + h * .006, max(.4, h * .003), scale(yc, .7))
+    elif kind == "pillow":
+        # rule (night): a pillow swung overhead + a few feathers drifting around it
+        px_, py_ = hx + f * h * .03, hy - h * .06
+        lit_ellipse(cv, L, px_, py_, h * .1, h * .065, (246, 244, 240), rot=f * .3)
+        cv.capsule(px_ - h * .07, py_ - h * .03, px_ + h * .07, py_ + h * .03, max(.4, h * .004), (215, 210, 205))
+        import random as _r
+        rr = _r.Random(int(hx * 7 + hy))
+        for k_ in range(5):
+            fx_, fy_ = px_ + rr.uniform(-h * .25, h * .25), py_ + rr.uniform(-h * .2, h * .15)
+            cv.capsule(fx_ - h * .012, fy_, fx_ + h * .012, fy_ - h * .008, max(.5, h * .006), (250, 250, 250))
     elif kind == "rod":
         # rule (night): fishing = a long thin rod angled up and out from the hand, the line dropping from its tip
         tx, ty = hx + f * h * .42, hy - h * .38
@@ -1293,6 +1303,8 @@ def draw_person(cv, ctx, inst):
             return f * .45, f * 1.25
         if front and hand_item == "rod":
             return f * .5, f * 1.6
+        if front and hand_item == "pillow":
+            return f * 2.6, f * 2.9   # swung up overhead
         # rule: relaxed arms hang slightly away from the body, elbows soft, hands a little forward
         if big:
             return s * .04 - f * .03, s * .0 + f * .16   # close up: arms rest nearer the body
