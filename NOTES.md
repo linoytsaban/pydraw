@@ -528,3 +528,14 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - 3D (models_person, props): the activity tools in 3D - rod + line + float, lasso loop overhead, soap bubbles (glossy
   spheres), pillow overhead, letter, ladle, yarn ball + needles; arm poses to match. out/night/characters/r13/props_3d.png
 - pixel sheet (after only): out/night/characters/r13/pets_px_after.png
+## night characters round 14: people doing things (kick, jump rope, climb, yoga, meditate, paper plane, picnic)
+- people.py poses (knob ppose=0): kicking (near leg swung up at the ball, arms swing against it), jumping (off the
+  ground, knees tucked), climbing (one knee high, hands up on the trunk), yoga (tree pose: foot at the other knee,
+  palms together overhead), meditating (seated, hands on the knees).
+- characters._activity_props: "kicking a (soccer) ball" puts the ball (1/8 of a person) at the kicking foot (it was a
+  beach-ball-sized ball held at the side); "jumping / skipping rope" = jump + a rope loop under the feet (the rope noun
+  was a grey box); "climbing a tree" = half way up the trunk, in front of it (the kid floated above a tiny tree);
+  "doing yoga", "meditating"; "a paper airplane" = a small folded dart held up (it drew an airliner on the road).
+- picnic (knob picnic=0): "having a picnic" = everyone sits round a red-and-white checked blanket (drawn by the
+  farthest picnicker), a picnic basket in the middle (added unless a basket is named). Before: people standing in a row.
+- full test suite (tests/): 45 passed (on r12). Sheet: out/night/characters/r14/pairs_px.png

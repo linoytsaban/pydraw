@@ -445,6 +445,20 @@ def _draw_hand_item(cv, L, kind, hx, hy, h, f, y, col):
         for k_ in range(5):
             fx_, fy_ = px_ + rr.uniform(-h * .25, h * .25), py_ + rr.uniform(-h * .2, h * .15)
             cv.capsule(fx_ - h * .012, fy_, fx_ + h * .012, fy_ - h * .008, max(.5, h * .006), (250, 250, 250))
+    elif kind == "jumprope":
+        # rule (night): jumping rope = a rope loop from the near hand, swung down under the lifted feet and back up
+        ax_, ay_ = hx, hy
+        bx_ = hx - f * h * .18
+        pts_ = [(ax_ + (bx_ - ax_) * t_, ay_ + math.sin(t_ * math.pi) * (y - ay_ + h * .16)) for t_ in [k_ / 12 for k_ in range(13)]]
+        for a_, b_ in zip(pts_, pts_[1:]):
+            cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.5, h * .006), (220, 60, 90))
+        for e_ in (ax_, bx_):
+            cv.capsule(e_, ay_ - h * .015, e_, ay_ + h * .03, max(.6, h * .012), (240, 200, 60))
+    elif kind == "paperplane":
+        # rule (night): a paper airplane = a small white folded dart held up, about to be thrown
+        tx_, ty_ = hx + f * h * .09, hy - h * .05
+        cv.poly([(hx - f * h * .02, hy - h * .01), (tx_, ty_), (hx, hy - h * .05)], (248, 248, 244))
+        cv.poly([(hx - f * h * .02, hy - h * .01), (tx_, ty_), (hx + f * h * .01, hy + h * .015)], (220, 222, 228))
     elif kind == "rod":
         # rule (night): fishing = a long thin rod angled up and out from the hand, the line dropping from its tip
         tx, ty = hx + f * h * .42, hy - h * .38
@@ -1047,6 +1061,11 @@ def draw_person(cv, ctx, inst):
     stoop = h * .03 * f if age == "old" else 0
 
     pose = "sitting" if in_chair else inst.pose
+    ppose = _night_on("ppose")
+    if ppose and pose == "jumping":
+        y -= h * .12   # rule (night): a jumping person is off the ground (knees tucked below)
+    if ppose and pose == "meditating":
+        pose = "sitting"   # cross-legged on the ground, hands on the knees (legs drawn as sitting)
     dancing_ = pose == "dancing" and _night_on("pdance") and not getattr(inst, "reach", None)
     if (R.get("arms") == "up" and pose in (None, "standing")) or dancing_:
         pose = "arms_up"   # night: a dancing person raises both arms in an arch (it stood still)
@@ -1203,6 +1222,21 @@ def draw_person(cv, ctx, inst):
                 # rule: walking = scissor legs; the near leg steps forward, the far leg pushes off behind
                 foot = (x + f * h * .1, y - h * .035) if front else (x - f * h * .085, y - h * .045)
                 knee = _knee(hip, foot, l1, l2, f)
+            elif ppose and pose == "kicking" and front:
+                # rule (night): kicking = the near leg swung forward, foot up at the ball
+                foot = (x + f * h * .24, y - h * .14)
+                knee = _knee(hip, foot, l1, l2, f)
+            elif ppose and pose == "yoga" and front:
+                # rule (night): yoga tree pose = the near foot pressed to the other knee, knee pointing out
+                knee = (hip[0] + f * h * .13, hip[1] + l1 * .55)
+                foot = (hip[0] + f * h * .01, hip[1] + l1 * .95)
+            elif ppose and pose == "climbing":
+                # rule (night): climbing = one knee drawn up high, the other leg reaching down for a foothold
+                foot = (x + f * h * .07, y - h * .25) if front else (x - f * h * .02, y - h * .02)
+                knee = _knee(hip, foot, l1, l2, f) if not front else (hip[0] + f * h * .13, hip[1] + l1 * .3)
+            elif ppose and pose == "jumping":
+                foot = (x + s * h * .04 - f * h * .06, y - h * .06)
+                knee = (hip[0] + f * h * .1, hip[1] + l1 * .7)
             elif dancing_ and front:
                 # rule (night): the dancing near leg points forward and up on its toe
                 foot = (x + f * h * .15, y - h * .11)
@@ -1230,6 +1264,21 @@ def draw_person(cv, ctx, inst):
         _shoe(cv, L, foot[0], foot[1], foot_u, f, sc, bs)
         return knee, foot
 
+    pb = getattr(inst, "picnic_blanket", None)
+    if pb is not None and _night_on("picnic"):
+        # rule (night): a picnic = a red-and-white checked blanket on the grass under everyone (drawn first)
+        bx0, bx1, by_, bd = pb
+        top_, bot_ = by_ - bd * .5, by_ + bd * .5
+        sk_ = (bx1 - bx0) * .08
+        nx_, ny_ = 8, 3
+        for i_ in range(nx_):
+            for j_ in range(ny_):
+                u0, u1 = i_ / nx_, (i_ + 1) / nx_
+                v0, v1 = j_ / ny_, (j_ + 1) / ny_
+                def P_(u, v):
+                    return (bx0 + sk_ * (1 - v) + (bx1 - bx0 - sk_ * (1 - v) * 2) * u, top_ + (bot_ - top_) * v)
+                c_ = (205, 50, 55) if (i_ + j_) % 2 == 0 else (246, 240, 232)
+                cv.poly([P_(u0, v0), P_(u1, v0), P_(u1, v1), P_(u0, v1)], c_)
     if pose == "sitting":
         _ground_shadow(cv, x + f * h * .05, y if (not seated_on or stool) else y + h * .02, h * .16, h * .025)
         if stool:
@@ -1337,6 +1386,18 @@ def draw_person(cv, ctx, inst):
             return f * .45, f * 1.25
         if front and hand_item == "rod":
             return f * .5, f * 1.6
+        if hand_item == "jumprope":
+            return (f * .35 + s * .5, s * .9) if True else None
+        if front and hand_item == "paperplane":
+            return -f * .3, f * 2.8   # cocked back over the shoulder
+        if ppose and pose == "kicking":
+            return (f * .5, f * .9) if not front else (-f * .45, -f * .2)   # arms swing against the kick
+        if ppose and pose in ("climbing",):
+            return (s * .6 + f * 2.5, s * .2 + f * 2.8) if front else (f * 2.7, f * 3.0)   # both hands up on the trunk
+        if ppose and pose == "yoga":
+            return s * 2.85, -s * 2.6   # palms together above the head
+        if ppose and inst.pose == "meditating":
+            return s * .35 + f * .15, s * 1.2 + f * .3   # hands resting on the knees
         if not front and getattr(inst, "dance_up", False):
             return -f * 2.5, -f * 2.9   # a partner dance: the far arm flung up
         if front and hand_item == "pillow":

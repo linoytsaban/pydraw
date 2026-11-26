@@ -133,6 +133,18 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
             kind = "bubbles"
         elif t in ("lasso", "lassoing", "lassos", "lariat"):
             kind = "lasso"
+        elif t in ("kicking", "kicks", "kick") and any(w in ("ball", "football", "soccer") for w in toks[i + 1:i + 4]):
+            kind = "kick"
+        elif t in ("jumping", "skipping") and i + 1 < len(toks) and toks[i + 1] == "rope":
+            kind = "jumprope"
+        elif t in ("climbing", "climbs", "climb"):
+            kind = "climb"
+        elif t == "yoga" or t in ("meditating", "meditates"):
+            kind = "yoga" if t == "yoga" else "meditate"
+        elif t in ("paper",) and i + 1 < len(toks) and toks[i + 1] in ("airplane", "plane", "aeroplane"):
+            kind = "paperplane"
+        elif t in ("picnic", "picnicking"):
+            kind = "picnic"
         elif t in ("delivering", "delivers", "deliver", "carrying", "bringing") and any(w in MAIL_WORDS for w in toks[i + 1:i + 3]):
             kind = "mail"
         elif t in MAIL_ROLES:
@@ -165,6 +177,52 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
                 for x_, o_ in ((a_, b_), (b_, a_)):
                     ents[x_]["attrs"]["inter"] = {"kind": "argue", "with": o_, "lead": x_ == a_}
             trace.append("characters: pillow fight (%d people)" % len(ppl))
+            continue
+        if kind in ("kick", "jumprope", "climb", "yoga", "meditate", "paperplane") and person:
+            if kind == "kick":
+                e["pose"] = "kicking"
+                ball = next((j for j in range(len(ents)) if ents[j]["concept"] == "ball" and pos[j] is not None and pos[j] > i), None)
+                if ball is not None:
+                    at["kick"] = ball
+                    scene["relations"] = [(a_, r_, b_) for a_, r_, b_ in scene["relations"] if ball not in (a_, b_)]
+            elif kind == "jumprope":
+                e["pose"] = "jumping"
+                at["prop"] = "jumprope"
+            elif kind == "climb":
+                tr_ = next((b_ for a_, r_, b_ in scene["relations"] if a_ == k and "tree" in ents[b_]["concept"]), None)
+                if tr_ is not None:
+                    e["pose"] = "climbing"
+                    at["climb"] = tr_
+                    scene["relations"] = [(a_, r_, b_) for a_, r_, b_ in scene["relations"] if not (a_ == k and b_ == tr_)]
+                    scene["relations"].append((k, "next_to", tr_))
+            elif kind == "yoga":
+                e["pose"] = "yoga"
+            elif kind == "meditate":
+                e["pose"] = "meditating"
+            else:
+                at["prop"] = "paperplane"
+                if e.get("pose") == "flying":
+                    e["pose"] = None
+            for j, e2 in enumerate(ents):   # the rope / the paper airplane are the drawn prop
+                w2 = (e2.get("word") or e2["concept"]).split()
+                if j != k and ((kind == "jumprope" and w2[-1:] == ["rope"]) or (kind == "paperplane" and e2["concept"] == "airplane"
+                                                                              and "paper" in toks)):
+                    e2["worn_on"] = k
+                    scene["relations"] = [(a_, r_, b_) for a_, r_, b_ in scene["relations"] if j not in (a_, b_)]
+                    scene["relations"].append((k, "wearing", j))
+            trace.append("characters: %s %s (activity)" % (e["concept"], kind))
+            continue
+        if kind == "picnic":
+            ppl = [j for j in crea if ents[j]["concept"] == "person"]
+            for j in ppl:
+                ents[j]["pose"] = "sitting"
+                ents[j].setdefault("attrs", {})["picnic"] = True
+            if ppl and not any(e2["concept"] == "basket" for e2 in ents):
+                from .registry import CONCEPTS as _C
+                if "basket" in _C:
+                    ents.append({"concept": "basket", "word": "picnic basket", "count": 1, "color": None, "shade": 1.0, "size": 1.0,
+                                 "pose": None, "facing": None, "implicit": True})
+            trace.append("characters: picnic (%d people sit on a blanket)" % len(ppl))
             continue
         if kind in ("bubbles", "lasso"):
             if person:
@@ -1016,6 +1074,56 @@ def stage(scene, insts, W, H, trace):
             trace.append("characters: %s flees from %s (both head %s)" % (it.concept, ch.concept, it.facing))
     if _night_on("inter"):
         _stage_pairs(scene, insts, W, H, trace)
+    if _night_on("ppose"):
+        for it in insts:
+            at_ = getattr(it, "attrs", None) or {}
+            if at_.get("kick") is not None and hasattr(it, "x"):
+                B_ = next((o for o in insts if o.ent == at_["kick"] and hasattr(o, "x")), None)
+                if B_ is not None:
+                    # the ball (about 1/8 of a person) on the ground right at the kicking foot
+                    f_ = -1 if it.facing == "left" else 1
+                    k_ = it.h * .13 / max(B_.h, 1e-6)
+                    B_.h *= k_
+                    B_.w *= k_
+                    B_.x, B_.y, B_.d = it.x + f_ * it.h * .3, it.y, it.d * .99
+                    B_.bound, B_.rel, B_.pose = None, None, None
+            if at_.get("climb") is not None and hasattr(it, "x"):
+                T_ = next((o for o in insts if o.ent == at_["climb"] and hasattr(o, "x")), None)
+                if T_ is not None:
+                    # half way up the trunk, hugging it, drawn in front of it
+                    side = 1 if it.x >= T_.x else -1
+                    if T_.h < it.h * 2.2:
+                        k_ = it.h * 2.4 / T_.h
+                        T_.h *= k_
+                        T_.w *= k_
+                    it.x = T_.x + side * (T_.w * .07 + it.h * .08)
+                    it.y = T_.y - T_.h * .28
+                    it.facing = "left" if side > 0 else "right"
+                    it.d = T_.d * .99
+                    trace.append("characters: %s climbs the %s" % (it.concept, T_.concept))
+    if _night_on("picnic"):
+        pic = [it for it in insts if (getattr(it, "attrs", None) or {}).get("picnic") and hasattr(it, "x")]
+        if pic:
+            # the picnickers sit round a blanket in the middle, the basket on it; the farthest-drawn one draws the blanket
+            n = len(pic)
+            hm = max(it.h for it in pic)
+            g_ = max(it.y for it in pic)
+            span = min(W * .8, hm * (.55 + .32 * n))
+            x0 = W / 2 - span / 2
+            for j, it in enumerate(sorted(pic, key=lambda o: o.x)):
+                it.x = x0 + span * (j + .5) / n
+                it.y = g_ - (hm * .04 if j % 2 else 0)
+                it.facing = "right" if it.x < W / 2 else "left"
+                it.d = min(o.d for o in pic) * (1.0 + .003 * (j % 2))
+            first = max(pic, key=lambda o: (o.d, -o.y))
+            first.picnic_blanket = (W / 2 - span * .58, W / 2 + span * .58, g_ - hm * .03, hm * .16)
+            for o in insts:
+                if o.concept == "basket" and (o.word or "").startswith("picnic") and hasattr(o, "x"):
+                    o.h = hm * .2
+                    o.w = o.h * o.info["aspect"]
+                    o.x, o.y, o.d = W / 2, g_ + hm * .02, min(it.d for it in pic) * .98
+                    o.bound, o.rel = None, None
+            trace.append("characters: %d picnickers round a blanket" % n)
     if _night_on("cradle"):
         for it in insts:
             if not (getattr(it, "attrs", None) or {}).get("cradled"):
