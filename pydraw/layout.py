@@ -262,7 +262,7 @@ def layout(scene, W, H, rng, trace):
                 continue
             rel = "on" if oc in CONTAIN else "next_to"
         if rel == "holding":
-            if scene["entities"][s]["concept"] in ("person",) or (CONCEPTS[scene["entities"][s]["concept"]]["animal"] and CONCEPTS[oc]["height"] < .8) \
+            if scene["entities"][s]["concept"] in ("person",) or (CONCEPTS[scene["entities"][s]["concept"]]["animal"] and CONCEPTS[oc]["height"] * (scene["entities"][o].get("size", 1) if scene["entities"][o].get("mouth_size") else 1) < .8) \
                     or (scene["entities"][s].get("attrs") or {}).get("anthro"):   # wave 12: anthro animals hold like people
                 for it in insts:
                     if it.ent == o:
@@ -851,7 +851,7 @@ def layout(scene, W, H, rng, trace):
             it.y = hold.y - hold.h * .58   # rule: the canopy clears the head
         elif hold.concept != "person":
             # rule: an animal holding / reading something holds it in front of its chest, about a third of its size
-            it.h = max(H * .08, hold.h * .32)
+            it.h = max(H * .08, hold.h * .32) if not scene["entities"][it.ent].get("mouth_size") else max(H * .04, hold.h * .2)
             it.w = it.h * it.info["aspect"]
             it.x = hold.x + side * hold.w * .3
             it.y = hold.y - hold.h * .25
@@ -903,6 +903,7 @@ def layout(scene, W, H, rng, trace):
             it.y = w8.y - w8.h * anchor + it.h * .5
         it.bound, it.rel, it.d = w8, "on", w8.d
         it.facing = w8.facing
+        it._worn_at = (w8, it.x - w8.x, it.y - w8.y, w8.h, it.h)   # (night characters 3, wornfix) re-anchored below
         trace.append("layout: %s worn by %s on the %s" % (it.concept, w8.concept, kind))
     for it in ground:
         if getattr(it, "wrap", False) and it.bound is not None and hasattr(it.bound, "x"):
@@ -1011,6 +1012,32 @@ def layout(scene, W, H, rng, trace):
             trace.append("layout: %s skipped (%s)" % (_f.__module__, str(_ex)[:80]))
     from .perch import layout_rule as _perch
     _perch(insts, W, H, trace)
+    if _E.get("wornfix", "1") != "0":
+        # (night characters 3, wornfix; critic C32): a wearer moved / rescaled after its worn things were anchored (a dog
+        # put into the driver's seat of a car) takes them along - the sunglasses were left floating in the sky
+        for it in insts:
+            wa = getattr(it, "_worn_at", None)
+            if wa is None or it.bound is not wa[0]:
+                continue
+            w8, dx, dy, h0, ih0 = wa
+            k_ = w8.h / max(h0, 1e-6)
+            if abs(w8.y - (it.y - dy * k_)) > .5 or abs(k_ - 1) > .01:
+                it.x, it.y = w8.x + (dx if w8.facing == it.facing else -dx) * k_, w8.y + dy * k_
+                oh_ = max(it.h, 1e-6)
+                it.h = ih0 * k_
+                it.w *= it.h / oh_
+                it.facing = w8.facing
+                trace.append("layout: %s follows its wearer %s" % (it.concept, w8.concept))
+        for it in insts:
+            # (wornfix) a thing an animal holds in its mouth sits on the side it finally faces (the holding pass ran
+            # before "bringing a stick to its owner" turned the dog to its owner: the stick was behind its tail)
+            hb = it.bound if getattr(it, "held_by", None) is not None else None
+            if hb is None or hb.concept == "person" or (getattr(hb, "attrs", None) or {}).get("anthro") or not hasattr(it, "x"):
+                continue
+            side = 1 if hb.facing != "left" else -1
+            if (it.x - hb.x) * side < 0:
+                it.x = hb.x + side * abs(it.x - hb.x)
+                trace.append("layout: %s turned to the %s's front" % (it.concept, hb.concept))
     for it in insts:
         trace.append("layout: %r" % it)
     return insts, y0

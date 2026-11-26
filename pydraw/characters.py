@@ -258,7 +258,7 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
                     at["stir"] = pot
                     scene["relations"] = [(a_, r_, b_) for a_, r_, b_ in scene["relations"] if not ({a_, b_} == {k, pot})]
                     scene["relations"].append((k, "next_to", pot))
-        elif _night_on("birdmail") and family_of(e["concept"]) == "bird":
+        elif (kind == "mail" or not _night_on("mailonly")) and _night_on("birdmail") and family_of(e["concept"]) == "bird":
             # (night characters 2, birdmail; critic C24): "an owl delivering a letter" = the bird flies with the letter
             # in its beak (it was dressed as a mail carrier - cap and satchel on an owl)
             from .registry import CONCEPTS as _CM
@@ -274,7 +274,7 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
                 scene["relations"].append((k, "holding", env))
             if e.get("pose") in (None, "standing", "perched"):
                 e["pose"] = "flying"
-        else:
+        elif kind == "mail" or not _night_on("mailonly"):   # night characters 3: only mail dresses as a mail carrier (a goat climbing a mountain got cap + satchel)
             wear = at.setdefault("wear", [])
             if not any(w["item"] == "satchel" for w in wear):
                 wear.append({"item": "satchel", "style": None, "color": (125, 82, 45)})
@@ -422,6 +422,8 @@ def _interactions(scene, ents, toks, pos, crea, trace):
         elif t in ("petting", "pets", "pet", "stroking", "strokes", "patting", "pats", "scratching", "brushing", "grooming") \
                 and _night_on("petting"):
             kind = "pet"
+        if kind is None and t in ("whispering", "whispers", "whisper") and _night_on("whisper"):
+            kind = "whisper"   # night characters 3: one leans to the other's ear, a hand cupped at the mouth
         if kind is None:
             continue
         prv = [k for k in crea if pos[k] is not None and pos[k] < i]
@@ -441,6 +443,14 @@ def _interactions(scene, ents, toks, pos, crea, trace):
             b = grp[-1] if grp else None
             if b is None and t in ("fiving", "fives", "highfiving", "high", "highfive"):
                 b = next((k for k in nxt if pos[k] <= i + 4), None)   # "a bear high-fiving a raccoon"
+        elif kind == "whisper":
+            b = next((k for k in nxt if "to" in toks[i:pos[k]] or "in" in toks[i:pos[k]]), None)
+            if b is None:
+                grp = [k for k in prv if k != a and "and" in toks[pos[k]:pos[a]]]
+                b = grp[-1] if grp else None
+            if b is not None:
+                # the secret / words are not things to draw
+                scene["relations"] = [(x_, r_, y_) for x_, r_, y_ in scene["relations"] if not ({x_, y_} == {a, b})]
         elif kind == "give":
             b = next((y for x, r, y in scene["relations"] if x == a and r == "toward" and y in crea), None)
             if b is None:
@@ -505,6 +515,16 @@ def _interactions(scene, ents, toks, pos, crea, trace):
             if kind == "argue" and not e.get("expression"):
                 e["expression"] = "angry"
             animal = e["concept"] != "person"
+            if kind == "hands" and _night_on("otterhands") and e["concept"] in ("otter", "beaver") and \
+                    ents[o]["concept"] in ("otter", "beaver") and set(toks) & {"river", "sea", "lake", "water", "ocean", "pond",
+                                                                             "bay", "stream", "floating", "swimming"}:
+                # (night characters 3, otterhands; critic): "two otters holding hands in a river" float on their backs
+                # holding paws (they stood up as a bear-like pair on the bank)
+                e["pose"] = "swimming"
+                e["paw_float"] = True
+                if scene.get("place") in (None, "field", "park"):
+                    scene["place"] = "water"   # (as "two otters swimming in a river": the scene is the water)
+                continue
             if kind in ("hands", "share") and animal and family_of(e["concept"]) in PAW_FAMILIES and ents[o]["concept"] != "person":
                 at["anthro"] = True   # holding hands / sharing an umbrella = standing up side by side
                 if at.get("action") == "carry":
@@ -616,6 +636,20 @@ def _hung_support(scene, k):
     return False
 
 
+def _indoor_sit(scene):
+    """(night characters 3, sitroom) True when the scene is indoors (a named room, or room furniture such as a sofa /
+    fireplace / bed is in it): a sitting dog / cat there is the bigger front-facing sit character (cosier, reads better
+    at small size); the side-view sit (sit2) stays for outdoor perches (a black cat on a fence, a dog in the garden)."""
+    if not _night_on("sitroom"):
+        return False
+    from .registry import CONCEPTS
+    from .scenes import INDOOR
+    if scene.get("place") in INDOOR:
+        return True
+    return any(CONCEPTS.get(e["concept"], {}).get("setting") == "room" and not CONCEPTS.get(e["concept"], {}).get("animal")
+               for e in scene["entities"])
+
+
 def apply(scene, trace):
     """the character post-pass (see the module doc)"""
     from .registry import CONCEPTS
@@ -626,6 +660,18 @@ def apply(scene, trace):
     toks = _toks(scene.get("text", ""))
     tset = set(toks)
     pos = _locate(toks, ents)
+    if _night_on("horseback") and set(toks) & {"horseback", "horse-back"} and not any(e["concept"] == "horse" for e in ents):
+        # (night characters 3, horseback; critic4): "a knight on horseback", "a cowboy on horseback in the desert" - the
+        # rider gets a horse to ride (there was no horse: "horseback" was an unknown word)
+        rid = [k for k, e in enumerate(ents) if e["concept"] == "person" and e.get("count", 1) == 1]
+        if rid:
+            ents.append({"concept": "horse", "word": "horse", "count": 1, "color": None, "shade": 1.0, "size": 1.0,
+                         "pose": None, "facing": None, "implicit": True})
+            pos.append(None)
+            scene["relations"] = [(x_, r_, y_) for x_, r_, y_ in scene["relations"] if not (x_ == rid[0] and r_ == "on")]
+            scene["relations"].append((rid[0], "riding", len(ents) - 1))
+            scene["unknown"] = [u for u in scene.get("unknown", []) if u not in ("horseback", "horse-back")]
+            trace.append("characters: on horseback -> the %s rides a horse" % (ents[rid[0]].get("word") or "person"))
     crea = [k for k, e in enumerate(ents) if is_creature(e)]
     if not crea and not (tset & {"watering", "waters"} and any(e["concept"] == "robot" for e in ents)):
         return scene   # (night characters 2: a robot watering a flower still gets its watering can)
@@ -647,8 +693,16 @@ def apply(scene, trace):
 
     # ---- expressions the main parser does not know (sleepy, winking ...) and its own ones on animals
     for i, t in enumerate(toks):
+        if _night_on("body") and t in ("cheering", "celebrating", "cheers", "celebrates", "ecstatic", "overjoyed", "thrilled",
+                                       "elated", "triumphant", "jubilant", "victorious"):
+            k = near(i)   # (night characters 3, body): joy words throw a person's arms up (people.JOY_WORDS)
+            if k is not None:
+                ents[k]["expression"] = ents[k].get("expression") or "happy"
+                ents[k].setdefault("expr_word", t)
         if t in EXPR_WORDS:
             k = near(i)
+            if k is not None and _night_on("body"):
+                ents[k].setdefault("expr_word", t)
             if k is not None and (not ents[k].get("expression") or t in ("winking", "wink", "sleepy", "tired", "drowsy", "yawning")):
                 if ents[k].get("expression") != EXPR_WORDS[t]:
                     ents[k]["expression"] = EXPR_WORDS[t]
@@ -930,7 +984,8 @@ def apply(scene, trace):
         for k, e in enumerate(ents):
             if e["concept"] == "ball" and not e.get("color_explicit") and not (set((e.get("word") or "").split()) & {"beach", "exercise", "yoga"}) \
                     and any(ents[j]["concept"] in ("dog", "cat") for j in crea):
-                e["size"] = min(e.get("size", 1), .4)
+                yp_ = _night_on("smallball2") and any((ents[j].get("word") or "").split()[-1:] in (["puppy"], ["puppies"], ["kitten"], ["kittens"], ["pup"], ["pups"]) for j in crea)
+                e["size"] = min(e.get("size", 1), .26 if yp_ else .4)   # (night characters 3, smallball2: a puppy's ball is smaller still)
                 e.setdefault("attrs", {})["fixed_scale"] = True
                 trace.append("characters: a pet's ball is a small ball")
     # rule (night characters 2, watering): "a robot watering a single flower", "a girl watering the plants": the
@@ -1011,6 +1066,19 @@ def apply(scene, trace):
                     for k_ in (a_, b_):
                         (ents[k_].get("attrs") or {}).pop("inter", None)
         for a_, r_, b_ in scene["relations"]:
+            if r_ == "holding" and ents[a_]["concept"] == "person" and ents[b_]["concept"] == "person" and \
+                    _night_on("shoulders") and set(toks) & {"shoulders", "shoulder"}:
+                # (night characters 3, shoulders): "a father carrying his daughter on his shoulders" = the child sits
+                # astride the carrier's shoulders, legs hanging over his chest, his hands on her shins (she was held
+                # out at arm's length like a bag)
+                atb = ents[b_].setdefault("attrs", {})
+                atb["shoulder_ride"] = True
+                ents[b_]["pose"] = "sitting"
+                if not atb.get("age"):
+                    atb["age"] = "child"
+                ents[b_]["expression"] = ents[b_].get("expression") or "happy"
+                trace.append("characters: child rides on the carrier's shoulders")
+                continue
             babyp = ents[b_]["concept"] == "person" and _night_on("babyarms") and \
                 set((ents[b_].get("word") or "").split()) & {"baby", "infant", "newborn", "babies"}
             if babyp and r_ == "holding" and ents[a_]["concept"] == "person":
@@ -1029,6 +1097,135 @@ def apply(scene, trace):
                 eb["pose"] = None
                 eb["expression"] = eb.get("expression") or "happy"
             trace.append("characters: %s cradled in the arms" % eb["concept"])
+    # (night characters 3, holdwith): "a pirate with a sword", "a girl with a lantern": a person WITH a hand-sized
+    # thing holds it (the parser's next_to stood a giant sword in the grass beside the pirate)
+    if _night_on("holdwith"):
+        HELD = {"sword", "staff", "umbrella", "balloon", "flower", "book", "cane", "lantern", "torch", "wand", "flag",
+                "fishing rod", "frying pan", "cup", "ice cream", "bouquet", "teddy bear", "guitar", "violin", "trumpet",
+                "microphone", "baseball bat", "tennis racket", "lollipop", "candle", "map", "camera", "phone",
+                "cell phone", "magnifying glass", "spear", "axe", "shield", "basket", "bow", "letter", "kite", "broom"}
+        for j, (a_, r_, b_) in enumerate(scene["relations"]):
+            if r_ != "next_to" or ents[a_]["concept"] != "person" or ents[a_].get("count", 1) != 1:
+                continue
+            if ents[b_]["concept"] not in HELD or ents[b_].get("count", 1) > 1 or pos[b_] is None or pos[a_] is None:
+                continue
+            w_ = toks[max(pos[a_] + 1, pos[b_] - 3):pos[b_]]
+            if "with" not in w_ or any(r2 == "holding" and x2 == a_ for x2, r2, y2 in scene["relations"]):
+                continue
+            if ents[b_]["concept"] == "sword":
+                # a sword is drawn by the person itself, raised in the hand (a held box stood it in the grass)
+                ents[b_]["worn_on"] = a_
+                ents[a_].setdefault("attrs", {})["prop"] = "sword"
+                scene["relations"] = [(x_, r2, y_) for x_, r2, y_ in scene["relations"] if b_ not in (x_, y_)]
+                trace.append("characters: %s holds the sword" % (ents[a_].get("word") or "person"))
+                break
+            scene["relations"][j] = (a_, "holding", b_)
+            trace.append("characters: %s holds the %s (with)" % (ents[a_].get("word") or "person", ents[b_]["concept"]))
+    # (night characters 3, fetch): "a dog bringing a stick to its owner", "a dog fetching a ball", "a cat bringing a mouse
+    # to a girl": the pet carries the thing in its mouth and faces the one it brings it to (the stick stood as a pole
+    # in the road beside it)
+    if _night_on("fetch"):
+        FETCH = {"fetching", "fetches", "fetch", "bringing", "brings", "retrieving", "retrieves", "delivering", "returning",
+                 "returns", "carrying", "carries"}
+        PETS = {"dog", "cat", "fox", "wolf", "lion", "tiger", "bear", "otter", "raccoon"}
+        for i, t in enumerate(toks):
+            if t not in FETCH:
+                continue
+            prv = [k for k in range(len(ents)) if pos[k] is not None and pos[k] < i and ents[k]["concept"] in PETS]
+            nxt = [k for k in range(len(ents)) if pos[k] is not None and i < pos[k] <= i + 3 and
+                   (not is_creature(ents[k]) or ents[k]["concept"] in ("field mouse", "mouse", "fish", "rat"))]
+            if not prv or not nxt:
+                continue
+            a_, b_ = max(prv, key=lambda k: pos[k]), min(nxt, key=lambda k: pos[k])
+            from .registry import CONCEPTS as _C
+            hb_ = _C.get(ents[b_]["concept"], {}).get("height", 1)
+            if hb_ > .8 and ents[b_]["concept"] != "stick":
+                continue
+            if hb_ * ents[b_].get("size", 1) > .5:
+                ents[b_]["size"] = .45 / hb_   # a stick to fetch is a short branch (the lookalike was a tall pole)
+                ents[b_]["mouth_size"] = True
+            if any(x_ == a_ and r_ == "holding" and y_ == b_ for x_, r_, y_ in scene["relations"]):
+                continue
+            to_ = next((k for k in range(len(ents)) if pos[k] is not None and pos[k] > pos[b_] and is_creature(ents[k])
+                        and "to" in toks[pos[b_]:pos[k]]), None)
+            scene["relations"] = [(x_, r_, y_) for x_, r_, y_ in scene["relations"] if b_ not in (x_, y_)
+                                  and not (to_ is not None and {x_, y_} == {a_, to_})]
+            scene["relations"].insert(0, (a_, "holding", b_))
+            if to_ is not None:
+                scene["relations"].append((a_, "toward", to_))
+            ents[a_].setdefault("attrs", {})["action"] = "carry"
+            if ents[b_]["concept"] == "ball":
+                ents[b_]["mouth_size"] = True   # a ball in the mouth is mouth-sized
+            trace.append("characters: %s carries the %s in its mouth%s" % (ents[a_]["concept"], ents[b_]["concept"],
+                                                                         " to the %s" % ents[to_]["concept"] if to_ is not None else ""))
+    # (night characters 3, restpose): "a knight resting under an oak tree", "a hiker relaxing by a lake": a resting
+    # person sits on the ground (stood at attention); "two kids building a sandcastle", "digging in the sand",
+    # "planting flowers": kneels at the work (stood beside it)
+    if _night_on("restpose"):
+        REST = {"resting", "rests", "relaxing", "relaxes", "lounging", "lounges", "unwinding", "sunbathing"}
+        WORK = {"building", "builds", "digging", "digs", "planting", "plants", "gardening", "weeding", "sculpting"}
+        for i, t in enumerate(toks):
+            if t not in REST and t not in WORK:
+                continue
+            prv = [k for k in range(len(ents)) if pos[k] is not None and pos[k] < i and ents[k]["concept"] == "person"]
+            if not prv:
+                continue
+            k = max(prv, key=lambda k: pos[k])
+            e = ents[k]
+            if e.get("pose") not in ((None, "standing", "lying") if t in REST else (None, "standing")) or (e.get("attrs") or {}).get("inter"):
+                continue
+            if t in WORK and not set(toks[i + 1:i + 5]) & {"sandcastle", "sandcastles", "sand", "garden", "flowers", "flower",
+                                                         "snowman", "snow", "hole", "seeds", "tree", "trees", "vegetables"}:
+                continue
+            e["pose"] = "sitting" if t in REST else "kneeling"
+            trace.append("characters: '%s' -> %s %s" % (t, e.get("word") or "person", e["pose"]))
+    # (night characters 3, nestfeed): "a bird feeding its chicks in a nest", "a robin feeding her babies": the chicks sit
+    # IN the nest, heads up and beaks wide open, the parent perched on the rim with a worm (the chicks stood on the
+    # grass round a nest full of eggs, the parent on the ground beside it)
+    if _night_on("nestfeed") and set(toks) & {"feeding", "feeds", "feed"}:
+        CHICK = {"chick", "chicks", "baby", "babies", "young", "nestlings", "nestling", "hatchlings", "hatchling",
+                 "fledglings", "fledgling", "birdies"}
+        par = next((k for k, e in enumerate(ents) if family_of(e["concept"]) == "bird" and e.get("count", 1) == 1
+                    and not set((e.get("word") or "").split()) & CHICK), None)
+        kids = [k for k, e in enumerate(ents) if k != par and (set((e.get("word") or e["concept"]).split()) & CHICK or
+                                                               (family_of(e["concept"]) == "bird" and e.get("count", 1) >= 2))]
+        nest = next((k for k, e in enumerate(ents) if e["concept"] == "bird nest"), None)
+        if par is not None and kids and (nest is not None or "nest" in toks or family_of(ents[kids[0]]["concept"]) == "bird"):
+            if nest is None:
+                from .registry import CONCEPTS as _CN
+                if "bird nest" in _CN:
+                    ents.append({"concept": "bird nest", "word": "nest", "count": 1, "color": None, "shade": 1.0, "size": 1.0,
+                                 "pose": None, "facing": None, "implicit": True})
+                    pos.append(None)
+                    nest = len(ents) - 1
+            if nest is not None:
+                n_ = sum(ents[k].get("count", 1) for k in kids)
+                ents[nest]["chicks_in"] = max(3, min(4, n_))
+                for k in kids:
+                    ents[k]["worn_on"] = nest
+                scene["relations"] = [(x_, r_, y_) for x_, r_, y_ in scene["relations"]
+                                      if x_ not in kids + [par] and y_ not in kids + [par]]
+                scene["relations"].append((par, "on", nest))
+                ents[par]["pose"] = None
+                ents[par]["feeds_nest"] = True
+                trace.append("characters: %s feeds %d chicks in the nest" % (ents[par]["concept"], ents[nest]["chicks_in"]))
+    # (night characters 3, pouch; critic C34): "a kangaroo with a joey in her pouch" - the joey peeks out of the
+    # mother's pouch (it was a second full-size kangaroo standing on her head); the joey / baby / pouch entities are
+    # drawn by the mother (worn_on), draw_kangaroo adds the little head and paws at the pouch
+    if _night_on("pouch") and "pouch" in toks:
+        kk = [k for k, e in enumerate(ents) if e["concept"] == "kangaroo"]
+        if kk:
+            mom = max(kk, key=lambda k: (ents[k].get("size", 1), -k))
+            hid = []
+            for j, e2 in enumerate(ents):
+                w2 = (e2.get("word") or e2["concept"]).split()[-1:]
+                if j != mom and (e2["concept"] in ("kangaroo", "pouch") or w2 in (["joey"], ["joeys"], ["baby"], ["babies"], ["pouch"])):
+                    e2["worn_on"] = mom
+                    hid.append(j)
+            if hid:
+                scene["relations"] = [(x_, r_, y_) for x_, r_, y_ in scene["relations"] if x_ not in hid and y_ not in hid]
+                ents[mom]["joey"] = True
+                trace.append("characters: joey peeks out of the kangaroo's pouch")
     # ---- drawing mode
     for k, e in enumerate(ents):
         if not is_creature(e) or e["concept"] == "person":
@@ -1048,7 +1245,8 @@ def apply(scene, trace):
             continue
         elif (e.get("expression") or at.get("wear") or at.get("chibi")
               or (e.get("pose") == "sitting" and fam == "quadruped" and _night_on("sitchar")
-                  and not (e["concept"] in ("dog", "cat") and _night_on("sit2") and not _hung_support(scene, k)))) \
+                  and not (e["concept"] in ("dog", "cat") and _night_on("sit2") and not _hung_support(scene, k)
+                           and not _indoor_sit(scene)))) \
                 and e.get("pose") in (None, "standing", "sitting") and not at.get("action") and e.get("count", 1) <= (6 if (at.get("wear") and _night_on("crowd")) else 3):
             # (night, sitchar): a sitting four-legged animal is drawn as the sitting character - the side-view
             # drawers had no sitting pose (a sitting dog stood, sunk into the grass)
@@ -1069,7 +1267,7 @@ def apply(scene, trace):
         if a_ is None:
             continue
         w8 = ents[a_]
-        keep = (w8.get("attrs") or {}).get("char") or (w8.get("attrs") or {}).get("profile_boots") or (w8["concept"] == "person" and (e_["concept"] != "backpack" or _night_on("pbackpack")))
+        keep = w8.get("joey") or w8.get("chicks_in") or (w8.get("attrs") or {}).get("char") or (w8.get("attrs") or {}).get("profile_boots") or (w8["concept"] == "person" and (e_["concept"] != "backpack" or _night_on("pbackpack")))
         # (night, pbackpack): a person's worn backpack is drawn by people.py on the back (the layout anchor put it at
         # head height on a child)
         if not keep:
@@ -1246,6 +1444,29 @@ def stage(scene, insts, W, H, trace):
     by_ent = {}
     for it in insts:
         by_ent.setdefault(it.ent, []).append(it)
+        ew_ = scene["entities"][it.ent].get("expr_word") if 0 <= it.ent < len(scene["entities"]) else None
+        if ew_:
+            it.expr_word = ew_   # (night characters 3, body): the emotion word, for people.py's body language
+        if 0 <= it.ent < len(scene["entities"]) and scene["entities"][it.ent].get("joey"):
+            it.joey = True       # (night characters 3, pouch)
+        if 0 <= it.ent < len(scene["entities"]) and scene["entities"][it.ent].get("paw_float"):
+            it.paw_float = True  # (night characters 3, otterhands)
+        if 0 <= it.ent < len(scene["entities"]) and scene["entities"][it.ent].get("chicks_in"):
+            it.chicks_in = scene["entities"][it.ent]["chicks_in"]   # (night characters 3, nestfeed)
+    for it in insts:
+        N_ = it.bound if (0 <= it.ent < len(scene["entities"]) and scene["entities"][it.ent].get("feeds_nest")) else None
+        if N_ is None or not getattr(N_, "chicks_in", None) or not hasattr(it, "x"):
+            continue
+        # the parent perches on the rim, turned in to the open beaks
+        k_ = min(1.0, N_.h * 1.6 / max(it.h, 1e-6))
+        it.h *= k_
+        it.w *= k_
+        side = -1 if N_.x > W / 2 else 1
+        it.x = N_.x + side * N_.w * .42
+        it.y = N_.y - N_.h * .5
+        it.facing = "left" if side > 0 else "right"
+        N_.feed_side = side
+        trace.append("characters: the %s perches on the nest rim" % it.concept)
     if _night_on("chase2"):
         for it in insts:
             fl = (getattr(it, "attrs", None) or {}).get("flee_from")
@@ -1321,6 +1542,33 @@ def stage(scene, insts, W, H, trace):
             it.w *= k_
             it.x = hold.x
             hold.holding = "baby"   # people.py: both hands at the chest
+    for it in insts:
+        if not (getattr(it, "attrs", None) or {}).get("shoulder_ride") or not hasattr(it, "x"):
+            continue
+        hold = it.bound if (it.bound is not None and it.bound.concept == "person") else None
+        if hold is None:
+            continue
+        # the rider: ~.55 of the carrier, hips on his shoulders just behind the head (the carrier's face stays in
+        # front), drawn after him so the legs hang over his chest; his hands reach up to hold her shins
+        k_ = hold.h * .9 / max(it.h, 1e-6)
+        it.h *= k_
+        it.w *= k_
+        fh = -1 if hold.facing == "left" else 1
+        it.facing = hold.facing
+        it.x = hold.x - fh * hold.h * .05
+        it.y = hold.y - hold.h * .83
+        it.d = hold.d * 1.001
+        it.shoulder_ride = True
+        it.world_h = getattr(hold, "world_h", it.h) * it.h / max(hold.h, 1e-6)   # (3D: same depth as the carrier)
+        it.held_by = None   # (compose would snap a held thing into the hand)
+        # drawn BEFORE the carrier (his head in front of her body); the carrier redraws her near leg over his chest
+        it.pose = "flying"
+        it.bound, it.rel = None, None
+        hold._rider = it
+        hold.holding = None
+        hold.reach = {"front": (it.x + fh * hold.h * .08, hold.y - hold.h * .7),
+                      "back": (it.x - fh * hold.h * .03, hold.y - hold.h * .7)}
+        trace.append("characters: shoulder ride staged")
     if _night_on("peek"):
         for it in insts:
             cv_ = (getattr(it, "attrs", None) or {}).get("peek")
@@ -1380,6 +1628,8 @@ def frame(scene, insts, W, H, trace):
         _group(scene, insts, W, H, trace)
     if _night_on("watering"):
         _stage_watering(insts, W, trace)
+    if _night_on("audience"):
+        _stage_audience(scene, insts, W, H, trace)
     if _night_on("inter"):
         for a, b, kind in _pairs(insts):
             # rule (night): a pair keeps its size relation when framed (a hugged rabbit stays smaller than the bear)
@@ -1391,6 +1641,68 @@ def frame(scene, insts, W, H, trace):
                 small.h *= r
                 small.w *= r
     stage(scene, insts, W, H, trace)
+
+
+PERFORM_VERBS = {"playing", "plays", "performing", "performs", "singing", "sings", "juggling", "juggles", "dancing",
+                 "dances", "telling", "tells", "reading", "reads", "busking", "entertaining", "entertains", "showing",
+                 "shows", "preaching", "speaking", "speaks", "lecturing", "teaching", "teaches", "drumming", "strumming"}
+AUDIENCE_WORDS = {"crowd", "audience", "children", "kids", "people", "friends", "students", "fans", "spectators",
+                  "onlookers", "villagers", "passersby", "tourists", "family", "class"}
+
+
+def _stage_audience(scene, insts, W, H, trace):
+    """(night characters 3, audience): "a street musician playing guitar for a small crowd", "a clown juggling for a
+    crowd of kids": the performer stands in the middle, a little back, facing out; the audience splits into two wings
+    in front of it, turned toward it, the nearer ones lower and closer (a ring of listeners). Before: one row of specks
+    with the performer squeezed in at the far edge."""
+    from .actions import _toks
+    toks = _toks(scene.get("text", ""))
+    if not toks:
+        return
+    ents = scene["entities"]
+    fi = next((i for i, t in enumerate(toks) if t in ("for", "to") and i > 0 and
+               any(u in PERFORM_VERBS for u in toks[max(0, i - 4):i])), None)
+    if fi is None or not set(toks[fi + 1:fi + 6]) & (AUDIENCE_WORDS | {"crowd"}):
+        return
+    by = {}
+    for it in insts:
+        if hasattr(it, "x") and (it.bound is None or it.rel in ("next_to", "left_of", "right_of")) and getattr(it, "pose", None) != "flying":
+            by.setdefault(it.ent, []).append(it)
+    perf = [k for k, v in by.items() if len(v) == 1 and is_creature(ents[k])]
+    aud = [k for k, v in by.items() if len(v) >= 2 and is_creature(ents[k])]
+    if not perf or not aud:
+        return
+    P = by[perf[0]][0]
+    A = by[aud[0]]
+    ga = max(o.y for o in [P] + A)
+    sp = max(o.w for o in A) * 1.05
+    gap = P.h * .3
+    n = len(A)
+    ranks = (n + 1) // 2
+    need = 2 * (gap + ranks * sp)
+    if need > W * .9:
+        k_ = W * .9 / need
+        for o in A + [P]:
+            o.h *= k_
+            o.w *= k_
+        sp *= k_
+        gap *= k_
+    P.x, P.y = W / 2, ga - P.h * .04
+    P.facing = "right" if P.rng.random() < .5 else "left"
+    d0 = P.d
+    for j, o in enumerate(sorted(A, key=lambda o: o.x)):
+        side = -1 if j % 2 == 0 else 1
+        rank = j // 2
+        o.x = W / 2 + side * (gap + sp * (rank + .5))
+        o.y = ga + P.h * (.03 + .05 * rank)
+        o.d = d0 * (.985 - .015 * rank)
+        o.facing = "right" if side < 0 else "left"
+    for it in insts:   # the performer's prop (a guitar beside it) goes with it
+        if it is not P and it.ent not in (perf[0], aud[0]) and hasattr(it, "x") and (it.bound is None or it.bound is P) \
+                and getattr(it, "pose", None) != "flying" and abs(it.d - d0) < d0 * .1 and it.h < P.h:
+            it.x = P.x + (P.h * .2 if P.facing == "right" else -P.h * .2)
+            it.y, it.d = P.y + 1, P.d * .99
+    trace.append("characters: %d listeners gather in front of the %s" % (n, P.word or P.concept))
 
 
 GROUP_TIGHT = {"huddled", "huddle", "huddling", "cuddled", "together", "snuggled", "snuggling", "crowded", "packed"}
@@ -1629,6 +1941,13 @@ def _stage_pairs(scene, insts, W, H, trace):
                 left.hug, left.hug_role, right.hug, right.hug_role = right, "first", left, "second"
                 trace.append("characters: %s and %s hug side by side" % (left.concept, right.concept))
             left.facing, right.facing = "right", "left"
+        elif kind == "hands" and getattr(a, "paw_float", False):
+            # (night characters 3, otterhands): two otters float on their backs head to head, paws joined between them
+            sep = .5 * (a.w + b.w) * .92
+            left.x, right.x = cx - sep / 2, cx + sep / 2
+            left.facing, right.facing = "right", "left"
+            left.paw_to, right.paw_to = right, left
+            trace.append("characters: %s and %s float holding paws" % (left.concept, right.concept))
         elif kind == "hands":
             # rule (night): holding hands = side by side, the inner hands joined between them
             sep = .26 * (a.h + b.h) if not (a.concept == "person" and b.concept == "person") else .22 * (a.h + b.h)
@@ -1788,6 +2107,21 @@ def _stage_pairs(scene, insts, W, H, trace):
                     o.x, o.y, o.d = cx, ga + 1, d * .99
                     break
             trace.append("characters: %s and %s quarrel face to face" % (left.concept, right.concept))
+        elif kind == "whisper":
+            # (night characters 3, whisper): close together, the whisperer leans in to the listener's ear with a hand
+            # cupped at the mouth; the listener turns half away (ear to the whisperer), eyebrows up
+            wh, ls = (a, b) if (a.attrs or {}).get("inter", {}).get("lead", True) else (b, a)
+            sep = .15 * (a.h + b.h)
+            side = 1 if ls.x >= wh.x else -1
+            wh.x = cx - side * sep / 2
+            ls.x = cx + side * sep / 2
+            ls.d, ls.y = d * .995, ga + .5
+            wh.facing = "right" if side > 0 else "left"
+            ls.facing = wh.facing   # ear toward the whisperer
+            wh.reach = {"front": (wh.x + side * wh.h * .1, wh.y - wh.h * .83)}
+            if ls.concept == "person" and not getattr(ls, "expression", None):
+                ls.expression = "surprised"
+            trace.append("characters: %s whispers in %s's ear" % (wh.concept, ls.concept))
         elif kind == "give":
             sep = .3 * (a.h + b.h) if (a.concept == "person" and b.concept == "person") else .36 * (a.h + b.h)
             left.x, right.x = cx - sep / 2, cx + sep / 2

@@ -927,6 +927,19 @@ def _prim(P, col, inst):
             fr = math.pi * 2 * 5 / max(P.tail, .05)
             parts.append(Part(_shell(tail, lambda p: (np.sin(S.length(p - t0) * fr) - .1) * .02, .004), _ccol(P.tail_rings, col),
                               spec=P.spec, rough=P.rough, tex=P.tex))
+    if pose == "hop" and getattr(inst, "joey", False) and _joey_on():
+        # night characters 3 (pouch): a joey's head and ears poke out of the pouch on the belly
+        jc = hip + (sh - hip) * .5 + fd * g * .95 + up * g * .15
+        jr = h * .58
+        jcol = _light(col, .25) if isinstance(col, tuple) else col
+        parts.append(Part(lambda p, c=jc, r=jr: S.smin(S.sphere(p, V(*c), r),
+                                                     S.sphere(p, V(*(c + fd * r * .9 - up * r * .15)), r * .55), r * .3),
+                          jcol, k=.02, spec=P.spec, rough=P.rough, tex=P.tex))
+        for e_ in (-1, 1):
+            ea = jc + up * jr * .7 + side * e_ * jr * .45
+            eb = ea + up * jr * .9 - fd * jr * .2
+            parts.append(Part(lambda p, a=ea, b=eb, r=jr * .22: rcone(p, a, b, r, r * .6), jcol, k=.01))
+        bb.pts([jc], [jr * 1.4])
     hand_pt = near[2] if near is not None else hand * np.array([1, 1, -1])
     anchors = {"hand": hand_pt, "held": hand_pt, "seat": np.array([hip[0], max(hip[1] - g * .95, 0), 0]),
                "saddle": H + up * h, "head": H + up * h, "mouth": H + fd * h}
@@ -937,6 +950,12 @@ def _prim(P, col, inst):
     cx = (bb.x0 + bb.x1) * .5
     parts, asp = _finish(parts, bb)
     return Model.of(parts, aspect=asp, height=1.0, anchors={k: tuple((np.asarray(v) - np.array([cx, 0, 0])) * sc) for k, v in anchors.items()}), asp
+
+
+def _joey_on():
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get("pouch", "1") != "0"
 
 
 def _hang(parts, bb, ht, legs_pts, P, anchors):

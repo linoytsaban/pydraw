@@ -920,7 +920,22 @@ def draw_bird_nest(cv, ctx, inst):
     cv.poly([(x - w * .48, rim_y)] + arc_pts(x, rim_y, w * .48, h * .6, 0, math.pi, 12)[::-1] + [(x + w * .48, rim_y)],
             lambda px, py: L.shade(c, (px - x) / w, .4, .8))
     cv.ellipse(x, rim_y, w * .42, h * .2, scale(c, .45))
-    for k in range(3):
+    nch = getattr(inst, "chicks_in", 0)
+    if nch:
+        # (night characters 3, nestfeed): fluffy chicks, heads up, orange beaks wide open, a worm held over them
+        fl = (236, 214, 120)
+        sd = getattr(inst, "feed_side", 1)
+        for k in range(nch):
+            ex = x + (k - (nch - 1) / 2) * w * .2
+            ey = rim_y - h * (.25 + .12 * ((k + 1) % 2))
+            lit_ellipse(cv, L, ex, ey + h * .12, w * .11, h * .22, scale(fl, .92))
+            lit_ellipse(cv, L, ex, ey - h * .1, w * .1, h * .17, fl)
+            cv.poly([(ex - w * .045, ey - h * .2), (ex + w * .045, ey - h * .2), (ex + w * .025, ey - h * .46)], (240, 130, 40))
+            cv.poly([(ex - w * .04, ey - h * .2), (ex + w * .03, ey - h * .2), (ex - w * .035, ey - h * .4)], (205, 55, 40))
+            cv.ellipse(ex + w * .04, ey - h * .1, max(.6, w * .012), max(.6, h * .035), (20, 16, 16))
+        wx = x + sd * w * .3
+        cv.capsule(wx, rim_y - h * 1.0, wx - sd * w * .06, rim_y - h * .7, lw(cv, h * .03, .5), (210, 110, 120))
+    for k in range(3 if not nch else 0):
         ex = x + (k - 1) * w * .17
         lit_ellipse(cv, L, ex, rim_y - h * .1, w * .1, h * .2, egg)
         cv.ellipse(ex + w * .02, rim_y - h * .18, w * .02, h * .03, (220, 240, 245), alpha=.7)
