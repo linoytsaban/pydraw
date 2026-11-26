@@ -539,3 +539,8 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - picnic (knob picnic=0): "having a picnic" = everyone sits round a red-and-white checked blanket (drawn by the
   farthest picnicker), a picnic basket in the middle (added unless a basket is named). Before: people standing in a row.
 - full test suite (tests/): 45 passed (on r12). Sheet: out/night/characters/r14/pairs_px.png
+## night characters round 15 (scene's asks)
+- animals2.draw_primate (knob hang2=0): hanging (pose "hanging" or scene's inst.attach_kind == "hang") = both long arms
+  straight up gripping the top of the box (scene puts the limb there), body dangling, legs hanging, tail curling down.
+- characters + people.py (knob pbackpack=0): a person's worn backpack is absorbed and drawn by people.py on the back
+  (the layout's worn-thing anchor put it at head height on a child).

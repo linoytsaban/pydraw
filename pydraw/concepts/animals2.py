@@ -628,18 +628,36 @@ def draw_primate(cv, ctx, inst, ape=False):
     pat = fur(F, .2, 21)
     far = scale(base, .7)
     k = 1.25 if gorilla else 1.0
+    import os as _os
+    hang = (getattr(inst, "attach_kind", None) == "hang" or inst.pose == "hanging") and \
+        dict(kv.split("=") for kv in _os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv).get("hang2", "1") != "0"
+    if hang:
+        # rule (night, hang2): hanging from a limb = both long arms straight up gripping the top of the box (where the
+        # limb is), the body dangling below, legs hanging, a monkey's tail curling down (it sat in mid-air)
+        if not ape:
+            F.taper([(-.06, .28), (-.14, .16), (-.12, .05), (-.04, .03), (.0, .08)], .03, .026, base, pat)
+        F.taper([(-.08, .6), (-.11, .8), (-.1, .98)], .055 * k, .045 * k, far)
+        F.ell(-.1, .985, .045 * k, .03, face if not gorilla else scale(base, .7))
+        F.blob([("e", .0, .4, .15 * k, .22), ("e", .02, .58, .15 * k, .12)], base, pat)
+        for du, c_ in ((-.05, far), (.06, base)):
+            F.taper([(du, .24), (du + .01, .12), (du + .02, .04)], .055 * k, .045 * k, c_, pat)
+            F.ell(du + .04, .03, .05, .03, face if not gorilla else scale(base, .8))
+        if gorilla:
+            F.ell(.02, .45, .11, .13, scale(base, 1.25), pattern=pat)
+        hu, hv = .06, .74
     # tail (rule: only monkeys have a long tail curling up behind; apes have none)
-    if not ape:
+    if not ape and not hang:
         F.taper([(-.18, .18), (-.34, .12), (-.46, .2), (-.48, .38), (-.4, .5), (-.32, .44)], .035, .028, base, pat)
-    # far arm, long, hand on the ground
-    F.taper([(.0, .58), (.14, .36), (.2, .06)], .06 * k, .045 * k, far)
-    # body: pear, leaning forward; folded legs with knees forward
-    F.blob([("e", -.04, .36, .2 * k, .26), ("e", .02, .56, .17 * k, .14), ("e", .1, .2, .17, .1)], base, pat)
-    F.ell(.17, .06, .1, .045, face if not gorilla else scale(base, .8))     # foot
-    if gorilla:
-        F.ell(.03, .42, .13, .14, scale(base, 1.25), pattern=pat)           # chest
-    # head
-    hu, hv = .12, .74
+    if not hang:
+        # far arm, long, hand on the ground
+        F.taper([(.0, .58), (.14, .36), (.2, .06)], .06 * k, .045 * k, far)
+        # body: pear, leaning forward; folded legs with knees forward
+        F.blob([("e", -.04, .36, .2 * k, .26), ("e", .02, .56, .17 * k, .14), ("e", .1, .2, .17, .1)], base, pat)
+        F.ell(.17, .06, .1, .045, face if not gorilla else scale(base, .8))     # foot
+        if gorilla:
+            F.ell(.03, .42, .13, .14, scale(base, 1.25), pattern=pat)           # chest
+        # head
+        hu, hv = .12, .74
     F.ell(hu - .02, hv, .15, .14, base, pattern=pat)
     if gorilla:
         F.ell(hu - .06, hv + .1, .1, .07, base, pattern=pat)                # rule: gorilla crest + heavy brow
@@ -656,6 +674,10 @@ def draw_primate(cv, ctx, inst, ape=False):
     F.dot(hu + .14, hv + .03, .014, EYE)
     F.cap(hu + .1, hv - .08, hu + .17, hv - .075, .006, scale(face, .5), lit=False)
     # near arm
+    if hang:
+        F.taper([(.12, .6), (.16, .8), (.16, .98)], .06 * k, .05 * k, base, pat)
+        F.ell(.16, .985, .05 * k, .032, face if not gorilla else scale(base, .7))
+        return
     F.taper([(.04, .56), (.2, .36), (.26, .06)], .065 * k, .05 * k, base, pat)
     F.ell(.28, .04, .05 * k, .035, face if not gorilla else scale(base, .7))
 

@@ -938,6 +938,8 @@ def draw_person(cv, ctx, inst):
             if wi.get("item") == "boots":
                 # rule (night): worn boots = the boot rule (shoe colour up the shin), brown unless coloured
                 R = dict(R, boots=True, shoes=tuple(wi["color"]) if wi.get("color") else (95, 62, 40))
+            elif wi.get("item") == "backpack" and _night_on("pbackpack"):
+                R = dict(R, backpack=tuple(wi["color"]) if wi.get("color") else True)
             elif wi.get("item") == "mittens":
                 R = dict(R, mittens=tuple(wi["color"]) if wi.get("color") else (200, 50, 55))
     if A.get("face") == "eyepatch":

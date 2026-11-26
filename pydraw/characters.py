@@ -886,7 +886,9 @@ def apply(scene, trace):
         if a_ is None:
             continue
         w8 = ents[a_]
-        keep = (w8.get("attrs") or {}).get("char") or (w8["concept"] == "person" and e_["concept"] != "backpack")
+        keep = (w8.get("attrs") or {}).get("char") or (w8["concept"] == "person" and (e_["concept"] != "backpack" or _night_on("pbackpack")))
+        # (night, pbackpack): a person's worn backpack is drawn by people.py on the back (the layout anchor put it at
+        # head height on a child)
         if not keep:
             del e_["worn_on"]
             it_ = _worn_item(e_, toks, None)
