@@ -479,3 +479,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   classroom / cafe / restaurant already. Added: throne room (stone block walls, red carpet runner with gold edges,
   pillars / banner / torch when there is room), library (dark wood panelling), supermarket / garage shelves.
 - sheet: out/night/render3d/rooms_ab_sheet.png (6 prompts, before | after). knob indoor2=0.
+- (round 6b) carriers of writing compile: pydraw/typography/draw3d.py Grid.sample's bilinear table read now goes
+  through fields.lerp2 (same clamp + bilinear), so signs / tombstones / neon signs no longer push their object to
+  numpy. Byte-identical on 5 writing prompts, 52.3 -> 26.6 s (tombstone 17.9 -> 4.4 s). Scan of 150 critic prompts
+  (r1-r6) in 3D: these 2 were the only remaining numpy objects; now 0.

@@ -94,15 +94,15 @@ class TextGrid:
         fx = (s - self.gx[0]) / (self.gx[-1] - self.gx[0]) * (len(self.gx) - 1)
         fy = (t - self.gy[0]) / (self.gy[-1] - self.gy[0]) * (len(self.gy) - 1)
         out = (fx < 0) | (fy < 0) | (fx > len(self.gx) - 1) | (fy > len(self.gy) - 1)
-        fx = np.clip(fx, 0, len(self.gx) - 1.001)
-        fy = np.clip(fy, 0, len(self.gy) - 1.001)
-        ix, iy = fx.astype(int), fy.astype(int)
-        ax, ay = fx - ix, fy - iy
         if arr == "ang":
+            fx = np.clip(fx, 0, len(self.gx) - 1.001)
+            fy = np.clip(fy, 0, len(self.gy) - 1.001)
             v = A[np.round(fy).astype(int), np.round(fx).astype(int)]
         else:
-            v = (A[iy, ix] * (1 - ax) * (1 - ay) + A[iy, ix + 1] * ax * (1 - ay) + A[iy + 1, ix] * (1 - ax) * ay
-                 + A[iy + 1, ix + 1] * ax * ay)
+            # (night render3d: the same clamped bilinear lookup as one traceable table read, so carriers of writing
+            # compile to C with the rest of the scene; pydraw3d/sim/fields.lerp2)
+            from pydraw3d.sim.fields import lerp2
+            v = lerp2(A, fx, fy)
         if arr in ("sd", "cd"):
             # rule: outside the sampled band the field is at least the band margin away (keeps the SDF conservative)
             dxo = np.maximum(np.maximum(self.gx[0] - s, s - self.gx[-1]), 0)
