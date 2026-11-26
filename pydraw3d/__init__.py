@@ -557,6 +557,11 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 trace.append("3d: %s has no hand-made 3D model -> generator family" % c_)
     missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS and e.get("worn_on") is None   # (worn: drawn by the wearer)
                       and (((e.get("attrs") or {}).get("text") or {}).get("kind") or "generic") == "generic"})
+    if missing and KX.get("relief", "1") == "1":
+        # night wave (parity): concepts with no 3D model become reliefs of their own pixel drawing (pydraw3d/relief.py)
+        # instead of sending the whole picture to the pixel renderer
+        trace.append("3d: no 3D model for %s -> relief of the pixel drawing" % ", ".join(missing))
+        missing = []
     if missing and KX.get("fallback", "pixel") == "pixel":
         # rule: if any object has no 3D model yet, the whole picture uses the pixel renderer (consistent style
         # beats a mix of 3D models and placeholder boxes)
@@ -623,7 +628,15 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             fn, aspect = carrier_model(e["attrs"]["text"], it, e, MODELS.get(it.concept), trace)
         else:
             fn, aspect = interact.model_for(it, e, MODELS.get(it.concept), trace) or (None, CONCEPTS[it.concept]["aspect"])
-        parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
+        parts = None
+        if fn is None and it.concept not in MODELS and KX.get("relief", "1") == "1":
+            from .relief import relief_parts
+            rp = relief_parts(it, scene, col)
+            if rp is not None:
+                parts, aspect = rp
+                fn = None
+        if parts is None:
+            parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
         if (e.get("imagine") or e.get("material")) and not (e.get("attrs") or {}).get("text"):   # (writing carriers handle their material)
             # rule: imagination (materials / skins on any model): see pydraw3d/imagine.py
             from .imagine import apply_entity

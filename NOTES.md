@@ -383,3 +383,14 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   out/night/render3d/sim_np_vs_c3.png (numpy sim fields | C | 4x diff), t1_ivy_zoom.png.
 - still numpy (hybrid): cloth (sheet_mls k-nearest blend), coral brain dome (table lookup), melting candle (a
   batch mean inside the SDF), reef / drape / flag stay 15-55 s.
+## night wave (render3d) round 2a: no more whole-picture pixel fallback (pydraw3d/relief.py, knob relief=0)
+- 74 of 495 concepts had neither a 3D model nor a generator family (sunglasses, ladder, sandcastle, crab, treehouse,
+  scarecrow, ferris wheel, skull, anchor, volcano, greek temple, red barn, globe...); ONE of them in a prompt turned
+  the whole 3D picture into pixel art (critic R1 / R7 / R12).
+- now: such a concept's own pixel draw function paints it alone on a smooth canvas (neutral daylight); its
+  silhouette -> 2D signed distance (EDT), extruded as a pillow (half depth ~ sqrt of the inner distance, rounded
+  edge), colours = the drawing (bilinear lookup; outside pixels take the nearest inside colour). Lit, shadowed and
+  placed like any model; untraceable (table lookups) so it runs in numpy next to the compiled rest (hybrid).
+- sheet: out/night/render3d/relief_ab_sheet.png (16 prompts: before = pixel fallback | after = 3D with reliefs).
+  Reads well for flat-ish things (ladder, ferris wheel, anchor, barn, temple, traffic cone); round things (skull,
+  globe) look like pillows / cookies, still better than switching style. Render 6-13 s each.

@@ -48,6 +48,8 @@ SIM_PROMPTS = [
 ]
 if "--set" in sys.argv and sys.argv[sys.argv.index("--set") + 1] == "sim":
     PROMPTS[:] = SIM_PROMPTS
+elif "--set" in sys.argv and sys.argv[sys.argv.index("--set") + 1].endswith(".txt"):   # one prompt per line
+    PROMPTS[:] = [l.strip() for l in open(sys.argv[sys.argv.index("--set") + 1]) if l.strip()]
 
 
 def child(i, out, res):
@@ -118,6 +120,8 @@ def main():
     if a and a[0] == "--child":
         if a[4:5] == ["sim"]:
             PROMPTS[:] = SIM_PROMPTS
+        elif a[4:5] and a[4].endswith(".txt"):
+            PROMPTS[:] = [l.strip() for l in open(a[4]) if l.strip()]
         return child(int(a[1]), a[2], int(a[3]))
     out = a[0]
     jobs = int(a[a.index("--jobs") + 1]) if "--jobs" in a else 3
@@ -137,7 +141,7 @@ def main():
             os.makedirs(od, exist_ok=True)
             env = dict(os.environ, PYTHONPATH=base if v == "before" else here)
             run[(i, v)] = subprocess.Popen(["nice", "-n", "10", sys.executable, me, "--child", str(i), od, str(res),
-                                            "sim" if "--set" in a and a[a.index("--set") + 1] == "sim" else "-"],
+                                            a[a.index("--set") + 1] if "--set" in a else "-"],
                                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                                            cwd=base if v == "before" else here, env=env)
         for key, p in list(run.items()):

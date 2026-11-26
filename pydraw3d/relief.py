@@ -54,7 +54,8 @@ def draw_sprite(it, scene, ss=2):
 def relief_parts(it, scene, col=None):
     """-> (parts, aspect) in the model frame (base y=0, height 1, width ~aspect, facing -z), or None"""
     from scipy import ndimage
-    from . import Part, lin
+    from . import lin
+    from .models import Part
     try:
         rgb, mask, (x0, yb, hp) = draw_sprite(it, scene)
     except Exception:
