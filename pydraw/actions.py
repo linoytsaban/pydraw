@@ -253,13 +253,13 @@ def apply(scene, trace):
             for i in range(len(toks) - 2):
                 if toks[i] != "in" or toks[i + 1] not in ("its", "his", "her", "their") or toks[i + 2] not in MOUTH_WORDS | HAND_WORDS:
                     continue
-                th = [k for k in range(len(ents)) if k not in anim and pos[k] is not None and pos[k] < i]
+                th = [k for k in range(len(ents)) if pos[k] is not None and pos[k] < i]
                 if not th:
                     continue
                 t_ = max(th, key=lambda k: pos[k])
                 if pos[t_] != i - 1:
                     continue
-                ow = [k for k in anim if pos[k] is not None and pos[k] < pos[t_]]
+                ow = [k for k in anim if pos[k] is not None and pos[k] < pos[t_] and k != t_]
                 if not ow:
                     continue
                 o_ = max(ow, key=lambda k: pos[k])

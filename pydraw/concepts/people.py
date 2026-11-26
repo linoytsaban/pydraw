@@ -806,7 +806,9 @@ def draw_person(cv, ctx, inst):
     if in_chair:
         f = -1 if bound.facing == "left" else 1   # rule: a person in a wheelchair sits in it, facing its way
     if bound is not None and inst.rel == "on" and bc in ("horse", "bicycle", "motorcycle", "camel", "elephant", "snowmobile",
-                                                          "donkey", "pony", "scooter"):
+                                                          "donkey", "pony", "scooter") + \
+            (("unicorn", "zebra", "deer", "reindeer", "llama", "cow", "ostrich", "dragon", "bear", "lion", "tiger", "dog")
+             if _night_on("astride") else ()):
         f = -1 if bound.facing == "left" else 1   # rule: a rider faces where the mount/vehicle faces
     word, role_name, age, gender = _role_age(getattr(inst, "word", ""))
     inst.hand = (x + f * inst.w * .35, y - H * .45)   # fallback; replaced by the drawn near hand below
@@ -1050,7 +1052,9 @@ def draw_person(cv, ctx, inst):
         pose = "arms_up"   # night: a dancing person raises both arms in an arch (it stood still)
     stool = bool(getattr(inst, "stool", False)) and pose == "sitting" and _night_on("table")
     seated_on = pose == "sitting" and ((bound is not None and inst.rel == "on") or stool)
-    astride = seated_on and bc in ("horse", "camel", "elephant", "donkey", "pony", "bicycle", "motorcycle", "snowmobile", "scooter")
+    astride = seated_on and bc in ("horse", "camel", "elephant", "donkey", "pony", "bicycle", "motorcycle", "snowmobile", "scooter") + \
+        (("unicorn", "zebra", "deer", "reindeer", "llama", "cow", "ostrich", "dragon", "bear", "lion", "tiger", "dog")
+         if _night_on("astride") else ())   # night: any mount is ridden astride (a girl lay on a unicorn's back)
     handlebar = seated_on and bc in ("bicycle", "motorcycle", "snowmobile", "scooter")
     far = lambda c: scale(c, .76)                # rule: limbs on the far side are darker, giving 3/4 depth
     if dress and pose == "sitting":

@@ -314,6 +314,9 @@ def _interactions(scene, ents, toks, pos, crea, trace):
         elif t in ("walking", "walks", "walk") and i + 2 < len(toks) and toks[i + 1] in DET_WALK and toks[i + 2] in ("dog", "puppy", "dogs") \
                 and _night_on("leash"):
             kind = "walk"
+        elif t in ("petting", "pets", "pet", "stroking", "strokes", "patting", "pats", "scratching", "brushing", "grooming") \
+                and _night_on("petting"):
+            kind = "pet"
         if kind is None:
             continue
         prv = [k for k in crea if pos[k] is not None and pos[k] < i]
@@ -324,6 +327,10 @@ def _interactions(scene, ents, toks, pos, crea, trace):
         b = None
         if kind == "walk":
             b = next((k for k in nxt if pos[k] <= i + 3), None)
+        elif kind == "pet":
+            b = next((k for k in nxt if pos[k] <= i + 4 and ents[k]["concept"] != "person"), None)
+            if b is None or ents[a]["concept"] != "person":
+                continue
         elif kind in ("hands", "share"):
             grp = [k for k in prv if k != a and "and" in toks[pos[k]:pos[a]]]
             b = grp[-1] if grp else None
@@ -764,6 +771,31 @@ def apply(scene, trace):
                 e["expression"] = "asleep"
                 e["pose"] = "sitting"
                 trace.append("characters: %s dozes (asleep, sitting character)" % e["concept"])
+    # rule (night, cradle): "a boy holding a puppy", "a girl with a cat in her arms", "a man carrying a lamb": the pet is
+    # cradled at the chest as a small sitting character (it stood beside the person, as big as a calf)
+    if _night_on("cradle"):
+        SMALL = {"dog", "cat", "rabbit", "sheep", "pig", "fox", "hamster", "mouse", "squirrel", "duck", "chicken", "bird",
+                 "penguin", "owl", "teddy bear", "koala", "panda", "raccoon", "hedgehog", "monkey", "frog", "goat", "otter"}
+        CUDDLE = {"hugging", "hugs", "hug", "cuddling", "cuddles", "cradling", "cradles", "carrying", "carries", "holding", "holds"}
+        BABY = {"puppy", "kitten", "bunny", "lamb", "chick", "duckling", "hamster", "piglet", "cub", "teddy"}
+        if set(toks) & CUDDLE:
+            for j, (a_, r_, b_) in enumerate(scene["relations"]):
+                # "a kid hugging a teddy bear / a kitten": a small one is hugged up in the arms
+                if r_ in ("toward", "next_to") and ents[a_]["concept"] == "person" and ents[b_]["concept"] in SMALL and \
+                        (ents[b_]["concept"] == "teddy bear" or set((ents[b_].get("word") or "").split()) & BABY):
+                    scene["relations"][j] = (a_, "holding", b_)
+                    for k_ in (a_, b_):
+                        (ents[k_].get("attrs") or {}).pop("inter", None)
+        for a_, r_, b_ in scene["relations"]:
+            if r_ != "holding" or ents[a_]["concept"] != "person" or ents[b_]["concept"] not in SMALL:
+                continue
+            eb = ents[b_]
+            atb = eb.setdefault("attrs", {})
+            atb["cradled"] = True
+            if family_of(eb["concept"]) in PAW_FAMILIES and not atb.get("anthro"):
+                eb["pose"] = None
+                eb["expression"] = eb.get("expression") or "happy"
+            trace.append("characters: %s cradled in the arms" % eb["concept"])
     # ---- drawing mode
     for k, e in enumerate(ents):
         if not is_creature(e) or e["concept"] == "person":
@@ -984,6 +1016,18 @@ def stage(scene, insts, W, H, trace):
             trace.append("characters: %s flees from %s (both head %s)" % (it.concept, ch.concept, it.facing))
     if _night_on("inter"):
         _stage_pairs(scene, insts, W, H, trace)
+    if _night_on("cradle"):
+        for it in insts:
+            if not (getattr(it, "attrs", None) or {}).get("cradled"):
+                continue
+            hold = it.bound if (it.bound is not None and it.bound.concept == "person") else None
+            if hold is None:
+                continue
+            k_ = hold.h * .3 / max(it.h, 1e-6)   # a pet in the arms is about a third of the holder's height
+            it.h *= k_
+            it.w *= k_
+            it.x = hold.x
+            hold.holding = "baby"   # people.py: both hands at the chest
     if _night_on("peek"):
         for it in insts:
             cv_ = (getattr(it, "attrs", None) or {}).get("peek")
@@ -1164,6 +1208,30 @@ def _stage_pairs(scene, insts, W, H, trace):
                 else:
                     a.reach = {"front": (cx, ga - a.h * .78)}
             trace.append("characters: %s and %s share an umbrella" % (left.concept, right.concept))
+        elif kind == "pet":
+            # rule (night): petting = the person right at the animal's head, facing it, the near hand on its head / neck
+            per, ani = (a, b) if a.concept == "person" else (b, a)
+            char_ = (ani.attrs or {}).get("char")
+            side = 1 if per.x <= ani.x else -1          # the person stands on this side of the animal
+            if char_:
+                head = (ani.x - side * ani.h * .12, ani.y - ani.h * .72)
+                per.x = ani.x - side * (ani.h * .3 + per.h * .12)
+            else:
+                ani.facing = "left" if side > 0 else "right"   # its head end points at the person
+                head = (ani.x - side * ani.w * .36, ani.y - ani.h * .8)
+                per.x = head[0] - side * per.h * .2
+            mid = (per.x + ani.x) / 2
+            sh_ = min(max(mid, W * .3), W * .7) - mid
+            per.x += sh_
+            ani.x += sh_
+            head = (head[0] + sh_, head[1])
+            per.facing = "right" if side > 0 else "left"
+            per.y = ani.y = ga
+            per.d, ani.d = d * .995, d
+            per.reach = {"front": head}
+            if ani.h < per.h * .55 and per.pose in (None, "standing") and _night_on("kneel"):
+                per.pose = "kneeling"
+            trace.append("characters: %s pets the %s" % (per.concept, ani.concept))
         elif kind == "walk":
             # rule (night): walking a dog = the dog trots ahead on a leash from the walker's hand to its collar
             walker, dog = (a, b) if a.concept == "person" else (b, a)

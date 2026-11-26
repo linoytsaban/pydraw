@@ -268,6 +268,13 @@ def m_person(col, inst=None):
         ra = HAND_ACTIONS[act][0]
         if HAND_ACTIONS[act][1]:
             la = HAND_ACTIONS[act][1]
+    prop = attrs.get("prop") if _night_on("props") else None
+    if prop and not holding:
+        # night: the activity's tool in 3D too (pixel draws it as a hand item)
+        ra = {"rod": "hold", "lasso": "up", "bubbles": "mouth", "pillow": "up", "letter": "hold", "ladle": "hold",
+              "knitting": "hands"}.get(prop, ra)
+        if prop == "knitting":
+            la = "hands"
     inter = (attrs.get("inter") or {}) if _night_on("inter") else {}
     if inter.get("kind") == "hug":
         ra, la = "hug", "hug"   # rule (night): a hug in 3D = both arms forward round the partner (they face each other)
@@ -541,6 +548,36 @@ def m_person(col, inst=None):
     if ra in ("guitar_body", "drum", "flute"):
         anchors["held"] = anchors["hand"]
     anchors["seat"] = np.array([0, hipy - .055, 0])
+    if prop and not holding:
+        hnd = np.asarray(anchors["hand"], float)
+        if prop == "rod":
+            tip = hnd + np.array([0, .5, -.55])
+            parts.append(Part(lambda p, a=hnd, b=tip: S.capsule(p, a, b, .007), (110, 80, 55), spec=.3, rough=.5))
+            low = np.array([tip[0], .02, tip[2] - .05])
+            parts.append(Part(lambda p, a=tip, b=low: S.capsule(p, a, b, .0025), (235, 235, 235), spec=.2, rough=.6))
+            parts.append(Part(lambda p, c=low + np.array([0, .03, 0]): S.sphere(p, c, .018), (220, 50, 50), spec=.5, rough=.3))
+        elif prop == "lasso":
+            loop = np.array([hnd[0], max(hnd[1] + .14, 1.1), hnd[2]])
+            parts.append(Part(lambda p, c=loop: S.torus(p, c, .15, .008), (200, 170, 110), spec=.2, rough=.7))
+            parts.append(Part(lambda p, a=hnd, b=loop + np.array([.15, 0, 0]): S.capsule(p, a, b, .006), (200, 170, 110), spec=.2, rough=.7))
+        elif prop == "bubbles":
+            for j, (dx, dy_, dz, r_) in enumerate(((.12, .1, -.15, .04), (.22, .2, -.2, .03), (.05, .28, -.25, .05), (.3, .32, -.1, .035))):
+                c_ = hnd + np.array([dx, dy_, dz])
+                parts.append(Part(lambda p, c=c_, r=r_: S.sphere(p, c, r), (190, 225, 250), spec=.95, rough=.05))
+        elif prop == "pillow":
+            c_ = hnd + np.array([0, .07, 0])
+            parts.append(Part(lambda p, c=c_: S.rbox(p, c, (.11, .06, .04), .035), (246, 244, 240), spec=.1, rough=.9))
+        elif prop == "letter":
+            c_ = hnd + np.array([0, .04, -.02])
+            parts.append(Part(lambda p, c=c_: S.rbox(p, c, (.05, .035, .004), .002), (246, 244, 236), spec=.1, rough=.8))
+        elif prop == "ladle":
+            low = hnd + np.array([0, -.3, -.15])
+            parts.append(Part(lambda p, a=hnd, b=low: S.capsule(p, a, b, .008), (150, 105, 60), spec=.2, rough=.6))
+        elif prop == "knitting":
+            parts.append(Part(lambda p, c=np.array([.12, .05, -.22]): S.sphere(p, c, .05), (205, 75, 95), spec=.05, rough=.95))
+            hh = np.asarray(anchors.get("hands", hnd), float)
+            parts.append(Part(lambda p, a=hh + np.array([-.06, .04, 0]), b=hh + np.array([.06, -.03, 0]): S.capsule(p, a, b, .004),
+                              (205, 190, 150), spec=.3, rough=.5))
     Troot = Rigid(t=(0, dy, 0))
     fac = getattr(inst, "facing", None)
     if inter.get("kind") in ("hug", "give", "dance", "argue", "table") and not yaw:

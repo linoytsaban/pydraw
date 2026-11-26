@@ -516,3 +516,15 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   (a filled translucent disc posterised into grey lumps); lasso / lariat = a rope loop twirled overhead, line to the
   hand. Tools go to the nearest PERSON before the word (the cowboy, not his horse); the named lasso / bubbles noun is
   absorbed (the lasso was a grey box).
+## night characters round 13: pets in the arms, petting, any mount ridden astride, 3D activity props
+- characters (knob cradle=0): a person holding / carrying a small animal (dog, cat, lamb, rabbit, teddy ...) cradles it
+  at the chest as a small happy sitting character (~.3 of the holder; both hands at the chest); hugging / cuddling a
+  baby animal or a teddy bear = holding it up in the arms. actions: "in her arms" also takes an animal (it only took
+  things). Before: the pet stood beside the person, calf-sized.
+- characters._interactions "pet" (knob petting=0): petting / stroking / patting / brushing an animal = the person at its
+  head end, facing it, the near hand on its head (kneeling for a small one).
+- people.py (knob astride=0): unicorn, zebra, deer, reindeer, llama, cow, dragon, bear, lion, tiger, dog are ridden
+  astride (a girl lay on her back on a unicorn).
+- 3D (models_person, props): the activity tools in 3D - rod + line + float, lasso loop overhead, soap bubbles (glossy
+  spheres), pillow overhead, letter, ladle, yarn ball + needles; arm poses to match. out/night/characters/r13/props_3d.png
+- pixel sheet (after only): out/night/characters/r13/pets_px_after.png
