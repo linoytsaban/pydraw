@@ -933,6 +933,30 @@ def god_rays(A, I, cv, ctx, scene, trace, rng):
     trace.append("atmos: %d sun shafts" % n)
 
 
+def sky_rays(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, sunrays): a low sun throws a fan of pale rays up and out across the sky (crepuscular rays) -
+    5-7 thin flat wedges from the sun, alternating with plain sky, fading in two steps, sky pixels only"""
+    H, W = I.shape
+    sx, sy = ctx.sun
+    col = np.array((255, 226, 170.) if not scene.get("_dawn") else (255, 238, 210.))
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    ang = np.degrees(np.arctan2(yy - sy, xx - sx))   # -90 = straight up
+    dist = np.hypot(yy - sy, xx - sx)
+    sky = getattr(cv, "sky_mask", None)
+    bg = (I == 0) & (yy < sy - H * .02)
+    if sky is not None:
+        bg &= sky
+    n = rng.randint(5, 7)
+    tot = np.zeros((H, W))
+    for k in range(n):
+        a0 = -90 + (k - (n - 1) / 2) * rng.uniform(16, 22) + rng.uniform(-4, 4)
+        wdt = rng.uniform(1.4, 3.0)
+        m = (np.abs(ang - a0) < wdt) & bg & (dist > H * .08) & (dist < H * rng.uniform(.5, .8))
+        tot = np.maximum(tot, np.where(m, np.where(dist < H * .3, .1, .055), 0))
+    A[:] = A * (1 - tot[..., None]) + col * tot[..., None]
+    trace.append("atmos: %d sunset rays across the sky" % n)
+
+
 def snow_cover(A, I, cv, ctx, scene, trace):
     """rule (snowstreet): a snowy street / park / farm: the ground is snow-covered (two darker wheel tracks on a
     street), and the backdrop's roofs (first non-sky pixel of each column above the horizon) carry a snow line"""
@@ -1609,6 +1633,9 @@ def pre(cv, ctx, scene, rng, trace):
         wet_reflect(A, I, cv, ctx, scene, trace)
     if on("rays") and not getattr(cv, "retro", None) and scene["time"] in ("day", "sunset") and scene["place"] in ("forest",) and scene.get("weather") in (None, "fog"):
         god_rays(A, I, cv, ctx, scene, trace, rng)
+    elif on("sunrays") and not getattr(cv, "retro", None) and not indoor and scene["time"] == "sunset" and not scene.get("weather") \
+            and scene["place"] not in ("space", "underwater", "cave", "forest", "jungle") and 0 < ctx.sun[1] < ctx.y0 + 2:
+        sky_rays(A, I, cv, ctx, scene, trace, rng)
     from .scenes import _dawn
     if not indoor and on("autumnbg") and scene.get("season") == "autumn" and scene["place"] not in ("forest",) \
             and not snowy(scene):

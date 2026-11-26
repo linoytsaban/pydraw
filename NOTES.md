@@ -554,3 +554,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - junglesun: by day the jungle canopy hides the sun (a pale disc in a canopy gap read as a moon next to the rainbow, P17).
 - graffiti rows cover part of the wall (bare brick around) and mix in a second colour per letter.
 - sheet: s_bz.png (L = master e306063), g_gr.png.
+- sunrays (atmos.sky_rays): a low sun in the frame at sunset / dawn (clear weather, open places, not forest / jungle)
+  throws 5-7 thin pale crepuscular rays up across the sky (two flat alpha steps, sky pixels only). Touches every
+  clear sunset picture - flag for review. Sheet s_sr.png (L = sunrays=0).
