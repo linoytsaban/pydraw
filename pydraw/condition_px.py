@@ -287,11 +287,20 @@ def apply(cv, oid, conds, snap, inst, trace, seed=0):
             rs = np.random.RandomState(seed)
             r_ = max(1, int(round(sz / 40)))
             if k_ == "cookie":
-                pts = m & ~_grow(e, 1) & (np.random.RandomState(seed).rand(H, W) < .012)
-                chips = _grow(pts, 1 if sz > 60 else 0) & m & ~e
-                A[chips] = (74, 44, 26)
-                crumb = m & (_noise(H, W, 1, seed + 2) > .86)
-                A[crumb] = np.minimum(255, A[crumb] * 1.15)
+                # rule: a cookie = warm golden-brown dough, a few big round chips (critic: small specks read as bugs)
+                sh = _shade(A, m)
+                A[m] = np.clip(np.array([214, 156, 84]) * np.clip(sh[m], .7, 1.2)[:, None], 0, 255)
+                from scipy.ndimage import distance_transform_edt
+                R = max(1.5, sz / 32)
+                inner = np.argwhere(m & (distance_transform_edt(m) > R + 1))
+                rs_ = np.random.RandomState(seed)
+                nchip = max(3, int(m.sum() / (R * R * 40)))
+                for _ in range(min(nchip, len(inner))):
+                    cy, cx = inner[rs_.randint(len(inner))]
+                    disc = ((yy - cy) ** 2 + (xx - cx) ** 2 <= R * R) & m
+                    A[disc] = (72, 42, 24)
+                    hl = (yy == cy - int(R * .5)) & (np.abs(xx - cx + int(R * .4)) <= 0) & disc
+                    A[hl] = (120, 80, 50)
             elif k_ == "gingerbread":
                 from scipy.ndimage import distance_transform_edt
                 dt = distance_transform_edt(m)
