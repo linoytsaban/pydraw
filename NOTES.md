@@ -402,3 +402,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - seafix=1 (world.py): the beach / coast "headlands" rule did H = max(H, headland) with headland = 0 in the middle,
   which lifted the whole sea to the water level: no water anywhere, every beach read as a desert (critic R13).
 - sheet: out/night/render3d/beach_ab_sheet.png (8 beach prompts, before | after).
+## night wave (render3d) round 2c: things ON things rest on the real surface; plates lie flat
+- rest=1: a thing "on" another (not held / worn / riding / flying, and not already placed by interact.place) drops
+  to the host model's real top surface at its x, at the host's depth (the layout's box top floats above low family
+  models: apples hovered over a wheelbarrow, a cat over a car roof, a cup above its saucer, a crown above a pillow).
+- plate / saucer / dish / dinner plate: hand model lying flat (wide shallow lathe, coloured rim band, foot ring);
+  the family model stood a disc on its edge (critic R8).
+- sheets: out/night/render3d/on_ab2_sheet.png (12 "on" prompts), plate_ab_sheet.png. 8 of 12 "on" prompts unchanged.

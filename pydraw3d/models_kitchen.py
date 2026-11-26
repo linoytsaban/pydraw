@@ -831,3 +831,22 @@ def m_racket(col, inst=None):
     return face_camera([Part(frame_, paint, spec=.9, rough=.15), Part(strings, (240, 240, 235), spec=.3, rough=.5),
                         Part(handle, paint, spec=.9, rough=.15), Part(grip, (30, 30, 35), spec=.3, rough=.6),
                         Part(tball, (205, 230, 70), spec=.15, rough=.85, tex="fur"), Part(tseam, (250, 250, 245), spec=.2, rough=.7)], inst, .42, keep=.25)
+
+
+@model("plate", "saucer", "dish", "dinner plate", aspect=2.6)
+def m_plate(col, inst=None):
+    """night wave (critic R8): a plate lies FLAT (the generator family stood a disc on its edge like a coin): a wide
+    shallow lathe profile, flat well, rising rim, a thin foot ring; glazed"""
+    col = named(col, inst)
+    cer = col or (242, 241, 236)
+    rim = (70, 110, 170) if col is None else tuple(min(255, int(c * .8)) for c in cer)
+    curve = [(0, .1), (.8, .1)] + [(.8 + .48 * math.sin(t), .1 + .2 * (1 - math.cos(t))) for t in np.linspace(0, math.pi / 2, 25)[1:]]
+
+    def body(p):
+        r, y = radial(p)
+        d = line2(r, y, curve) - .06
+        return np.minimum(d, extrude(np.abs(r - .55) - .05, y - .03, .03))
+    def band(p):
+        r, y = radial(p)
+        return np.maximum(line2(r, y, curve) - .063, np.abs(r - 1.18) - .05)
+    return [Part(body, cer, spec=.85, rough=.12), Part(band, rim, spec=.85, rough=.12)]

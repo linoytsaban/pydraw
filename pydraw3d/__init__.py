@@ -686,7 +686,25 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         objs[-1].yaw += program.get("yaw", {}).get((objs[-1].ent, objs[-1].k), 0.0)
         if mat3 in ("metal", "gold", "bronze"):
             objs[-1].target = None   # rule: a metal's colour lives in its reflections; the colour check would flatten them
+        _nt = len(trace)
         interact.place(it, objs[-1], trace)   # wave 11: held things in hand / mouth / beak, riders on the saddle
+        if KX.get("rest", "1") == "1" and it.bound is not None and it.rel == "on" and len(trace) == _nt \
+                and getattr(it, "held_by", None) is None and getattr(it, "worn_by", None) is None and not getattr(it, "riding", False) \
+                and it.concept != "person" and not (getattr(it, "attrs", None) or {}).get("fixed_scale") and getattr(it, "pose", None) != "flying":
+            # night wave rule (rest=0 off): a thing ON another thing rests on the host model's real top surface (the
+            # layout's box top floats above a low family model: apples hovered over a wheelbarrow), at the host's depth
+            hob = interact._OBJ.get(id(it.bound))
+            if hob is not None and hob is not objs[-1]:
+                o_ = objs[-1]
+                lx = S.rot_y((o_.base - hob.base)[None, :] / hob.scale, -hob.yaw)[0]
+                tp = interact.top_point(hob.parts, x=float(np.clip(lx[0], -.45 * hob.radius / hob.scale, .45 * hob.radius / hob.scale)))
+                if tp is not None:
+                    w_ = interact.world_pt(hob, (lx[0], tp[1], 0.0))
+                    nb = np.array([o_.base[0], w_[1] - .04 * o_.scale, w_[2]])
+                    if abs(nb[1] - o_.base[1]) > .02 * hob.scale or abs(nb[2] - o_.base[2]) > .05 * hob.scale:
+                        o_.center = o_.center + (nb - o_.base)
+                        o_.base = nb
+                        trace.append("3d: %s rests on the top of %s" % (it.concept, it.bound.concept))
         trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
     camd = None
     import re as _re
