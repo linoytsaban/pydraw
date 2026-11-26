@@ -594,3 +594,5 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   no longer draws its free-standing puff cloud beside the house; the chimney is found as the clearest narrow bump on
   the host's top silhouette and a column of growing, curling, downwind-drifting puffs (lit top, shaded underside)
   rises from it (a factory drawn by the sim itself smokes from its own stack). Sheet g_ch.png.
+- spotlight (atmos.spotlight): "spotlight / spotlit / limelight" = one hard cone of light from above onto the main
+  subject with a bright floor oval, everything else sunk into shadow (critic3 S64 ballerina). Sheet g_sp.png.

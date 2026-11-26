@@ -986,6 +986,35 @@ def night_room(A, I, cv, ctx, scene, trace):
         trace.append("atmos: %d screens glow blue" % n)
 
 
+def spotlight(A, I, cv, ctx, scene, trace):
+    """rule (night pixel2, spotlight): "under a spotlight" = a dark room and one hard cone of light from above onto the
+    main subject - the cone a pale wedge in two steps, a bright oval on the floor, everything outside it sunk into
+    shadow (critic3 S64: the ballerina stood in a lit bedroom)"""
+    insts = getattr(cv, "id_inst", None) or {}
+    H, W = I.shape
+    best = None
+    for k in insts:
+        bb = _bbox(I == k)
+        if bb is not None and (best is None or (bb[1] - bb[0]) * (bb[3] - bb[2]) > (best[1] - best[0]) * (best[3] - best[2])):
+            best = bb
+    if best is None:
+        return
+    y_a, y_b, x_a, x_b = best
+    cx = (x_a + x_b) / 2
+    wtop, wbot = (x_b - x_a) * .25 + 2, (x_b - x_a) * .75 + 4
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    tt = np.clip(yy / max(1.0, y_b), 0, 1)
+    half = wtop + (wbot - wtop) * tt
+    cone = (np.abs(xx - cx) < half) & (yy <= y_b)
+    floor = (((xx - cx) / (wbot * 1.1)) ** 2 + ((yy - y_b) / max(2.0, (H - y_b) * .35 + 2)) ** 2) < 1
+    lit = cone | floor
+    A[~lit & (I == 0)] *= .28
+    A[~lit & (I != 0)] *= .5
+    A[cone & (I == 0)] = A[cone & (I == 0)] * .72 + np.array([255, 246, 220.]) * .28
+    A[floor & (I == 0)] = A[floor & (I == 0)] * .6 + np.array([255, 246, 220.]) * .4
+    trace.append("atmos: spotlight cone on the subject, the rest in shadow")
+
+
 def chimney_smoke(A, I, cv, ctx, scene, trace, rng):
     """rule (night pixel2, chimney): smoke from a house's chimney - the chimney is the narrow bump on the top of the
     house's silhouette; from it a column of overlapping puffs rises, growing, curling and drifting downwind, two
@@ -1945,6 +1974,8 @@ def pre(cv, ctx, scene, rng, trace):
     if not indoor and on("beams") and (night or dusk or scene.get("weather") == "fog"):
         light_beams(A, I, cv, ctx, scene, trace, rng)
     tk = toks(scene)
+    if on("spotlight") and tk & {"spotlight", "spotlit", "spotlights", "limelight"}:
+        spotlight(A, I, cv, ctx, scene, trace)
     if getattr(cv, "chimney_hosts", None) and on("chimney"):
         chimney_smoke(A, I, cv, ctx, scene, trace, rng)
     if on("caustics") and scene["place"] == "underwater" and scene["time"] != "night":
