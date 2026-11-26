@@ -520,3 +520,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 7d) unclip=1: when the subjects' base falls below the frame (layout camera, no close-up framing) the camera
   widens (<= 1.35x, top edge kept) until it is inside: sitting people were cut at the waist (characters2). 3 of 5
   sitting prompts change, all now show the whole figure. Sheet out/night/render3d/sit_ab_sheet.png
+- (round 7e) FIX (my regression since r2c): rest=1 also moved simulated composites that sit "on" a host ("a pile of
+  oranges in a wooden bowl": the pile dropped to the bowl's floor and its oranges poked out under the bowl). Sim
+  composites place themselves; the rule now skips them (the flag on a pole is back beside its post as in master).

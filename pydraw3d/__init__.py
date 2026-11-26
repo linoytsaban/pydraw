@@ -726,10 +726,11 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             objs[-1].target = None   # rule: a metal's colour lives in its reflections; the colour check would flatten them
         _nt = len(trace)
         interact.place(it, objs[-1], trace)   # wave 11: held things in hand / mouth / beak, riders on the saddle
-        if KX.get("rest", "1") == "1" and it.bound is not None and it.rel == "on" and len(trace) == _nt \
+        if KX.get("rest", "1") == "1" and it.bound is not None and it.rel == "on" and len(trace) == _nt and not it.concept.startswith("sim ") \
                 and getattr(it, "held_by", None) is None and getattr(it, "worn_by", None) is None and not getattr(it, "riding", False) \
                 and it.concept != "person" and not (getattr(it, "attrs", None) or {}).get("fixed_scale") and getattr(it, "pose", None) != "flying":
-            # night wave rule (rest=0 off): a thing ON another thing rests on the host model's real top surface (the
+            # night wave rule (rest=0 off; not for simulated composites, which place themselves): a thing ON another
+            # thing rests on the host model's real top surface (the
             # layout's box top floats above a low family model: apples hovered over a wheelbarrow), at the host's depth
             hob = interact._OBJ.get(id(it.bound))
             if hob is not None and hob is not objs[-1]:
