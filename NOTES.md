@@ -507,3 +507,5 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - characters._activity_props "pillow fight": every person swings a pillow overhead (feathers), laughing, face to face
   (argue staging without the anger); the named pillow is absorbed (it was a giant pillow between two standing kids).
 - Sheet: out/night/characters/r11/pairs_px.png
+- r11b: "walking her dog on a leash": the leash noun is absorbed by the walker (it became a box the dog stood on, the
+  woman stood on the dog - critic gc5); relations on / above / in between walker and dog are dropped.

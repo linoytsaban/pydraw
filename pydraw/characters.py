@@ -332,6 +332,14 @@ def _interactions(scene, ents, toks, pos, crea, trace):
             b = a
         if b is None or any((ents[k].get("attrs") or {}).get("inter") for k in (a, b)):
             continue
+        if kind == "walk":
+            # "walking her dog on a leash": the leash is the drawn line (it became a box the dog stood on)
+            for j, e2 in enumerate(ents):
+                if j not in (a, b) and ((e2.get("word") or e2["concept"]).split()[-1:] in (["leash"], ["lead"]) or e2["concept"] == "leash"):
+                    e2["worn_on"] = a
+                    scene["relations"] = [(x_, r_, y_) for x_, r_, y_ in scene["relations"] if j not in (x_, y_)]
+                    scene["relations"].append((a, "wearing", j))
+            scene["relations"] = [(x_, r_, y_) for x_, r_, y_ in scene["relations"] if not ({x_, y_} == {a, b} and r_ in ("on", "above", "in"))]
         for k, o in ((a, b), (b, a)):
             e = ents[k]
             at = e.setdefault("attrs", {})
