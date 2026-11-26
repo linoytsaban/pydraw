@@ -234,6 +234,36 @@ def fallback(col, aspect):
     return [Part(lambda p: S.rbox(p, V(0, .5, 0), (.5 * aspect, .5, .3), .08), col, rough=.6)]
 
 
+@model("bird nest", "nest", aspect=1.6)
+def m_nest(col, inst=None):
+    """night characters 3 (nestfeed): a bird nest - a shallow bowl of twigs (a fat ring over a round bottom), three
+    pale blue eggs inside, or (chicks_in, set by pydraw.characters) fluffy chicks with open orange beaks raised. It was
+    the generic brown blob in 3D."""
+    import os as _os
+    if dict(kv.split("=") for kv in _os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv).get("nest3d", "1") == "0":
+        return [Part(lambda p: S.sphere(p, V(0, .5, 0), .5), col or (140, 100, 60), rough=.9)]
+    twig = col or (140, 100, 60)
+    parts = [Part(lambda p: S.ellipsoid(p, V(0, .32, 0), (.66, .32, .5)), darker(twig, .8), rough=.95, tex="wood"),
+             Part(lambda p: S.torus(p, V(0, .55, 0), .56, .17), twig, rough=.9, tex="wood")]
+    n = int(getattr(inst, "chicks_in", 0) or 0) if inst is not None else 0
+    if n:
+        fl = (236, 214, 120)
+        for k in range(n):
+            x = (k - (n - 1) / 2) * .3
+            z = .06 * ((k % 2) * 2 - 1)
+            parts.append(Part(lambda p, c=V(x, .68, z): S.sphere(p, c, .16), darker(fl, .92), rough=.95))
+            parts.append(Part(lambda p, c=V(x, .9, z): S.sphere(p, c, .13), fl, rough=.95))
+            parts.append(Part(lambda p, a=V(x, .98, z - .05), b=V(x + .02, 1.18, z - .12): S.capsule(p, a, b, .045),
+                              (240, 120, 40), spec=.4, rough=.4))
+            parts.append(Part(lambda p, c=V(x + .06, .94, z - .1): S.sphere(p, c, .025), (20, 16, 16), spec=.8, rough=.2))
+    else:
+        for k in range(3):
+            x = (k - 1) * .22
+            parts.append(Part(lambda p, c=V(x, .62, .05 * (k - 1)): S.ellipsoid(p, c, (.11, .14, .11)), (150, 205, 220),
+                              spec=.5, rough=.3))
+    return parts
+
+
 @model("puddle", aspect=4.2)
 def m_puddle(col, inst=None):
     """night characters 2 (puddle): a flat lens of water on the ground - a dark wet lip, a glossy sky-mirroring

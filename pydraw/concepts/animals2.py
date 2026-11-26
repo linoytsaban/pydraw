@@ -198,6 +198,13 @@ def draw_canine(cv, ctx, inst, wolf=False):
         return b
     far = scale(base, .7)
     k = 1.15 if wolf else 1.0
+    from .animals import _night_on
+    if inst.pose == "howling" and _night_on("howl"):
+        _canine_howl(F, inst, base, far, belly, pat, pat0, wolf)
+        return
+    if inst.pose == "sleeping" and not wolf and _night_on("curl"):
+        _canine_curl(F, inst, base, belly, pat0)
+        return
     run = start_run(F, inst)
     # tail (rule: fox tail is huge, bushy and white-tipped; wolf tail hangs low and bushy)
     if run:   # the brush streams straight out behind
@@ -260,6 +267,65 @@ def draw_canine(cv, ctx, inst, wolf=False):
     F.leg((-.28, .42), (-.33, .22), -.29, .06 * k, .036 * k, base)
     F.cap(.33, .2, .35, .03, .034, sock)
     F.cap(-.33, .2, -.29, .03, .034, sock)
+
+
+def _canine_curl(F, inst, base, belly, pat0):
+    """(night characters 3, curl; critic4 "a fox curled up asleep"): a sleeping fox curls into a ball - a low round
+    body, the head tucked down at the front, the huge brush wrapped round the front with its white tip over the nose.
+    (The compose pass sinks a sleeper .3 of its box: v = .3 is the ground here.) Before: a standing fox sunk in snow."""
+    g = .3
+    F.ell(-.12, g + .14, .3, .17, scale(base, .9), pattern=pat0)                        # haunch
+    F.blob([("e", .02, g + .1, .38, .14), ("e", -.14, g + .17, .2, .14)], base, pat0)    # curled body
+    for du, sh in ((-.06, .7), (0, 1.0)):                                               # ears up, dark tips
+        F.poly([(.22 + du, g + .25), (.32 + du, g + .27), (.25 + du, g + .4)], scale(base, sh), (0, .5, .8))
+        F.poly([(.235 + du, g + .33), (.27 + du, g + .335), (.25 + du, g + .4)], (40, 28, 26), (0, .5, .8))
+    F.ell(.3, g + .18, .13, .1, base, pattern=pat0)                                      # head resting on the body
+    F.ell(.36, g + .13, .085, .05, mix(base, belly, .7))                                 # pale cheek
+    F.dot(.33, g + .2, .02, EYE)                                                         # (shut: sleeping)
+    # the brush wraps round the front, over the snout, white tip at the nose
+    F.taper([(-.38, g + .12), (-.3, g + .03), (-.05, g + .0), (.25, g + .02), (.42, g + .07)], .07, .1, base, pat0)
+    F.ell(.47, g + .1, .085, .075, WHITE)
+
+
+def _canine_howl(F, inst, base, far, belly, pat, pat0, wolf):
+    """(night characters 3, howl; critic C26) the classic howl silhouette: sitting on the haunches, chest up on straight
+    front legs, neck stretched and the head thrown back with the long snout pointing up at the sky, mouth open, ears
+    laid back, the bushy tail along the ground. Before: a standing wolf looking straight ahead."""
+    F.x -= F.f * .08 * F.s          # the sitting silhouette is narrower than the standing box: centre it
+    tip = scale(base, .55) if wolf else WHITE
+    # tail along the ground behind the haunch
+    F.taper([(-.3, .14), (-.46, .08), (-.6, .06), (-.7, .07)], .055, .075, base, pat0)
+    F.ell(-.74, .08, .065, .05, tip)
+    # far front leg
+    F.cap(.14, .42, .17, .05, .04, far)
+    F.ell(.2, .03, .05, .025, scale(far, .9))
+    def hpat(px, py, b):
+        # pale chest / throat only on the front of the upright body (the standing belly band would paint the haunch)
+        u, v = F.uv(px, py)
+        b = pat0(px, py, b)
+        if u > .1 and .3 < v < .8:
+            b = mix(b, belly, min(1, (u - .1) * 7) * (.55 if wolf else .9))
+        return b
+    # haunch + body rising to the chest, thick neck ruff up to the thrown-back head
+    F.blob([("e", -.16, .24, .22, .22), ("c", -.12, .3, .12, .5, .16), ("e", .14, .5, .15, .18),
+            ("c", .14, .56, .26, .8, .13), ("e", .26, .82, .12, .11)], base, hpat)
+    # hind foot flat on the ground in front of the haunch
+    F.ell(-.02, .035, .13, .035, scale(base, .9))
+    # near front leg, straight
+    F.cap(.2, .42, .24, .05, .045, base)
+    F.ell(.27, .03, .055, .028, base)
+    # head thrown back: the long snout points up at the sky, the mouth open under it
+    F.taper([(.3, .86), (.36, .95), (.41, 1.03)], .06, .028, base)
+    F.taper([(.32, .82), (.38, .88), (.44, .95)], .03, .018, scale(base, .9))     # lower jaw, apart
+    F.poly([(.33, .87), (.42, 1.0), (.43, .955)], (60, 30, 34))                   # open mouth gap
+    F.dot(.415, 1.035, .022, BLACK)                                               # nose at the tip
+    F.cap(.3, .8, .38, .87, .025, mix(base, (238, 232, 220), .55))                # pale throat / cheek
+    F.dot(.27, .88, .018, EYE if not wolf else (235, 200, 80))
+    if wolf:
+        F.dot(.272, .88, .009, BLACK)
+    # ears laid back along the skull
+    for du, sh in ((-.04, .8), (0, 1.0)):
+        F.poly([(.17 + du, .86), (.24 + du, .9), (.1 + du, .97)], scale(base, sh), (0, .5, .8))
 
 
 def draw_fox(cv, ctx, inst):
@@ -1260,10 +1326,25 @@ def draw_kangaroo(cv, ctx, inst):
     F.dot(.22, .87, .014, EYE)
     for du, sh in ((-.04, .8), (0, 1.0)):
         F.ell(.15 + du, .96, .025, .06, scale(base, sh), rot=.2)
-    F.taper([(.13, .62), (.22, .55), (.26, .5)], .03, .02, scale(base, .9))     # small arm
+    joey = getattr(inst, "joey", False)
+    if not joey:
+        F.taper([(.13, .62), (.22, .55), (.26, .5)], .03, .02, scale(base, .9))     # small arm
     F.ell(-.04, .24, .13, .17, base, rot=.4, pattern=pat)                     # near thigh
     F.taper([(-.04, .14), (.02, .05)], .05, .04, base)
     F.ell(.08, .03, .2, .035, base)
+    if joey:
+        # (night characters 3, pouch): the joey's head, ears and paws poke out over the pouch rim on the belly; the
+        # mother's small arm rests round it
+        jb = mix(base, (250, 236, 210), .42)
+        F.ell(.17, .46, .1, .045, scale(base, .5))                                  # pouch opening (dark)
+        F.ell(.19, .66, .022, .06, scale(jb, .75), rot=.35)                         # far ear
+        F.blob([("e", .25, .555, .085, .075), ("e", .32, .54, .05, .04)], jb)      # joey head + snout, out past the chest
+        F.ell(.225, .67, .023, .062, jb, rot=.2)                                    # near ear
+        F.dot(.365, .545, .014, (30, 22, 20))
+        F.dot(.275, .575, .015, EYE)
+        F.ell(.29, .475, .024, .018, jb)                                             # paws on the rim
+        F.ell(.15, .425, .14, .06, scale(belly, .92), pattern=pat)                  # pouch front, below the rim
+        F.taper([(.13, .62), (.2, .56), (.22, .5)], .03, .02, scale(base, .9))     # mother's arm round it
 
 
 # ---------------------------------------------------------------- koala (sitting, front)

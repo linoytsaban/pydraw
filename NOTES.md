@@ -972,3 +972,79 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   wolf howl pose (C26); "a sad clown" reads weakly at small size (C27); ducks waddling stay on water (layout's
   "sea animal on land -> water", scene); ice / blanket lookalikes break "on the ice" / "on a picnic blanket" groups.
   Final check sheet: /home/ubuntu/pydraw/out/night/characters2/final/pairs.png (12 fresh prompts, knobs off | on).
+## night characters 3, round 1: indoor sits, howl, shoulder rides, sad clown, body language
+- sitroom (characters._indoor_sit): a sitting dog / cat indoors (a named room, or room furniture in the scene: sofa,
+  fireplace, bed) is the bigger front-facing sit character again (cosier, reads better at small size); the side-view
+  sit (sit2) stays for outdoor perches (black cat on a fence, cat in the garden). Judged on r0/base.png: at the
+  fireplace / on the sofa the front sitter was clearly the better read, outdoors the profile keeps its silhouette.
+- howl (animals2._canine_howl, critic C26): a howling wolf / fox sits on its haunches, chest up on straight front
+  legs, head thrown back with the snout pointing at the sky, mouth open, ears laid back, tail along the ground.
+  (Was a standing wolf looking ahead.) 3D already had a sitting howl.
+- shoulders (characters apply + stage, people.py, models_person): "a father carrying his daughter on his shoulders":
+  the child (age child, happy) sits astride the carrier's shoulders, ~.9 box (.58 effective) of the carrier, drawn
+  BEFORE him (his head in front of her body) with her near leg redrawn over his chest (inst._rider / _ride_leg), his
+  hands reach up to her shins. 3D: the child uses the ride pose at the carrier's depth (world_h scaled). "piggyback"
+  is not included (that is on the back). Reads well at 256-384 px, marginal at 160 (a small head on a head).
+- sadclown (people.py face clown, C27): a sad / crying clown gets a big downturned red mouth, a painted blue tear and
+  tilted brows (the straight red mouth line hid the sad mouth).
+- body (people.py body_, models_person): emotions in the whole body, for people without a held thing / interaction /
+  reach, not in close-ups: sad / tired = head hangs forward, shoulders slump, arms limp; crying = both hands to the
+  face; angry = fists on the hips (akimbo); scared = hands up in front, leaning back; surprised = hands flung up by
+  the head; joy (excited / joyful / cheering / celebrating / thrilled ... not plain "happy" / "smiling") = arms up in a
+  V. The emotion word rides on the entity as expr_word (not attrs: a non-empty attrs dict switches on char_info).
+  3D: same table (new ARM targets face / fend / cheeks; head pitch + lean).
+- sheets: /home/ubuntu/pydraw/out/night/characters3/r2/round1_px.png (14 prompts, knobs off | on), r1/howl.png,
+  r1/sh.png, r2/emo.png, r2/clown.png, r2/d3.png + r2/d3s.png (3D).
+## night characters 3, round 2: joey in the pouch, whispering, resting / working poses, worn things follow
+- pouch (characters apply + animals2.draw_kangaroo, critic C34): "a kangaroo with a joey in her pouch" - the joey /
+  baby / pouch entities are drawn by the mother (worn_on, kept by the "only a wearer that draws its clothes" check via
+  entity["joey"]); a pale joey head, ears and paws poke out of a dark pouch opening past the chest line, the mother's
+  arm round it. Before: a second full-size kangaroo standing on her head (or a person). 3D: not yet (family model).
+- whisper (characters._interactions + stage, models_person): "a girl whispering a secret to her friend", "two boys
+  whispering": close together, the whisperer's near hand at the mouth reaching to the listener's ear, the listener
+  turned with the ear to her, eyebrows up (surprised) unless an expression is named. 3D: hand at the mouth.
+- restpose (characters apply): a resting / relaxing / lounging person sits (the parser's "resting" -> lying is not
+  a person pose, so "a woman resting on a bench" STOOD on the bench, "a knight resting under an oak" stood at
+  attention); building / digging / planting / gardening + sand / sandcastle / garden / flowers / snowman -> kneeling.
+- wornfix (layout, end of layout(); critic C32): a worn thing remembers its offset from its wearer; when a later pass
+  moves / rescales the wearer (a dog put into the driver's seat), the worn thing follows (sunglasses were left in the
+  sky). Knob wornfix=0.
+- sheets: /home/ubuntu/pydraw/out/night/characters3/r3/int.png (knobs off | on), r3/rest.png (pixel + 3D),
+  r3/joeyc.png, r3/c32_0.png, r3/d3.png (3D).
+## night characters 3, round 3: an audience, things held "with", fetching, role props in 3D
+- audience (characters._stage_audience, from frame()): "a street musician playing guitar for a small crowd", "a clown
+  juggling for a crowd of kids", "a magician performing for a crowd": a performer (a lone creature) + a group after
+  "for / to" (crowd / audience / kids / friends ...): the performer stands in the middle a little back, the audience
+  splits into two wings in front turned toward it, nearer ranks lower; the performer's prop (a guitar beside it)
+  comes along. Before: one row with the performer squeezed in at the edge. Sheet: r3/aud.png, r3/aud1.png (+3D).
+- holdwith (characters apply): "a pirate with a sword", "an old woman with an umbrella", "a boy with a guitar": a
+  person WITH a hand-sized thing (list HELD) holds it - the parser's next_to stood it beside the person (an umbrella
+  open on the road, a guitar on the sand). A sword becomes the person's own drawn hand prop (attrs prop; the held
+  box stood it in the grass). Not handled: "a knight with a shield and a sword" (the and-listed sword keeps
+  standing beside). Sheet: r4/with.png (pixel + 3D), r4/with2.png.
+- props3d (models_person): a role's hand prop in 3D (knight / pirate / samurai sword, wizard staff with a glowing
+  orb, king sceptre, witch broom, pitchfork) and the "with a sword" prop: blade + crossguard + grip from the hand,
+  poles upright from the ground. Small at 128-192 px but present. Sheet: r4/props3d.png.
+- fetch (characters apply + layout holding check / animal-held size): "a dog bringing a stick to its owner", "a dog
+  fetching a ball", "a cat bringing a mouse to a girl": the pet carries it in its mouth (relation holding, action
+  carry) and faces the one it brings it to; a tall lookalike stick shrinks to a short branch and a ball / stick in
+  the mouth is mouth-sized (entity mouth_size: .2 of the animal instead of .32). Sheet: r4/fetch.png (pixel + 3D).
+- mailonly (characters activity props): only a mail verb / role dresses a creature as a mail carrier - every other
+  activity kind that fell to the final else (a goat climbing a mountain) got a cap, a satchel, a letter and stood up
+  as a biped (critic / render3d). Now the goat stays a goat (pixel + 3D). Sheet: r4/back2.png.
+- smallball2: a puppy's / kitten's ball is .26 (not .4) - "a puppy running after a tennis ball" (ball half the puppy).
+- otterhands (characters _interactions + stage + animals3.draw_otter): "two otters holding hands in a river", "two
+  sea otters holding hands": they float on their backs on the water (place -> water like "swimming in a river"), head
+  to head, the near paws reaching to meet between them (they stood up as a bear-like pair on the bank). 3D: they
+  float but the 3D ground stays grass with ripples (render3d: the water place for floating otters) - mixed in 3D.
+  Sheet: r4/otter.png, r4/otterc.png.
+- angry + sitting folds the arms across the chest instead of fists on the hips ("a grumpy old man on a bench").
+## night characters 3, round 4: horseback, a curled sleeping fox, mouth things in front
+- horseback (characters apply; critic4 [35]): "a knight on horseback", "a cowboy on horseback in the desert": the rider
+  gets a horse (implicit entity) and rides it astride; "horseback" was an unknown word and no horse was drawn.
+- curl (animals2._canine_curl; critic4 [1] "a fox curled up asleep"): a sleeping fox curls into a ball - low round
+  body, head resting on it with the ears up, the brush wrapped round the front with its white tip at the nose (it lay
+  as a standing fox sunk in the snow). Wolves keep the doze2 lying pose.
+- wornfix also turns a thing held in an animal's mouth to the side the animal finally faces ("a dog bringing a stick
+  to its owner": the holding pass ran before the dog turned to its owner, the stick was behind its tail).
+- sheet: /home/ubuntu/pydraw/out/night/characters3/r5/r4a.png (knobs off | on), r5/foxc.png.

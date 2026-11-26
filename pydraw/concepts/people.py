@@ -27,6 +27,11 @@ SKIN_TONES = {"dark": [(118, 76, 52), (88, 58, 42)], "brown": [(198, 140, 98), (
 
 
 
+# (night characters 3, body) words that throw the arms up in joy (plain "happy" / "smiling" keep the relaxed stance)
+JOY_WORDS = {"excited", "joyful", "delighted", "cheering", "celebrating", "ecstatic", "overjoyed", "thrilled", "elated",
+             "triumphant", "jubilant", "victorious", "cheers", "celebrates"}
+
+
 def _night_on(name):
     import os
     ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
@@ -1083,10 +1088,14 @@ def draw_person(cv, ctx, inst):
     if (R.get("arms") == "up" and pose in (None, "standing")) or dancing_:
         pose = "arms_up"   # night: a dancing person raises both arms in an arch (it stood still)
     stool = bool(getattr(inst, "stool", False)) and pose == "sitting" and _night_on("table")
-    seated_on = pose == "sitting" and ((bound is not None and inst.rel == "on") or stool)
+    shoulder_ride = bool(getattr(inst, "shoulder_ride", False)) and _night_on("shoulders")
+    if shoulder_ride:
+        pose = "sitting"
+    seated_on = pose == "sitting" and ((bound is not None and inst.rel == "on") or stool or shoulder_ride)
     astride = seated_on and bc in ("horse", "camel", "elephant", "donkey", "pony", "bicycle", "motorcycle", "snowmobile", "scooter") + \
         (("unicorn", "zebra", "deer", "reindeer", "llama", "cow", "ostrich", "dragon", "bear", "lion", "tiger", "dog")
          if _night_on("astride") else ())   # night: any mount is ridden astride (a girl lay on a unicorn's back)
+    astride = astride or shoulder_ride   # night characters 3 (shoulders): a child straddles the carrier's shoulders
     handlebar = seated_on and bc in ("bicycle", "motorcycle", "snowmobile", "scooter")
     far = lambda c: scale(c, .76)                # rule: limbs on the far side are darker, giving 3/4 depth
     if dress and pose == "sitting":
@@ -1128,9 +1137,28 @@ def draw_person(cv, ctx, inst):
     lean = {"running": .07, "walking": .015}.get(pose, 0) * f * h + stoop
     if handlebar:
         lean += f * h * .07                       # rule: a cyclist leans forward over the handlebar
+    # (night characters 3, body): emotions read from the whole body at a glance, not only from a few face pixels
+    body_ = None
+    if _night_on("body") and not big and not holding and not getattr(inst, "reach", None) and not astride and not handlebar \
+            and pose in (None, "standing", "sitting") and not (getattr(inst, "attrs", None) or {}).get("inter"):
+        ex_ = getattr(inst, "expression", None)
+        ew_ = getattr(inst, "expr_word", None)
+        if ex_ in ("sad", "sleepy") or ex_ == "crying":
+            body_ = ex_ if ex_ != "sleepy" else "sad"
+        elif ex_ in ("angry", "scared", "surprised") and not hand_item:
+            body_ = ex_
+        elif ex_ in ("happy", "laughing") and ew_ in JOY_WORDS and not hand_item and pose != "sitting":
+            body_ = "joy"
+    if body_ == "scared":
+        lean -= f * h * .035                      # recoils, leaning back from the danger
+    elif body_ in ("sad", "crying"):
+        lean += f * h * .012                      # shoulders slump forward
     scx = torso_x + lean                          # shoulder centre (leans with gait / stoop)
     head_cx = scx + stoop * .8 + f * rx * .08
     head_cy = sh_y - neck_len - ry * .96
+    if body_ in ("sad", "crying"):
+        head_cx += f * rx * .3                    # the head hangs forward and down
+        head_cy += ry * .28
     # body widths: men broad-shouldered, women narrower waist and fuller hips, children stubby
     if age == "child":
         sw, tw, hw = h * .125, h * .1, h * .1
@@ -1209,7 +1237,11 @@ def draw_person(cv, ctx, inst):
         sc = shoes if front else far(shoes)
         hip = (torso_x + s * hw * .42, hip_y + h * .01)
         if pose == "sitting":
-            if astride:
+            if shoulder_ride:
+                # (night characters 3): legs hang almost straight down over the carrier's shoulders and chest
+                knee = (hip[0] + f * l1 * .18, hip[1] + l1 * .95)
+                foot = (knee[0] + f * l2 * .1, knee[1] + l2 * .95)
+            elif astride:
                 # rule: riding = astride: thigh angled down-forward along the flank, shin hanging, foot slightly back
                 knee = (hip[0] + f * l1 * .6, hip[1] + l1 * .72)
                 foot = (knee[0] - f * l2 * .12, knee[1] + l2 * .95)
@@ -1280,6 +1312,10 @@ def draw_person(cv, ctx, inst):
             bk = (knee[0] + (foot[0] - knee[0]) * .4, knee[1] + (foot[1] - knee[1]) * .4)
             _taper(cv, L, bk[0], bk[1], foot[0], foot[1], lr * 1.0, lr * .85, sc)
         _shoe(cv, L, foot[0], foot[1], foot_u, f, sc, bs)
+        if front and shoulder_ride:
+            # (night characters 3, shoulders): the rider is drawn behind the carrier (so his head is in front of her
+            # body); her near leg is drawn again over his chest by the carrier (see below)
+            inst._ride_leg = (hip, knee, foot, lr, col, skc, sc, foot_u, bool(shorts), bool(R.get("boots")))
         return knee, foot
 
     pb = getattr(inst, "picnic_blanket", None)
@@ -1297,7 +1333,9 @@ def draw_person(cv, ctx, inst):
                     return (bx0 + sk_ * (1 - v) + (bx1 - bx0 - sk_ * (1 - v) * 2) * u, top_ + (bot_ - top_) * v)
                 c_ = (205, 50, 55) if (i_ + j_) % 2 == 0 else (246, 240, 232)
                 cv.poly([P_(u0, v0), P_(u1, v0), P_(u1, v1), P_(u0, v1)], c_)
-    if pose == "sitting":
+    if pose == "sitting" and shoulder_ride:
+        pass
+    elif pose == "sitting":
         _ground_shadow(cv, x + f * h * .05, y if (not seated_on or stool) else y + h * .02, h * .16, h * .025)
         if stool:
             # rule (night): at a table with no chair named, a person sits on a plain wooden stool
@@ -1370,6 +1408,20 @@ def draw_person(cv, ctx, inst):
 
     def arm_angles(s, front):
         """(upper, fore) bone angles; 0 = hanging straight down, positive = toward +x."""
+        if body_ == "sad":
+            return s * .02 + f * .04, f * .06      # arms hang limp, close to the body
+        if body_ == "crying":
+            return (f * .25, f * 2.75) if front else (f * .15, f * 2.65)   # both hands up to the face
+        if body_ == "angry" and pose == "sitting":
+            return s * .12, -s * 1.45 + f * .1     # seated: arms folded across the chest
+        if body_ == "angry":
+            return s * .75, -s * 1.35             # fists on the hips, elbows out (arms akimbo)
+        if body_ == "scared":
+            return (f * .95, f * 2.5) if front else (f * .75, f * 2.35)    # hands up in front, palms out
+        if body_ == "surprised":
+            return s * .55, s * 2.85              # hands flung up beside the head
+        if body_ == "joy":
+            return s * 2.7, s * 2.95              # both arms thrown up in a V
         if handlebar:
             return f * .75, f * 1.35              # rule: on a bike the arms reach forward to the handlebar
         if astride:
@@ -1647,6 +1699,18 @@ def draw_person(cv, ctx, inst):
         cv.ellipse(head_cx + f * rx * .05, head_cy + ry * .98, nr * 1.05, ry * .2, scale(skin, .78), alpha=.75)
     # arm in front after the neck so a raised prop arm overlaps the chest
     skin_ids(False)
+    rl = getattr(getattr(inst, "_rider", None), "_ride_leg", None)
+    if rl is not None and _night_on("shoulders"):
+        # (night characters 3, shoulders): the shoulder rider's near leg hangs over the carrier's chest
+        hip_, knee_, foot_, lr_, col_, skc_, sc_, fu_, sho_, bt_ = rl
+        hip_ = (hip_[0] + (knee_[0] - hip_[0]) * .35, hip_[1] + (knee_[1] - hip_[1]) * .35)   # (keeps his chin clear)
+        if sho_:
+            _taper(cv, L, knee_[0], knee_[1], foot_[0], foot_[1], lr_ * .8, lr_ * .62, skc_)
+            _taper(cv, L, hip_[0], hip_[1], knee_[0], knee_[1], lr_ * 1.12, lr_ * .85, col_)
+        else:
+            _taper(cv, L, knee_[0], knee_[1], foot_[0], foot_[1], lr_ * .88, lr_ * .72, col_)
+            _taper(cv, L, hip_[0], hip_[1], knee_[0], knee_[1], lr_ * 1.15, lr_ * .9, col_)
+        _shoe(cv, L, foot_[0], foot_[1], fu_, f, sc_, 1.0)
     near_hand = arm(f, True)
     skin_ids(True)
     inst.hand = near_hand
@@ -1772,6 +1836,23 @@ def draw_person(cv, ctx, inst):
         cv.capsule(head_cx - f * rx * .8, head_cy - ry * .45, ex_ + f * rx * .2, head_cy + ry * .05, max(.5, ry * .07), BLACK)
         cv.ellipse(ex_, head_cy + ry * .14, max(.8, rx * .24), max(.8, ry * .2), BLACK)
         cv.ellipse(head_cx + f * rx * .2, head_cy + ry * .7, rx * .62, ry * .26, mix(skin, hair, .5), alpha=.7)
+    elif face == "clown" and getattr(inst, "expression", None) in ("sad", "crying") and _night_on("sadclown"):
+        # (night characters 3, sadclown; critic C27): the sad clown's paint - a big downturned red mouth, a blue tear
+        # painted under the eye, brows tilted up in the middle; readable when the head is only a few pixels wide
+        cx_ = head_cx + f * rx * .2
+        my_ = head_cy + ry * .66
+        rw_ = max(.6, ry * .1)
+        cv.capsule(cx_ - rx * .42, my_ + ry * .16, cx_, my_ - ry * .02, rw_, (220, 40, 50))
+        cv.capsule(cx_, my_ - ry * .02, cx_ + rx * .42, my_ + ry * .16, rw_, (220, 40, 50))
+        tx_ = head_cx + f * rx * .56
+        cv.ellipse(tx_, head_cy + ry * .5, max(.8, rx * .1), max(1.0, ry * .17), (60, 120, 230))
+        cv.poly([(tx_ - max(.8, rx * .09), head_cy + ry * .46), (tx_ + max(.8, rx * .09), head_cy + ry * .46),
+                 (tx_, head_cy + ry * .26)], (60, 120, 230))
+        for e in (1, -1):
+            ex = cx_ + f * e * rx * .34
+            cv.capsule(ex - f * e * rx * .16, head_cy - ry * .2, ex + f * e * rx * .12, head_cy - ry * .06,
+                       max(.5, ry * .05), (40, 30, 40))
+        cv.ellipse(head_cx + f * rx * .52, head_cy + ry * .34, max(.9, rx * .22), max(.9, ry * .2), (230, 30, 35))
     elif face == "clown":
         cv.ellipse(head_cx + f * rx * .52, head_cy + ry * .38, max(.9, rx * .26), max(.9, ry * .24), (230, 30, 35))
         cv.capsule(head_cx - rx * .1 + f * rx * .1, head_cy + ry * .62, head_cx + f * rx * .5 + rx * .2, head_cy + ry * .62,

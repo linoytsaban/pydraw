@@ -820,6 +820,13 @@ def draw_otter(cv, ctx, inst):
         F.ell(.37, .26, .03, .03, base)
         F.ell(-.45, .2, .06, .04, scale(base, .8), rot=.8)  # feet up
         F.ell(-.55, .14, .05, .035, scale(base, .8), rot=.6)
+        pt_ = getattr(inst, "paw_to", None)
+        if pt_ is not None and hasattr(pt_, "x"):
+            # (night characters 3, otterhands): the near paw reaches out to the partner's, meeting between the heads
+            px_, py_ = F.P(.22, .22)
+            mx_ = (inst.x + pt_.x) / 2
+            cv.capsule(px_, py_, mx_, py_ - inst.h * .06, max(.7, inst.h * .045), scale(base, .9))
+            cv.ellipse(mx_, py_ - inst.h * .06, max(.8, inst.h * .05), max(.8, inst.h * .045), scale(base, .75))
         _ripple(cv, ctx, inst, F.P(0, 0)[0], inst.y, inst.w * .44)
         return
     fit(F, -.92, .58, .56)

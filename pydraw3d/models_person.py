@@ -64,6 +64,9 @@ ARM = {
     "hug": ((.06, .76, -.34), (1, -.6, .3)),      # night: both arms forward at chest height, round the partner
     "give": ((.1, .68, -.36), (1, -1, .4)),       # night: the near hand held out to the partner
     "join": ((.27, .52, -.06), (1, -.4, .4)),
+    "face": ((.05, .86, -.12), (1, -.9, .2)),       # night characters 3 (body): hands to the face (crying)
+    "fend": ((.13, .84, -.26), (1, -1, .3)),        # night characters 3 (body): hands up in front, palms out (scared)
+    "cheeks": ((.2, .98, -.1), (1, -.7, .3)),       # night characters 3 (body): hands flung up by the head (surprised)
     "join_high": ((.22, 1.08, -.08), (1, -.2, .4)),   # night characters 2: a high five, the inner hand up high      # night characters 2: the inner hand out to the side, holding the partner's
 }
 HANDS_SIGN = -1   # which model arm (right = +1) points to screen right for an unturned person
@@ -192,6 +195,13 @@ def m_person(col, inst=None):
     bald = "bald" in words or (old and not female and k % 2 == 0 and not e.get("hair"))
     top, sleeves, bottom, bkind, full = _outfit(e, inst, col, k)
     shoes = (40, 34, 32) if full not in ("dress",) else darker(top, .6)
+    role_hand = None
+    if _night_on("props3d"):
+        try:   # night characters 3 (props3d): the role's hand prop (knight / pirate sword, wizard staff, king sceptre)
+            from pydraw.concepts.people import _role_age as _ra3, ROLES as _R3
+            role_hand = (_R3.get(_ra3(word)[1] or attrs.get("role") or "") or {}).get("hand")
+        except Exception:
+            role_hand = None
     if _night_on("roles3d") and not attrs.get("outfit"):
         # rule (night, roles3d): a role word dresses the 3D person in the pixel renderer's role colours (a knight
         # was a blue t-shirt and jeans, a firefighter the same - critic C7 / R12)
@@ -240,6 +250,8 @@ def m_person(col, inst=None):
         if b in ("bicycle", "motorcycle", "bike", "tricycle", "unicycle") or \
                 (CONCEPTS.get(b, {}).get("open_vocab") or {}).get("family") in ("cycle",):
             name = "cycle"   # rule: on a bike the legs go down to the pedals, hands forward on the handlebar
+    if getattr(inst, "shoulder_ride", False) and _night_on("shoulders"):
+        name = "ride"   # night characters 3 (shoulders): the child straddles the carrier's shoulders
     sleep = p in ("sleep",)
     ra, la, rl, ll_, lean, dy, yaw, hpitch = POSES[name]
     act = attrs.get("action")
@@ -272,6 +284,11 @@ def m_person(col, inst=None):
         if HAND_ACTIONS[act][1]:
             la = HAND_ACTIONS[act][1]
     prop = attrs.get("prop") if _night_on("props") else None
+    if _night_on("props3d") and not holding and not prop and role_hand in ("sword", "cutlass", "ninja_sword", "staff",
+                                                                           "sceptre", "broom", "pitchfork"):
+        prop = role_hand   # night characters 3 (props3d): the role's own prop, as pixel draws it
+    if prop in ("sword", "cutlass", "ninja_sword", "staff", "sceptre", "broom", "pitchfork") and not holding:
+        ra = "hold"   # the hand forward at the chest, gripping it
     if prop and not holding:
         # night: the activity's tool in 3D too (pixel draws it as a hand item)
         ra = {"rod": "hold", "lasso": "up", "bubbles": "mouth", "pillow": "up", "letter": "hold", "ladle": "hold",
@@ -281,6 +298,9 @@ def m_person(col, inst=None):
     inter = (attrs.get("inter") or {}) if _night_on("inter") else {}
     if inter.get("kind") == "hug":
         ra, la = "hug", "hug"   # rule (night): a hug in 3D = both arms forward round the partner (they face each other)
+    elif inter.get("kind") == "whisper" and _night_on("whisper"):
+        if inter.get("lead"):
+            ra, hpitch = "mouth", hpitch - 4   # night characters 3: a hand cupped at the mouth, leaning to the ear
     elif inter.get("kind") == "give" and not (holding and holding in TWO_HANDED):
         ra = "give"
     elif inter.get("kind") == "hands" and _night_on("hands3d"):
@@ -296,6 +316,24 @@ def m_person(col, inst=None):
         ra, la = "reins", "reins"
     if name == "lie":
         ra, la = "down", "down"
+    if _night_on("body") and name in ("stand", "sit", "sit_ground") and not holding and not inter and not prop \
+            and act not in HAND_ACTIONS and not getattr(inst, "reach", None):
+        # (night characters 3, body): the emotion in the whole body, as in pixel (people.py body_)
+        from pydraw.concepts.people import JOY_WORDS
+        ex_ = e.get("expression") or getattr(inst, "expression", None)
+        ew_ = getattr(inst, "expr_word", None)
+        if ex_ in ("sad", "sleepy"):
+            hpitch, lean = hpitch - 20, lean + 5            # head hangs, shoulders slump
+        elif ex_ == "crying":
+            ra, la, hpitch, lean = "face", "face", hpitch - 14, lean + 4
+        elif ex_ == "angry":
+            ra, la, lean = "hips", "hips", lean + 3          # fists on the hips
+        elif ex_ == "scared":
+            ra, la, lean = "fend", "fend", lean - 7          # hands up in front, recoiling
+        elif ex_ == "surprised":
+            ra, la, hpitch = "cheeks", "cheeks", hpitch + 5  # hands flung up by the face
+        elif ex_ in ("happy", "laughing") and ew_ in JOY_WORDS and name == "stand":
+            ra, la, hpitch = "up", "up", hpitch + 8          # arms thrown up in joy
 
     # ---- proportions (standing adult; children get a big head and a shorter body)
     hr = .066 if not female else .063
@@ -585,6 +623,28 @@ def m_person(col, inst=None):
         elif prop == "ladle":
             low = hnd + np.array([0, -.3, -.15])
             parts.append(Part(lambda p, a=hnd, b=low: S.capsule(p, a, b, .008), (150, 105, 60), spec=.2, rough=.6))
+        elif prop in ("sword", "cutlass", "ninja_sword"):
+            # night characters 3 (props3d): a blade raised from the fist, a crossguard and a dark grip
+            tip = hnd + np.array([0, .36, -.14])
+            steel = (205, 210, 220)
+            parts.append(Part(lambda p, a=hnd + np.array([0, .04, -.015]), b=tip: S.capsule(p, a, b, .011), steel, spec=.9, rough=.15))
+            parts.append(Part(lambda p, a=hnd + np.array([-.045, .035, -.012]), b=hnd + np.array([.045, .035, -.012]):
+                              S.capsule(p, a, b, .008), (190, 150, 60), spec=.7, rough=.3))
+            parts.append(Part(lambda p, a=hnd + np.array([0, -.04, .015]), b=hnd + np.array([0, .03, -.01]): S.capsule(p, a, b, .01),
+                              (60, 40, 30), spec=.2, rough=.7))
+        elif prop in ("staff", "broom", "pitchfork", "sceptre"):
+            # night characters 3 (props3d): a long pole held upright (a wizard's staff with a glowing orb, a gold sceptre)
+            sc = prop == "sceptre"
+            top_ = hnd + np.array([0, .14 if sc else .42, 0])
+            bot_ = hnd + np.array([0, -.08, 0]) if sc else np.array([hnd[0], .01, hnd[2]])
+            parts.append(Part(lambda p, a=bot_, b=top_: S.capsule(p, a, b, .01 if sc else .013),
+                              (215, 175, 70) if sc else (120, 85, 55), spec=.6 if sc else .2, rough=.3 if sc else .7))
+            if prop in ("staff", "sceptre"):
+                parts.append(Part(lambda p, c=top_ + np.array([0, .03, 0]): S.sphere(p, c, .03 if sc else .04),
+                                  (230, 60, 70) if sc else (150, 210, 255), spec=.9, rough=.1))
+            elif prop == "broom":
+                parts.append(Part(lambda p, c=bot_ + np.array([0, .06, 0]): S.rbox(p, c, (.05, .06, .02), .015), (200, 160, 80),
+                                  spec=.1, rough=.9))
         elif prop == "knitting":
             parts.append(Part(lambda p, c=np.array([.12, .05, -.22]): S.sphere(p, c, .05), (205, 75, 95), spec=.05, rough=.95))
             hh = np.asarray(anchors.get("hands", hnd), float)
