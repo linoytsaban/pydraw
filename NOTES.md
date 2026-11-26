@@ -430,3 +430,9 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   set neutral (sunny -> joyful warm turned the snow to sand).
 - moonlit: after the cooling, an object's cel bands that ended up within 10 of each other merge (lighter bands only;
   dark bands are real shading) - the cabin roof under the aurora had camouflage blotches again.
+## night pixel round 5: console palettes, lighter dawn mist
+- pydraw/retro.py (knob retro=0): "game boy", "pico-8", "nes / 8-bit / nintendo", "c64 / commodore", "cga" in the
+  prompt re-snap the finished pixel picture into that machine's published palette (Game Boy by brightness onto its
+  4 greens; others nearest colour after a 1.7x saturation boost - without it muted greens all snapped to NES grey;
+  CGA with a 2x2 ordered dither). Sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_retro.png
+- dawn mist: 20% veil, thinner band, background only (critic: a 25% veil on objects greyed a red barn).

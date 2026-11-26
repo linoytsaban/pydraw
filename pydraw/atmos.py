@@ -674,7 +674,7 @@ def dawn_mist(A, I, cv, ctx, scene, trace, rng):
     u = H / 128.0
     fc = np.array((246, 226, 214.))
     top = np.array([y0 - 1.5 * u + math.sin(x / W * 8 + 1) * u for x in range(W)])
-    bot = y0 + (H - y0) * .22 + np.array([math.sin(x / W * 5 + 2) * 2 * u for x in range(W)])
+    bot = y0 + (H - y0) * .14 + np.array([math.sin(x / W * 5 + 2) * 2 * u for x in range(W)])
     yy = np.arange(H)[:, None].astype(float)
     band = (yy > top[None]) & (yy < bot[None])
     insts = getattr(cv, "id_inst", None) or {}
@@ -682,12 +682,7 @@ def dawn_mist(A, I, cv, ctx, scene, trace, rng):
     near = getattr(ctx, "near_bg", None)
     if near is not None:
         m &= ~near
-    A[m] = A[m] * .7 + fc * .3
-    for k, it in insts.items():
-        r = _root(it)
-        if r.pose != "flying" and _ground_y(r) < y0 + (H - y0) * .3:
-            mk = band & (I == k)
-            A[mk] = A[mk] * .75 + fc * .25
+    A[m] = A[m] * .8 + fc * .2   # (objects stay clear: a 25% veil greyed a red barn - critic)
     for _ in range(2):
         cy = y0 + rng.uniform(.05, .3) * (H - y0)
         cx, ln, th = rng.uniform(.2, .8) * W, rng.uniform(.4, .7) * W, rng.uniform(1.0, 1.8) * u
@@ -695,7 +690,7 @@ def dawn_mist(A, I, cv, ctx, scene, trace, rng):
             w = ln / 2 * math.sqrt(max(0.0, 1 - ((y - cy) / th) ** 2))
             x0, x1 = max(0, int(cx - w)), min(W, int(cx + w))
             ok = I[y, x0:x1] == 0
-            A[y, x0:x1][ok] = A[y, x0:x1][ok] * .72 + fc * .28
+            A[y, x0:x1][ok] = A[y, x0:x1][ok] * .8 + fc * .2
     trace.append("atmos: dawn mist on the far ground")
 
 
@@ -767,6 +762,8 @@ def pre(cv, ctx, scene, rng, trace):
     st = {"hits": []}
     if getattr(cv, "ss", 2) != 1 or not on("atmos"):
         return None
+    from .retro import key as _retro_key
+    cv.retro = _retro_key(scene)
     from .scenes import INDOOR
     indoor = scene["place"] in INDOOR
     if not indoor and scene["place"] not in ("space", "underwater"):

@@ -275,6 +275,9 @@ def finish(cv, outline_ids, trace, dither=6.0):
         if getattr(cv, "sky_y0", None) is not None and _EXP.get("skydither", "1") != "0" and _EXP.get("atmos", "1") != "0" and craft:
             from .atmos import sky_dither
             A = sky_dither(A, np.asarray(ids, np.int64), cv.sky_y0, trace)
+        if getattr(cv, "retro", None):
+            from .retro import snap as _retro_snap
+            A = _retro_snap(A, cv.retro, trace)   # night pixel round 3: console palettes (game boy, pico-8, nes...)
         for y in range(H):
             for x in range(W):
                 px[y][x][0], px[y][x][1], px[y][x][2] = A[y, x]
