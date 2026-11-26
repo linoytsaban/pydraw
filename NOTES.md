@@ -714,3 +714,8 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   (no cap + satchel on a bird); roleword: a role / age word with an adjective left in it ("brave knight", "little
   girl") still finds the role / age from its last word; 3D high five = the inner arm up high (join_high).
 - sheets: /home/ubuntu/pydraw/out/night/characters2/r7/b.png (before) vs r7/a.png, r7/a3.png (high five).
+- night characters 2 known mixed / open: a dog sitting by a fireplace is now a small side-view sitting dog (the old
+  front-facing sit character was bigger and cuter; sit2=0 restores it); shoulder rides (no straddling child pose);
+  wolf howl pose (C26); "a sad clown" reads weakly at small size (C27); ducks waddling stay on water (layout's
+  "sea animal on land -> water", scene); ice / blanket lookalikes break "on the ice" / "on a picnic blanket" groups.
+  Final check sheet: /home/ubuntu/pydraw/out/night/characters2/final/pairs.png (12 fresh prompts, knobs off | on).
