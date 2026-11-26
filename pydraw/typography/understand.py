@@ -219,7 +219,11 @@ def extract(text, trace=None):
         rest = work[m.end():]
         toks = re.findall(r"[A-Za-z0-9'!?&$#%]+|[,.;:]", rest)
         words = []
+        caps = bool(toks) and toks[0].isupper() and len(toks[0]) > 1
         for t in toks:
+            if caps and t.isupper() and words and _lang_on("capsrun"):
+                words.append(t)   # night wave: "DONT FORGET THE MILK" - an all-caps run is one piece of writing
+                continue
             if t in ",.;:" or (t.lower() in STOP and words) or (t.lower() in ("a", "an", "the") and words):
                 break
             words.append(t)

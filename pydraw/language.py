@@ -187,13 +187,36 @@ def _phrases(toks, trace):
             continue
         if on("verb") and out and i + 1 < n and toks[i + 1] in PREP_DET and _nounish(out[-1]) \
                 and toks[i] not in NOUN_GAP and not toks[i].isdigit() and not toks[i].endswith("ing") and not _mainly_verb(out[-1]) \
-                and (not _stable_noun(toks[i]) or _gerund(toks[i], out[-1]) in _hand_verbs()):
+                and (not _stable_noun(toks[i]) or _gerund(toks[i], out[-1]) in _hand_verbs()
+                     or (_animate_word(out[-1]) and verb_of(_gerund(toks[i], out[-1]) or "") is not None)):
             g = _gerund(toks[i], out[-1])
             if g:
                 out.append(g)
                 trace.append("language: '%s' after a noun is a verb -> %s" % (toks[i], g))
                 i += 1
                 continue
+        if toks[i] in ("passing", "carrying", "holding", "riding", "following", "chasing", "watching") and out \
+                and out[-1] in ("a", "an", "the") and on("clause"):
+            trace.append("language: 'a %s X' is an adjective here" % toks[i])   # "a passing ship" is not passed
+            i += 1
+            continue
+        if toks[i] in ("family", "families") and out and out[-1] not in NOUN_GAP and _animate_word(out[-1]) \
+                and out[-1] not in ("royal", "human", "person", "people") and on("family"):
+            w_ = out.pop()
+            if out and out[-1] in ("a", "an", "the"):
+                out.pop()
+            out += ["family", "of", w_]   # rule: "a mouse family" = a family of mice (sizes vary in layout)
+            trace.append("language: '%s family' -> family of %s" % (w_, w_))
+            i += 1
+            continue
+        if toks[i] in ("festival", "parade", "fair") and out and _nounish(out[-1]) and out[-1] not in NOUN_GAP and on("quantity"):
+            w_ = out.pop()
+            if out and out[-1] in ("a", "an", "the"):
+                out.pop()
+            out += ["8", w_]   # rule: "a lantern festival" = many lanterns
+            trace.append("language: '%s %s' -> many %s" % (w_, toks[i], w_))
+            i += 1
+            continue
         if toks[i] == "stars" and out and out[-1] in STAR_SKY and on("stars"):
             out.append("starry")
             trace.append("language: '%s stars' -> night sky (starry)" % out[-2])
@@ -242,6 +265,23 @@ def _not_verbs(scene, toks, pos, trace):
         if pose and prv and scene["entities"][prv[-1]].get("pose") == pose:
             scene["entities"][prv[-1]]["pose"] = None
             trace.append("language: '%s %s' -> %s is not %s" % (toks[i - 1], t, scene["entities"][prv[-1]]["concept"], pose))
+
+
+def _animate_word(w):
+    from .understanding import index
+    from .registry import CONCEPTS
+    h = index().get((w,))
+    if h and (h[0] == "person" or CONCEPTS.get(h[0], {}).get("animal")):
+        return True
+    if person_noun(w):
+        return True
+    try:   # "mouse" indexes the computer mouse; WordNet's main sense is the animal
+        from nltk.corpus import wordnet as wn
+        lem = wn.morphy(w, "n")
+        syn = wn.synsets(lem, "n")[:1] if lem else []
+        return bool(syn) and "animal.n.01" in {x.name() for x in syn[0].closure(lambda y: y.hypernyms())}
+    except Exception:
+        return False
 
 
 def _hand_verbs():
@@ -728,7 +768,14 @@ def _transitive(scene, toks, pos, i, k, trace):
     o = obj[0]
     if any({a, b} == {k, o} for a, _, b in scene["relations"]):
         return
-    scene["relations"].append((k, "toward", o))
+    lem = (verb_of(toks[i]) or (None, None, toks[i]))[2]
+    if lem in ("cross", "climb", "traverse", "walk", "scale", "mount", "ride"):
+        rel = "on"   # rule: "geese crossing a bridge" are on it
+    elif scene["entities"][k].get("count", 1) > 1:
+        return       # rule: several subjects facing one thing made layout clone the thing (critic: a second bridge)
+    else:
+        rel = "toward"
+    scene["relations"].append((k, rel, o))
     trace.append("language: '%s' links %s -> %s (toward)" % (toks[i], scene["entities"][k]["concept"], scene["entities"][o]["concept"]))
 
 
@@ -742,7 +789,8 @@ def _verbs(scene, toks, pos, trace):
     used = set()
     for i, t in enumerate(toks):
         if t not in VERBS and i > 0 and i + 1 < len(toks) and toks[i + 1] in PREP_DET and _nounish(toks[i - 1]) \
-                and (not _stable_noun(t) or _gerund(t, toks[i - 1]) in VERBS):
+                and (not _stable_noun(t) or _gerund(t, toks[i - 1]) in VERBS
+                     or (_animate_word(toks[i - 1]) and verb_of(_gerund(t, toks[i - 1]) or "") is not None)):
             g = _gerund(t, toks[i - 1])   # "birds fly over", "horses race across": the hand verb table by its -ing form
             prv = [kk for kk in anim if pos[kk] == i - 1]
             if g in VERBS and prv:
@@ -756,6 +804,12 @@ def _verbs(scene, toks, pos, trace):
                 used.add(t)
                 continue
             if g and prv:   # a verb the table lacks ("a dragon guards a pile"): still links subject -> object
+                vo = verb_of(g)
+                e = ents[prv[0]]
+                if vo and vo[0] and e.get("pose") in (None, "standing"):
+                    pz = "flying" if vo[0] == "walking" and CONCEPTS.get(e["concept"], {}).get("flying") else vo[0]
+                    if not (pz == "flying" and e["concept"] == "person"):
+                        e["pose"] = pz   # "seagulls circle over" -> flying
                 _transitive(scene, toks, pos, i, prv[0], trace)
                 used.add(g)
                 continue

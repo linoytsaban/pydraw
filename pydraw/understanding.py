@@ -553,7 +553,10 @@ def match_noun(toks, i, fallback=True):
         from .open_vocab import resolve
         # night wave (language): a noun whose main sense is a person (gardener, violinist) is a person
         from .language import person_noun
-        if toks[i] not in SETTINGS and (toks[i],) not in idx and not (i > 0 and (toks[i - 1],) in idx and toks[i - 1] not in COLORS):
+        if toks[i] not in SETTINGS and (toks[i],) not in idx and not (i > 0 and (toks[i - 1],) in idx and toks[i - 1] not in COLORS
+                                                                     and (idx[(toks[i - 1],)][0] == "person"
+                                                                          or CONCEPTS.get(idx[(toks[i - 1],)][0], {}).get("animal")
+                                                                          or idx[(toks[i - 1],)][0] in ("robot", "snowman", "alien"))):
             ph = person_noun(toks[i])
             if ph:
                 return ph, 1

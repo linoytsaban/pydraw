@@ -412,3 +412,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   are colours only right before a noun that is not a compound with them ("a rose dress" yes; "a rose in a vase",
   "a plum tree", "wine glass" no), stored as "<word>hue" COLORS keys (knob colors).
 - accents: accented letters are folded to plain letters before tokenising (pinata, cafe, creme brulee; knob accents).
+- critic review of 2c83c5f: "four geese crossing a bridge" grew a SECOND bridge - my transitive link (toward) from a
+  counted subject made layout clone the object. Now: cross / climb / walk / ride -> "on"; several subjects never get a
+  toward link. "seagulls circle over a boat" = flying gulls (a hand-made noun after an animate noun is a verb when WordNet
+  agrees and number agrees). "a passing ship" is an adjective (was: the keeper HELD the ship).
+- "a mouse family" = a family of mice (was 3 humans); "a lantern festival / parade" = many lanterns; role noun after a
+  non-animate noun is a person again ("lighthouse keeper"); only robot / animal / person heads keep the role as modifier.
+- typography: an all-caps run is one piece of writing ("DONT FORGET THE MILK"; knob capsrun).

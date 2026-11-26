@@ -79,3 +79,11 @@ def test_round3_colours_accents():
     assert ents("a rose in a vase")[0]["concept"] == "flower"      # a rose is still a rose
     assert [e["concept"] for e in ents("a photo of a white wine glass and a brown giraffe")] == ["wine glass", "giraffe"]
     assert parse("a cat in a café", [])["place"] == "cafe"
+
+
+def test_round3_critic_fixes():
+    s = parse("four geese crossing a bridge", [])
+    assert [e["concept"] for e in s["entities"]] == ["goose", "bridge"] and (0, "on", 1) in s["relations"]
+    assert parse("seagulls circle over a fishing boat", [])["entities"][0]["pose"] == "flying"
+    assert ents("a mouse family in a tree stump")[0]["concept"] == "field mouse"
+    assert ents("a lantern festival at night")[0]["count"] == 8
