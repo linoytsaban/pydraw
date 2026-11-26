@@ -514,12 +514,13 @@ def draw_equine(cv, ctx, inst, zebra=False):
         # rule (wave 13 figures, qgraze): grazing = the neck swings down from the chest, muzzle in the grass in front
         # of the forelegs; the head and mane come along (drawn in a bent frame)
         F.blob([("e", -.28, .57, .18 * k, .18 * k), ("e", 0, .545, .34, .17 * k), ("e", .25, .57, .16 * k, .18 * k)], base, pat)
-        F.bend(.2, .6, 1.65, 1.06)
+        F.bend(.2, .6, 1.5, 1.3)
         F._graze = True
+        # critic5: the grazing neck read as a short slab - a longer arched neck that tapers toward the head
+        F.limb([(.2, .6), (.3, .73), (.37, .84), (.43, .92)], [.15 * k, .12 * k, .095, .075], base, pat)
     F.blob([("e", -.28, .57, .18 * k, .18 * k), ("e", 0, .545, .34, .17 * k), ("e", .25, .57, .16 * k, .18 * k),
-            ("c", .25, .6, .32, .74, .14 * k), ("c", .32, .74, .38, .85, .11 * k), ("c", .38, .85, .43, .92, .08)]
-           if not getattr(F, "_graze", False) else [("c", .2, .6, .32, .74, .14 * k), ("c", .32, .74, .38, .85, .11 * k), ("c", .38, .85, .43, .92, .08)],
-           base, pat)   # neck arched, thick at the base
+            ("c", .25, .6, .32, .74, .14 * k), ("c", .32, .74, .38, .85, .11 * k), ("c", .38, .85, .43, .92, .08)],
+           base, pat) if not getattr(F, "_graze", False) else None   # neck arched, thick at the base
     # mane along the crest
     if zebra:
         # rule: zebra mane is short and upright, striped dark/light
@@ -536,7 +537,7 @@ def draw_equine(cv, ctx, inst, zebra=False):
         F.cap(.45, .97, .48, .925, .02, mane)       # forelock
     # head: wedge from poll to muzzle
     if getattr(F, "_graze", False):
-        F.bend(.44, .9, -.75, add=True)   # the head hangs from the poll nearly vertical, muzzle down (not curled back)
+        F.bend(.44, .9, -.65, 1 / 1.3, add=True)   # the head hangs from the poll nearly vertical, muzzle down (not curled back)
     F.ell(.455, .9, .075, .065, base, pattern=pat)
     F.taper([(.45, .91), (.53, .84), (.6, .77)], .062, .046, base, pat)
     F.ell(.605, .77, .048, .043, muzzle)      # rule: a long head ending in a dark soft muzzle

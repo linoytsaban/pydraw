@@ -1638,3 +1638,15 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   clustered the face with a red / orange shirt into the same bands -> red faces on red shirts (seed 7 portraits, all four).
   Now skin and shirt separate and the outline draws the jaw / collar line. r5_p3.png. Weak: at night a dark-skinned face
   in a moonlit studio goes nearly navy (the moonlit grade, not the id).
+## wave 13 figures, round 4: playing, leaning, grazing neck, fisherman cap (after critic5's review of 44e6d08)
+- pguitar (characters + people._draw_guitar): "a man playing guitar", "a cowboy playing the banjo", "a girl with a red
+  guitar": the person holds it across the body (figure-eight body with sound hole + bridge on the hip, neck rising
+  forward to the fretting hand, near hand strumming; banjo = round pale drum head), drawn with its own pixel id so it
+  outlines against the shirt. Before: the guitar stood on the floor beside him (too tall to be "held"). r6_gt.png.
+- plean (characters apply + stage + people.py): "an old farmer leaning on a fence", "a woman leaning against a tree",
+  "a boy leaning against a lamp post": the person stands at / in front of it facing away, shoulders tipped back, feet
+  forward with ankles crossed, the back hand on its top when that is within reach; a tree you lean on is at least ~2.3
+  people tall (size compression had made it a shrub). Before: stood upright beside it. r6_lean.png.
+- qgraze neck (critic5: "the grazing neck drops as a short slab"): the horse / zebra grazing neck is a longer tapered
+  arc (Frame.limb, stretch 1.3, head scale compensated). r6_g3.png.
+- prole: fishermen wear a red knit watch cap (navy over a red top); critic5's "no fisherman cue / bald egg". r6_fm.png.

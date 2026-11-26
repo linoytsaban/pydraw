@@ -198,7 +198,7 @@ if _night_on("prole"):
     # wave 13 figures (prole; critic4 C7): a fisherman is a man in waders and a knit cap holding a fishing rod (he was
     # drawn as a random passer-by, often with long hair, and no rod)
     ROLES["fisherman"] = dict(top=(70, 96, 78), bottom=(62, 70, 64), sleeves=True, boots=True, shoes=(52, 60, 54),
-                              hand="rod", main="top")
+                              hand="rod", main="top", hat="beanie")
     WORD_ROLE.update({"fisherman": "fisherman", "fisherwoman": "fisherman", "angler": "fisherman", "fisher": "fisherman"})
     WORD_AGE.update({"fisherman": ("adult", "m"), "fisherwoman": ("adult", "f")})
 ROLE_SYNONYMS = sorted((set(WORD_ROLE) | set(WORD_AGE)) - {"baby"})
@@ -354,6 +354,16 @@ def _draw_hat(cv, L, kind, hx, hy, rx, ry, f, col, rng):
         c = max(.6, rx * .14)
         cv.capsule(hx, top - ry * .3, hx, top + ry * .05, c, (215, 35, 40))
         cv.capsule(hx - rx * .17, top - ry * .12, hx + rx * .17, top - ry * .12, c, (215, 35, 40))
+    elif kind == "beanie":
+        # rule (wave 13 figures, prole): a fisherman's knit watch cap - a snug dome over the crown down to the brows,
+        # a folded ribbed cuff, a few knit ribs
+        hc = (190, 60, 50) if not col or col[0] < col[2] + 60 else (45, 60, 110)   # red cap, navy over a red top
+        cv.poly(_arc(hx, hy - ry * .05, rx * 1.1, ry * 1.08, math.pi, 2 * math.pi, 12) + [(hx + rx * 1.1, hy - ry * .1)],
+                lambda px, py: L.shade(hc, (px - hx) / (rx * 1.4), -.5, .85))
+        cv.capsule(hx - rx * 1.08, hy - ry * .22, hx + rx * 1.08, hy - ry * .22, max(.7, ry * .2), L.shade(scale(hc, .85), 0, -.2, .9))
+        if ry > 7:
+            for k in range(-3, 4):
+                cv.capsule(hx + k * rx * .28, hy - ry * .35, hx + k * rx * .3, hy - ry * .12, max(.45, ry * .025), scale(hc, .7))
     elif kind == "headband":
         cv.capsule(hx - rx * .95, top + ry * .45, hx + rx * .95, top + ry * .45, max(.6, ry * .15), WHITE)
     elif kind == "clown":
@@ -363,6 +373,35 @@ def _draw_hat(cv, L, kind, hx, hy, rx, ry, f, col, rng):
         cv.poly([(hx - rx * .45, top + ry * .15), (hx + rx * .45, top + ry * .15), (hx + f * rx * .1, top - ry * 1.1)],
                 L.shade((60, 170, 90), 0, -.3, .9))
         cv.ellipse(hx + f * rx * .1, top - ry * 1.1, max(.6, rx * .2), max(.6, rx * .2), (240, 220, 60))
+
+
+def _draw_guitar(cv, L, G, h, f):
+    """(wave 13 figures, pguitar) a guitar held across the body: figure-eight body with a dark sound hole and a
+    bridge, a long neck with frets up to the headstock."""
+    bx, by = G["body"]
+    nx, ny = G["neck"]
+    c = G["col"]
+    ang = math.atan2(ny - by, nx - bx)
+    ca, sa = math.cos(ang), math.sin(ang)
+
+    def at(u, v):      # u along the neck axis, v across it
+        return bx + u * ca - v * sa, by + u * sa + v * ca
+    nk = (95, 62, 38)
+    cv.capsule(*at(h * .1, 0), nx, ny, max(.6, h * .013), L.shade(nk, 0, -.3, .9))
+    hx_, hy_ = at(math.hypot(nx - bx, ny - by) + h * .025, 0)
+    cv.capsule(nx, ny, hx_, hy_, max(.7, h * .017), scale(nk, .7))           # headstock
+    rot = ang
+    if G.get("kind") == "banjo":
+        # a banjo: a round drum head with a dark rim
+        cx_, cy_ = at(-h * .02, 0)
+        cv.ellipse(cx_, cy_, h * .085, h * .085, (70, 50, 36))
+        lit_ellipse(cv, L, cx_, cy_, h * .072, h * .072, (236, 228, 205))
+        cv.capsule(*at(-h * .06, -h * .02), *at(-h * .06, h * .02), max(.5, h * .008), (60, 38, 26))
+        return
+    lit_ellipse(cv, L, *at(-h * .05, 0), h * .095, h * .08, c, rot=rot)      # lower bout
+    lit_ellipse(cv, L, *at(h * .055, 0), h * .07, h * .06, c, rot=rot)       # upper bout
+    cv.ellipse(*at(h * .04, 0), max(.7, h * .024), max(.7, h * .024), (35, 24, 20))   # sound hole
+    cv.capsule(*at(-h * .09, -h * .03), *at(-h * .09, h * .03), max(.5, h * .008), (60, 38, 26))   # bridge
 
 
 def _draw_hand_item(cv, L, kind, hx, hy, h, f, y, col):
@@ -1172,10 +1211,15 @@ def draw_person(cv, ctx, inst):
     # (wave 13 figures, pgest) contrapposto: an idle standing figure puts its weight on the far leg - the pelvis
     # shifts over it and tilts (weight hip up), the shoulders tilt the other way, the free near leg relaxes forward
     # with the knee bent and the heel up. One S-shaped line of action instead of a mannequin on two posts.
+    lean_ = getattr(inst, "lean", None) if _night_on("plean") and pose in (None, "standing") and not astride else None
+    if lean_:
+        # (wave 13 figures, plean): leaning back against a fence / tree - the shoulders tip back toward it, the feet
+        # step forward away from it (one ankle crossed over the other), the back hand rests on its top
+        lean -= f * h * .06
     cp = 0.0
     if _night_on("pgest") and pose in (None, "standing") and not body_ and not astride and not handlebar and not kneel \
             and not shoulder_ride and not getattr(inst, "reach", None) and not (getattr(inst, "attrs", None) or {}).get("inter") \
-            and not (dress in ("gown", "robe")) and not big:
+            and not (dress in ("gown", "robe")) and not big and not lean_:
         cp = 1.0
         torso_x -= f * h * .02
         lean += f * h * .014                      # the shoulders come back over the feet: an S, not a slant
@@ -1325,6 +1369,10 @@ def draw_person(cv, ctx, inst):
                 # rule (night): the dancing near leg points forward and up on its toe
                 foot = (x + f * h * .15, y - h * .11)
                 knee = _knee(hip, foot, l1, l2, f)
+            elif lean_:
+                # leaning: both feet forward of the hips, the near ankle crossed over the far one
+                foot = (x + f * h * .05, y - h * .035) if front else (x + f * h * .09, y - h * .035)
+                knee = _knee(hip, foot, l1, l2, f)
             elif cp:
                 # contrapposto: the weight leg plants under the head, the free leg steps out and forward, heel lifted
                 foot = (x + f * h * .075, y - h * .05) if front else (x - f * h * .02, y - h * .035)
@@ -1450,6 +1498,17 @@ def draw_person(cv, ctx, inst):
     ua, fa = h * .16, h * .14                    # upper arm / forearm lengths
 
     act_ = (getattr(inst, "attrs", None) or {}).get("action") if _night_on("pact") and not astride and not handlebar else None
+    gtr_ = None
+    if hand_item in ("guitar", "banjo") and _night_on("pguitar") and not holding:
+        # rule (wave 13 figures, pguitar): the guitar lies across the body - its body at the hip on the near side,
+        # the neck rising diagonally forward-up toward the fretting hand
+        seated_ = pose == "sitting"
+        gb_ = (torso_x + f * h * .02, (hip_y - h * .03) if not seated_ else (hip_y - h * .06))
+        gn_ = (gb_[0] + f * h * .36, gb_[1] - h * .2)
+        gtr_ = dict(kind=hand_item, body=gb_, neck=gn_, strum=(gb_[0] - f * h * .005, gb_[1] - h * .02),
+                    fret=(gb_[0] + (gn_[0] - gb_[0]) * .82, gb_[1] + (gn_[1] - gb_[1]) * .82),
+                    col=_named(A.get("prop_color")) or ((205, 135, 60) if hand_item == "guitar" else (225, 210, 180)))
+        hand_item = None
     # (wave 13 figures, pidle): idle standing people don't all hold the same mannequin arms - a hand on the hip or hands
     # in the pockets for some (picked from the instance number, so it never shifts the other random choices); groups
     # of identical figures stop reading as a lineup of clones
@@ -1570,6 +1629,11 @@ def draw_person(cv, ctx, inst):
             # rule (night): reaching for a point (handing something over, an arm round a friend): two-bone IK,
             # elbow dropping below the line
             a1, a2 = _reach(sho, rch, ua, fa + ar * .75)
+        if lean_ and not front and lean_.get("pt"):
+            a1, a2 = _reach(sho, lean_["pt"], ua, fa + ar * .75)   # the back hand rests on the rail / trunk
+        if gtr_ is not None:
+            # (pguitar) the near hand strums over the sound hole, the far hand frets near the end of the neck
+            a1, a2 = _reach(sho, gtr_["strum"] if front else gtr_["fret"], ua, fa + ar * .75)
         elb = _seg(sho, ua, a1)
         wri = _seg(elb, fa, a2)
         wide = 1.3 if dress == "robe" else 1.0
@@ -1822,7 +1886,17 @@ def draw_person(cv, ctx, inst):
             _taper(cv, L, knee_[0], knee_[1], foot_[0], foot_[1], lr_ * .88, lr_ * .72, col_)
             _taper(cv, L, hip_[0], hip_[1], knee_[0], knee_[1], lr_ * 1.15, lr_ * .9, col_)
         _shoe(cv, L, foot_[0], foot_[1], fu_, f, sc_, 1.0)
+    if gtr_ is not None:
+        id0_ = cv.cur_id
+        if id0_ is not None:
+            cv.cur_id = id0_ - .25      # its own id: outlined against the shirt, own cel bands
+        _draw_guitar(cv, L, gtr_, h, f)
+        cv.cur_id = id0_
     near_hand = arm(f, True)
+    if gtr_ is not None:
+        # the fretting hand wraps over the neck (it was drawn before the torso and the guitar)
+        fx_, fy_ = gtr_["fret"]
+        lit_ellipse(cv, L, fx_, fy_, ar * .95, ar * 1.05, far(skin) if role_name != "knight" else far(metal))
     skin_ids(True)
     inst.hand = near_hand
     dog_ = getattr(inst, "leash_to", None)
