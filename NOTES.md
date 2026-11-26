@@ -1947,3 +1947,33 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
   cycling run (toward the others) / jump / wave - instead of a row of identical standing kids. r7_play.png.
 - polar bears get no dark paw pads on the rig (they read as boots).
 - crash check r4: guitar / banjo / lean / grazing prompts x 8 roles, 80 renders at 96 px, 0 errors.
+## wave 13 world, round 7: armour metal, waterfall, form-light hookup
+- armour (matpx, knob armour=0): a person whose outfit is armour (or a knight / paladin) and robots get the metal
+  mark on their grey parts; metal is now drawn per horizontal run, so each plate / limb gets its own near-white streak
+  with a dark reflection beside it (it was one line across the whole figure). Subtle at 192 (critic5: knight read as
+  a boxy robot with no highlight). Sheet z17.png / z18.png.
+- falls (world.waterfall, knob falls=0): the waterfall feature = a cliff with the old trapezoid silhouette but two big
+  facets (sun side lit), long ledges with a moss line and a dark undercut, fissures, moss on the rim; the cascade is
+  broken vertical streaks in three water tones sliding past each other with a white foam lip; a foaming pool with
+  rings and a pale mist rising from it. Was a grey slab with a white stripe. Sheet z19.png.
+- matpx reads the form lane's light where it has a value (formlight.light returns NaN outside / None before its
+  pass); the band rank fills the rest.
+- garden beds: bigger bushes, denser blooms, near blooms as a plus of petals with a pale eye.
+## wave 13 world, round 8: canyon river + rounded buttresses (critic5 r2 notes)
+- each canyon buttress column is shaded round (brighter mid-column, falling off to both edges) instead of a flat slab.
+- a river / stream / creek in a canyon runs along the floor to the vanishing point between the walls, narrow far and
+  wide near, sandy banks, ripple dashes; the generic winding river (which crossed the sand ignoring the walls) is
+  skipped for it. Sheet: out/wave13_world/z20.png (4 canyon prompts, off | on).
+## wave 13 world, round 9: critic5's r3-r6 review acted on (dressing variety, shop layouts, shopkeeper, hams)
+- dress: a seeded menu per room kind (living: pictures / big painting / shelf / plant / clock / round mirror; bedroom;
+  kitchen: shelf of jars / hanging pans / clock / plant; office; bathroom: mirror + shelf / plant), one to three items,
+  counts, sides and shelf goods vary by seed - the same 2 frames + shelf + plant were in every room.
+- shops: the window is on the sun side or in the middle with shelves on both sides (seeded); the counter side varies;
+  a shopkeeper (keeper=0) stands behind the counter when the prompt names no person: apron over a shirt, head with
+  hair and eye pixels, lit on the sun side; butcher's hams hang from hooks as cured teardrops with a bone end and a
+  fat rind (they read as red apples).
+## wave 13 world, round 10: shore trees
+- shore (world.shore_trees, knob shore=0): a pond / lake / lagoon on the water background (not sea / ocean / beach)
+  gets round trees and bushes along its far shore, so still water has something to mirror (critic5: "a boy by a pond
+  reflecting the trees" had no trees); coastal villages no longer keep the parser's cottage lineup in front.
+  Sheet: out/wave13_world/r15a.png (shore=0 | on).

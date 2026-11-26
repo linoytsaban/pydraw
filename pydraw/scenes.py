@@ -751,6 +751,10 @@ def water(cv, ctx, scene, rng, trace, insts=()):
     _wr = cv.ss == 1 and _world.on("settings2") and not scene.get("_frozen")
     if _wr and scene.get("harbour"):
         _world.harbour_town(cv, ctx, scene, rng, trace)   # wave 13 (world): a town on the far shore
+    elif _wr and _world.on("shore") and _world.re.search(r"\b(pond|ponds|lake|lakes|lagoon|tarn|loch|mere|reservoir)\b",
+                                                         (scene.get("text") or "").lower()) and not _world.re.search(
+            r"\b(sea|ocean|beach|coast|island|waves)\b", (scene.get("text") or "").lower()):
+        _world.shore_trees(cv, ctx, scene, rng, trace)   # wave 13 (world): something on the far shore to mirror
     top, hor = sky_colors(scene)
     wf, wn = water_colors(scene)
     cv.rows(y0 + 1, H, lambda x, y: L.ground(mix(wf, wn, ((y - y0) / (H - y0)) ** .8)))
@@ -2779,6 +2783,11 @@ HORIZON.update({"restaurant": .55, "cafe": .55, "library": .56, "classroom": .55
 INDOOR |= {"restaurant", "cafe", "library", "classroom", "supermarket", "garage", "cave", "throne room"}
 
 
+def _wf_on():
+    from .world import on
+    return on("falls")
+
+
 def features(cv, ctx, scene, rng, trace):
     """Scenery features named in the prompt, drawn after the setting and before objects."""
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
@@ -2790,7 +2799,10 @@ def features(cv, ctx, scene, rng, trace):
     if "cracks" in fs or "dunes" in fs:
         from .physics2 import ground_fx   # wave 12: simulated ground (drying cracks, Werner dunes)
         ground_fx(cv, ctx, scene, trace)
-    if "waterfall" in fs and scene["place"] not in INDOOR | {"space"}:
+    if "waterfall" in fs and scene["place"] not in INDOOR | {"space"} and cv.ss == 1 and _wf_on():
+        from .world import waterfall   # wave 13 (world): mossy cliff, streaked cascade, foam, pool, mist
+        waterfall(cv, ctx, scene, rng, trace)
+    elif "waterfall" in fs and scene["place"] not in INDOOR | {"space"}:
         # rule: a waterfall = a dark cliff with a white-blue cascade falling into a foaming pool
         wx = W * (.7 if ctx.sun[0] < W / 2 else .3)
         top, bot = y0 - H * .3, y0 + (H - y0) * .25
@@ -2848,7 +2860,8 @@ def features(cv, ctx, scene, rng, trace):
         for i in range(3):
             cx, cy = (i + rng.uniform(.25, .75)) / 3 * W, rng.uniform(.18, .6) * y0
             cumulus(cv, ctx, cx, cy, rng.uniform(.24, .34) * W, rng, pal)
-    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle"):
+    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle") \
+            and not scene.get("_canyon_river"):
         # rule: a river winds from the horizon to the bottom edge, widening with nearness
         top, hor = sky_colors(scene)
         pts_l, pts_r = [], []
@@ -2873,7 +2886,8 @@ def features(cv, ctx, scene, rng, trace):
                 cx = W * (.5 + .22 * math.sin(t * 3.2 + 1))
                 cv.capsule(cx - W * .06 * t, yy, cx + W * .06 * t, yy + u * .5, .3 * u, (240, 248, 255), alpha=.8)
             fs = [f for f in fs if f != "river"]
-    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle"):
+    if "river" in fs and scene["place"] in ("field", "forest", "mountains", "savanna", "snow", "desert", "farm", "park", "jungle") \
+            and not scene.get("_canyon_river"):
         wf, wn = water_colors(scene)
         cv.poly(pts_l + pts_r[::-1], lambda x, y: L.ground(mix(mix(wf, (70, 130, 180), .3), wn, (y - y0) / (H - y0))))
         for _ in range(22):
