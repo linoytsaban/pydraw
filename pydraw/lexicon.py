@@ -47,7 +47,7 @@ LEXICON = {
     "bamboo": ("potted plant", "green"), "fan": ("clock", None), "diamond": ("star", "white"), "gem": ("star", "blue"),
     "jewel": ("star", "red"), "crystal": ("star", "white"), "suit": ("tie", "black"), "tuxedo": ("tie", "black"),
     "cards": ("book", "white"), "card": ("book", "white"), "brain": ("heart", "pink"), "cash": ("book", "green"),
-    "money": ("book", "green"), "poster": ("book", None), "painting": None, "photo": None, "picture": None, "sun": None, "police car": ("police cruiser", None), "red panda": ("fox", "red"), "polar bear": ("bear", "white"),
+    "money": ("book", "green"), "poster": ("book", None), "painting": None, "photo": None, "picture": None, "sun": None, "police car": ("police cruiser", None), "red panda": ("fox", "red"), "polar bear": ("bear", "white"), "yeti": ("gorilla", "white"), "bigfoot": ("gorilla", "brown"), "sasquatch": ("gorilla", "brown"),
     # vehicles
     "van": ("truck", "white"), "jeep": ("car", "green"), "suv": ("car", None), "limousine": ("car", "black"), "limo": ("car", "black"),
     "convertible": ("car", "red"), "sports car": ("car", "red"), "race car": ("car", "red"), "racecar": ("car", "red"),

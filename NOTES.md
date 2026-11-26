@@ -355,6 +355,112 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   thing's wall-hung flag is cleared and a defaulted room becomes a field.
 - character2d: a held mug sits at the chest unless the action is drink (at the mouth it hid the bear's face);
   capes flare wider behind the body and show a collar + clasp in front.
+## night wave, lane "language", round 1: long / odd prompts lose less meaning (pydraw/language.py)
+- meter: bench/lang_meaning.py scores hand-written meaning units (ent / count / neg / mod / shape / mat / part / set /
+  rel) against parse + mood. Sets: bench/lang/dev.txt (tune) and bench/lang/heldout.txt (60 odd / long prompts written
+  before any change, reported once per round, never tuned on).
+  Round 1: dev 77.0% -> 93.4%, held-out 65.5% -> 76.7% (mod 19 -> 39/63, rel 21 -> 26/43, count 11 -> 14/17).
+- quantity: "a dozen" 12, "half a dozen" 6, "a trio / quartet / score of", eleven..twenty, "two or three" 3,
+  countless / dozens of / hundreds of 12, numerous 8. Bug fixed: the article of a SETTING noun leaked its count to the
+  next noun ("a street with lanterns" drew 1 lantern).
+- clause: "that is / who are / which has been" flattened, "X whose Y is Z" = "X with a Y Z", "waiting / looking for X"
+  = X is not drawn, "building / making a X" after a noun = next to X (was a house), "on chicken / spider legs" = graft
+  legs (imagine), phrase fixes (moth-eaten, sun is setting, getting dark, city / town square, mountain pass,
+  shooting stars = meteors, parking lot), "under the / full of stars" = night sky, not star objects.
+- condition: ~150 adjectives of wear / state / form -> entity attrs["cond"] classes (torn rusty weathered broken mossy
+  moldy shiny glowing withered dirty burnt frosty wet twisted stout thin scruffy bare); WordNet relatives only for
+  words the parser dropped. Drawn on ANY object: pydraw/condition_px.py (pixel: mask pass right after the object is
+  drawn, with a snapshot of what was behind so holes / bends show the background) and pydraw3d/condition3d.py
+  (wrapped textures, spec / emit, SDF warps). Trees: gnarled = crooked trunk + broken crown; "without leaves" /
+  dead / bare = branch skeleton (both renderers). A word that became the material ("rusty", "mossy") gets no 2nd pass.
+- nouns: WordNet place nouns (hallway, attic, nook, ballroom, courtyard, plaza) -> setting room / street instead of an
+  open-vocab blob; main-sense person nouns (gardener, violinist, blacksmith, kids) and gnome/elf/troll -> person;
+  singular hill / market / battlefield... settings; yeti -> white gorilla; young animals size .6 and "their mother" =
+  a grown animal of the same kind. Verbs: unknown -ing / -s verbs get a pose from WordNet's verb tree (travel ->
+  walking, flying for birds; rest -> lying; wait -> sitting). typography: "a fox reading a book" / "a reading nook"
+  are no longer writing (unquoted lower-case text after read-verbs needs a carrier before it).
+- knobs: PYDRAW_LANG=0 (all), PYDRAW_LANG_OFF=quantity,clause,condition,verb,negation,young,place,person,stars,
+  absent,building,article,setting,condpx,cond3d,tree,reading (setting is read at import).
+- gates: parse regress 612/613 (the known book-stack change); GenEval/diverse counts+places: only "on a (green) hill"
+  -> place field (2 prompts). Sheets: /home/ubuntu/pydraw/out/night/language/r1_heldout/sheet_px.png,
+  r1_critic/sheet_px.png (critic's L1-L31 prompts), conditions px/3d in r1_cond/.
+## night wave, lane "language", round 2
+- verbs in noun clothing: a word between a noun and a preposition / article that WordNet knows as a verb is read as the
+  verb ("three crows perch on a wire" drew 3 perch FISH; "a dragon guards a pile" made 2 people) - only for words that
+  are not hand-made concepts, unless their -ing form is in actions.VERBS ("birds fly over", "horses race across").
+  A verb with a thing right after it links subject -> object (toward): "a raccoon raiding a trash can".
+- "before a / the" = in front of; "kneel" -> kneeling pose; adjectives stack over any non-preposition word
+  ("a gnarled olive tree"); a condition on a part dresses its owner ("a ship with tattered sails", not for glowing /
+  shiny: glowing windows are not a glowing house).
+- bug fixed (old): "gold coins inside a dark cave" -> "gold coins inside" was read as describing the place (inside is
+  a SETTINGS word); the noun-before-place rule skips inside / outside / indoors / outdoors (knob inside).
+- critic's 589bc09 review: "a lamp that looks like a mushroom" split into lamp + toadstool - my clause flattening ate
+  "that looks"; fixed (never before like / as).
+- "made of X" in pixel (critic: most common hybrid, was a faint tint): condition_px "skin_*" marks for stuff the pixel
+  renderer only tinted: cookie chips, gingerbread icing lines, cheese holes, cake / frosting top + drips + sprinkles,
+  candy-cane stripes, watermelon rind + seeds, bread crust; recolours keep the object's own shading (knob skinpx).
+- meter: dev 93.4%, dev2 96.4%, dev3 (long multi-clause, written this round) 83.1 -> 90.4%; held-out 76.7 -> 78.3%.
+- sheets: /home/ubuntu/pydraw/out/night/language/r2_dev3/page_px_*.png, r2_madeof/sheet_px.png
+- also round 2: "a fox that never sleeps" takes the sleeping pose back (negated verbs); a role noun right after a
+  noun is its modifier ("the robot gardener" stays a robot); "snowy valley / village / hill" keeps the snow place
+  (the snowy adjective is the look; "snowy mountains" stays mountains; knob snowy). Regressions vs round 0 on the
+  held-out set were checked as BUGS (not tuning): watchinging, robot gardener, lamp-that-looks-like split.
+## night wave, lane "language", round 3
+- colours: 28 of 35 common colour names were dropped ("a burgundy car" = plain car). Added mauve ochre indigo burgundy
+  khaki aqua azure cerulean chartreuse fuchsia vermilion sienna umber taupe periwinkle + sky blue / baby blue / forest
+  green / hot pink / mint green...; words that are also things (rose peach plum olive lavender emerald mint coral...)
+  are colours only right before a noun that is not a compound with them ("a rose dress" yes; "a rose in a vase",
+  "a plum tree", "wine glass" no), stored as "<word>hue" COLORS keys (knob colors).
+- accents: accented letters are folded to plain letters before tokenising (pinata, cafe, creme brulee; knob accents).
+- critic review of 2c83c5f: "four geese crossing a bridge" grew a SECOND bridge - my transitive link (toward) from a
+  counted subject made layout clone the object. Now: cross / climb / walk / ride -> "on"; several subjects never get a
+  toward link. "seagulls circle over a boat" = flying gulls (a hand-made noun after an animate noun is a verb when WordNet
+  agrees and number agrees). "a passing ship" is an adjective (was: the keeper HELD the ship).
+- "a mouse family" = a family of mice (was 3 humans); "a lantern festival / parade" = many lanterns; role noun after a
+  non-animate noun is a person again ("lighthouse keeper"); only robot / animal / person heads keep the role as modifier.
+- typography: an all-caps run is one piece of writing ("DONT FORGET THE MILK"; knob capsrun).
+- job nouns: "a lighthouse keeper" = a person + the lighthouse (put at the sentence end so the person's verbs stay hers).
+## night wave, lane "language", round 4
+- "old" was a stop word: an old / elderly / ancient person is drawn old (people.py reads attrs age: grey hair, stoop,
+  cane), an old tree is gnarled, an old made thing weathered, animals unchanged (knob old). "a pier / dock" (registry
+  synonym of marina) stands in water when no place is named (it drew a pier on a city road; knob pier).
+- open-vocab "blob" nouns that WordNet calls a line or mesh (rope, cord, string, clothesline, thread, nets) are not
+  drawn instead of a fridge-sized box (critic L26; knob strands). Other blob nouns (abacus, chandelier) stay.
+- sheet: /home/ubuntu/pydraw/out/night/language/r4/sheet_px.png
+## night wave, lane "language", round 5 (fresh dev4: 86.3 -> 90.4%)
+- "in the fork of a tree", "at the top of a hill", "on the edge of a cliff": the word before "of" is a spot on the
+  thing, not a second object (the fork was a dinner fork; knob partof). Not for branch / window / roof (real things).
+- "a wolf howling with its pack / herd / family" = 4 of them (knob quantity); a table verb + a thing ("a snail racing a
+  tortoise") links subject -> object (single subject only; knob transitive); "walking a dog" is not "on" the dog.
+- trade-off logged: dropping blob strands (round 4) loses "a cat on a coil of rope" / "mending nets" on the held-out
+  meter (-1.3 pts); a coil / net model would be the real fix (physics rods could drop a rope coil).
+- critic 378089e review: "a plum / lemon / pear tree" (open vocab built a FRUIT) = a tree carrying that fruit colour
+  (draw_tree apple dots in the fruit's colour; knob fruittree); "swans gliding under a bridge" stood in the sky
+  (gliding = flying in actions) -> water birds that glide / float / drift swim, on water (knob waterbird).
+## night wave, lane "language", round 6 (critic's still-open items)
+- "a sweater with holes / rips / tears" (not a person's tears) = torn (was two grey blob boxes); "carved out of a tree
+  trunk / a log", "made of driftwood" = wood; "never stops dancing" keeps dancing; "a dog with no ears" draws no ears.
+- christmas: "at christmas" = winter (snow place), "christmas eve" = winter night, "christmas village / market" = snowy.
+  "lights in the windows", "lit / glowing windows" = dusk (pixel lights windows at dusk) unless the prompt names a time.
+- a village / hamlet with no building named gets 3 cottages (critic: empty snow plane; knob village). Changes
+  "a quiet village street at sunset" on the diverse set (cottages on the street) - intended.
+- imagine bug (old): a named creature's token is a stand-in during parsing, so any second op on it was lost:
+  "a mermaid made of seaweed" (no skin), "a griffin with butterfly wings" (no wings). Creature ops now run first and
+  record entity["stand_in"]; _find matches it. Fresh dev5 (hybrids): 95.6%.
+- "made of X" where X has no pixel material (seaweed, coal...): tint from X's WordNet gloss colour ("rich blue
+  corundum"), or green for plants / algae (knob derivedtint).
+- full suite on the merged tree (master e306063 + language r5): 59 passed (18 min).
+- sheet: /home/ubuntu/pydraw/out/night/language/r6/sheet_px.png
+## night wave, lane "language", round 7 (critic round 7 + pixel2 reports)
+- typography: "a sign above a door that says X" put X on the door (nearest carrier); a real carrier (sign, banner,
+  poster...) a few words further back now wins over a generic surface (knob carrier). "a girl reading in her bedroom"
+  printed "IN HER BEDROOM": a preposition after a read-verb is never writing.
+- "a pumpkin carriage", "a mushroom house", "a teapot lamp": second thing in the first one's shape (imagine morph;
+  knob shapecompound). "icy / frozen hill / slope" = snowy hill (snow place). A wave / sandcastle / lifeguard tower
+  with no place = beach (surfboard alone is left alone: GenEval has surfboard prompts).
+- "with holes / rips (in the elbows)" no longer leaves hole blobs; the condition pass makes the thing torn.
+- person nouns: a first-sense person whose 2nd / 3rd sense is an artifact ("hanger") is the artifact, unless a
+  human -ing verb follows ("campers telling stories").
 
 ## night 2026-11-25/26: critic round 1 (agent critic)
 - What: 5 rounds x 25 fresh real-person prompts (out/night/critic/prompts_r1..r5.txt, held out) rendered on master d9e8909

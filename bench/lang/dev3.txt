@@ -1,0 +1,21 @@
+# Dev set 3 (round 2): long multi-clause prompts, relations and modifiers.
+A heron stands on one leg in the shallows while a frog watches it from a lily pad. || ent heron ; ent frog ; rel frog heron ; set water
+An old woman feeds the ducks from a park bench as the leaves fall around her. || ent woman ; ent duck ; ent bench ; rel woman bench ; set park ; set autumn
+A boy and his dog sit on the porch steps, sharing a sandwich in the afternoon sun. || ent boy ; ent dog ; ent sandwich ; rel boy dog ; set afternoon
+Two foxes curl up together under a fallen log while snow falls softly. || count fox 2 ; ent log ; rel fox log ; set snow
+A raccoon is raiding a trash can behind a diner late at night. || ent raccoon ; ent can ; rel raccoon can ; set night
+The rusty bicycle leans against a lamppost covered in ivy. || ent bicycle ; mod bicycle rust ; ent lamppost ; rel bicycle lamppost
+A tiny mouse holds a dandelion like an umbrella during a light rain. || ent mouse ; ent dandelion ; rel mouse dandelion ; set rain
+An exhausted hiker rests on a boulder at the top of a mountain, looking at the valley below. || ent hiker ; ent boulder ; rel hiker boulder ; set mountain
+In the corner of the attic, a dusty rocking horse waits beside a stack of old trunks. || set attic ; ent horse ; mod horse dust ; ent trunk ; rel horse trunk
+A hummingbird hovers in front of a bright red flower. || ent hummingbird ; ent flower ; mod flower red ; rel hummingbird flower
+Three crows perch on a sagging power line above an empty road. || count crow 3 ; ent line ; set road
+A sleepy bear cub is curled up inside a hollow tree trunk. || ent bear ; mod bear sleep ; ent trunk ; rel bear trunk
+A knight kneels before a queen in a candlelit throne room. || ent knight ; ent queen ; rel knight queen ; set throne
+On the windowsill, a fat orange cat watches the snow falling outside. || ent cat ; mod cat stout ; mod cat orange ; set snow
+A little robot waters a single flower growing out of a crack in the pavement. || ent robot ; ent flower ; rel robot flower ; set street
+A pirate ship with tattered black sails is anchored in a foggy cove. || ent ship ; mod ship torn ; set fog
+An elephant sprays water over a group of laughing children at the zoo. || ent elephant ; ent child ; count child 3-5 ; rel elephant child
+A grey cat sleeps in a sunbeam on a faded blue armchair. || ent cat ; mod cat gray ; ent armchair ; mod armchair weathered ; rel cat armchair
+A dragon guards a pile of gold coins inside a dark cave. || ent dragon ; ent coin ; rel dragon coin ; set cave
+A snowman with a carrot nose and a crooked top hat waves at passing cars. || ent snowman ; ent hat ; ent car ; rel snowman car

@@ -1,0 +1,21 @@
+# Dev set 4 (round 5): mixed odd prompts written after round 4.
+a snail racing a tortoise along a garden wall || ent snail ; ent tortoise ; rel snail tortoise ; ent wall
+an octopus juggling teacups in a submarine || ent octopus ; ent teacup ; count teacup 2-9 ; ent submarine
+a raccoon wearing a tiny backpack, hiking up a mossy hill || ent raccoon ; ent backpack ; set hill ; mod raccoon walk
+a giant pumpkin with a door and windows, like a little house || ent pumpkin ; mod pumpkin giant ; part pumpkin door
+an elephant balancing on a beach ball at the circus || ent elephant ; ent ball ; rel elephant ball ; set circus
+a lonely lighthouse with a broken lamp on a stormy night || ent lighthouse ; mod lighthouse broken ; set storm ; set night
+a mailbox stuffed with letters next to a white picket fence || ent mailbox ; ent letter ; ent fence ; mod fence white ; rel mailbox fence
+a polar bear and a penguin sharing an ice cream on an iceberg || ent bear ; ent penguin ; ent ice ; rel bear penguin
+two otters holding hands while floating on a river || count otter 2 ; set river ; mod otter fly
+a shy deer peeking out from behind a birch tree || ent deer ; ent tree ; rel deer tree
+an armadillo rolled into a ball under a cactus || ent armadillo ; ent cactus ; rel armadillo cactus
+a teapot pouring tea into a cup by itself || ent teapot ; ent cup ; rel teapot cup
+a hot air balloon shaped like a whale over a desert || ent balloon ; shape balloon whale ; set desert
+an abandoned shopping cart in an empty parking lot at dawn || ent cart ; mod cart weathered ; set street ; set dawn
+a crystal ball glowing on a table in a dark room || ent ball ; mod ball glow ; ent table ; set room
+a family of hedgehogs crossing a road at night || ent hedgehog ; count hedgehog 3-5 ; set road ; set night
+a koala asleep in the fork of a eucalyptus tree || ent koala ; mod koala sleep ; ent tree ; rel koala tree
+a dragonfly resting on the tip of a reed || ent dragonfly ; ent reed ; rel dragonfly reed
+a wolf pup howling with its pack under a full moon || ent wolf ; count wolf 3-6 ; ent moon ; set night
+a chameleon that has turned the colour of the leaf it sits on || ent chameleon ; ent leaf ; rel chameleon leaf

@@ -146,6 +146,14 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         outline_ids.add(oid[0])
         if it.info.get("animal") or it.concept in ("person", "fruit", "apple", "pear", "orange", "banana"):
             ctx.organic_ids.add(oid[0])   # read by pixelcraft.form_shadow (organic forms only)
+        _cond = (getattr(it, "attrs", None) or {}).get("cond")
+        if _cond:
+            from . import language as _lang
+            _cond = _cond if _lang.on("condpx") else None
+        _snap = None
+        if _cond:   # night wave (language): conditions need what was behind the object (torn holes, bent shapes)
+            from .condition_px import snapshot as _cond_snap
+            _snap = _cond_snap(cv)
         sink = 0
         if it.info.get("animal") and it.concept not in ("person", "bird", "butterfly", "fish", "snake", "duck", "owl", "penguin") \
                 and it.pose in ("lying", "sleeping", "sitting", "resting") and getattr(it, "worn_by", None) is None:
@@ -187,6 +195,9 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             # (colours implied by the noun, like "school bus" -> yellow, are left to the concept's own drawing)
             enforce(cv, oid[0], it.color, trace, it.concept)
             ctx.colored_ids.add(oid[0])
+        if _snap is not None:   # rule: rare adjectives (tattered, rusty, gleaming, gnarled...) drawn on the object's pixels
+            from .condition_px import apply as _cond_apply
+            _cond_apply(cv, oid[0], _cond, _snap, it, trace, seed=getattr(it, "k", 0))
 
     def draw_riders(host):
         for r in riders:

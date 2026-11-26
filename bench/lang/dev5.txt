@@ -1,0 +1,19 @@
+# Dev set 5 (round 6): hybrids and unknown nouns.
+a toaster with butterfly wings || ent toaster ; part toaster wing
+a mermaid made of seaweed || ent mermaid ; mat mermaid seaweed
+an umbrella shaped like a jellyfish || ent umbrella ; shape umbrella jellyfish
+a lion with a mane of fire || ent lion ; mat lion fire
+a giraffe with a lamp for a head || ent giraffe ; part giraffe head ; shape giraffe lamp
+a castle on the back of a giant turtle || ent castle ; ent turtle ; rel castle turtle
+a bicycle made of bamboo || ent bicycle ; mat bicycle bamboo
+a whale with a city on its back || ent whale ; ent city ; rel city whale
+a centaur reading under a tree || ent centaur ; ent tree
+a kraken attacking a sailboat || ent kraken ; ent sailboat ; rel kraken sailboat
+a samurai cat with a tiny sword || ent cat ; ent sword
+a phoenix rising from the ashes || ent phoenix
+a fox with nine tails in a bamboo forest || ent fox ; part fox tail ; set forest
+a tortoise with a garden on its shell || ent tortoise ; ent garden
+a ladder leaning against the moon || ent ladder ; ent moon ; rel ladder moon
+a pocket watch melting over a branch || ent watch ; mod watch melt ; ent branch
+an owl wearing spectacles reading a newspaper || ent owl ; ent spectacles ; ent newspaper ; rel owl newspaper
+a hamster driving a tiny tank || ent hamster ; ent tank ; rel hamster tank

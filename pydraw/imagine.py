@@ -634,8 +634,8 @@ def _find(scene, head, used):
         if k in used:
             continue
         w = (e.get("word") or "").split()
-        if w and (w[-len(hl):] == hl or w[-1] == hl[-1] or e["concept"] == head or
-                  w[-1].rstrip("s") == hl[-1].rstrip("s")):
+        if (w and (w[-len(hl):] == hl or w[-1] == hl[-1] or e["concept"] == head or
+                   w[-1].rstrip("s") == hl[-1].rstrip("s"))) or e.get("stand_in") == head:
             used.add(k)
             return k
     return None
@@ -645,7 +645,8 @@ def _post(scene, plan, trace):
     from . import derived as D
     used_by = {}
     ents = scene["entities"]
-    for p in sorted(plan, key=lambda d: d["pos"]):
+    # night wave (language): creature ops first, so "a mermaid made of seaweed" finds the mermaid (its token was a stand-in)
+    for p in sorted(plan, key=lambda d: (0 if d["op"] == "creature" else 1, d["pos"])):
         used = used_by.setdefault(p["op"], set())
         k = _find(scene, p["head"], set(used))
         if k is None and p["op"] == "skin" and p.get("adjunct"):
@@ -677,6 +678,7 @@ def _post(scene, plan, trace):
         elif op == "creature":
             name = D.creature(p["recipe"], trace)
             if name:
+                e["stand_in"] = e.get("word")   # night wave: later ops on this creature still find it by its stand-in token
                 e["concept"] = name
                 e["word"] = p["word"]
                 if p["recipe"] in CREATURE_FLYING and e.get("pose") is None and p["recipe"] not in ("dragon",) and False:
