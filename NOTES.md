@@ -525,3 +525,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   soft two-tone rows, and only where tiles are under ~3.5 px (was 8 px: 40% of the floor).
 - burning after critic2 ("flames are a hard-edged band"): broad separate tongues over a low fire line; smoke at night
   is lit warm by the fire (dark smoke vanished on the night sky). Sheet g_burn.png.
+## night pixel2 round 7: mirrored shores
+- shoremirror (atmos.shore_mirror): calm open water (no rain) mirrors the far shore under the horizon - hills,
+  treeline, mountains, a low sun - darker, tinted by the water, broken every 4th row, 1 px ripple wobble, fading with
+  depth. Plain prompts: only "a boat on a lake" changes (a soft green shore band in the water). Sheet s_lk.png.

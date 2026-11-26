@@ -162,6 +162,40 @@ def cast_shadows(A, I, cv, ctx, scene, trace, water):
     return n
 
 
+def shore_mirror(A, I, cv, ctx, scene, trace, wr):
+    """rule (night pixel2, shoremirror): calm water mirrors the far shore - the hills, treeline and mountains standing
+    on the horizon appear upside down in the water under it, darker and tinted by the water, broken by ripple rows
+    and fading with depth (the water was a plain blue sheet under a green shore)"""
+    H, W = I.shape
+    ya, yb = int(wr[0]), int(wr[1])
+    y0 = int(ctx.y0)
+    sky = getattr(cv, "sky_mask", None)
+    src = A.copy()
+    n = 0
+    depth = min(yb - ya, int((H - y0) * .45))
+    for dd in range(depth):
+        yd = ya + dd
+        ys = y0 - 1 - dd
+        if ys < 0 or yd >= H:
+            break
+        if dd % 4 == 3:
+            continue
+        sh = int(round(math.sin(yd * 1.7) * .9))
+        xs = np.arange(W)
+        xd = np.clip(xs + sh, 0, W - 1)
+        ok = (I[ys, xs] == 0) & (I[yd, xd] == 0)
+        if sky is not None:
+            ok &= ~sky[ys, xs]
+        if not ok.any():
+            continue
+        a = .55 * (1 - dd / max(1.0, depth))
+        tgt = src[yd, xd[ok]]
+        A[yd, xd[ok]] = tgt * (1 - a) + (src[ys, xs[ok]] * .62 + tgt * .38) * a
+        n += 1
+    if n:
+        trace.append("atmos: calm water mirrors the far shore (%d rows)" % n)
+
+
 def reflections(A, I, cv, ctx, scene, trace, wr):
     ya, yb = wr
     H, W = I.shape
@@ -1358,6 +1392,8 @@ def pre(cv, ctx, scene, rng, trace):
     if wr and not indoor and on("stormsea") and rough_sea(scene):
         storm_sea(A, I, cv, ctx, scene, trace, wr, rng)
         wr = None   # a rough sea mirrors nothing and has no glitter path
+    if wr and on("shoremirror") and scene["place"] in ("water", "lake", "pond") and scene.get("weather") in (None, "fog"):
+        shore_mirror(A, I, cv, ctx, scene, trace, wr)
     if wr and on("reflect"):
         water = reflections(A, I, cv, ctx, scene, trace, wr)
     if wr and on("glitter"):
