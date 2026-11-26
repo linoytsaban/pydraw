@@ -72,6 +72,7 @@ def grade(cv, scene, skip=()):
     elif mood == "cool":
         warm, cool = (1.0, 1.0, 1.0), (.82, .95, 1.18)
     sat = 1.15 if mood == "vivid" else 1.0
+    keepw = t != "night" and EXP.get("formlight", "1") != "0" and EXP.get("fl_white", "1") != "0"
     for y, row in enumerate(cv.px):
         idr = cv.ids[y]
         for x, p in enumerate(row):
@@ -80,6 +81,11 @@ def grade(cv, scene, skip=()):
             l = (.3 * p[0] + .59 * p[1] + .11 * p[2]) / 255
             s = l * l * (3 - 2 * l)
             m = [warm[i] * s + cool[i] * (1 - s) for i in range(3)]
+            if keepw and l > .78 and max(p) - min(p) < 40:
+                # wave 13 (form): near-white snow / ice / white fur keeps most of its white under a warm grade
+                # (sunset snow turned peach sand, critic4 P3 / penguins)
+                kw = min(1.0, (l - .78) / .14) * .7
+                m = [m[i] + (1 - m[i]) * kw for i in range(3)]
             for i in range(3):
                 v = p[i] * m[i]
                 v = 255 * ((v / 255) * .85 + .15 * ((v / 255) ** 2 * (3 - 2 * v / 255)))

@@ -237,12 +237,31 @@ def apply(cv, oid, conds, snap, inst, trace, seed=0):
         elif c == "glowing":
             L_ = _lum(A)[m]
             col = np.minimum(255, A[m][L_ >= np.percentile(L_, 75)].mean(0) * 1.15 + 60)   # its light colours, not the mean
-            A[m] = np.minimum(255, A[m] * 1.1 + 30)
             from scipy.ndimage import distance_transform_edt
-            d = distance_transform_edt(~m)
-            R = max(3, sz * .16)
+            from . import formlight as _fl
+            if _fl.on("fl_glow") and getattr(inst, "concept", None) in _fl.LIGHTS:
+                # wave 13 (form, glow shape): a lamp glows at its bulb - the halo hugs the bright head, the pole keeps
+                # its colour (the whole post glowed inside a tall pale capsule)
+                LA = _lum(A)
+                src = m & (LA >= np.percentile(LA[m], 85))
+                A[src] = np.minimum(255, A[src] * 1.1 + 30)
+                d = distance_transform_edt(~src)
+                R = max(3, sz * .1)
+            else:
+                A[m] = np.minimum(255, A[m] * 1.1 + 30)
+                d = distance_transform_edt(~m)
+                R = max(3, sz * .16)
+                if _fl.on("fl_glow"):
+                    # rule (form): the halo is round round the glowing thing's centre, not an offset copy of its
+                    # outline (that read as a sticker's white border)
+                    yy_, xx_ = np.mgrid[0:H, 0:W]
+                    ys_, xs_ = np.nonzero(m)
+                    rad = np.hypot(yy_ - ys_.mean(), xx_ - xs_.mean())
+                    r0 = np.percentile(np.hypot(ys_ - ys_.mean(), xs_ - xs_.mean()), 80)
+                    d = np.maximum(0, rad - r0)
+                    R = max(3, sz * .2)
             # rule: a pixel-art glow = two flat stepped rings, not a smooth gradient the palette would dither away
-            for r_, t_ in ((R, .35), (R * .5, .6)):
+            for r_, t_ in (((R, .18), (R * .66, .3), (R * .33, .45)) if _fl.on("fl_glow") else ((R, .35), (R * .5, .6))):
                 ring = ~m & (d < r_) & (np.floor(I) != oid)
                 A[ring] = A[ring] * (1 - t_) + col * t_
         elif c == "withered":

@@ -1623,3 +1623,14 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   r2/qa.png + r2/qb.png (QUALITY 48 m0 | form; qb rendered before the contact-after-bands fix).
 - point-light shadows: next to a campfire / lantern (night, outdoors) a grounded thing's footprint shadow points away
   from that light; the near side of the dog / girl / tent is fire-lit, the far side moon-cool (r2/p2 vs r1/p0).
+## wave 13, form lane, round 3: glow shapes (critic4 lamp-post halo 4/4 seeds, jellyfish sticker halo)
+- fl_glow: a glowing lamp / lantern / street lamp glows at its bulb, not along its body: atmos.glowing centres the
+  light on the bright head (top 15% luminance pixels), sizes the halo by the head (3 soft steps) and keeps the post's
+  own colours; condition_px 'glowing' does the same for light objects. Was: a huge pale disc over the post and the
+  street plus a tall pale capsule round the whole pole; a 'glowing lantern' turned whitish-grey.
+- other glowing things (jellyfish, crystals, mushrooms): the halo is round about the thing's centre in 3 soft steps
+  (.18 / .30 / .45) instead of two strong rings offset from the outline (read as a sticker border).
+- sheets: r3/lamp.png (lamp post seed 1 master | form, seed 2 master | form), r3/glow.png (fl_glow off | on).
+- fl_white (compose.grade): near-white low-chroma pixels (snow, ice, white fur) keep most of their white under the warm
+  sunset grade - sunset snow is pink-white (as atmos.golden_snow paints it) instead of peach sand (critic4 P3, penguins).
+  Sheet r3/snow.png (off | on).

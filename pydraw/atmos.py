@@ -1400,17 +1400,39 @@ def glowing(A, I, cv, ctx, scene, trace, indoor):
         bb = _bbox(m)
         if bb is None:
             continue
-        c = A[m].mean(0)
-        c = c - c.min() * .5
-        c = np.clip(c * (250.0 / max(1.0, c.max())), 0, 255)   # bright, saturated version of its colour
-        A[m] = A[m] * .5 + c * .5
-        core = m & (A.sum(-1) > np.percentile(A[m].sum(-1), 70))
-        A[core] = A[core] * .5 + np.array([255, 255, 245.]) * .5
-        cy, cx = (bb[0] + bb[1]) / 2, (bb[2] + bb[3]) / 2
-        h = bb[1] - bb[0] + 1
-        R = min(H * .3, max(10 * u, 1.3 * h))   # a tight halo (2x height read as a spotlight disc)
-        d = np.hypot((xx - cx) / R, (yy - cy) / R)
-        g = np.where(d < .6, .42, np.where(d < 1.0, .2, 0.0)) * gain
+        from . import formlight as _fl
+        lamp = _fl.on("fl_glow") and str(getattr(it, "concept", "")) in (FIRES | _fl.LIGHTS)
+        if lamp:
+            # wave 13 (form, glow shape): a lamp post / lantern glows at its bulb, not along its whole pole - the
+            # light centre is the bright head, the halo is sized by the head, and the post keeps its own colours
+            # (a glowing street lamp was a huge pale disc over the post and the street, 4/4 seeds)
+            lum = A[..., 0] * .3 + A[..., 1] * .59 + A[..., 2] * .11
+            bright = m & (lum >= np.percentile(lum[m], 85))
+            ys_, xs_ = np.nonzero(bright)
+            c = A[bright].mean(0)
+            c = c - c.min() * .5
+            c = np.clip(c * (250.0 / max(1.0, c.max())), 0, 255)
+            A[bright] = A[bright] * .5 + np.array([255, 250, 225.]) * .5
+            cy, cx = ys_.mean(), xs_.mean()
+            ext = max(ys_.max() - ys_.min(), xs_.max() - xs_.min(), 2)
+            R = min(H * .2, max(7 * u, 3.0 * ext))
+            d = np.hypot((xx - cx) / R, (yy - cy) / R)
+            g = np.where(d < .35, .3, np.where(d < .65, .15, np.where(d < 1.0, .06, 0.0))) * gain
+        else:
+            c = A[m].mean(0)
+            c = c - c.min() * .5
+            c = np.clip(c * (250.0 / max(1.0, c.max())), 0, 255)   # bright, saturated version of its colour
+            A[m] = A[m] * .5 + c * .5
+            core = m & (A.sum(-1) > np.percentile(A[m].sum(-1), 70))
+            A[core] = A[core] * .5 + np.array([255, 255, 245.]) * .5
+            cy, cx = (bb[0] + bb[1]) / 2, (bb[2] + bb[3]) / 2
+            h = bb[1] - bb[0] + 1
+            R = min(H * .3, max(10 * u, 1.3 * h))   # a tight halo (2x height read as a spotlight disc)
+            d = np.hypot((xx - cx) / R, (yy - cy) / R)
+            if _fl.on("fl_glow"):   # three soft steps instead of two strong ones (the jellyfish "sticker" halo)
+                g = np.where(d < .45, .3, np.where(d < .75, .15, np.where(d < 1.0, .06, 0.0))) * gain
+            else:
+                g = np.where(d < .6, .42, np.where(d < 1.0, .2, 0.0)) * gain
         g[m] = 0
         A[:] = A * (1 - g[..., None]) + c * g[..., None]
         n += 1
