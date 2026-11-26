@@ -450,3 +450,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   may extend below the layout frame). Only when that zooms in (window < .97 frame).
 - before: "four green apples and a banana on a table" was a thin row of tiny fruit along the bottom of a blank wall.
   Sheet: out/night/render3d/tzoom_ab_sheet.png (6 tabletop prompts; 2-3 object scenes mostly unchanged).
+## night wave (render3d) round 5a: containers with contents (pydraw3d/contents.py, knob contents=0)
+- "a vase of flowers", "a basket of oranges", "a bowl of cherries", "a bucket of apples", "a plate of cookies": the
+  parser keeps the container and drops "of Y", so 3D drew it EMPTY (critic). 3D now re-reads "<container> (full) of
+  <thing>" from the prompt (container word only, no parse change) and fills the container in its own model frame:
+  liquids -> a coloured surface below the rim; flowers -> a fanned bouquet of the flower model in the neck; other
+  things with a model -> a heap (ring + one on top, lifted to peek over the rim), one instanced field (compiles).
+  Own rng, so the scene's other random choices (wall colours) do not move.
+- sheet: out/night/render3d/contents_ab_sheet.png (8 prompts). Not done: the cup model already shows coffee; "a
+  glass of milk" has no glass concept (relief of a blue box - language / concepts).

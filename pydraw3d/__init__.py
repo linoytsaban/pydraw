@@ -44,6 +44,12 @@ def _ck(scene):
     return _cmp.get(scene, _accel, ACCEL)
 
 
+def _extend(parts, extra):
+    """append to a model's part list keeping its attributes (anchors, aspect...)"""
+    parts.extend(extra)
+    return parts
+
+
 _HYBRID = [True]   # night wave: knob hybrid=0 = a scene with any untraceable object runs fully in numpy (as before)
 
 
@@ -657,6 +663,17 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 fn = None
         if parts is None:
             parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
+        if KX.get("contents", "1") == "1" and it.concept in __import__("pydraw3d.contents", fromlist=["x"]).CONTAINERS:
+            # night wave: "a vase of flowers", "a basket of oranges", "a cup of coffee" - fill the container
+            from .contents import contents_parts
+            try:
+                extra = contents_parts(it.concept, e.get("word") or it.concept, text, parts, aspect,
+                                       random.Random(seed * 31 + 7 + it.k), trace)   # (own rng: the scene's draws stay put)
+            except Exception as ex_:
+                extra = []
+                trace.append("3d: contents of %s skipped (%s)" % (it.concept, type(ex_).__name__))
+            if extra:
+                parts = parts + extra if not hasattr(parts, "__dict__") else _extend(parts, extra)
         if (e.get("imagine") or e.get("material")) and not (e.get("attrs") or {}).get("text"):   # (writing carriers handle their material)
             # rule: imagination (materials / skins on any model): see pydraw3d/imagine.py
             from .imagine import apply_entity
