@@ -162,6 +162,41 @@ def cast_shadows(A, I, cv, ctx, scene, trace, water):
     return n
 
 
+def tall_grass(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, tallgrass): "in tall grass" = long blades rising from the ground in front of everything,
+    taller toward the viewer, leaning with the breeze in three greens (dark root, mid, light tip), so an animal
+    standing in it has its legs hidden (it stood on a lawn)"""
+    H, W = I.shape
+    y0 = ctx.y0
+    u = H / 128.0
+    autumn = scene.get("season") == "autumn"
+    pal = [np.array(c, float) for c in ((70, 96, 40), (120, 140, 56), (186, 176, 92))] if autumn else \
+          [np.array(c, float) for c in ((38, 84, 40), (66, 126, 52), (128, 170, 76))]
+    night = scene["time"] == "night"
+    if night:
+        pal = [c * .45 + np.array([10, 14, 30.]) for c in pal]
+    lean = rng.choice([-1, 1]) * rng.uniform(.15, .35)
+    insts = getattr(cv, "id_inst", None) or {}
+    gy = {k: _ground_y(_root(it)) for k, it in insts.items()}
+    n = 0
+    roots = sorted((rng.uniform(y0 + (H - y0) * .2, H + 2 * u), rng.uniform(-2, W + 2)) for _ in range(int(W * 2.2)))
+    for ry, rx in roots:
+        t = (ry - y0) / max(1.0, H - y0)
+        h = (3 + 20 * t * t) * u * rng.uniform(.6, 1.15)
+        lx = lean + rng.uniform(-.12, .12)
+        steps = int(h) + 1
+        for j in range(steps):
+            f = j / max(1, steps - 1)
+            x, y = int(rx + lx * j + .015 * j * j * np.sign(lx)), int(ry - j)
+            if 0 <= x < W and 0 <= y < H:
+                k = I[y, x]
+                if k and ry < gy.get(k, H) - 5 * u:
+                    continue   # a blade rooted behind a thing is hidden by it; only grass in front covers it
+                A[y, x] = pal[0] if f < .35 else pal[1] if f < .8 else pal[2]
+        n += 1
+    trace.append("atmos: %d tall grass blades in front" % n)
+
+
 def shore_mirror(A, I, cv, ctx, scene, trace, wr):
     """rule (night pixel2, shoremirror): calm water mirrors the far shore - the hills, treeline and mountains standing
     on the horizon appear upside down in the water under it, darker and tinted by the water, broken by ripple rows
@@ -1419,6 +1454,10 @@ def pre(cv, ctx, scene, rng, trace):
     from .scenes import _thaw
     if not indoor and on("thaw") and scene["place"] == "snow" and _thaw(scene):
         thaw_patches(A, I, cv, ctx, scene, trace)
+    if not indoor and on("tallgrass") and scene.get("season") != "winter" and not snowy(scene) and (
+            re.search(r"\b(tall|long|high|wild|overgrown)\s+(grass|grasses)\b", (scene.get("text") or "").lower())
+            or toks(scene) & {"prairie", "savanna", "savannah", "grassland", "grasslands", "pampas"}):
+        tall_grass(A, I, cv, ctx, scene, trace, rng)
     if not indoor and on("cast") and scene["place"] not in ("space", "underwater", "sky"):
         cast_shadows(A, I, cv, ctx, scene, trace, water)
     if not indoor and on("snowcap") and snowy(scene):

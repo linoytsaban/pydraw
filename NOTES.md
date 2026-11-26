@@ -529,3 +529,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - shoremirror (atmos.shore_mirror): calm open water (no rain) mirrors the far shore under the horizon - hills,
   treeline, mountains, a low sun - darker, tinted by the water, broken every 4th row, 1 px ripple wobble, fading with
   depth. Plain prompts: only "a boat on a lake" changes (a soft green shore band in the water). Sheet s_lk.png.
+- tallgrass (atmos.tall_grass): "tall / long / high / wild / overgrown grass", prairie, savanna, grassland = long
+  blades in three greens (gold in a savanna's autumn palette / dark at night) rising in front of everything, taller
+  toward the viewer, one breeze lean; a blade rooted well behind a thing is hidden by it. Sheet g_tg.png.
