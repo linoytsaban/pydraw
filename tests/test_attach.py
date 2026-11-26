@@ -213,6 +213,14 @@ def test_round5_perch_on_subject_indoor_lamp_peek():
     assert sc["place"] not in ("room", "kitchen") and _by(insts, lambda i: i.concept == "cat").limb
     sc, insts, tr = _lay("an otter floating on its back holding a starfish")
     assert sc["place"] == "water" and _by(insts, lambda i: i.concept == "otter").pose != "flying"
+    sc, insts, tr = _lay("a bunny reading a book under a mushroom in the rain")
+    mush, bun = _by(insts, lambda i: i.concept == "mushroom"), _by(insts, lambda i: i.concept == "rabbit")
+    assert mush.h > bun.h and mush.d > bun.d
+    sc, insts, tr = _lay("an elephant balancing on a ball at the circus")
+    ele, ball = _by(insts, lambda i: i.concept == "elephant"), _by(insts, lambda i: i.concept == "ball")
+    assert ele.bound is ball and ball.h > ele.h * .3
+    sc, insts, tr = _lay("a whale swimming through the clouds above a village")
+    assert _by(insts, lambda i: i.concept == "whale").pose == "flying"
     for p in ("a pirate flying over a dragon in autumn", "a dragon jumping over a cake in the clouds",
               "a family of rabbits flying over a cloud in a kitchen"):   # crash sweep (critic)
         _lay(p)

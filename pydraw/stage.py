@@ -100,12 +100,13 @@ def post(insts, scene, W, H, y0, trace):
     if not enabled():
         return
     _sky_bodies(insts, W, H, y0, trace)
-    if scene.get("place") == "sky":
+    _air = re.search(r"\b(?:through|among|above|across|in|over)\s+the\s+(?:clouds|sky|air)\b", (scene.get("text") or "").lower())
+    if scene.get("place") == "sky" or (_air and _EXP.get("airborne", "1") != "0"):
         for it in insts:
             # rule: in a sky scene ("a whale swimming through the clouds") an unsupported subject is airborne, not on a lawn
             if it.pose != "flying" and getattr(it, "bound", None) is None and hasattr(it, "x") and it.ent == 0:
                 it.pose = "flying"
-                it.y = H * .5 + it.h * .5
+                it.y = H * .5 + it.h * .5 if scene.get("place") == "sky" else min(H * .5 + it.h * .5, y0 - H * .03)
                 it.x = W * .5
                 trace.append("stage: %s floats in the sky scene" % it.concept)
     _fields(insts, scene, W, H, y0, trace)

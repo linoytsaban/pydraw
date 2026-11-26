@@ -1463,3 +1463,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   in the scene's time / weather (rain streaks + drops, snow, night stars, sunset), slightly emissive. Sheet
   out/night/render3d/window_ab_sheet.png. Still: layout puts "a rainy window" small and high on the wall; "a window
   with snow outside" stands outdoors (scene).
+## night round 8 (scene lane): shelters, circus balls, airborne "through the clouds"
+- attach.py: "a bunny under a mushroom", "a frog sheltering under a leaf" -> the little shelter becomes a roof: ~1.5x
+  the creature's height, standing right behind it (drawn first), cap over its head (critic2 S52). "an elephant
+  balancing on a ball" -> stands on a big circus ball (.55 of its height; the "rider can't dwarf its support" rule and
+  the size compression skip it; pixel snaps the feet to the ball's drawn top) - "a dog balancing a ball on its nose"
+  is untouched (critic2 S58).
+- stage.py (knob airborne=0): "through / among / above the clouds", "in the sky" -> the subject flies even when the
+  scene is not a sky place ("a whale swimming through the clouds above a village", critic2 S56).
