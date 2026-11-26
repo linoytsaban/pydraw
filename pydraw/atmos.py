@@ -46,6 +46,8 @@ def stormy(scene):
 
 def storm_named(scene):
     """the prompt names a storm itself (not a mood word voting for one)"""
+    if scene.get("_after_rain"):
+        return False
     return on("storm") and bool(toks(scene) & {"thunderstorm", "thunderstorms", "thunder", "storm", "stormy", "tempest", "lightning"}
                 | (toks(scene) & {"gale", "gales", "hurricane", "typhoon", "squall"} if on("galesky") else set()))
 
@@ -984,6 +986,40 @@ def night_room(A, I, cv, ctx, scene, trace):
         trace.append("atmos: %d screens glow blue" % n)
 
 
+def after_rain(A, I, cv, ctx, scene, trace, rng):
+    """the ground after rain: darker and wet, with 3-5 flat puddles holding the sky's colour (a lighter rim on the far
+    edge, a dark lip on the near one) and a few last drips"""
+    H, W = I.shape
+    y0 = ctx.y0
+    u = H / 128.0
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    g = (I == 0)
+    g[:int(y0) + 1] = False
+    wr = getattr(ctx, "water_rows", None)
+    if wr:
+        g[int(wr[0]):int(wr[1])] = False
+    A[g] *= .88
+    sky = A[max(0, int(y0 * .45)), :].mean(0)
+    for _ in range(rng.randint(3, 5)):
+        py = rng.uniform(y0 + (H - y0) * .3, H - 3 * u)
+        tt = (py - y0) / (H - y0)
+        rx, ry = (5 + 12 * tt) * u * rng.uniform(.7, 1.2), (.8 + 1.4 * tt) * u
+        px = rng.uniform(.1, .9) * W
+        for y in range(int(py - ry - 1), int(py + ry) + 2):
+            for x in range(int(px - rx - 1), int(px + rx) + 2):
+                if not (0 <= y < H and 0 <= x < W) or not g[y, x]:
+                    continue
+                d = ((x - px) / rx) ** 2 + ((y - py) / ry) ** 2
+                if d < 1:
+                    A[y, x] = sky * (1.08 if (d > .6 and y < py) else .95)
+                    keep.add((y, x))
+                elif d < 1.6 and y >= py:
+                    A[y, x] *= .8
+    trace.append("atmos: after the rain - wet ground, puddles holding the sky")
+
+
 def spotlight(A, I, cv, ctx, scene, trace):
     """rule (night pixel2, spotlight): "under a spotlight" = a dark room and one hard cone of light from above onto the
     main subject - the cone a pale wedge in two steps, a bright oval on the floor, everything outside it sunk into
@@ -1381,6 +1417,8 @@ ROUGH = {"storm", "stormy", "tempest", "rough", "choppy", "gale", "hurricane", "
 
 def rough_sea(scene):
     """a storm or rough water named over open water"""
+    if scene.get("_after_rain"):
+        return False   # after the storm the sea calms
     return scene["place"] in ("water", "sea", "ocean", "beach") and (bool(toks(scene) & ROUGH) or stormy(scene))
 
 
@@ -1977,6 +2015,8 @@ def pre(cv, ctx, scene, rng, trace):
     if not indoor and on("beams") and (night or dusk or scene.get("weather") == "fog"):
         light_beams(A, I, cv, ctx, scene, trace, rng)
     tk = toks(scene)
+    if not indoor and scene.get("_after_rain") and on("afterrain"):
+        after_rain(A, I, cv, ctx, scene, trace, rng)
     if on("spotlight") and tk & {"spotlight", "spotlit", "spotlights", "limelight"}:
         spotlight(A, I, cv, ctx, scene, trace)
     if getattr(cv, "chimney_hosts", None) and on("chimney"):

@@ -501,6 +501,26 @@ def _night_hint(scene, text, trace):
     trace.append("mood: a moon / stars in the prompt -> night")
 
 
+def _after_rain_hint(scene, text, trace):
+    """rule (night pixel2, afterrain): "after the rain / after the storm" is the clearing, not the rain - no falling
+    rain, a rainbow by day after a storm, and the ground wet with puddles holding the sky (atmos.after_rain)"""
+    from .pixelcraft import on
+    if not on("afterrain") or not on("atmos"):
+        return
+    low = text.lower()
+    m = re.search(r"\bafter (the |a )?(rain|storm|rainstorm|thunderstorm|shower|downpour)\b", low)
+    if not m:
+        return
+    if scene.get("weather") == "rain":
+        scene["weather"] = None
+    scene["_after_rain"] = True
+    if "storm" in m.group(2) and scene.get("time") in ("day", None, "sunset"):
+        fs = scene.setdefault("features", [])
+        if "rainbow" not in fs:
+            fs.append("rainbow")
+    trace.append("mood: after the rain -> clearing sky, wet ground, puddles")
+
+
 def _frozen_hint(scene, text, trace):
     """rule (night pixel2, frozen): "a frozen lake / pond / river", "skating on a pond" = winter: the water is ice
     (atmos.ice_over) and the shore is snowy"""
@@ -656,6 +676,7 @@ def apply(scene, text, trace, renderer="pixel"):
     _firefly_hint(scene, text, trace)
     _burn_hint(scene, text, trace)
     _frozen_hint(scene, text, trace)
+    _after_rain_hint(scene, text, trace)
     if re.search(r"\b(spray[- ]?paint\w*|tags|tagged|graffit\w*|street art|murals?)\b", text.lower()):
         from .pixelcraft import on as _on2
         for e in scene.get("entities") or ():

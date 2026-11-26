@@ -607,3 +607,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   brightness test); silhouette ground darkens in one flat step (the gradient snapped into two hard bands). g_sr2.png
 - chimney: fires (campfire / bonfire / fireplace / torch / candle) are smoke hosts too - the plume rises from the tip
   of the flames instead of the flat beige slab (critic3). Sheet g_cf.png.
+- afterrain (mood._after_rain_hint + atmos.after_rain): "after the rain / storm / shower" = no falling rain, no storm
+  sky or rough sea, a rainbow by day after a storm, darker wet ground with flat puddles holding the sky (critic3 L75).
+  Sheet g_ar.png.
