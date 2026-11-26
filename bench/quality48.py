@@ -1,0 +1,124 @@
+"""critic5 QUALITY set tool (wave 13). Frozen prompts: bench/quality48.txt; rubric: bench/quality48_rubric.txt.
+
+Render a tree (sequential by default, <= 2 workers, tiles 192 px):
+  PYTHONPATH=<tree> python bench/quality48.py render TAG [--style pixel|3d] [--sel 0,3,7|3d] [--prompts F] [--seed N] [--np 2]
+Contact sheets of 12 (4x3) from a tag:     python bench/quality48.py sheet TAG [--sel ...] [--prompts F]
+A|B pair sheets (changed-only with --diff): python bench/quality48.py pair A B OUT [--diff] [--sel ...] [--prompts F]
+Score table from bench/quality48_scores.csv: python bench/quality48.py score [--rev REV]
+Outputs go to /home/ubuntu/pydraw/out/wave13_critic5/<tag>/NN.png and .../sheet_<tag>_<k>.png.
+Pixel renders at size 384 (internal 192) and keeps the native pixel grid (nearest 2x down); 3D renders at res 192.
+"""
+import os, sys, time, csv
+import numpy as np
+from PIL import Image, ImageDraw
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.environ.get("Q48_OUT", "/home/ubuntu/pydraw/out/wave13_critic5")
+PROMPTS = os.path.join(HERE, "quality48.txt")
+SCORES = os.path.join(HERE, "quality48_scores.csv")
+SEL3D = [3, 7, 12, 14, 15, 22, 28, 30, 34, 37, 42, 44]   # the 12 prompts also scored in 3D
+DIMS = ["form", "light", "comp", "fig", "mat", "pal", "keep"]
+T = 192
+
+
+def _arg(name, default=None):
+    a = sys.argv
+    return a[a.index(name) + 1] if name in a else default
+
+
+def _prompts():
+    return [l.strip() for l in open(_arg("--prompts", PROMPTS)) if l.strip()]
+
+
+def _sel(n):
+    s = _arg("--sel")
+    if s == "3d":
+        return SEL3D
+    return [int(x) for x in s.split(",")] if s else list(range(n))
+
+
+def _one(job):
+    i, p, style, tag, seed = job
+    t = time.time()
+    try:
+        if style == "3d":
+            from pydraw3d import plot3d
+            im = plot3d(p, seed=seed, res=T).convert("RGB")
+        else:
+            from pydraw import plot
+            r = plot(p, seed=seed, size=2 * T)
+            im = Image.fromarray(np.asarray(r.pixels, dtype=np.uint8)).convert("RGB")
+    except Exception as e:  # a crash shows as a red tile
+        im = Image.new("RGB", (T, T), (200, 0, 0)); print("ERR", i, p, repr(e), flush=True)
+    im = im.resize((T, T), Image.NEAREST)
+    im.save(f"{OUT}/{tag}/{i:02d}.png")
+    print(f"{i:02d} {time.time() - t:5.1f}s {p}", flush=True)
+
+
+def render():
+    tag = sys.argv[2]; style = _arg("--style", "pixel"); seed = int(_arg("--seed", 0)); n = min(2, int(_arg("--np", 1)))
+    P = _prompts(); idx = _sel(len(P))
+    os.makedirs(f"{OUT}/{tag}", exist_ok=True)
+    jobs = [(i, P[i], style, tag, seed) for i in idx]
+    if n > 1:
+        from multiprocessing import Pool
+        with Pool(n) as pool:
+            list(pool.imap_unordered(_one, jobs))
+    else:
+        for j in jobs:
+            _one(j)
+
+
+def _tiles(tag, idx):
+    return [(i, Image.open(f"{OUT}/{tag}/{i:02d}.png").convert("RGB").resize((T, T), Image.NEAREST))
+            for i in idx if os.path.exists(f"{OUT}/{tag}/{i:02d}.png")]
+
+
+def sheet():
+    tag = sys.argv[2]; P = _prompts(); ims = _tiles(tag, _sel(len(P)))
+    for k in range(0, len(ims), 12):
+        part = ims[k:k + 12]; W = 4; H = (len(part) + W - 1) // W
+        sh = Image.new("RGB", (W * (T + 4), H * (T + 18)), "white"); d = ImageDraw.Draw(sh)
+        for j, (i, im) in enumerate(part):
+            x, y = (j % W) * (T + 4), (j // W) * (T + 18)
+            sh.paste(im, (x, y + 16)); d.text((x + 2, y + 3), f"{i}: {P[i][:31]}", fill="black")
+        f = f"{OUT}/sheet_{tag}_{k // 12}.png"; sh.save(f); print(f)
+
+
+def pair():
+    a, b, tag = sys.argv[2:5]; P = _prompts(); idx = _sel(len(P))
+    A = dict(_tiles(a, idx)); B = dict(_tiles(b, idx))
+    rows = []
+    for i in idx:
+        if i in A and i in B:
+            if "--diff" in sys.argv and np.abs(np.asarray(A[i], int) - np.asarray(B[i], int)).mean() <= 1.0:
+                continue
+            rows.append(i)
+    print("pairs", rows, "of", len(idx))
+    C = 2
+    for k in range(0, len(rows), 12):
+        part = rows[k:k + 12]; R = (len(part) + C - 1) // C
+        sh = Image.new("RGB", (C * (2 * T + 10), R * (T + 18)), "white"); d = ImageDraw.Draw(sh)
+        for j, i in enumerate(part):
+            x, y = (j % C) * (2 * T + 10), (j // C) * (T + 18)
+            sh.paste(A[i], (x, y + 16)); sh.paste(B[i], (x + T, y + 16))
+            d.text((x + 2, y + 3), f"{i}: {P[i][:62]}", fill="black")
+        f = f"{OUT}/pair_{tag}_{k // 12}.png"; sh.save(f); print(f)
+
+
+def score():
+    rev = _arg("--rev")
+    rows = [r for r in csv.DictReader(open(SCORES)) if not rev or r["rev"] == rev]
+    keys = sorted({(r["rev"], r["style"]) for r in rows}, key=lambda k: [r["rev"] for r in rows].index(k[0]))
+    print("rev       style  n   " + "  ".join(f"{d:>5}" for d in DIMS) + "   mean")
+    for rv, st in keys:
+        rr = [r for r in rows if r["rev"] == rv and r["style"] == st]
+        m = []
+        for d in DIMS:
+            v = [float(r[d]) for r in rr if r[d] not in ("", "-")]
+            m.append(sum(v) / len(v) if v else float("nan"))
+        print(f"{rv:9} {st:6} {len(rr):2}   " + "  ".join(f"{x:5.2f}" for x in m) + f"   {np.nanmean(m):.2f}")
+
+
+if __name__ == "__main__":
+    {"render": render, "sheet": sheet, "pair": pair, "score": score}[sys.argv[1]]()

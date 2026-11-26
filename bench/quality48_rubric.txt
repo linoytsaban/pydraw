@@ -1,0 +1,15 @@
+critic5 QUALITY rubric (wave 13). Score each tile 1-5 by LOOKING at it (192 px native pixel grid; 3D at res 192).
+Question behind every number: is it a good picture to a person, not "did it parse".
+ form   form / volume: do objects read as solid things (light side, shadow side, mass), or flat stickers / boxes?
+ light  lighting coherence: one light for the whole picture (direction, colour, time of day matches prompt), glows light
+        their surroundings, shadows agree.
+ comp   composition / depth: subject placement and scale, foreground/mid/background planes, overlap, no centred lineups,
+        no empty half frames, horizon chosen for the shot.
+ fig    figure quality (people and animals; '-' when none): gesture, proportion, pose matches the verb, face/head reads.
+ mat    materials / texture: wood, fur, water, stone, fabric, metal, glass look like themselves.
+ pal    palette: harmonious, prompt colours honoured, values separate subject from background.
+ keep   overall: would someone keep / share this picture. Not an average of the others.
+ 1 = broken or wrong subject, 2 = recognisable but clearly a rule system, 3 = pleasant, flaws visible,
+ 4 = good, a person would keep it, 5 = could pass for a hand-made pixel artwork / illustration.
+Score sheet: bench/quality48_scores.csv (rev, style, idx, 7 dims, note); table: python bench/quality48.py score.
+Never tune on these prompts verbatim (WAVE13.md).
