@@ -517,3 +517,6 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   family model). Critic2 R24.
 - gzoom keeps the horizon >= 34% from the top (room for sky; at 20% open-sea frames were all water).
 - sheet: out/night/render3d/sea_ab_sheet.png, beach_ab2_sheet.png
+- (round 7d) unclip=1: when the subjects' base falls below the frame (layout camera, no close-up framing) the camera
+  widens (<= 1.35x, top edge kept) until it is inside: sitting people were cut at the waist (characters2). 3 of 5
+  sitting prompts change, all now show the whole figure. Sheet out/night/render3d/sit_ab_sheet.png

@@ -1316,6 +1316,13 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                     wy0 = min(wy0, y0 - .34 * Wn)
                 zoom = (wx0, wy0, Wn / R)
                 trace.append("3d: group framing - zoom x%.2f on the subjects" % (R / Wn))
+            elif gy1 > R * 1.02 and scene.get("framing") != "close" and KX.get("unclip", "1") == "1":
+                # night wave rule (unclip=0 off): subjects whose base falls below the frame (people sitting on the
+                # ground in front of the camera were cut at the waist) - the camera widens (<= 1.35x) until the base
+                # is inside, keeping the top edge where it was
+                Wn = min(R * 1.35, gy1 / .95)
+                zoom = (R / 2 - Wn / 2, 0.0, Wn / R)
+                trace.append("3d: group framing - widen x%.2f so the subjects' base is in the frame" % (Wn / R))
 
     def rays(xp, yp):
         if camd is not None:
