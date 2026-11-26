@@ -95,6 +95,11 @@ def _bbox(m):
 
 
 # ------------------------------------------------------------------------------------------------------------------
+def _sunny_s(scene):
+    from .scenes import _sunny
+    return _sunny(scene)
+
+
 def cast_shadows(A, I, cv, ctx, scene, trace, water):
     t = scene["time"]
     if t == "sunset":
@@ -103,6 +108,10 @@ def cast_shadows(A, I, cv, ctx, scene, trace, water):
     elif t == "night" and not scene.get("weather"):
         a_len, b, k = .6, .26, .32
         tint = np.array([.55, .6, .8])
+    elif t == "day" and not scene.get("weather") and on("castday") and not (scene.get("place") == "snow" and not _sunny_s(scene)):
+        # rule (castday): a clear day gets a short soft silhouette shadow beside the drawn contact shadow
+        a_len, b, k = .55, .2, .26
+        tint = np.array([.62, .66, .82])
     else:
         return 0
     H, W = I.shape
@@ -144,7 +153,7 @@ def cast_shadows(A, I, cv, ctx, scene, trace, water):
     if n:
         f = 1 - k + k * tint
         A[S] *= f
-        trace.append("atmos: %d long %s cast shadows" % (n, "sunset" if t == "sunset" else "moon"))
+        trace.append("atmos: %d %s cast shadows" % (n, {"sunset": "long sunset", "night": "moon", "day": "short day"}[t]))
     return n
 
 

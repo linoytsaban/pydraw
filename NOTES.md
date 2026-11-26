@@ -442,3 +442,5 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - mist: "misty / mist / hazy" is fog weather at .55 density ("foggy / fog" stays full); mood-voted fog .3.
 - leafseason (mood._season_hint): fallen / autumn / dry leaves, fall foliage, pumpkin patch = autumn season.
 - sheet: /home/ubuntu/pydraw/out/night/pixel/sheet_r6_pairs.png (16 fresh prompts, before = d9e8909).
+- castday: a clear day gets a short soft silhouette shadow (a_len .55, flattened .2, 26%) next to the drawn contact
+  shadow (not on overcast / rain / fog / snow-overcast days). Sheet: out/night/pixel/plain_after vs plain_after2.
