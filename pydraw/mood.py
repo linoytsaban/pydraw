@@ -529,6 +529,8 @@ def _burn_hint(scene, text, trace):
                                                  (e.get("concept") in ("campfire", "fire") and (e.get("word") or "") in ("fire", "flames", "flame", "")))]
                 if len(keep) < len(ents) and len(keep):
                     scene["entities"][:] = keep
+    if w and set(w) & {"erupting", "erupts", "eruption", "erupt", "erupted"}:
+        scene["_erupt"] = True   # (atmos.erupt draws the lava fountain + ash plume on the volcano)
     tg -= {"fire", "flames", "flame", "on", "in"}
     if tg:
         scene["_burning"] = tg

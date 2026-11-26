@@ -1091,6 +1091,64 @@ def autumn_tint(A, I, cv, ctx, scene, trace, rng):
     trace.append("atmos: autumn turns the backdrop's greens")
 
 
+def erupt(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, erupt): an erupting volcano throws a fountain of lava bombs from its crater (yellow core,
+    orange, red), under a wide ash plume lit orange from below, with a red glow over the sky and ground around it"""
+    insts = getattr(cv, "id_inst", None) or {}
+    H, W = I.shape
+    u = H / 128.0
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    hit = None
+    for k, it in insts.items():
+        if "volcano" in str(getattr(it, "concept", "")) + " " + str(getattr(it, "word", "") or ""):
+            bb = _bbox(I == k)
+            if bb is not None:
+                hit = bb
+                break
+    if hit is None:
+        if scene["place"] != "volcanic":
+            return
+        hit = (int(ctx.y0 * .55), int(ctx.y0), int(W * .35), int(W * .65))
+    y_a, y_b, x_a, x_b = hit
+    cx, cy = (x_a + x_b) / 2, y_a
+    oh = y_b - y_a + 1
+    # the crater = the highest lava-coloured pixels of the volcano (its sprite has its own smoke puff on top)
+    sub = A[y_a:y_b + 1, x_a:x_b + 1]
+    lava = (sub[..., 0] > 200) & (sub[..., 1] > 110) & (sub[..., 2] < 110)
+    ly, lx = np.nonzero(lava)
+    if len(ly):
+        top = ly.min()
+        sel = ly <= top + 2
+        cy, cx = y_a + top, x_a + lx[sel].mean()
+        oh = y_b - cy + 1
+    night = scene["time"] == "night"
+    # red glow
+    R = max(24 * u, oh * .9)
+    d = np.hypot((xx - cx) / R, (yy - cy) / (R * .8))
+    g = np.where(d < .5, .22, np.where(d < 1.0, .1, 0.0)) * (1.0 if night else .45)
+    if not night:
+        g[(I == 0) & (yy < ctx.y0)] = 0   # by day the sky doesn't take the glow (it read as a pale disc)
+    A[:] = A * (1 - g[..., None]) + np.array([235, 80, 40.]) * g[..., None]
+    # lava fountain: bombs on ballistic arcs
+    st = getattr(cv, "text_stamps", None)
+    if st is None:
+        st = cv.text_stamps = []
+    for _ in range(int(60 * max(1.0, oh / (40 * u)))):
+        vx, vy = rng.uniform(-1, 1), rng.uniform(.8, 1.8)
+        tt = rng.uniform(.05, 1.1)
+        x = int(cx + vx * tt * oh * .55)
+        y = int(cy - (vy * tt - .8 * tt * tt) * oh * .7)
+        if 0 <= x < W - 1 and 0 <= y < H - 1:
+            c = (255, 236, 130) if tt < .3 else (255, 150, 50) if tt < .7 else (220, 70, 40)
+            for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                A[y + dy, x + dx] = c
+                st.append((x + dx, y + dy, c, None))   # bombs fly in front of the plume too
+    # crater glow
+    cr = (np.hypot((xx - cx) / (oh * .07 + 2), (yy - cy) / (1.2 * u + 1)) < 1)
+    A[cr] = (255, 220, 110)
+    trace.append("atmos: volcano erupting - lava fountain, lit ash plume, red glow")
+
+
 def golden_snow(A, I, cv, ctx, scene, trace):
     """rule (night pixel2, dawnsnow): snow at sunrise / sunset is still snow - pink-white where the low sun lights it,
     cool lavender in its shadows - not the orange sand the warm light made of it (it read as a desert)"""
@@ -1147,7 +1205,7 @@ def burning(A, I, cv, ctx, scene, trace, rng):
         R = max(16 * u, oh * 1.0)
         d = np.hypot((xx - cx) / R, (yy - cy) / R)
         g = np.where(d < .55, .2, np.where(d < 1.0, .09, 0.0))
-        g[(I == 0) & (yy < getattr(cv, "sky_y0", 0))] *= .5   # the sky catches less of it
+        g[(I == 0) & (yy < getattr(cv, "sky_y0", 0))] *= (.5 if scene["time"] != "day" else 0.0)   # the sky catches less (none by day)
         A[:] = A * (1 - g[..., None]) + np.array([255, 130, 50.]) * g[..., None]
         # charred top quarter
         top = np.full(W, -1)
@@ -1205,7 +1263,8 @@ def fireflies(A, I, cv, ctx, scene, trace, rng):
     if st is None:
         st = cv.text_stamps = []
     n = 0
-    for _ in range(rng.randint(3, 5)):
+    alone = not (getattr(cv, "id_inst", None) or {})   # the fireflies are the whole subject: many more of them
+    for _ in range(rng.randint(7, 9) if alone else rng.randint(3, 5)):
         cx, cy = rng.uniform(.1, .9) * W, rng.uniform(y0 - (H - y0) * .5, y0 + (H - y0) * .6)
         for _ in range(rng.randint(8, 16)):
             x, y = int(rng.gauss(cx, W * .1)), int(rng.gauss(cy, H * .07))
@@ -1284,6 +1343,8 @@ def pre(cv, ctx, scene, rng, trace):
         candle_room(A, I, cv, ctx, scene, trace)
     if on("burning") and scene.get("_burning"):
         burning(A, I, cv, ctx, scene, trace, rng)
+    if on("erupt") and scene.get("_erupt"):
+        erupt(A, I, cv, ctx, scene, trace, rng)
     if on("glowing"):
         glowing(A, I, cv, ctx, scene, trace, indoor)
     if not indoor and on("fireflies") and toks(scene) & {"firefly", "fireflies"} and scene["time"] in ("night", "sunset"):
@@ -1325,6 +1386,7 @@ def pre(cv, ctx, scene, rng, trace):
     if not indoor and on("snowcap") and snowy(scene):
         snowcaps(A, I, cv, trace)
     st["water"] = water
+    sky_mask_settle(A, cv)
     cv.px = A.tolist()
     if st["hits"]:
         from .mood import glow_paint
@@ -1408,6 +1470,17 @@ def sky_mask(A, I, cv, ctx, scene):
     m[:y1] = (I[:y1] == 0) & (np.abs(A[:y1] - ref[:, None]).sum(-1) < 10)
     if m.sum() > W * y1 * .25:
         cv.sky_mask = m
+        cv.sky_mask_src = A[m].copy()
+
+
+def sky_mask_settle(A, cv):
+    """after the light passes: sky pixels a glow / fire / plume repainted are no longer plain sky"""
+    m = getattr(cv, "sky_mask", None)
+    if m is None:
+        return
+    same = (np.abs(A[m] - cv.sky_mask_src).sum(-1) < 1)
+    ys, xs = np.nonzero(m)
+    m[ys[~same], xs[~same]] = False
 
 
 def sky_ramp_pre(cv):

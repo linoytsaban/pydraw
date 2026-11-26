@@ -513,3 +513,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - dawnsnow (atmos.golden_snow): snow-coloured ground at sunrise / sunset = pink-white light, lavender shadow (it was
   orange sand under the warm light); framing pines and darker ground left alone.
 - sheets: g_burn.png, g_ff.png, s_ds.png (L = master e306063).
+## night pixel2 round 6: eruptions, glows keep their sky
+- erupt (atmos.erupt): "erupting / eruption" with a volcano = lava bombs on ballistic arcs from the crater (found as the
+  highest lava-coloured pixels of the sprite; stamped so they fly in front of its smoke puff), a hot crater, a red glow
+  on the ground (and on the sky only at night).
+- skyramp fix (atmos.sky_mask_settle): sky pixels a glow / fire / halo repainted during the light passes are dropped
+  from the sky mask, so the ramp no longer squares off glows into rectangles.
+- burning / erupt glows stay off a day sky (they read as pale discs); fireflies alone in a picture come in 7-9 swarms.
+- sheet: /home/ubuntu/pydraw/out/night/pixel2/sheet_r5_pairs.png (rounds 5-6, before = master e306063), g_v.png.
