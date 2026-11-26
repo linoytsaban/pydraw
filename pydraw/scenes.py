@@ -932,8 +932,9 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
             t = (y - y0) / (H - y0)
             a = int((x - W / 2) / (t + .05) / (W * .08))
             b = int((y - y0) / (H * .05))
-            if _far and W * .08 * (t + .05) < _far:
-                return scale(fc, k * .91 * (.85 + .22 * t))   # far tiles too small to draw: their average
+            if _far and W * .08 * (t + .05) < _far * .45:
+                # far tiles too narrow to draw: their rows only, in a soft two-tone (critic2: a flat band looked unfinished)
+                return scale(fc, k * (.86 + .1 * (b % 2)) * (.85 + .22 * t))
             return scale(fc, k * (.84 + .14 * ((a + b) % 2)) * (.85 + .22 * t))
     else:
         floor = rng.choice([(165, 115, 75), (186, 142, 98), (146, 100, 68)])
@@ -951,9 +952,10 @@ def room(cv, ctx, scene, rng, trace, kind="living"):
             idx = math.floor(uu / pw)
             seam = (uu - idx * pw) < pw * .07 / (t + .3)
             if _far and pw * (t + .08) < _far:
-                # far floor: planks narrower than a few pixels are one plain tone (no seams / grain noise)
+                # far floor: planks narrower than a few pixels lose their grain and keep every third seam (a plain band
+                # looked unfinished; every seam was streak noise)
                 tone = .95
-                seam = False
+                seam = seam and idx % 3 == 0
             elif _plank:
                 tone = .94 + .04 * ((idx * 7) % 3) / 2
                 tone *= wood_tone(idx, (uu - idx * pw) / pw, (y - y0) / (H * .04 * (t + .3)), False) / .93
