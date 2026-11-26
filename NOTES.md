@@ -523,3 +523,5 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - sheet: /home/ubuntu/pydraw/out/night/pixel2/sheet_r5_pairs.png (rounds 5-6, before = master e306063), g_v.png.
 - floorfar after critic2 (a flat tan band looked unfinished): far planks keep every third seam; far kitchen tiles keep
   soft two-tone rows, and only where tiles are under ~3.5 px (was 8 px: 40% of the floor).
+- burning after critic2 ("flames are a hard-edged band"): broad separate tongues over a low fire line; smoke at night
+  is lit warm by the fire (dark smoke vanished on the night sky). Sheet g_burn.png.

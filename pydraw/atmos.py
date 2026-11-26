@@ -1222,7 +1222,8 @@ def burning(A, I, cv, ctx, scene, trace, rng):
             if top[x] < 0:
                 continue
             nz = fbm(x * .22 * 128 / W, 3.3, 41)
-            h = fh * max(0.0, nz - .32) * 2.2
+            tongue = (.5 + .5 * math.cos(x * .42 / u + nz * 3)) ** 2   # broad separate tongues, not one hard band
+            h = max(fh * max(0.0, .5 * nz + .6 * tongue - .3) * 1.9, fh * .2 * (nz + .3))   # tongues over a low fire
             for j in range(int(h)):
                 y = top[x] + int(oh * .06) - j
                 if not (0 <= y < H):
@@ -1241,7 +1242,8 @@ def burning(A, I, cv, ctx, scene, trace, rng):
             sm = np.hypot(xx - px, (yy - py) * 1.15) < r
             smoke[sm] = np.maximum(smoke[sm], .62 - .35 * t)
         smoke[I != 0] = 0
-        A[:] = A * (1 - smoke[..., None]) + np.array([64, 60, 62.]) * smoke[..., None]
+        smc = np.array([64, 60, 62.]) if scene["time"] == "day" else np.array([96, 66, 58.])   # lit by the fire at night
+        A[:] = A * (1 - smoke[..., None]) + smc * smoke[..., None]
         # embers
         for _ in range(int(12 * oh / (30 * u))):
             ex, ey = int(rng.uniform(x_a, x_b)), int(y_a - rng.uniform(0, fh * 1.6))
