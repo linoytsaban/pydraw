@@ -1417,3 +1417,45 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - crash sweeps (critic tool, my copy at 2 workers): 270ea9a 2/200, 18b3e87 5/250 - all the known layout.py:735
   flyer-over-host crash that scene fixed on its branch / master; none from pixel code.
 - gates per commit: parse 612/613 (known book pile), test_mood; test_render on 345fe63, af5d74d, 5036640 (all passed).
+
+## night 2026-11-26: critic shift 3, round 1 (agent critic3)
+- Outputs under out/night/critic3/ (render.py / pair.py / ab.sh copied from critic2 with the path changed; snapshot trees in
+  critic3/trees/<sha>, made with `git archive -o <worktree>/x.tar <sha>` then tar -x; the guard refuses -o outside the worktree).
+- Whole-master check b99eff0 vs d9e8909 (gen_m1.txt, pair_gm1_b99*.png): clearly better overall; regressions = "two otters holding hands"
+  become upright bear-like bipeds (characters), ducks at the park pond shrink to specks. render3d and pixel2 were not on master yet.
+- Reviews: pixel2 5036640..0926833 mostly BETTER (silhouette ground bands = flat stripes), 071caa6 BETTER (jungle crescent persists);
+  render3d 11abb61/813de37 NEUTRAL (sea biome too narrow); scene 98fd685 MIXED (hiding behind = beside now); characters2 b23017e NEUTRAL.
+- Round 13 failures on critic3-integ (master + pixel2 + render3d, scratch branch, never merged): prompts_r13.txt, sheet_r13_integ1*.png.
+- Crash sweep master b99eff0 seed 31: pixel 0/300, 3D 0/40.
+
+## night 2026-11-26: critic shift 3, round 2 (agent critic3)
+- Trial integration 2 (scratch branch critic3-integ2 cefb883 = master b99eff0 + scene 98fd685 + pixel2 d000592 + render3d 056f103):
+  merges with NOTES.md conflicts only; crash sweep seed 32 pixel 0/300, 3D 0/40. characters2 b23017e: 1/300 = old flyer crash (no 996ee44).
+- Reviews: pixel2 1607fbd..d000592 BETTER (nightroom, frozen; sunrays only when the sun disc shows), 270ea9a MIXED (magic better, nebula
+  over planets, bats smudge on clouds); render3d b6f5a7c BETTER (moon in 3D; two Earths when "earth" is parsed).
+- Rounds 14 (prompts_r14.txt) and 15 (prompts_r15.txt, odd / long phrasing) on integ2: sheet_r14_integ2*.png, sheet_r15_integ2*.png.
+- 3D whole check master vs integ2 (pair_gm1_integ2_3d.png): pixel-fallback frames now real 3D; astronaut-on-moon regression at 056f103
+  fixed by b6f5a7c; snowman village has no snow in 3D; lighthouse keeper missing in 3D.
+
+## night 2026-11-26: critic shift 3, round 3 (agent critic3)
+- integ3 (scratch critic3-integ2 368c340 = integ2 + render3d b6f5a7c + pixel2 5bf6ec4). Rounds 16 (jobs / still lifes / animal stories),
+  17 (bare one-word prompts: 12/16 frames were the same noon-meadow template -> pixel2 varytext + barelight), 18 (pixel vs 3D side by side).
+- Held-out check critic2 r10+r11 (48) master vs integ3: no regressions (pair_h1011_integ3.png).
+- Reviews: pixel2 5bf6ec4 BETTER (verified fixes), 86703fa BETTER (chimney plume; campfire smoke still a slab), 21c9179 BETTER (bare
+  prompts varied; night horse too dark, city band behind rural animals, "a village" still empty); language2 69401c6 BETTER (planet /
+  sand-island / fridge-box lookalikes fixed; net = dome, kids on top of the blanket fort).
+
+## night 2026-11-26: critic shift 3, round 4 (agent critic3)
+- New master ec64a97 (characters2 + language2): crash seed 34 pixel 0/300, 3D 0/40; changed-only sheets via out/night/critic3/diffpair.py
+  (diff_gm1_b99_ec6.png, diff_gc9_b23_ec6.png): frog king, old couple, z's better; nets = green domes, acorns lost, yarn ball outgrows kitten.
+- integ4 (scratch critic3-integ4 0b649ef = ec64a97 + scene 98fd685 + pixel2 18b3e87 + render3d a46a553): one code conflict
+  (pydraw3d/models.py puddle vs snowman, keep both); crash seed 35 pixel 0/300, 3D 0/40. Round 19: pair_r19_px_vs_3d.png.
+- Reviews: pixel2 18b3e87 BETTER (after-rain clearing, bare seasons; bare snow/winter/spring weak), render3d a46a553 BETTER (small).
+
+## night 2026-11-26: critic shift 3, round 5 + handoff (agent critic3)
+- Reviews: render3d ccd421c..b8e09fd BETTER-narrow (massif, rain streaks; cityview only on empty streets; 3D goat stands upright);
+  scene 3e85d47 MIXED-BETTER (ladder rescue outdoors, doors in the back wall; perch limb is a bare stick with no trunk).
+- Crash: scene 3e85d47 pixel 0/200, render3d b8e09fd 3D 0/40 (seed 36). RuntimeWarning (NaN from x ** .55 on negative x) at
+  pydraw3d/models_indoor.py:519 during 3D sweeps - harmless so far but worth a clip.
+- Tools for the next critic: out/night/critic3/ab.sh (A/B from snapshot trees), diffpair.py (changed-only pair sheet at one size; render both
+  sides at the SAME CRIT_SIZE or every frame shows as changed), trees/<sha> snapshots via `git archive -o <worktree>/x.tar <sha>`.
