@@ -905,3 +905,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   render3d 11abb61/813de37 NEUTRAL (sea biome too narrow); scene 98fd685 MIXED (hiding behind = beside now); characters2 b23017e NEUTRAL.
 - Round 13 failures on critic3-integ (master + pixel2 + render3d, scratch branch, never merged): prompts_r13.txt, sheet_r13_integ1*.png.
 - Crash sweep master b99eff0 seed 31: pixel 0/300, 3D 0/40.
+
+## night 2026-11-26: critic shift 3, round 2 (agent critic3)
+- Trial integration 2 (scratch branch critic3-integ2 cefb883 = master b99eff0 + scene 98fd685 + pixel2 d000592 + render3d 056f103):
+  merges with NOTES.md conflicts only; crash sweep seed 32 pixel 0/300, 3D 0/40. characters2 b23017e: 1/300 = old flyer crash (no 996ee44).
+- Reviews: pixel2 1607fbd..d000592 BETTER (nightroom, frozen; sunrays only when the sun disc shows), 270ea9a MIXED (magic better, nebula
+  over planets, bats smudge on clouds); render3d b6f5a7c BETTER (moon in 3D; two Earths when "earth" is parsed).
+- Rounds 14 (prompts_r14.txt) and 15 (prompts_r15.txt, odd / long phrasing) on integ2: sheet_r14_integ2*.png, sheet_r15_integ2*.png.
+- 3D whole check master vs integ2 (pair_gm1_integ2_3d.png): pixel-fallback frames now real 3D; astronaut-on-moon regression at 056f103
+  fixed by b6f5a7c; snowman village has no snow in 3D; lighthouse keeper missing in 3D.
