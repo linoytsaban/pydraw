@@ -49,8 +49,9 @@ def snowy(scene):
     t = toks(scene)
     if re.search(r"snow[ -]?(leopard|globe|cone|white|pea|goose|owl|board|mobile)", (scene.get("text") or "").lower()):
         t = t - {"snow"}
-    if "snowman" in t and not (t & (SNOWY - {"snow"})) and scene.get("place") != "snow":
-        return False
+    if t & {"snowman", "snowmen", "sled", "sledding", "skiing", "skier", "igloo"} and scene.get("place") in (
+            "field", "park", "forest", "farm", "mountains", "street", None):
+        return True   # rule: a snowman (sled, igloo...) stands in snow unless the prompt puts it somewhere odd (a beach)
     return scene.get("place") in ("snow", "arctic") or scene.get("weather") == "snow" or bool(t & SNOWY) \
         or scene.get("season") == "winter"
 
@@ -228,6 +229,10 @@ def moonlit_late(cv, trace):
     A = np.asarray(cv.px, float)
     I = np.asarray(cv.ids, np.int64)
     moonlit(A, I, cv, hits, trace)
+    glow = getattr(cv, "fire_glow", None)
+    if glow is not None:
+        ob = (I > 0) & (glow > 0)
+        A[ob] = A[ob] * (1 - glow[ob][:, None]) + np.array([255, 168, 84.]) * glow[ob][:, None]
     cv.px = [[list(p) for p in row] for row in A.tolist()]
 
 
@@ -242,7 +247,8 @@ def moonlit(A, I, cv, hits, trace):
     m = (I > 0) & ~lit & ~np.isin(I, em)
     if not m.any():
         return
-    org = np.isin(I, list(getattr(cv, "organic_ids", None) or ()))
+    plants = [k for k, c in idc.items() if c in PLANTS]
+    org = np.isin(I, list(getattr(cv, "organic_ids", None) or ()) + plants)
     X = A[m]
     l = X @ np.array([.3, .59, .11])
     X = l[:, None] + (X - l[:, None]) * .7
@@ -252,6 +258,54 @@ def moonlit(A, I, cv, hits, trace):
     X *= gain
     A[m] = X
     trace.append("atmos: objects cooled to moonlight")
+
+
+PLANTS = {"tree", "pine", "palm tree", "palm", "bush", "flower", "cactus", "oak", "willow", "birch", "sunflower", "rose",
+          "tulip", "apple tree", "cherry tree", "christmas tree", "plant", "hedge"}
+FIRES = {"campfire", "fire", "bonfire", "lantern", "candle", "torch", "lamp", "street lamp", "streetlight", "lamppost",
+         "fireplace", "jack-o-lantern", "oil lamp", "fire pit"}
+
+
+def firelight(A, I, cv, scene, trace):
+    """rule (firelight): at night a fire or lamp lights its surroundings - two flat warm rings (pixel-art light
+    pools, no smooth falloff to band) over the ground and over nearby things. The ring on objects is applied after
+    the moonlight cooling (pixelart.finish), so a camper by the fire stays warm."""
+    idc = getattr(cv, "id_concept", None) or {}
+    insts = getattr(cv, "id_inst", None) or {}
+    H, W = I.shape
+    u = H / 128.0
+    glow = np.zeros((H, W))
+    n = 0
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    for k, c in idc.items():
+        if c not in FIRES:
+            continue
+        m = I == k
+        bb = _bbox(m)
+        if bb is None:
+            continue
+        cy, cx = (bb[0] + bb[1]) / 2, (bb[2] + bb[3]) / 2
+        h = bb[1] - bb[0] + 1
+        R = max(22 * u, 2.2 * h) if c in ("campfire", "fire", "bonfire", "fireplace", "fire pit") else max(14 * u, 1.6 * h)
+        R = min(R, H * .34)
+        gy = bb[1]   # the pool lies on the ground under the light, flattened by perspective
+        d = np.hypot((xx - cx) / R, (yy - gy) / (R * .42))
+        g = np.where(d < .5, .26, np.where(d < 1.0, .12, 0.0))
+        g[yy < gy - R * .12] = 0   # the pool does not climb the far ground like a dome
+        # objects near the light catch it whatever their height (warmer: they face it)
+        d2 = np.hypot((xx - cx) / (R * 1.3), (yy - cy) / (R * 1.3))
+        g = np.where(I > 0, np.where(d2 < .5, .4, np.where(d2 < 1.0, .24, 0.0)), g)
+        g[m] = 0
+        g[(I == 0) & (yy < getattr(cv, "sky_y0", 0) + 1)] = 0   # never on the sky
+        glow = np.maximum(glow, g)
+        n += 1
+    if not n:
+        return None
+    warm = np.array([255, 168, 84.])
+    bg = I == 0
+    A[bg] = A[bg] * (1 - glow[bg][:, None]) + warm * glow[bg][:, None]
+    trace.append("atmos: %d fire / lamp light pools" % n)
+    return glow
 
 
 MOONS = {"full moon", "crescent moon", "moon", "half moon", "harvest moon", "blood moon"}
@@ -330,6 +384,9 @@ def fog2(A, I, cv, ctx, scene, trace, rng):
     above = (y0 - yy) / max(1.0, y0)
     dens = np.where(yy >= y0, np.select([below < .18, below < .42, below < .7], [.72, .5, .3], .12),
                     np.select([above < .25, above < .55], [.7, .55], .42))
+    # rule (moodfog): a lonely / gloomy mood's fog is a light haze, not a fog bank
+    lite = .3 if scene.get("weather_src") == "mood" and on("moodfog") else 1.0
+    dens = dens * lite
     near = getattr(ctx, "near_bg", None)
     bg = I == 0
     dmap = np.where(bg, dens, 0.0)
@@ -343,7 +400,7 @@ def fog2(A, I, cv, ctx, scene, trace, rng):
             t = .45
         else:
             t = min(1.0, max(0.0, (_ground_y(r) - y0) / max(1.0, H - y0)))
-        a = .78 * (1 - t) ** 1.6
+        a = .78 * (1 - t) ** 1.6 * lite
         a = round(a * 4) / 4   # rule: object fog in quarter steps: a far thing is one flat ghost tone
         if a > 0:
             dmap[I == k] = a
@@ -524,7 +581,7 @@ def god_rays(A, I, cv, ctx, scene, trace, rng):
     dist = np.hypot(yy - sy, xx - sx)
     base = 90 + (-35 if sx < W / 2 else 35)   # rule: shafts lean away from the sun's side, into the frame
     n = rng.randint(3, 5)
-    bg = (I == 0) & (yy > sy)
+    bg = (I == 0) & (yy > max(sy, ctx.y0 - H * .14))   # shafts show among the trees, not across the open sky
     near = getattr(ctx, "near_bg", None)
     tot = np.zeros((H, W))
     for k in range(n):
@@ -592,13 +649,20 @@ def pre(cv, ctx, scene, rng, trace):
     night = scene["time"] == "night"
     m = scene.get("mood") or {}
     grim = {w[1] for w in m.get("words", ())} & {"eerie", "scary", "abandoned", "apocalyptic", "gloomy", "lonely", "sad", "dystopian_mood"}
-    if night and not indoor and on("nightwin") and -.3 < m.get("glow", 0) < .3 and not grim:
-        from .mood import glow_find
+    dusk = scene["time"] == "sunset" and bool(toks(scene) & {"dusk", "evening", "twilight", "nightfall", "gloaming"})
+    if (night or dusk) and not indoor and on("nightwin") and -.3 < m.get("glow", 0) < .3 and not grim:
+        from .mood import glow_find   # rule: at night and at dusk / evening the houses light their windows
         cv.px = A.tolist()
         st["hits"] = glow_find(cv, {"mood": {"glow": .6}, "time": "night"})
     if night and not indoor and on("moonlit") and scene["place"] not in ("space", "moon", "underwater"):
         cv.moonlit_skip = list(st["hits"])   # applied after the cel bands (pixelart.finish -> moonlit_late): before them
         # the cooled low-contrast noise of a roof split into camouflage blotches
+    if night and not indoor and on("firelight"):
+        cv.fire_glow = firelight(A, I, cv, scene, trace)
+        if cv.fire_glow is not None and getattr(cv, "moonlit_skip", None) is None:
+            g = cv.fire_glow
+            ob = (I > 0) & (g > 0)
+            A[ob] = A[ob] * (1 - g[ob][:, None]) + np.array([255, 168, 84.]) * g[ob][:, None]
     if night and on("moonkeep"):
         moon_keep(A, I, cv, ctx, scene, trace)
     wr = getattr(ctx, "water_rows", None)

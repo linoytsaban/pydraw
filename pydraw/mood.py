@@ -486,7 +486,7 @@ def _night_hint(scene, text, trace):
     """rule (night pixel round 3, knob moonnight=0): a moon or stars in the picture mean night, unless the prompt
     names its time ("an owl under a full moon" was drawn at noon with no moon)"""
     from .pixelcraft import on
-    if not on("moonnight") or scene.get("time") == "night":
+    if not on("moonnight") or not on("atmos") or scene.get("time") == "night":
         return
     toks = set(re.findall(r"[a-z]+", text.lower()))
     moon = any(e.get("concept") in ("full moon", "crescent moon", "moon") for e in scene.get("entities", ())) \
@@ -500,11 +500,22 @@ def _night_hint(scene, text, trace):
     trace.append("mood: a moon / stars in the prompt -> night")
 
 
+def _sky_show(scene, text):
+    """rule (night pixel round 3, skyshow=0 off): a prompt that names something to see in the sky (northern lights,
+    stars, a rainbow, fireworks) never gets a mood's fog / rain / snow vote that would hide it"""
+    from .pixelcraft import on
+    if not on("skyshow") or not on("atmos"):
+        return False
+    toks = set(re.findall(r"[a-z]+", text.lower()))
+    return bool(set(scene.get("features") or ()) & {"aurora", "rainbow", "fireworks", "meteor"}) \
+        or bool(toks & {"starry", "stars", "aurora", "milky", "constellation", "constellations", "starlit"})
+
+
 def _fog_hint(scene, text, trace, renderer):
     """rule (night pixel round 3, knob mistfog=0): "misty / foggy" outdoors is fog weather in pixel art (the parser
     kept it only as a mood word, so the haze was a per-row band that posterised into stripes)"""
     from .pixelcraft import on
-    if renderer != "pixel" or not on("mistfog") or scene.get("weather") or scene.get("place") in INDOOR | {"space", "underwater"}:
+    if renderer != "pixel" or not on("mistfog") or not on("atmos") or scene.get("weather") or scene.get("place") in INDOOR | {"space", "underwater"}:
         return
     toks = set(re.findall(r"[a-z]+", text.lower()))
     if toks & {"misty", "foggy", "fog", "mist", "fogbound", "hazy"}:
@@ -552,8 +563,10 @@ def apply(scene, text, trace, renderer="pixel"):
         if not ex_weather and not indoor:
             scene["overcast"] = True
             did.append("overcast sky")
-    elif m["weather"] and not ex_weather and not indoor and place not in ("space", "underwater", "sky") and not styled:
+    elif m["weather"] and not ex_weather and not indoor and place not in ("space", "underwater", "sky") and not styled \
+            and not _sky_show(scene, text):
         scene["weather"] = m["weather"]
+        scene["weather_src"] = "mood"   # read by atmos.fog2: a mood's fog is a light haze, not a fog bank
         did.append("weather=%s" % m["weather"])
     # rule: camera height - low angle for power, high angle for smallness; never against the prompt's own camera
     if m["cam"] and not ex_cam:

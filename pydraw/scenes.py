@@ -10,6 +10,56 @@ HORIZON = {"court": .42, "studio": .58, "space": .62, "moon": .58, "underwater":
 INDOOR = {"studio", "table", "room", "kitchen", "bathroom", "bedroom", "office"}
 
 
+def milky_way(cv, ctx, scene, rng):
+    """rule (night pixel round 3, milky): a starry sky gets the milky way - a diagonal band two flat tones lighter
+    than the sky, split by a dark dust lane, dense with tiny stars and a few coloured bright ones"""
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    u = H / 128.0
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    s_ = 1 if rng.random() < .5 else -1
+    x0, y0b, x1, y1b = (W * -.1, y0 * .95, W * 1.1, -y0 * .1) if s_ > 0 else (W * -.1, -y0 * .1, W * 1.1, y0 * .95)
+    dx, dy = x1 - x0, y1b - y0b
+    ln = math.hypot(dx, dy)
+    nx, ny = -dy / ln, dx / ln
+    wid = H * .1
+    for y in range(int(y0)):
+        row = cv.px[y]
+        for x in range(W):
+            d = (x - x0) * nx + (y - y0b) * ny
+            wob = math.sin(((x - x0) * dx + (y - y0b) * dy) / ln / W * 9) * wid * .25
+            dd = abs(d - wob)
+            if dd < wid:
+                k = .16 if dd < wid * .45 else .08
+                if abs(d - wob - wid * .12) < wid * .09:
+                    k = .02   # the dust lane
+                p = row[x]
+                p[0] += (150 - p[0]) * k; p[1] += (160 - p[1]) * k; p[2] += (210 - p[2]) * k
+    for _ in range(int(W * H / (30 * u * u))):
+        t = rng.random()
+        off = rng.gauss(0, wid * .45)
+        x = x0 + dx * t + nx * off
+        y = y0b + dy * t + ny * off
+        xi, yi = int(x), int(y)
+        if 0 <= xi < W and 0 <= yi < y0 - 2:
+            c = rng.choice(((235, 238, 255), (210, 220, 255), (255, 236, 210), (240, 240, 255)))
+            a = rng.uniform(.4, .95)
+            p = cv.px[yi][xi]
+            p[0] += (c[0] - p[0]) * a; p[1] += (c[1] - p[1]) * a; p[2] += (c[2] - p[2]) * a
+            keep.add((yi, xi))
+    for _ in range(6):   # a few coloured bright stars
+        x, y = int(rng.uniform(0, W)), int(rng.uniform(0, y0 * .7))
+        c = rng.choice(((255, 200, 160), (170, 200, 255), (255, 245, 200)))
+        for ddx, ddy in ((0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)):
+            xx, yy = x + ddx, y + ddy
+            if 0 <= xx < W and 0 <= yy < H:
+                a = 1.0 if (ddx, ddy) == (0, 0) else .45
+                p = cv.px[yy][xx]
+                p[0] += (c[0] - p[0]) * a; p[1] += (c[1] - p[1]) * a; p[2] += (c[2] - p[2]) * a
+                keep.add((yy, xx))
+
+
 def _storm(scene):
     from .atmos import stormy
     return stormy(scene)
@@ -121,6 +171,9 @@ def draw_sky(cv, ctx, scene, rng, trace):
     night = scene["time"] == "night"
     overcast = scene["place"] == "snow" or scene.get("weather") in ("rain", "fog")
     if night:
+        from .atmos import on as _aon, toks as _toks
+        if cv.ss == 1 and _aon("milky") and _toks(scene) & {"starry", "stars", "milky", "galaxy", "constellations", "starlit"}:
+            milky_way(cv, ctx, scene, rng)
         # rule: night stars = many faint 1px dots + a few bright 4-point twinklers, thinning toward the horizon
         for _ in range(int(W * y0 / (160 * u * u))):
             x, y = rng.uniform(0, W), y0 * rng.random() ** 1.6 * .85
@@ -178,6 +231,10 @@ def draw_sky(cv, ctx, scene, rng, trace):
         n_cl = 4
     if scene.get("weather") in ("rain",):
         n_cl = 6
+    if cv.ss == 1 and ("aurora" in (scene.get("features") or ()) or "starry" in (scene.get("text") or "")):
+        from .atmos import on as _aon
+        if _aon("aurora2"):
+            n_cl = 0   # rule (night pixel round 3): a sky that is the show stays clear of clouds
     placed = []
     for _ in range(n_cl):
         for _try in range(8):
@@ -243,13 +300,16 @@ def field(cv, ctx, scene, rng, trace):
     draw_sky(cv, ctx, scene, rng, trace)
     W, H, y0 = cv.w, cv.h, ctx.y0
     autumn = scene.get("season") == "autumn"
-    g = (150, 140, 70) if autumn else (95, 150, 80)
-    # rule: three hill layers, bluer and paler with distance (atmospheric perspective)
-    hills(cv, ctx, rng, mix(g, (70, 110, 150), .3), layers=((-.08, .05, .42),))
-    treeline(cv, ctx, rng, (160, 110, 50) if autumn else (45, 95, 60), y0 - H * .045, H * .03, .3)
-    hills(cv, ctx, rng, g, layers=((-.022, .022, .2), (-.006, .016, .06)))
     from .atmos import on as _aon, snowy as _snowy
-    if _snowy(scene) and _aon("snowground"):
+    sn = _snowy(scene) and _aon("snowground")
+    g = (150, 140, 70) if autumn else (95, 150, 80)
+    if sn:
+        g = (226, 232, 244)   # rule: snowy hills, a frosted blue-grey treeline
+    # rule: three hill layers, bluer and paler with distance (atmospheric perspective)
+    hills(cv, ctx, rng, mix(g, (70, 110, 150), .3 if not sn else .12), layers=((-.08, .05, .42),))
+    treeline(cv, ctx, rng, (160, 110, 50) if autumn else (45, 95, 60) if not sn else (84, 104, 118), y0 - H * .045, H * .03, .3)
+    hills(cv, ctx, rng, g, layers=((-.022, .022, .2), (-.006, .016, .06)))
+    if sn:
         snow_ground(cv, ctx)   # rule (night pixel round 3): a snowy field is snow, not grass
     else:
         ground_plane(cv, ctx, (60, 112, 46) if not autumn else (120, 110, 50), (125, 180, 84) if not autumn else (175, 160, 80), grain=.25)
@@ -314,7 +374,11 @@ def forest(cv, ctx, scene, rng, trace):
     sd = 1 if ctx.sun[0] > W / 2 else -1
     # rule: a dense wall of pines in two hazy layers; each pine has a lit half toward the sun, and they overlap so
     # the band reads as woods rather than a countable row of trees
-    for layer, hz in enumerate((.5, .25)):
+    from .atmos import on as _aon0
+    autumn = scene.get("season") == "autumn" and cv.ss == 1 and _aon0("autumn2")
+    if autumn:
+        autumn_woods(cv, ctx, rng)
+    for layer, hz in enumerate(() if autumn else (.5, .25)):
         x = -5
         col = L.ground(mix((35, 85, 50), ctx.haze_color, hz))
         lit = L.ground(mix((70, 125, 70), ctx.haze_color, hz))
@@ -328,6 +392,9 @@ def forest(cv, ctx, scene, rng, trace):
     sn = _snowy(scene) and _aon("snowground")
     if sn:
         snow_ground(cv, ctx)
+    elif autumn:
+        ground_plane(cv, ctx, (96, 78, 40), (150, 120, 62), grain=.25)
+        leaf_litter(cv, ctx, rng)
     else:
         ground_plane(cv, ctx, (50, 90, 40), (95, 140, 65), grain=.25)
     # rule: "in a forest" frames the scene with big dark pines at both edges (you're among the trees)
@@ -347,6 +414,16 @@ def forest(cv, ctx, scene, rng, trace):
     trace.append("scene: forest -> layered treeline, framing pines")
 
 
+def _snow_hi(cv):
+    """rule (night pixel round 3, snowcool): pixel snow is a cool blue-white - the warm daylight grade turned the old
+    pure white into cream sand"""
+    if cv.ss == 1:
+        from .atmos import on
+        if on("snowcool"):
+            return (230, 239, 255)
+    return (250, 251, 255)
+
+
 def snow_ground(cv, ctx):
     """snow drifts as the ground (shared by the snow setting and snowy forests / fields)"""
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
@@ -355,8 +432,52 @@ def snow_ground(cv, ctx):
     def drift(x, y):
         t = (y - y0) / (H - y0)
         r = math.sin((y - y0) / (H * (.035 + .07 * t)) + 2.2 * math.sin(x / W * 5 + 1))
-        return L.ground(mix((250, 251, 255), shade, .2 + .6 * max(0, r) * (.4 + .6 * t) - .1 * t))
+        return L.ground(mix(_snow_hi(cv), shade, .2 + .6 * max(0, r) * (.4 + .6 * t) - .1 * t))
     cv.poly([(0, y0 + 1), (W, y0 - 1), (W, H), (0, H)], drift)
+
+
+AUTUMN = ((214, 104, 38), (232, 160, 44), (178, 52, 34), (196, 132, 52), (120, 110, 44))
+
+
+def autumn_woods(cv, ctx, rng):
+    """rule (night pixel round 3, autumn2): an autumn forest is a wall of round deciduous crowns in fall colours -
+    a hazy far band, then a near row of overlapping crowns, each crown one flat colour with a lit cap toward the sun
+    and a few dark trunks showing under them (pines stay green: only the framing pines)"""
+    W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
+    u = H / 128.0
+    sd = 1 if ctx.sun[0] > W / 2 else -1
+    treeline(cv, ctx, rng, (190, 120, 60), y0 - H * .07, H * .06, .45)
+    x = -4 * u
+    while x < W + 4 * u:
+        r = rng.uniform(5, 9) * u
+        cy = y0 - r * rng.uniform(.6, 1.2)
+        c = rng.choice(AUTUMN)
+        cv.capsule(x, cy + r, x, y0 + 2, max(.6, .7 * u), L.ground((70, 50, 38)))
+        cv.ellipse(x, cy, r, r * .85, L.ground(mix(c, ctx.haze_color, .18)))
+        cv.ellipse(x + sd * r * .3, cy - r * .3, r * .55, r * .45, L.ground(mix(scale(c, 1.15), (255, 230, 160), .2)))
+        x += r * rng.uniform(1.0, 1.5)
+    cv.rows(y0 - H * .01, y0 + 2, lambda x, y: L.ground((92, 70, 40)))
+
+
+def leaf_litter(cv, ctx, rng):
+    """fallen leaves: 2-3 px flecks in fall colours on the ground, bigger toward the viewer (registered as drawn
+    marks so the cleanup keeps them)"""
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    keep = getattr(cv, "tex_keep", None)
+    if keep is None:
+        keep = cv.tex_keep = set()
+    for _ in range(int(W * (H - y0) / (40 * (H / 128.0) ** 2))):
+        y = int(y0 + 2 + (H - y0 - 3) * rng.random() ** .8)
+        x = int(rng.uniform(0, W))
+        t = (y - y0) / (H - y0)
+        c = ctx.L.ground(rng.choice(AUTUMN))
+        pts = [(0, 0)] + ([(1, 0)] if t > .25 else []) + ([(1, -1)] if t > .6 and rng.random() < .6 else [])
+        for dx, dy in pts:
+            xx, yy = x + dx, y + dy
+            if 0 <= xx < W and 0 <= yy < H and not cv.ids[yy][xx]:
+                p = cv.px[yy][xx]
+                p[0], p[1], p[2] = c
+                keep.add((yy, xx))
 
 
 def framing_pines(cv, ctx, scene, snowy=False):
@@ -419,7 +540,7 @@ def snow(cv, ctx, scene, rng, trace):
         t = (y - y0) / (H - y0)
         # rule: long soft drift bands (sin ridges stretched by perspective), lit on top, shaded below
         r = math.sin((y - y0) / (H * (.035 + .07 * t)) + 2.2 * math.sin(x / W * 5 + 1))
-        return L.ground(mix((250, 251, 255), shade, .2 + .6 * max(0, r) * (.4 + .6 * t) - .1 * t))
+        return L.ground(mix(_snow_hi(cv), shade, .2 + .6 * max(0, r) * (.4 + .6 * t) - .1 * t))
     cv.poly([(0, y0 + 1), (W, y0 - 1), (W, H), (0, H)], drift)
     trace.append("scene: snow -> pale hills, frosted treeline, drifts")
 
@@ -1220,10 +1341,47 @@ def _pendant(cv, x, yb, u, shade, night, cord_top=0):
     _rect(cv, x - 4 * u, yb - .2 * u, x + 4 * u, yb + .8 * u, (255, 236, 186))
 
 
-def _aurora(cv, ctx, rng, strength=1.0):
+def _aurora2(cv, ctx, rng, strength=1.0, scene=None):
+    """rule (night pixel round 3, aurora2): an aurora is 2 curtains hanging from the sky: a bright green lower hem on
+    a slow wave, vertical rays rising from it in 2-3 px groups of different height, fading in 3 flat steps from
+    green to teal to violet at the top. Painted only on sky pixels (hills, trees and clouds stay in front)."""
+    W, H, y0 = cv.w, cv.h, ctx.y0
+    u = H / 128.0
+    steps = ((.28, (160, 255, 190), .92), (.62, (70, 225, 165), .62), (1.0, (160, 100, 240), .38))
+    for kk in range(2):
+        hem = y0 * (.5 + .16 * kk) if kk == 0 else y0 * .36
+        ph, f1 = rng.uniform(0, 6), rng.uniform(3.5, 6)
+        x0, x1 = (0, W) if kk == 0 else (int(W * rng.uniform(.0, .3)), int(W * rng.uniform(.6, 1.0)))
+        k = strength * (1.0 if kk == 0 else .7)
+        x = x0
+        while x < x1:
+            g = rng.choice((2, 2, 3))
+            ln = y0 * rng.uniform(.18, .34) * (.6 + .4 * abs(math.sin(x / W * 7 + ph)))
+            for xx in range(x, min(x1, x + g)):
+                yb = hem + math.sin(xx / W * f1 + ph) * H * .06 + math.sin(xx / W * 15 + ph * 2) * H * .012
+                # fade at the curtain's ends
+                e = min(1.0, (xx - x0) / (W * .12) + .2, (x1 - xx) / (W * .12) + .2)
+                prev = yb
+                for frac, col, a in steps:
+                    yt = yb - ln * frac
+                    for yy in range(max(0, int(yt)), min(int(y0), int(prev) + 1)):
+                        p = cv.px[yy][xx]
+                        ref = sky_at(scene, yy, y0)
+                        if abs(p[0] - ref[0]) + abs(p[1] - ref[1]) + abs(p[2] - ref[2]) > 60 and sum(p) < 600:
+                            continue   # not sky (hill, tree, cloud): stays in front
+                        aa = min(1.0, a * k * e)
+                        p[0] += (col[0] - p[0]) * aa; p[1] += (col[1] - p[1]) * aa; p[2] += (col[2] - p[2]) * aa
+                    prev = yt
+            x += g
+
+
+def _aurora(cv, ctx, rng, strength=1.0, scene=None):
     """rule: aurora = curtains of vertical light from a wavy top edge, bright at the top and fading downward,
     green with a violet fringe; shimmer comes from per-column brightness."""
     W, H, y0 = cv.w, cv.h, ctx.y0
+    from .atmos import on as _aon
+    if cv.ss == 1 and scene is not None and _aon("aurora2"):
+        return _aurora2(cv, ctx, rng, strength, scene)
     for kk, (col, a0) in enumerate((((90, 240, 160), .55 * strength), ((150, 120, 240), .3 * strength))):
         base = y0 * (.18 + .14 * kk)
         ph = rng.uniform(0, 6)
@@ -1874,7 +2032,7 @@ def arctic(cv, ctx, scene, rng, trace):
     u = H / 128.0
     hz = ctx.haze_color
     if scene["time"] == "night" and "aurora" not in scene.get("features", []):
-        _aurora(cv, ctx, rng, .7)   # rule: a polar night sky carries a faint aurora
+        _aurora(cv, ctx, rng, .7, scene)   # rule: a polar night sky carries a faint aurora
     sd = 1 if ctx.sun[0] < W / 2 else -1   # +1: right faces in shade
     # rule: arctic = flat-topped tabular icebergs and a glacier wall with sheer blue-shaded faces, a dark open-water
     # lead with floes, then flat blue-white sea ice with pressure ridges and cracks (no trees, no falling snow:
@@ -2434,7 +2592,7 @@ def features(cv, ctx, scene, rng, trace):
                 return ri <= d <= ro and y < y0
             cv.fill(inside, (cx - ro, y0 - ro, cx + ro, y0), c, .55)
     if "aurora" in fs:
-        _aurora(cv, ctx, rng)
+        _aurora(cv, ctx, rng, scene=scene)
     if "meteor" in fs:
         x, y = W * .7, y0 * .15
         cv.capsule(x, y, x - W * .3, y + y0 * .2, .8 * u, (255, 250, 220), alpha=.7)
