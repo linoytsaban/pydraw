@@ -603,3 +603,5 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - barelight (variation.vary, light=True from the pixel plot only; 3D untouched): a prompt naming no time, weather,
   place or colour gets its light from noon / golden hour / misty dawn / moonlit night (about 48 / 14 / 12 / 14 %).
 - sheet: /home/ubuntu/pydraw/out/night/pixel2/s_bare.png (critic3's 16 bare prompts; L = varytext=0,barelight=0).
+- critic3 leftovers: sunrays need the warm sun-disc colour at the sun's centre (a pale skyline in front passed the old
+  brightness test); silhouette ground darkens in one flat step (the gradient snapped into two hard bands). g_sr2.png

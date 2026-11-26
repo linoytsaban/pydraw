@@ -236,10 +236,8 @@ def silhouettes(A, I, cv, ctx, scene, trace):
     A[edge] = rim
     # the ground near the viewer sinks into shadow too
     y0 = int(ctx.y0)
-    for y in range(y0 + 1, H):
-        t = (y - y0) / max(1.0, H - y0)
-        row = I[y] == 0
-        A[y, row] = A[y, row] * (1 - .55 * t) + dark * .55 * t
+    g = (I == 0) & (np.arange(H)[:, None] > y0 + 1)
+    A[g] = A[g] * .55 + dark * .45   # one flat step (a gradient snapped into two hard full-width bands - critic3)
     trace.append("atmos: silhouettes against the light")
 
 
@@ -1243,7 +1241,8 @@ def sky_rays(A, I, cv, ctx, scene, trace, rng):
     H, W = I.shape
     sx, sy = ctx.sun
     xi, yi = int(min(W - 1, max(0, sx))), int(min(H - 1, max(0, sy)))
-    if I[yi, xi] != 0 or A[yi, xi].sum() < 560:
+    c0 = A[yi, xi]
+    if I[yi, xi] != 0 or not (c0[0] > 225 and c0[1] > 170 and c0[0] - c0[2] > 30):   # the warm sun disc itself
         return   # (critic3) only from a visible sun disc - rays from a sun hidden behind a hill came from nowhere
     col = np.array((255, 226, 170.) if not scene.get("_dawn") else (255, 238, 210.))
     yy, xx = np.mgrid[0:H, 0:W].astype(float)
