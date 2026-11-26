@@ -153,11 +153,16 @@ def finish(cv, outline_ids, trace, dither=6.0):
         sky_ramp_pre(cv)   # night pixel2 (skyramp): the graded sky colours before the palette snap
     if LOOK == "clean":
         import numpy as np
-        if _EXP.get("craft", "1") != "0":
+        from . import formlight as _fl
+        if _fl.on():   # wave 13 (form): one light model for every object (pydraw/formlight.py), replaces form_shadow
+            cv.px = _fl.apply(np.asarray(cv.px, float), np.asarray(cv.ids, np.int64), cv, trace).tolist()
+        elif _EXP.get("craft", "1") != "0":
             from . import pixelcraft as _pc
             cv.px = _pc.form_shadow(np.asarray(cv.px, float), np.asarray(cv.ids), getattr(cv, "light_dx", 0), trace,
                                      only=getattr(cv, "organic_ids", None)).tolist()
         cv.px = [[list(p) for p in row] for row in _celband(cv.px, cv.ids, trace, organic=getattr(cv, "organic_ids", None))]
+        if _fl.on():   # wave 13 (form): contact shadows / occlusion after the bands
+            cv.px = _fl.contact(np.asarray(cv.px, float), np.asarray(cv.ids, np.int64), cv, trace).tolist()
         if getattr(cv, "moonlit_skip", None) is not None:
             from .atmos import moonlit_late
             moonlit_late(cv, trace)   # night pixel round 3: objects cooled to moonlight, band by band

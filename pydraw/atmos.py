@@ -678,6 +678,9 @@ def window_pool(A, I, cv, hits):
     """a soft warm pool of light on the ground under lit windows"""
     if not hits:
         return
+    from . import formlight as _fl
+    if _fl.on("fl_winpool"):
+        return _fl.window_patches(A, I, cv, hits)   # wave 13 (form): each window throws its own patch, no ellipse plate
     H, W = I.shape
     by = {}
     for x, y in hits:
@@ -967,6 +970,10 @@ def night_room(A, I, cv, ctx, scene, trace):
                         continue
                     A[y, x] = A[y, x] * .7 + np.array([150, 170, 230.]) * .3
         trace.append("atmos: moonlit room (cool walls, window patch)")
+    else:
+        from . import formlight as _fl
+        if _fl.on("fl_room"):
+            _fl.room_falloff(A, I, cv, trace)   # wave 13 (form): the lamp / fire lights the room, its far corners fall dark
     n = 0
     for k, c in idc.items():
         if c not in SCREENS:

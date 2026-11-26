@@ -37,6 +37,8 @@ def make_light(scene, sun_x, sun_y, W, H, trace):
 def shadow(cv, ctx, it):
     if not it.info.get("shadow", True) or getattr(it, "shadow_skip", False):
         return
+    if cv.ss == 1 and EXP.get("formlight", "1") != "0" and EXP.get("craft", "1") != "0" and EXP.get("fl_foot", "1") != "0":
+        return   # wave 13 (form): the pixel light pass draws a footprint contact shadow from the drawn silhouette instead
     if it.rel == "on" and it.bound is not None and it.bound.concept in ("tree", "pine"):
         return
     L = ctx.L
@@ -270,6 +272,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     _tethers(cv, ctx, insts, trace)
     trace.append("compose: drew %d objects far-to-near" % len(insts))
     cv.light_dx, cv.time, cv.place = ctx.L.d[0], ctx.time, ctx.place
+    cv.light, cv.sun, cv.y0 = ctx.L, ctx.sun, y0   # wave 13 (form): the one key light, read by pydraw/formlight.py
     cv.organic_ids = ctx.organic_ids   # read by pixelart.finish (rim pixels, bloom)
     finish(cv, ctx, scene, rng, insts, trace)
     return cv, outline_ids
@@ -320,6 +323,12 @@ def finish(cv, ctx, scene, rng, insts, trace):
                 col = L.ground(rng.choice([(250, 245, 250), (252, 216, 70), (238, 120, 165)]))
                 cv.ellipse(fx, fy, .7 * u, .7 * u, col)
             trace.append("compose: decorative flowers (flower not in prompt)")
+    if cv.ss > 1:   # wave 13 (form): the smooth renderer gets the same one-light pass, as continuous ramps
+        from . import formlight as _fl
+        if _fl.on() and _fl.on("fl_smooth"):
+            import numpy as _np
+            cv.light, cv.sun, cv.y0 = ctx.L, ctx.sun, ctx.y0
+            cv.px = _fl.apply(_np.asarray(cv.px, float), _np.asarray(cv.ids, _np.int64), cv, trace, smooth=True).tolist()
     weather(cv, ctx, scene, rng, trace)
     if EXP.get("grade", "1") == "1":
         # rule: colour grade (warm highlights, cool shadows; +0.13 judge aesthetic), except on objects whose
