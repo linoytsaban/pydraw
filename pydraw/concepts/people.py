@@ -1123,7 +1123,9 @@ def draw_person(cv, ctx, inst):
     # rule: in close-ups of a coloured outfit, skin and hair get their own pixel id so the colour-fidelity pass
     # (which pulls skin-like browns toward red/orange) can never repaint the face; the outfit alone carries the colour
     base_id = cv.cur_id
-    skin_id = (base_id - .5) if (big and pcol is not None and base_id is not None) else base_id
+    skin_id = (base_id - .5) if (big and (pcol is not None or _night_on("pskin")) and base_id is not None) else base_id
+    # (wave 13 figures, pskin): close-ups ALWAYS give skin its own pixel id - the per-object cel-band pass otherwise
+    # clusters face, hands and a red / orange / brown shirt into the same few bands (red faces on red shirts)
 
     def skin_ids(on):
         cv.cur_id = skin_id if on else base_id

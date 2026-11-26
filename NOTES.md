@@ -1630,3 +1630,11 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   (chosen from the instance number, so other random picks don't shift); groups stop being a row of clones. r4_idle.png.
 - camels use the hoofed leg proportions (Frame.ungulate) - the paw rig gave them dog hocks. r4_cam.png.
 - crash check people: 20 roles x 10 verbs/props at 96 px, 200 renders, 0 errors.
+## wave 13 figures, round 3: bears on the rig, skin keeps its own colour in close-ups
+- qbear (draw_bear): bear legs on the quadruped rig with a plantigrade hind leg (heel low, Frame.plantigrade) and dark
+  paws via leg_mark - walking bears stride, lying bears fold their paws forward. Standing bear slightly less pillar-like
+  than before (mixed). r5_bear.png.
+- pskin (people.py): close-ups always give skin (face, neck, hands) its own pixel id; the per-object cel-band pass
+  clustered the face with a red / orange shirt into the same bands -> red faces on red shirts (seed 7 portraits, all four).
+  Now skin and shirt separate and the outline draws the jaw / collar line. r5_p3.png. Weak: at night a dark-skinned face
+  in a moonlit studio goes nearly navy (the moonlit grade, not the id).
