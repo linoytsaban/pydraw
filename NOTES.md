@@ -569,3 +569,12 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   = winter, and the water is ice - three flat pale-blue bands with wavy edges, a snow drift along the shore, long
   pale skate scratches, dark zigzag cracks, the far hills snowy; no mirror / glitter; skaters stand on the ice
   instead of the near bank. Sheet g_fz.png.
+## night pixel2 round 11: magic, nebulae, bats
+- magic (atmos.magic_motes): enchanted / magical / fairy / mystical / spell / wand / dreamy = floating pastel motes
+  (2x2 cores with a glow, stamped) and 4-point sparkles; a spell-caster or a fairy gets a soft glow and a burst of
+  sparkles at the free hand / around the wings.
+- nebula (atmos.nebula): nebula / galaxy / cosmic in space = noise-edged gas clouds in three density steps
+  (magenta / violet / teal or red / plum / blue) behind everything, bright young stars in the dense parts.
+- bats (atmos.bats): haunted / spooky / creepy / halloween / eerie at night or dusk = bat silhouettes, placed against
+  the brightest sky first (moon, pale clouds) so they read.
+- sheet: s_r11.png (L = HEAD before this round).

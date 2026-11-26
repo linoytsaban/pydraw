@@ -986,6 +986,131 @@ def night_room(A, I, cv, ctx, scene, trace):
         trace.append("atmos: %d screens glow blue" % n)
 
 
+def _sparkle(A, st, x, y, c, big, H, W):
+    """a 4-point pixel sparkle: bright core, arms (stamped so the cleanup keeps it)"""
+    pts = [(0, 0, 1.0)] + [(dx, dy, .75) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+    if big:
+        pts += [(dx, dy, .5) for dx, dy in ((2, 0), (-2, 0), (0, 2), (0, -2))]
+    for dx, dy, a in pts:
+        xi, yi = x + dx, y + dy
+        if 0 <= xi < W and 0 <= yi < H:
+            col = tuple(int(c[i] * a + 255 * (1 - a) * (a > .9)) if a < 1 else 255 for i in range(3)) if a < 1 else (255, 255, 250)
+            A[yi, xi] = col
+            st.append((xi, yi, col, None))
+
+
+def magic_motes(A, I, cv, ctx, scene, trace, rng, tk):
+    """rule (night pixel2, magic): an enchanted / magical / fairy picture is full of floating light - pastel motes with
+    a soft glow (gold, mint, pink, lilac), a few 4-point sparkles, and around a spell-caster or a fairy a dense burst
+    of sparkles at the hand / wings (the forest was an ordinary forest; "a wizard casting a spell" cast nothing)"""
+    H, W = I.shape
+    u = H / 128.0
+    st = getattr(cv, "text_stamps", None)
+    if st is None:
+        st = cv.text_stamps = []
+    pal = [(255, 226, 120), (150, 255, 210), (255, 160, 220), (200, 170, 255)]
+    night = scene["time"] == "night"
+    n = int(W * H / (260 * u * u)) if tk & {"enchanted", "magical", "mystical", "fairytale", "dreamy", "whimsical", "enchanting"} else int(W * H / (600 * u * u))
+    big = u > 1.2
+    for _ in range(n):
+        x, y = int(rng.uniform(2, W - 3)), int(rng.uniform(H * .1, H - 3))
+        c = np.array(rng.choice(pal), float)
+        core = [(0, 0), (1, 0), (0, 1), (1, 1)] if big else [(0, 0)]
+        halo = [(-1, 0), (-1, 1), (2, 0), (2, 1), (0, -1), (1, -1), (0, 2), (1, 2)] if big else [(1, 0), (-1, 0), (0, 1), (0, -1)]
+        for dx, dy in halo:
+            A[y + dy, x + dx] = A[y + dy, x + dx] * (.45 if night else .55) + c * (.55 if night else .45)
+        cc = tuple(int(v) for v in c * .45 + 255 * .55)
+        for dx, dy in core:
+            A[y + dy, x + dx] = cc
+            st.append((x + dx, y + dy, cc, None))
+    for _ in range(max(3, n // 12)):
+        _sparkle(A, st, int(rng.uniform(2, W - 2)), int(rng.uniform(H * .08, H * .9)), rng.choice(pal), rng.random() < .3, H, W)
+    # a burst at a caster's hand or around a fairy
+    if tk & {"casting", "casts", "spell", "spells", "wand", "fairy", "fairies", "pixie", "pixies"}:
+        insts = getattr(cv, "id_inst", None) or {}
+        best = None
+        for k, it in insts.items():
+            if str(getattr(it, "concept", "")) in ("person", "fairy", "wizard", "witch", "elf", "pixie", "sorcerer", "mage"):
+                bb = _bbox(I == k)
+                if bb is not None and (best is None or (bb[1] - bb[0]) > (best[1] - best[0])):
+                    best = bb
+        if best is not None:
+            y_a, y_b, x_a, x_b = best
+            hgt = y_b - y_a
+            side = 1 if (x_a + x_b) / 2 < W / 2 else -1   # the free side, toward the middle of the picture
+            cx = (x_b + hgt * .12) if side > 0 else (x_a - hgt * .12)
+            cy = y_a + hgt * .3
+            fairy = bool(tk & {"fairy", "fairies", "pixie", "pixies"})
+            if fairy:
+                cx, cy = (x_a + x_b) / 2, y_a + hgt * .35
+            yy, xx = np.mgrid[0:H, 0:W].astype(float)
+            c = np.array(rng.choice(pal), float)
+            R = hgt * (.5 if fairy else .28)
+            d = np.hypot(xx - cx, yy - cy) / max(1.0, R)
+            g = np.where(d < .4, .3, np.where(d < .8, .1, 0.0))
+            g[I > 0] *= .4   # the light falls on things more weakly than it hangs in the air
+            A[:] = A * (1 - g[..., None]) + c * g[..., None]
+            for _ in range(18 if not fairy else 26):
+                ang, rr = rng.uniform(0, 6.283), R * rng.uniform(.1, 1.2)
+                _sparkle(A, st, int(cx + math.cos(ang) * rr), int(cy + math.sin(ang) * rr * .9), tuple(int(v) for v in c),
+                         rng.random() < .6, H, W)
+    trace.append("atmos: magic motes and sparkles")
+
+
+def nebula(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, nebula): a nebula / galaxy in space = big soft clouds of magenta, violet and teal gas in
+    three stepped density levels with ragged noise edges, behind the stars and ships, a few bright young stars in it"""
+    from .shading import fbm
+    H, W = I.shape
+    bg = I == 0
+    cols = [np.array(c, float) for c in rng.choice([((190, 60, 150), (110, 60, 190), (60, 170, 190)),
+                                                     ((220, 90, 80), (170, 60, 140), (70, 90, 190))])]
+    N = np.array([[fbm(x * .035 * 128 / W, y * .035 * 128 / H, 61) for x in range(W)] for y in range(H)])
+    N2 = np.array([[fbm(x * .05 * 128 / W + 7, y * .05 * 128 / H, 67) for x in range(W)] for y in range(H)])
+    band = np.abs(np.arange(H)[:, None] - (H * .45 + (np.arange(W)[None, :] - W / 2) * rng.uniform(-.5, .5))) / H
+    dens = N - band * .9
+    for lv, a in ((.32, .22), (.42, .36), (.5, .5)):
+        m = bg & (dens > lv)
+        c = np.where((N2 > .5)[..., None], cols[0], cols[1]) if lv < .5 else cols[2] * .4 + cols[0] * .6
+        A[m] = A[m] * (1 - a) + (c[m] if c.ndim == 3 else c) * a
+    st = getattr(cv, "text_stamps", None)
+    if st is None:
+        st = cv.text_stamps = []
+    ys, xs = np.nonzero(bg & (dens > .42))
+    for i in rng.sample(range(len(ys)), min(len(ys), 12)) if len(ys) else []:
+        _sparkle(A, st, int(xs[i]), int(ys[i]), (255, 250, 240), rng.random() < .25, H, W)
+    trace.append("atmos: nebula clouds")
+
+
+def bats(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, bats): a haunted / spooky night has a few bat silhouettes against the sky (an M shape with
+    a body pixel), mostly near the moon / roof line"""
+    H, W = I.shape
+    u = H / 128.0
+    sky = getattr(cv, "sky_mask", None)
+    st = getattr(cv, "text_stamps", None)
+    if st is None:
+        st = cv.text_stamps = []
+    dark = (18, 14, 26)
+    n = 0
+    lum = A @ np.array([.3, .59, .11])
+    cand = [(rng.uniform(.06, .94) * W, rng.uniform(.06, .6) * ctx.y0) for _ in range(60)]
+    cand.sort(key=lambda p: -lum[min(H - 1, int(p[1])), min(W - 1, int(p[0]))])   # against the moon and pale clouds first
+    picks = cand[:4] + cand[10:14]
+    for cx, cy in picks:
+        s_ = rng.choice([1, 2, 2]) if u > 1.2 else 1
+        pts = [(0, 0), (0, 1), (-1, 0), (1, 0), (-2, -1), (2, -1), (-3, 0), (3, 0), (-4, -1), (4, -1)]
+        for dx, dy in pts:
+            for sx_ in range(s_):
+                for sy_ in range(s_):
+                    x, y = int(cx + dx * s_ + sx_), int(cy + dy * s_ + sy_)
+                    if 0 <= x < W and 0 <= y < H and I[y, x] == 0:
+                        A[y, x] = dark
+                        st.append((x, y, dark, 0))
+        n += 1
+    trace.append("atmos: %d bats" % n)
+
+
 def sky_rays(A, I, cv, ctx, scene, trace, rng):
     """rule (night pixel2, sunrays): a low sun throws a fan of pale rays up and out across the sky (crepuscular rays) -
     5-7 thin flat wedges from the sun, alternating with plain sky, fading in two steps, sky pixels only"""
@@ -1718,6 +1843,15 @@ def pre(cv, ctx, scene, rng, trace):
         silhouettes(A, I, cv, ctx, scene, trace)
     if not indoor and on("beams") and (night or dusk or scene.get("weather") == "fog"):
         light_beams(A, I, cv, ctx, scene, trace, rng)
+    tk = toks(scene)
+    if on("magic") and tk & {"enchanted", "magical", "magic", "fairy", "fairies", "mystical", "fairytale", "spell",
+                             "spells", "sparkling", "sparkles", "wand", "pixie", "pixies", "enchanting", "dreamy", "whimsical"}:
+        magic_motes(A, I, cv, ctx, scene, trace, rng, tk)
+    if on("nebula") and scene["place"] == "space" and tk & {"nebula", "nebulae", "galaxy", "galaxies", "cosmic", "stardust", "cosmos"}:
+        nebula(A, I, cv, ctx, scene, trace, rng)
+    if not indoor and on("bats") and (night or dusk) and tk & {"haunted", "spooky", "creepy", "halloween", "vampire",
+                                                               "ghostly", "eerie", "bats", "bat"}:
+        bats(A, I, cv, ctx, scene, trace, rng)
     if on("glowing"):
         glowing(A, I, cv, ctx, scene, trace, indoor)
     if not indoor and on("fireflies") and toks(scene) & {"firefly", "fireflies"} and scene["time"] in ("night", "sunset"):
