@@ -263,6 +263,8 @@ for _k, _v in {"cliff": "mountains", "cliffs": "mountains", "clifftop": "mountai
     if _k not in SETTINGS:
         SETTINGS[_k] = ("place", _v) if _v else ("time", "night")
 SETTINGS = {k: v for k, v in SETTINGS.items() if v}
+from .language import settings_add as _settings_add   # night wave: singular / missing setting nouns (hill, market...)
+_settings_add(SETTINGS)
 SETTINGS.pop("golden", None)
 
 STYLES = {"watercolor": "watercolor", "watercolour": "watercolor", "sketch": "sketch", "pencil": "sketch",
@@ -547,6 +549,12 @@ def match_noun(toks, i, fallback=True):
         # rule: unknown nouns borrow the nearest drawable concept from the fallback lexicon
         from .lexicon import lookup
         from .open_vocab import resolve
+        # night wave (language): a noun whose main sense is a person (gardener, violinist) is a person
+        from .language import person_noun
+        if toks[i] not in SETTINGS and (toks[i],) not in idx:
+            ph = person_noun(toks[i])
+            if ph:
+                return ph, 1
         # rule: a noun without a concept: a specific generator family (WordNet taxon near the word) first, then the
         # stand-in lexicon, then any family that knows an ancestor of the word
         for strict in (True, None, False):
@@ -653,6 +661,9 @@ def parse(text, trace):
     toks = re.findall(r"[a-z]+|\d+", text)
     toks = [TYPOS.get(t, t) for t in toks]
     # rule: imaginative phrases (made of / shaped like / chimeras / surreal scale) are rewritten first (pydraw/imagine.py)
+    from . import language as _language   # night wave: counts in words, relative clauses (pydraw/language.py)
+    toks = _language.pre(toks, trace)
+    toks = _language.places(toks, trace, SETTINGS, lambda w: (w,) in index() and not CONCEPTS.get(index()[(w,)][0], {}).get("open_vocab"))
     from . import imagine as _imagine
     toks, _iplan = _imagine.pre(toks, trace)
     trace.append("understand: tokens=%s" % " ".join(toks))
@@ -1504,6 +1515,8 @@ def parse(text, trace):
                 continue
             scene[k] = v
             trace.append("understand: '%s' -> setting %s=%s" % (t, k, v))
+            if mods.get("count") == 1 and any(x in ("a", "an") for x in toks[max(0, i - 3):i]) and _language.on("article"):
+                mods.pop("count")   # night wave: "a street with lanterns": the article was the street's, not the lanterns'
             i += 1
             continue
         if t.isdigit():
@@ -1618,9 +1631,11 @@ def parse(text, trace):
     # rule: layout binds each thing to its FIRST relation, so what it stands / sits on comes before what it holds or faces
     # ("a frog shouting into a microphone while standing on a stump" = on the stump, holding the microphone)
     scene["relations"].sort(key=lambda r: 0 if r[1] in ("on", "in_a", "riding", "under") else 1)
+    _language.post(scene, trace)   # night wave: rare adjectives -> conditions, WordNet verbs, negated parts
     if scene["unknown"]:
         trace.append("understand: not drawn, unknown words: %s" % ", ".join(scene["unknown"]))
     _imagine.post(scene, _iplan, trace)
+    _language.after_imagine(scene, trace)
     _tx_attach(scene, _texts, trace)
     from .physics import apply as _physics   # wave 12: piles, spills, drapes, flags... as simulated composites
     _physics(scene, trace)

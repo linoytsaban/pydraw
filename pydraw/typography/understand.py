@@ -185,6 +185,11 @@ def _leadin_start(text, qs):
         i = m.start(1)
 
 
+def _lang_on(rule):
+    from ..language import on
+    return on(rule)
+
+
 def extract(text, trace=None):
     """-> (text with writing removed, [spec]). spec: text, kind, noun, material, face, color, case, span"""
     specs = []
@@ -220,6 +225,9 @@ def extract(text, trace=None):
             words.append(t)
         if not words or (words[0].lower() in ("a", "an", "the") and len(words) == 1):
             continue
+        if re.match(r"\s*(?:(?:that|which)\s+)?(?:reads|reading|read)\b", m.group(0), re.I) and not words[0][:1].isupper() \
+                and not words[0][:1].isdigit() and not _carrier_before(work, m.start()) and _lang_on("reading"):
+            continue   # night wave (language): "a fox reading a book", "a reading nook" = the activity, not writing
         if m.group(0).lower().strip().endswith(("the word", "with the word")):
             words = words[:1]   # rule: "the word X" = one word
         endpos = m.end() + len(" ".join(words))

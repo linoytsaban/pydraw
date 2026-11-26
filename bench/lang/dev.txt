@@ -1,0 +1,61 @@
+# Dev language set (tune on this). Same format as heldout.txt.
+a kettle shaped like an elephant on a stove || ent kettle ; shape kettle elephant ; ent stove ; rel kettle stove
+a horse made of smoke running across a plain || ent horse ; mat horse smoke ; mod horse run
+a tower standing on four spider legs in a swamp || ent tower ; part tower leg ; set swamp
+a fish made of glass in a bowl || ent fish ; mat fish glass ; ent bowl ; rel fish bowl
+a sofa shaped like a giant hand || ent sofa ; shape sofa hand
+a cloud shaped like a rabbit over a field || ent cloud ; shape cloud rabbit ; set field
+a dozen roses in a vase || count rose 12 ; ent vase ; rel rose vase
+a pair of owls on a branch || count owl 2 ; ent branch ; rel owl branch
+several sheep grazing on a hill || count sheep 3-5 ; set hill ; mod sheep graze
+half a dozen cupcakes on a plate || count cupcake 6 ; ent plate ; rel cupcake plate
+a trio of ducks in a pond || count duck 3 ; set pond
+a few old bottles on a shelf || count bottle 2-4 ; mod bottle old ; ent shelf ; rel bottle shelf
+a garden with no flowers || set garden ; neg flower
+a room without furniture || set room ; neg furniture
+a sky with no stars || set sky ; neg star
+a river without any boats || set river ; neg boat
+a parking lot with no cars || set parking ; neg car
+a gnarled tree by a pond || ent tree ; mod tree gnarled ; set pond
+a tattered sail on a ship || ent sail ; mod sail tattered ; ent ship
+a gleaming sword on an anvil || ent sword ; mod sword gleaming ; ent anvil ; rel sword anvil
+an overgrown fountain in a courtyard || ent fountain ; mod fountain overgrown ; set courtyard
+a weathered fence along a dirt road || ent fence ; mod fence weathered ; set path
+a dented bucket next to a well || ent bucket ; mod bucket dented ; ent well ; rel bucket well
+a moldy loaf of bread || ent bread ; mod bread mold
+a scruffy dog under a table || ent dog ; mod dog scruffy ; ent table ; rel dog table
+a polished wooden piano in a hall || ent piano ; mod piano polish ; mod piano wood ; set hall
+a cat that is sleeping on a windowsill || ent cat ; mod cat sleep ; ent windowsill ; rel cat windowsill
+a man who is fishing from a boat || ent man ; ent boat ; rel man boat ; mod man fish
+a bird that sings on a fence post || ent bird ; ent post ; rel bird post ; mod bird sing
+a child whose balloon is floating away || ent child ; ent balloon ; rel child balloon
+a car that has been abandoned in a field || ent car ; mod car abandon ; set field
+a cat with no tail || ent cat ; neg tail
+a tree with no branches in the desert || ent tree ; neg branch ; set desert
+a wombat sitting on a mailbox || ent wombat ; ent mailbox ; rel wombat mailbox
+a quokka holding a lollipop || ent quokka ; ent lollipop ; rel quokka lollipop
+a tuba leaning against a lamppost || ent tuba ; ent lamppost ; rel tuba lamppost
+a cuckoo clock above a fireplace || ent clock ; ent fireplace ; rel clock fireplace
+a narwhal under an iceberg || ent narwhal ; ent iceberg ; rel narwhal iceberg
+a pagoda on a misty mountain || ent pagoda ; set mist ; set mountain
+a turtle with a lighthouse on its back || ent turtle ; ent lighthouse ; rel turtle lighthouse
+a giant snail in a city street || ent snail ; mod snail giant ; set street
+a mouse with dragonfly wings || ent mouse ; part mouse wing
+an owl made of copper on a stump || ent owl ; mat owl copper ; ent stump ; rel owl stump
+a hat made of leaves || ent hat ; mat hat leaf
+a car with a tree growing out of its roof || ent car ; ent tree ; rel tree car
+a boat in a bottle on a desk || ent boat ; ent bottle ; rel boat bottle ; ent desk
+a dozen candles on a birthday cake || count candle 12 ; ent cake ; rel candle cake
+countless fireflies over a meadow at dusk || ent firefly ; count firefly 8-99 ; set meadow ; set dusk
+a handful of coins on a table || count coin 3-6 ; ent table ; rel coin table
+a herd of cows by a barn || count cow 4-12 ; ent barn ; rel cow barn
+a lone tree on a hill. Crows sit in its branches and the sun is setting. || ent tree ; set hill ; ent crow ; rel crow tree ; set sunset
+In a busy market, a woman sells oranges from a cart. A boy steals one when she is not looking. || set market ; ent woman ; ent orange ; ent cart ; ent boy ; rel woman cart
+A small cabin sits by a frozen lake. Smoke rises from the chimney and a sled leans against the porch. || ent cabin ; set lake ; set frozen ; ent smoke ; ent sled ; rel cabin lake
+There is a red tricycle in an empty playground. It is getting dark. || ent tricycle ; mod tricycle red ; set playground ; set empty ; set dark
+A knight in dented armor rests under an oak. His horse drinks from a stream nearby. || ent knight ; mod armor dented ; ent tree ; ent horse ; set river ; rel knight tree
+A lighthouse made of ice stands on a rocky island || ent lighthouse ; mat lighthouse ice ; set island
+an elephant with a howdah crossing a river || ent elephant ; ent howdah ; set river
+a moth-eaten sweater on a hanger || ent sweater ; mod sweater moth ; ent hanger ; rel sweater hanger
+a solitary heron among reeds || count heron 1 ; ent reed
+a battered suitcase covered in stickers at a train station || ent suitcase ; mod suitcase battered ; ent sticker ; set station

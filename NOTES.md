@@ -355,3 +355,32 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   thing's wall-hung flag is cleared and a defaulted room becomes a field.
 - character2d: a held mug sits at the chest unless the action is drink (at the mouth it hid the bear's face);
   capes flare wider behind the body and show a collar + clasp in front.
+## night wave, lane "language", round 1: long / odd prompts lose less meaning (pydraw/language.py)
+- meter: bench/lang_meaning.py scores hand-written meaning units (ent / count / neg / mod / shape / mat / part / set /
+  rel) against parse + mood. Sets: bench/lang/dev.txt (tune) and bench/lang/heldout.txt (60 odd / long prompts written
+  before any change, reported once per round, never tuned on).
+  Round 1: dev 77.0% -> 93.4%, held-out 65.5% -> 76.7% (mod 19 -> 39/63, rel 21 -> 26/43, count 11 -> 14/17).
+- quantity: "a dozen" 12, "half a dozen" 6, "a trio / quartet / score of", eleven..twenty, "two or three" 3,
+  countless / dozens of / hundreds of 12, numerous 8. Bug fixed: the article of a SETTING noun leaked its count to the
+  next noun ("a street with lanterns" drew 1 lantern).
+- clause: "that is / who are / which has been" flattened, "X whose Y is Z" = "X with a Y Z", "waiting / looking for X"
+  = X is not drawn, "building / making a X" after a noun = next to X (was a house), "on chicken / spider legs" = graft
+  legs (imagine), phrase fixes (moth-eaten, sun is setting, getting dark, city / town square, mountain pass,
+  shooting stars = meteors, parking lot), "under the / full of stars" = night sky, not star objects.
+- condition: ~150 adjectives of wear / state / form -> entity attrs["cond"] classes (torn rusty weathered broken mossy
+  moldy shiny glowing withered dirty burnt frosty wet twisted stout thin scruffy bare); WordNet relatives only for
+  words the parser dropped. Drawn on ANY object: pydraw/condition_px.py (pixel: mask pass right after the object is
+  drawn, with a snapshot of what was behind so holes / bends show the background) and pydraw3d/condition3d.py
+  (wrapped textures, spec / emit, SDF warps). Trees: gnarled = crooked trunk + broken crown; "without leaves" /
+  dead / bare = branch skeleton (both renderers). A word that became the material ("rusty", "mossy") gets no 2nd pass.
+- nouns: WordNet place nouns (hallway, attic, nook, ballroom, courtyard, plaza) -> setting room / street instead of an
+  open-vocab blob; main-sense person nouns (gardener, violinist, blacksmith, kids) and gnome/elf/troll -> person;
+  singular hill / market / battlefield... settings; yeti -> white gorilla; young animals size .6 and "their mother" =
+  a grown animal of the same kind. Verbs: unknown -ing / -s verbs get a pose from WordNet's verb tree (travel ->
+  walking, flying for birds; rest -> lying; wait -> sitting). typography: "a fox reading a book" / "a reading nook"
+  are no longer writing (unquoted lower-case text after read-verbs needs a carrier before it).
+- knobs: PYDRAW_LANG=0 (all), PYDRAW_LANG_OFF=quantity,clause,condition,verb,negation,young,place,person,stars,
+  absent,building,article,setting,condpx,cond3d,tree,reading (setting is read at import).
+- gates: parse regress 612/613 (the known book-stack change); GenEval/diverse counts+places: only "on a (green) hill"
+  -> place field (2 prompts). Sheets: /home/ubuntu/pydraw/out/night/language/r1_heldout/sheet_px.png,
+  r1_critic/sheet_px.png (critic's L1-L31 prompts), conditions px/3d in r1_cond/.

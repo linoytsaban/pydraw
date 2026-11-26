@@ -1,0 +1,62 @@
+"""Night wave (language): counts in words, clauses, conditions, places / people from WordNet, negated parts."""
+import os
+
+from pydraw.understanding import parse
+
+
+def ents(p):
+    return parse(p, [])["entities"]
+
+
+def test_counts_in_words():
+    assert ents("a dozen eggs in a basket")[0]["count"] == 12
+    assert ents("half a dozen cupcakes on a plate")[0]["count"] == 6
+    assert ents("a trio of ducks in a pond")[0]["count"] == 3
+    assert ents("two or three apples")[0]["count"] == 3
+
+
+def test_article_of_setting_does_not_leak():
+    assert ents("a street with lanterns")[0]["count"] == 2
+
+
+def test_clauses():
+    s = parse("a boy whose kite is stuck in a tree", [])
+    c = [e["concept"] for e in s["entities"]]
+    assert c[:3] == ["person", "kite", "tree"]
+    assert (0, "next_to", 1) in s["relations"] or (0, "holding", 1) in s["relations"]
+
+
+def test_conditions():
+    e = ents("a tattered flag on a pole")[0]
+    assert "torn" in e["attrs"]["cond"]
+    e = ents("the fence is weathered")[0]
+    assert "weathered" in e["attrs"]["cond"]
+    # a word inside a noun is not an adjective; a stuff word that became the material gets no second pass
+    assert not (ents("a hair drier and a cake")[1].get("attrs") or {}).get("cond")
+    assert not ents("a rusty tractor")[0]["attrs"]["cond"]
+
+
+def test_places_and_people():
+    s = parse("a ghost holding a lantern in an abandoned hallway", [])
+    assert s["place"] == "room" and "hallway" not in [e["concept"] for e in s["entities"]]
+    assert ents("a gardener pushing a wheelbarrow")[0]["concept"] == "person"
+
+
+def test_stars_and_absent():
+    s = parse("a fox by a campfire under the stars", [])
+    assert s["time"] == "night" and "star" not in [e["concept"] for e in s["entities"]]
+    assert [e["concept"] for e in ents("a dog waiting for its owner by the door")] == ["dog", "door"]
+
+
+def test_negated_part_and_young():
+    assert "leaves" in ents("a tree without leaves")[0]["attrs"]["absent"]
+    e = ents("three ducklings following their mother")
+    assert e[0]["size"] < 1 and e[1]["concept"] == "duck"
+
+
+def test_knob_off():
+    os.environ["PYDRAW_LANG"] = "0"
+    try:
+        assert ents("a dozen eggs")[0]["count"] != 12
+    finally:
+        del os.environ["PYDRAW_LANG"]

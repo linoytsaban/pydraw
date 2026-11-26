@@ -573,6 +573,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         mat3 = _light.apply_materials(parts, fn, it.concept, e, cname, it, col) if LIGHT else None
         if mat3:
             trace.append("3d: %s rendered as %s" % (it.concept, mat3))
+        if (e.get("attrs") or {}).get("cond") or (e.get("attrs") or {}).get("absent"):   # night wave (language): tattered / rusty / gleaming / gnarled... on any model
+            from .condition3d import apply as _cond3d
+            parts = _cond3d(parts, e, trace, seed=getattr(it, "k", 0))
         asp_r = max(aspect, getattr(parts, "aspect", None) or 0, getattr(parts, "height", 1.0) or 1.0)   # a posed model's real extent
         box_a = it.info["aspect"]   # (== CONCEPTS aspect unless a carrier of writing overrides it)
         aw = max(aspect, getattr(parts, "aspect", None) or 0) if getattr(parts, "fit_width", False) else aspect
