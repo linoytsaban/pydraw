@@ -130,6 +130,11 @@ def quad(cv, ctx, inst, P):
     """Side-view dog/cat: one soft body blob (haunch, barrel, chest, neck, head, snout) on two-segment legs."""
     cat = P.get("cat", False)
     lg, bt, bl, hr, sn, snr = P["lg"], P["bt"], P["bl"], P["hr"], P["sn"], P["snr"]
+    # rule (wave 13 figures, qhead): a grown dog's muzzle is about as long as its skull - the old snout hid inside the
+    # round head ball and every dog read as a puppy / teddy. Lengthen it and pull the skull back (a "stop" between).
+    qhead = not cat and not P.get("puppy") and sn > .1 and _night_on("qhead")
+    if qhead:
+        sn += hr * .3
     F = Frame(cv, ctx, inst)
     marks = P["marks"]
     base = coat(inst.color, P["base"]) if inst.color else P["base"]
@@ -248,6 +253,30 @@ def quad(cv, ctx, inst, P):
     if marks == "points":
         ear_c = (70, 50, 40) if not inst.color else scale(base, .45)
 
+    if asleep and cat and _night_on("qcurl") and getattr(cv, "clip_y", None) is not None:
+        # rule (wave 13 figures, qcurl): a sleeping cat curls into a round loaf - back rounded up, head tucked down at
+        # the front resting on its paws, the tail wrapped round the front; ears still up. (It lay stretched out flat
+        # like a log.) The compose pass sank it into the ground: find the ground line in local units.
+        g = (F.y - cv.clip_y) / F.s
+        F.x = inst.x - F.f * .02 * F.s
+        F.blob([("e", -.04, g + .14, .3, .16), ("e", -.16, g + .17, .17, .15)], base, pattern)
+        ec = ear_c if marks == "points" else base
+        for du, sh in ((-.07, .78), (0, 1.0)):
+            F.poly([(.23 + du, g + .19), (.33 + du, g + .22), (.26 + du, g + .32)], scale(ec, sh), (0, .3, .9))
+            if du == 0:
+                F.poly([(.25, g + .21), (.305, g + .225), (.265, g + .29)], PINK if inst.color != "pink" else scale(base, .6),
+                       (0, .2, 1))
+        hp = pattern if marks != "points" else (lambda px, py, b: mix(b, (78, 56, 44) if not inst.color else scale(base, .45), .7))
+        F.cap(.21, g + .2, .2, g + .06, .012, scale(base, .62), lit=False)          # the cheek contour against the body
+        F.ell(.3, g + .13, .12, .1, base, pattern=hp)
+        F.ell(.38, g + .045, .07, .035, scale(base, .95) if marks != "points" else (78, 56, 44))    # front paws under the chin
+        tc = scale(base, .9) if marks != "points" else (78, 56, 44)
+        F.taper([(-.33, g + .1), (-.24, g + .025), (-.02, g + .02), (.2, g + .025), (.33, g + .05)], .03, .034, tc)
+        F.cap(.28, g + .15, .32, g + .135, .008, EYE, lit=False)        # shut eye
+        F.cap(.32, g + .135, .35, g + .145, .008, EYE, lit=False)
+        F.dot(.41, g + .11, .012, PINK if inst.color != "pink" else (150, 60, 80))
+        zzz(F, .2, g + .38, night=ctx.time == "night")
+        return
     # --- tail (behind everything)
     tail = P["tail"]
     if "tail" in ((getattr(inst, "attrs", None) or {}).get("absent") or ()):
@@ -346,13 +375,26 @@ def quad(cv, ctx, inst, P):
                  ("e", hu, hv, hr * 1.04, hr * .96)]
     if marks == "poodle" and not sit:
         parts[0] = ("e", -bl, vb + .01, bt * 1.0, bt * .9)
-    if sn > 0:
+    if qhead:
+        parts[-1] = ("e", hu - hr * .08, hv + hr * .06, hr * .95, hr * .86)                # skull, set back
+        parts.append(("c", hu + hr * .25, hv - hr * .28, hu + sn, hv - hr * .4, snr))      # muzzle below the stop
+        parts.append(("c", hu, hv - hr * .5, hu + sn - hr * .15, hv - hr * .62, snr * .66))   # lower jaw / cheek
+    elif sn > 0:
         parts.append(("c", hu + .02, hv - hr * .35, hu + sn, hv - hr * .4, snr))
     else:
         parts.append(("e", hu + hr * .55, hv - hr * .35, hr * .5, hr * .42))     # cat muzzle
     if marks == "bull":
         parts.append(("e", hu + hr * .5, hv - hr * .65, hr * .55, hr * .45))     # rule: bulldog jowls hang low
-    F.blob(parts, base, pattern)
+    if inst.pose == "grazing" and not sit and not asleep and not run and _night_on("qgraze"):
+        # rule (wave 13 figures, qgraze): a dog / cat drinking or eating lowers its head to the ground - the neck swings
+        # down from the shoulders, the head turns muzzle-down (bent frame; ears, face and collar come along)
+        F.blob(parts[:4], base, pattern)
+        F.bend(bl + .02, vb + .05, 2.2, 1.1)
+        F.blob(parts[4:5], base, pattern)          # the neck
+        F.bend(hu, hv, -.85, 1 / 1.1, add=True)
+        F.blob(parts[5:], base, pattern)           # the head
+    else:
+        F.blob(parts, base, pattern)
     if marks == "poodle":
         # rule: poodle clip = fluffy chest ruff, hip pom, top-knot and ear puffs on a lean body
         F.ell(bl + .02, vb + .04, bt * 1.25, bt * 1.3, base, pattern=furp)
@@ -438,6 +480,7 @@ def quad(cv, ctx, inst, P):
         qx, qy = dy / ln * nr * 1.05, -dx / ln * nr * 1.05
         F.cap(mx - qx, my - qy, mx + qx, my + qy, .02, cc)
         F.dot(mx + qx * .9 + .01, my + qy * .9 - .025, .016, (235, 195, 60))
+    F.unbend()
     # --- near legs
     legs(0, base, True)
     if getattr(inst, "holding", None) and _night_on("mouth2"):

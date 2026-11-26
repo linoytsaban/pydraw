@@ -1574,3 +1574,55 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - wornfix also turns a thing held in an animal's mouth to the side the animal finally faces ("a dog bringing a stick
   to its owner": the holding pass ran before the dog turned to its owner, the stick was behind its tail).
 - sheet: /home/ubuntu/pydraw/out/night/characters3/r5/r4a.png (knobs off | on), r5/foxc.png.
+## wave 13 figures, round 1: a quadruped rig, pose follows verb, contrapposto (agent figures)
+- qrig (animals.Frame.leg -> Frame._qleg + Frame.limb): every side-view quadruped (horse, zebra, unicorn, deer, cow, goat,
+  donkey, moose, bison, camel, giraffe, lion, tiger, leopard, hyena, fox, wolf, dog, cat ... the 60 Frame.leg call sites)
+  stands on ONE anatomical leg: fore = elbow tucked back -> muscled forearm -> carpus -> thin cannon -> pastern sloping
+  forward -> hoof wedge / paw; hind = big thigh forward to the stifle -> gaskin back to the HOCK -> cannon -> pastern.
+  One smooth tapered limb shape (Frame.limb: radius flows joint to joint, tube-shaded along the nearest bone), hoofed
+  legs long-cannoned with a high hock, paws digitigrade with a low hock. Stance: near fore a touch forward, far hind a
+  touch back; walking = diagonal stride with the near fore lifted and folded. Socks / points follow the bones
+  (Frame.leg_mark; horse lower legs, fox stockings). Before: two straight pegs per leg ("wooden toy").
+- qhead (core.quad): a grown dog's muzzle as long as its skull (skull set back, stop, lower jaw) - every dog read as a puppy.
+- qlie (Frame._qleg): a lying / resting animal (compose sinks it) folds its legs ON the ground line - forelegs stretched
+  forward with paws in front of the chest (sphinx), hind leg tucked under the haunch. Before: legs cut off at the ground.
+- qgraze (Frame.bend / unbend: a chain of rotations + stretch about pivots, applied in P() and inverted in uv(), so
+  every primitive incl. blobs and patterns bends): grazing / drinking / eating (pose "grazing") lowers neck and head:
+  horse, zebra, cow, deer, goat (neck swings about the withers, the head hangs nearly vertical from the poll), sheep
+  (head drops in front of the wool). Before: head up. (A generic pixel-warp of the drawn head was tried first and
+  looked mangled - removed.)
+- qcurl (core.quad): a sleeping cat curls into a round loaf, head tucked on its paws, tail wrapped round the front.
+- pgest (people.py): contrapposto for idle standing people - pelvis shifted over the far (weight) leg and tilted, the
+  shoulder line counter-tilted, the free near leg stepping out with a bent knee and lifted heel, the belt follows.
+- pact (people.py): people now use the parsed action verb: wave (arm up, open hand with fanned fingers), point (arm out
+  and up), drink (hand at the mouth). Waving / pointing lets go of the old-age cane.
+- pcane (characters.holdwith + people.py): "with a cane" = the person's own cane, tip on the ground, also while walking
+  (the held cane floated at chest height, hook up).
+- prole (people.py, module level): fisherman / fisherwoman / angler = a man in waders with a fishing rod (critic4 C7).
+- pbust (people.py, close-ups only): sloped trapezius shoulders + an inner contour line where a hanging arm crosses the
+  torso (same cloth merged into one slab).
+- 3D untouched this round (pydraw3d/families/mammals.py already has a quad rig with graze / sit / lie poses).
+- sheets (knobs off | on): out/wave13_figures/round1_ab.png (12 fresh prompts), r1_ani.png, r1_ani3.png (walk),
+  r1_dog.png, r1_lie.png, r2_graze.png, r2_c2.png (curl), r1_ppl.png / r1_big.png (contrapposto), r1_act.png.
+- weak spots: the deer's drinking neck is a thin stalk; sitting / walking people are still stiff; portraits are
+  dominated by the hard side-light band (form) and by night grades chosen by vary for studio portraits.
+## wave 13 figures, round 2: verbs for animals, armour, walking, 3D legs (agent figures)
+- qrear (animals.rear_frame; Frame.base_rot = a whole-body bend that local bends nest inside): "a horse rearing" tips
+  the whole horse ~40 degrees up on its hind hooves, forelegs folded pawing the air (_qleg). Unicorn wired too, but the
+  parser drops "rearing" for unicorns.
+- pcatch (characters fetch verbs + draw_bear): "a bear catching a fish", "a cat catching a mouse", "a dog catching a
+  frisbee" = the catch is held in the mouth (the bear's mouth is its hand now). Before: the fish floated far off.
+- pknight (people.py): plate armour reads as armour - big rounded pauldrons, elbow and knee cops (critic5: "boxy robot").
+- pshield (characters holdwith): "a knight with a shield" = his own kite shield (a second free-standing shield was drawn);
+  the shield's place relations ("in front of the castle") move to the knight.
+- pgest walk (people.py): longer stride with the far heel lifted, arms swinging against the legs (both hands met at the
+  crotch in 3/4 view and read as "hands clasped").
+- qrig3 (pydraw3d/models_animals.legs4): 3D hand-modelled horse / dog / cow / giraffe legs get the same anatomy (elbow,
+  carpus, stifle, hock, pastern) as round cones. Sheet out/wave13_figures/r3_3d.png (top off, bottom on).
+- sheets: r3_rear.png, r3_catch.png / r3_c1.png, r3_kn.png, r3_walk.png, r3_3d.png.
+- pface (people._head; form's suggestion): the face is shaded with a frontal copy of the key light - a crescent of
+  shadow on the far cheek instead of a hard light/shadow split down the middle of every close-up face. r3_face.png.
+- qgraze for dogs / cats (core.quad): "a dog drinking from a puddle / eating from a bowl" - neck swings down, head turns
+  muzzle-down (ears, face, collar bent along). r3_dd.png. Deer drinking neck now tapers thick->thin.
+- crash check: 25 quadruped species x 10 poses (grazing, lying, sleeping, running, walking, sitting, rearing,
+  drinking, catching) at 96 px: 250 renders, 0 errors.
