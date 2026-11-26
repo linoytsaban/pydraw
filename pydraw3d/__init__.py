@@ -7,6 +7,7 @@ Understanding and layout are pydraw's (same parser, same rules for counts/positi
 back-projected through the same pinhole camera into world space, then every concept is a 3D SDF model, lit by a sun
 and sky with soft shadows, ambient occlusion, specular highlights and aerial perspective."""
 import math, random, time
+import re as _re_mod
 import numpy as np
 from PIL import Image
 
@@ -782,6 +783,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     if indoor:
         zs = [o.base[2] + o.scale * .6 for o in objs] or [cam * 3]
         wall_z = max(zs) * (1.35 if place in ("studio", "table") else 1.6) + .2 * cam
+    # night wave: "a snowy street" - falling snow on streets (no world draws it) and a snowy pavement
+    _snowwd = place == "street" and not scene.get("weather") and bool(_re_mod.search(r"\b(snowy|snowing|snowfall|blizzard|winter)\b", text.lower()))
     street = None
     if place == "street" and KX.get("facades", "1") == "1":
         zc_ = float(np.median([o.base[2] for o in objs])) if objs else 4 * cam
@@ -1081,6 +1084,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                     spec[g], rough[g] = sp_, ro_
                 else:
                     c1, c2 = GROUNDS.get(place, GROUNDS["field"])
+                    if _snowwd:
+                        c1, c2 = (225, 228, 235), (200, 205, 215)
                     if scene.get("season") == "autumn" and place in ("field", "park"):
                         c1, c2 = (150, 140, 60), (120, 100, 45)
                     m = S.fbm(q * 2.0 / max(upm, 1e-3), 4, seed)[:, None]
@@ -1466,8 +1471,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = _camera.finish(np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), tm.reshape(n, n), camd, place, tod, hor, seed, trace).reshape(-1, 3)
     if world is not None:
         out = world.post(np.clip(out, 0, 1).reshape(n, n, 3), tm.reshape(n, n), idm.reshape(n, n), None).reshape(-1, 3)
-    elif LIGHT and wall_z is None and scene.get("weather") in ("rain", "storm", "snow") and KX.get("wxpost", "1") == "1":
-        out = _light.weather_post(np.clip(out, 0, 1).reshape(n, n, 3), scene.get("weather"), seed, tod == "night").reshape(-1, 3)
+    elif LIGHT and wall_z is None and (scene.get("weather") in ("rain", "storm", "snow") or _snowwd) and KX.get("wxpost", "1") == "1":
+        out = _light.weather_post(np.clip(out, 0, 1).reshape(n, n, 3), scene.get("weather") or "snow", seed, tod == "night").reshape(-1, 3)
         trace.append("3d: %s particles (no world)" % scene.get("weather"))
     if KX.get("simfx", "1") == "1":
         # wave 12: smoke / steam puffs and lightning from the simulators (pydraw3d/sim/post.py)

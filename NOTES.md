@@ -1218,3 +1218,4 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - (round 9e) cozy rooms at night: walls x.3 (was x.16) with a warm tint and ambient .75 (cozylamp knob). Sheet
   out/night/render3d/cozy_ab_sheet.png (cozy living room clearly warmer; the cabin kitchen is still dim - its giant
   loaf is a scene/size issue, S62).
+- (round 9f) a snowy / winter street gets falling snow (wxpost) - out/night/render3d/snowy_street_after.png
