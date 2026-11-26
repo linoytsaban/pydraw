@@ -536,3 +536,7 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   half, counter holes, shine, drips) with a thin spray tag in a second colour - still abstract, no misspelt words
   (critic2 P15: the overlapping ovals read as hats). Sheet g_gr.png. -> language: "a wall covered in graffiti" makes
   two wall entities (graffiti -> wall synonym), so two walls stack.
+- neonsigns (atmos.neon_signs): "neon / cyberpunk / synthwave" on a street / city at night or dusk = 5-7 glowing tube
+  signs on the facades (outline box or vertical blade with abstract glyph strokes, dark backing, two-step halo of
+  its colour, stamped tube pixels) and broken coloured ripple dashes of each in the road (critic2: "a neon sign
+  glowing on a rainy street at night" had no sign). Sheet s_ne.png.

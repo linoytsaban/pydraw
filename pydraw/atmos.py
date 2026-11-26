@@ -162,6 +162,87 @@ def cast_shadows(A, I, cv, ctx, scene, trace, water):
     return n
 
 
+def neon_signs(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, neonsigns): a neon / cyberpunk street at night hangs glowing tube signs on its facades -
+    a bright outline box or vertical blade with abstract glyph strokes inside, a two-step halo of its colour on the
+    wall, and (on a wet or paved street) a coloured streak of it in the road under it (critic2: "a neon sign glowing
+    on a rainy street" had no sign)"""
+    H, W = I.shape
+    y0 = int(ctx.y0)
+    u = H / 128.0
+    sky = getattr(cv, "sky_mask", None)
+    st = getattr(cv, "text_stamps", None)
+    if st is None:
+        st = cv.text_stamps = []
+    cols = [(255, 70, 170), (60, 230, 255), (255, 220, 60), (120, 255, 120), (190, 110, 255), (255, 120, 60)]
+    yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    n = 0
+    tries = 0
+    placed = []
+    while n < rng.randint(5, 7) and tries < 80:
+        tries += 1
+        vertical = rng.random() < .35
+        sw, sh = (rng.uniform(3, 4.5) * u, rng.uniform(9, 14) * u) if vertical else (rng.uniform(9, 15) * u, rng.uniform(3.5, 5) * u)
+        sx = rng.uniform(2 * u, W - sw - 2 * u)
+        sy = rng.uniform(y0 - H * .32, y0 - sh - 3 * u)
+        x_a, y_a, x_b, y_b = int(sx), int(sy), int(sx + sw), int(sy + sh)
+        if y_a < 0 or y_b >= y0:
+            continue
+        reg = (slice(y_a, y_b + 1), slice(x_a, x_b + 1))
+        if (I[reg] != 0).any() or (sky is not None and sky[reg].mean() > .2):
+            continue   # on a facade, not on the sky or in front of a subject
+        if any(abs(x_a - p[0]) < sw + 4 * u and abs(y_a - p[1]) < sh + 4 * u for p in placed):
+            continue
+        placed.append((x_a, y_a))
+        c = np.array(rng.choice(cols), float)
+        # halo
+        d = np.maximum(np.maximum(x_a - xx, xx - x_b), np.maximum(y_a - yy, yy - y_b))
+        g = np.where(d <= 2 * u, .38, np.where(d <= 4.5 * u, .16, 0.0))
+        g[I != 0] = 0
+        if sky is not None:
+            g[sky] *= .4
+        A[:] = A * (1 - g[..., None]) + c * g[..., None]
+        # dark backing board, then the tube outline and glyph strokes (stamped: pure colour after the palette snap)
+        A[reg] = A[reg] * .35 + np.array([16, 12, 26.]) * .65
+        tube = set()
+        for x in range(x_a, x_b + 1):
+            tube |= {(x, y_a), (x, y_b)}
+        for y in range(y_a, y_b + 1):
+            tube |= {(x_a, y), (x_b, y)}
+        if vertical:
+            y = y_a + 2
+            while y < y_b - 2:
+                gl = rng.randint(0, 2)
+                for x in range(x_a + 1, x_b):
+                    if gl == 0 or (gl == 1 and x == (x_a + x_b) // 2):
+                        tube.add((x, y))
+                y += max(2, int(2 * u))
+        else:
+            x = x_a + 2
+            while x < x_b - 1:
+                for y in range(y_a + 2, y_b - 1):
+                    if rng.random() < .7:
+                        tube.add((x, y))
+                x += max(2, int(1.8 * u)) + (1 if rng.random() < .4 else 0)
+        core = np.clip(c * .55 + 255 * .45, 0, 255)
+        for (x, y) in tube:
+            if 0 <= x < W and 0 <= y < H:
+                st.append((x, y, tuple(int(v) for v in core), 0))
+        # reflection streak on the road
+        if scene.get("weather") == "rain" or scene["place"] in PAVED:
+            cx = (x_a + x_b) / 2
+            for y in range(y0 + 2, min(H, y0 + int((y0 - y_a) * 1.2)), 2):   # broken horizontal ripple dashes
+                f = (y - y0) / max(1.0, (y0 - y_a) * 1.2)
+                half = sw * (.35 - .2 * f) * rng.uniform(.4, 1.0)
+                off = rng.uniform(-1, 1) * u
+                for x in range(int(cx + off - half), int(cx + off + half) + 1):
+                    if 0 <= x < W and I[y, x] == 0:
+                        A[y, x] = A[y, x] * (.45 + .3 * f) + c * (.55 - .3 * f)
+        n += 1
+    if n:
+        trace.append("atmos: %d neon signs on the facades" % n)
+
+
 def tall_grass(A, I, cv, ctx, scene, trace, rng):
     """rule (night pixel2, tallgrass): "in tall grass" = long blades rising from the ground in front of everything,
     taller toward the viewer, leaning with the breeze in three greens (dark root, mid, light tip), so an animal
@@ -1416,6 +1497,9 @@ def pre(cv, ctx, scene, rng, trace):
         burning(A, I, cv, ctx, scene, trace, rng)
     if on("erupt") and scene.get("_erupt"):
         erupt(A, I, cv, ctx, scene, trace, rng)
+    if not indoor and on("neonsigns") and (night or dusk) and toks(scene) & {"neon", "cyberpunk", "synthwave", "vaporwave"} \
+            and scene["place"] in PAVED | {"city", "town", "village"}:
+        neon_signs(A, I, cv, ctx, scene, trace, rng)
     if on("glowing"):
         glowing(A, I, cv, ctx, scene, trace, indoor)
     if not indoor and on("fireflies") and toks(scene) & {"firefly", "fireflies"} and scene["time"] in ("night", "sunset"):
