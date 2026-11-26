@@ -138,7 +138,8 @@ def test_back_shop_field():
     assert sc["place"] in ("supermarket", "room") and (sc["place"] == "supermarket" or sc.get("setting2") == "shop")   # wave 13 world: shop interior
     sc, insts, tr = _lay("a field of tulips")
     ys = sorted({round(i.y) for i in insts if i.h > 1})
-    assert len(insts) > 10 and len(ys) >= 4
+    # wave 13 world: a crop field is drawn as receding rows by the setting (scene["crop"]), not as standing objects
+    assert sc.get("crop") == "tulip" or (len(insts) > 10 and len(ys) >= 4)
 
 
 def test_inside_and_seat():
