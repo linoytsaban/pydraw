@@ -694,3 +694,23 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   rose onto the plant (single drops were merged away as specks by the pixel clean-up). Sheet: r5/w.png.
 - kite3d (pydraw3d/interact, critic C22): a held kite in 3D flies up and beside the flyer on a string (it sat on the
   raised hand, covering the face). Sheet: r5/a/04_3d.png.
+## night characters 2, round 3: meals at a table, high fives, a pet's ball
+- meal2 (characters._table_scene): "a couple having dinner by candlelight", "two friends eating lunch": the two sit at
+  a table facing each other with a plate each (the named meal doubled, or plates added) and a candle when the prompt
+  says candlelight / candlelit / romantic. Before: two people standing in a field beside a plate on the grass.
+- highfive (characters._interactions + stage + character2d): "a bear high-fiving a raccoon", "two kids giving a high
+  five": the hands-together staging (animals stand up) with the joined hands raised above the heads.
+- smallball: a dog / cat chasing / playing with a ball gets a small ball (size .4, fixed scale) - a beach ball twice
+  the dog's size rolled beside it. ("a beach ball" / a coloured ball keep their size.)
+- babyarms: a person holding a baby (word baby / infant / newborn) cradles it (cradled, sitting; .36 of the holder).
+  Small visible change in pixel (the baby was already held at chest height).
+- tried and dropped: "carrying his daughter on his shoulders" (the child drawn standing on / over the carrier's head
+  reads as a stick; needs a straddling seated child pose in people.py).
+- sheet: /home/ubuntu/pydraw/out/night/characters2/r6/pairs.png (12 interaction prompts, knobs off | on).
+- critic2 gc7/gc8 follow-ups: a sleeping wolf's amber eye is shut too (doze2); "two friends sitting around a campfire"
+  - a pair bound next to one thing gathers round it like the 3-6 groups (both were drawn inside the fire); a group
+  all standing ON one flat grounded support (aspect >= 1.4) spreads across its top and the support grows under it
+  (they were stacked on one spot); birdmail (C24): "an owl delivering a letter" = the bird flies with the letter
+  (no cap + satchel on a bird); roleword: a role / age word with an adjective left in it ("brave knight", "little
+  girl") still finds the role / age from its last word; 3D high five = the inner arm up high (join_high).
+- sheets: /home/ubuntu/pydraw/out/night/characters2/r7/b.png (before) vs r7/a.png, r7/a3.png (high five).

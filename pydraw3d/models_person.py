@@ -63,7 +63,8 @@ ARM = {
     "hips": ((.19, .55, .02), (1, .3, .3)),
     "hug": ((.06, .76, -.34), (1, -.6, .3)),      # night: both arms forward at chest height, round the partner
     "give": ((.1, .68, -.36), (1, -1, .4)),       # night: the near hand held out to the partner
-    "join": ((.27, .52, -.06), (1, -.4, .4)),      # night characters 2: the inner hand out to the side, holding the partner's
+    "join": ((.27, .52, -.06), (1, -.4, .4)),
+    "join_high": ((.22, 1.08, -.08), (1, -.2, .4)),   # night characters 2: a high five, the inner hand up high      # night characters 2: the inner hand out to the side, holding the partner's
 }
 HANDS_SIGN = -1   # which model arm (right = +1) points to screen right for an unturned person
 LEG = {
@@ -286,10 +287,11 @@ def m_person(col, inst=None):
         # rule (night characters 2, hands3d): holding hands in 3D - the inner arm reaches out to the side to the
         # partner's hand (both stood with their arms at their sides)
         side = 1 if getattr(inst, "facing", None) == "right" else -1
+        jp = "join_high" if getattr(inst, "high_five", False) else "join"
         if side * HANDS_SIGN > 0:
-            ra = "join"
+            ra = jp
         else:
-            la = "join"
+            la = jp
     if name in ("ride", "cycle") and not holding and act not in HAND_ACTIONS:
         ra, la = "reins", "reins"
     if name == "lie":

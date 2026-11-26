@@ -230,8 +230,11 @@ def draw_canine(cv, ctx, inst, wolf=False):
         F.taper([(.5, .73), (.62, .69), (.72, .66)], .075, .04, base)
         F.cap(.52, .67, .68, .645, .03, mix(base, (238, 232, 220), .55))
         F.dot(.73, .665, .026, BLACK)
-        F.dot(.55, .77, .02, (235, 200, 80))
-        F.dot(.553, .77, .01, BLACK)
+        if inst.pose == "sleeping":
+            F.dot(.55, .77, .018, EYE)   # night characters 2 (doze2): a sleeping wolf's amber eye is shut (Frame.dot)
+        else:
+            F.dot(.55, .77, .02, (235, 200, 80))
+            F.dot(.553, .77, .01, BLACK)
     else:
         # snout: long and pointed (rule: a narrow pointed snout separates fox/wolf from dog)
         F.taper([(.5, .72), (.6, .68), (.69, .65)], .065, .028, base)

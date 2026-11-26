@@ -217,9 +217,13 @@ def _singular(word):
 def _role_age(word):
     w = _singular(word)
     role = WORD_ROLE.get(w)
+    if role is None and w not in WORD_AGE and " " in w and _night_on("roleword"):
+        # night characters 2 (roleword, critic C27): "sad clown", "brave knight", "tired chef" - an adjective left in
+        # the word hid the role; the last word alone still names it
+        role = WORD_ROLE.get(w.split()[-1])
     if role == "superhero" and not _cape2():
         role = None
-    age, gender = WORD_AGE.get(w, ("adult", None))
+    age, gender = WORD_AGE.get(w, WORD_AGE.get(w.split()[-1], ("adult", None)) if w and _night_on("roleword") else ("adult", None))
     return w, role, age, gender
 
 

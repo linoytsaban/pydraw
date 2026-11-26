@@ -1161,6 +1161,9 @@ def _biped(cv, L, inst, R, lk, expr, chibi, wear):
             hands[side] = ((x + partner.x) / 2, sh_y + U * torso * .55) if partner is not None else hands[side]
             hands[-side] = (x - side * (sw + U * .05), sh_y + U * torso * .8)
             kick = None
+            if getattr(inst, "high_five", False) and partner is not None and _on("highfive"):
+                # night characters 2: a high five = the inner paws meet up above the heads
+                hands[side] = ((x + partner.x) / 2, sh_y - U * .42)
     if rch is not None and hug is None:
         hands[f] = rch   # rule: handing something over = the near paw reaches out to the meeting point
     letter = at.get("prop") == "letter" and _on("props")
