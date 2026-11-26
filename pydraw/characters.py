@@ -647,6 +647,15 @@ def apply(scene, trace):
         _table_scene(scene, ents, toks, pos, crea, trace)
     if _night_on("inter"):
         _interactions(scene, ents, toks, pos, crea, trace)
+    # rule (night, asleep): a sleeping mammal / bird whose side-view drawer has no sleeping pose (only dogs and cats
+    # have one) dozes as a sitting character with its eyes shut and z's (a hamster asleep in a teacup sat awake)
+    if _night_on("asleep"):
+        for k, e in enumerate(ents):
+            if e.get("pose") == "sleeping" and e["concept"] not in ("dog", "cat", "person") and family_of(e["concept"]) in \
+                    ("quadruped", "primate", "bird") and not (e.get("attrs") or {}).get("char"):
+                e["expression"] = "asleep"
+                e["pose"] = "sitting"
+                trace.append("characters: %s dozes (asleep, sitting character)" % e["concept"])
     # ---- drawing mode
     for k, e in enumerate(ents):
         if not is_creature(e) or e["concept"] == "person":
@@ -659,7 +668,7 @@ def apply(scene, trace):
             at["char"] = "biped"
         elif (e.get("expression") or at.get("wear") or at.get("chibi")
               or (e.get("pose") == "sitting" and fam == "quadruped" and _night_on("sitchar"))) \
-                and e.get("pose") in (None, "standing", "sitting") and not at.get("action") and e.get("count", 1) <= 3:
+                and e.get("pose") in (None, "standing", "sitting") and not at.get("action") and e.get("count", 1) <= (6 if (at.get("wear") and _night_on("crowd")) else 3):
             # (night, sitchar): a sitting four-legged animal is drawn as the sitting character - the side-view
             # drawers had no sitting pose (a sitting dog stood, sunk into the grass)
             at["char"] = "sit"

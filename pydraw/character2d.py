@@ -145,6 +145,10 @@ def face(cv, L, R, lk, expr, chibi, fur):
                 closed_happy(ex_, ey_)
             else:
                 open_eye(ex_, ey_)
+    elif ex == "asleep":
+        for ex_, ey_ in eyes:   # rule (night): asleep = eyes shut, a soft downward arc
+            _arc(cv, ex_, ey_ - er * .35, er * 1.0, er * .75, math.pi * .12, math.pi * .88, max(w, er * .26), ink2)
+        zzz2d(cv, hx + f * rx * 1.05, hy - ry * 1.05, ry * .22, _lum(fur) < 70)
     elif ex == "sleepy":
         for ex_, ey_ in eyes:   # rule: sleepy = heavy half-closed lids (lid colour over the top half + lash line)
             open_eye(ex_, ey_)
@@ -220,6 +224,8 @@ def face(cv, L, R, lk, expr, chibi, fur):
             cv.capsule(a[0], a[1], b[0], b[1], lw, INK)
     elif ex == "sleepy":
         cv.ellipse(mx, my + mw * .35, max(.7, mw * .3), max(.7, mw * .34), MOUTH)
+    elif ex == "asleep":
+        cv.ellipse(mx, my + mw * .3, max(.6, mw * .2), max(.6, mw * .14), MOUTH)
     else:
         if kind == "frog":
             _arc(cv, mx, my - mw * .6, mw, mw * .7, math.pi * .2, math.pi * .8, lw, INK, 6)
@@ -242,7 +248,7 @@ def face(cv, L, R, lk, expr, chibi, fur):
 
 # ---------------------------------------------------------------- heads
 def _ear_angle(expr, base):
-    return base + {"angry": 38, "scared": 48, "sad": 62, "crying": 55, "surprised": -8, "sleepy": 22}.get(expr, 0)
+    return base + {"angry": 38, "scared": 48, "sad": 62, "crying": 55, "surprised": -8, "sleepy": 22, "asleep": 30}.get(expr, 0)
 
 
 def ears(cv, L, R, lk, expr, back=True):
@@ -1387,3 +1393,16 @@ def boot(cv, L, x, g, U, r, col, f, h=.13):
     lit_ellipse(cv, L, x + f * r * .45, g - U * .03, r * 1.55, U * .042, col)
     cv.capsule(x - f * r * .8, g - U * .006, x + f * r * 1.7, g - U * .006, max(.5, U * .01), _dk(col, .55))
     cv.capsule(x - r * 1.2, top + U * .01, x + r * 1.2, top + U * .01, max(.6, U * .016), _lt(col, .25))
+
+
+def zzz2d(cv, x, y, r, light=False):
+    """rule (night): a z z Z trail rising up and out from a sleeping head (screen space; r = the small z's half size)"""
+    c = (70, 60, 120) if not light else (225, 225, 245)
+    r = max(1.0, r)
+    for i, (dx, dy, k) in enumerate(((0, 0, 1.0), (r * 1.6, -r * 2.4, 1.4), (r * 3.6, -r * 5.2, 1.9))):
+        rr = r * k
+        cx, cy = x + dx, y + dy
+        w = max(.5, rr * .3)
+        cv.capsule(cx - rr, cy - rr, cx + rr, cy - rr, w, c)
+        cv.capsule(cx + rr, cy - rr, cx - rr, cy + rr, w, c)
+        cv.capsule(cx - rr, cy + rr, cx + rr, cy + rr, w, c)

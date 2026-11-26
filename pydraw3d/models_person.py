@@ -61,6 +61,8 @@ ARM = {
     "fiddle_neck": ((.3, .8, -.26), (1, -1, .2)),
     "bow": ((-.02, .74, -.2), (1, -.6, .4)),
     "hips": ((.19, .55, .02), (1, .3, .3)),
+    "hug": ((.06, .76, -.34), (1, -.6, .3)),      # night: both arms forward at chest height, round the partner
+    "give": ((.1, .68, -.36), (1, -1, .4)),       # night: the near hand held out to the partner
 }
 LEG = {
     "stand": ((.07, .045, -.01), (0, .2, -1)),
@@ -243,6 +245,11 @@ def m_person(col, inst=None):
         ra = HAND_ACTIONS[act][0]
         if HAND_ACTIONS[act][1]:
             la = HAND_ACTIONS[act][1]
+    inter = (attrs.get("inter") or {}) if _night_on("inter") else {}
+    if inter.get("kind") == "hug":
+        ra, la = "hug", "hug"   # rule (night): a hug in 3D = both arms forward round the partner (they face each other)
+    elif inter.get("kind") == "give" and not (holding and holding in TWO_HANDED):
+        ra = "give"
     if name in ("ride", "cycle") and not holding and act not in HAND_ACTIONS:
         ra, la = "reins", "reins"
     if name == "lie":
@@ -513,6 +520,8 @@ def m_person(col, inst=None):
     anchors["seat"] = np.array([0, hipy - .055, 0])
     Troot = Rigid(t=(0, dy, 0))
     fac = getattr(inst, "facing", None)
+    if inter.get("kind") in ("hug", "give", "dance", "argue", "table") and not yaw:
+        yaw = 60 if inter.get("kind") == "hug" else 40   # night: partners turn to each other (a hug nearly side-on)
     if getattr(inst, "turn_to", None) and not yaw:
         yaw = 38   # rule: people facing each other (talking, sharing, meeting) turn toward one another
     if yaw and fac in ("left", "right") and name != "ride":

@@ -446,3 +446,17 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
   a tiny tree); a rock / sofa cover shrinks to ~1.2x the peeker.
 - characters._hat_style (knob party=0): plain "hats" at a party / birthday are party hats (C18 hamster wore a fedora).
 - tests: test_parse + test_render 28 passed (on r4). parse regression 612/613. Sheet: out/night/characters/r5/pairs_px.png
+## night characters round 6: "reading a book" is reading, dozing characters, crowds of dressed animals, 3D hug / hand over
+- typography/understand.py (knob readact=0): "a girl reading a book" / "a cat reading a newspaper" / "a bear in a
+  sweater reading a book" were cut out as WRITING ("a book" painted on a default sign, the book and the reading pose
+  lost). An unquoted "read / reads / reading" + article is the activity unless a carrier precedes it and the words are
+  not a readable thing (book, newspaper, magazine, map, letter, comic, novel, ...). "a sign reading the end" unchanged.
+- characters (knob asleep=0): a sleeping mammal / bird whose side-view drawer has no sleeping pose (everything but dogs
+  and cats) dozes as the sitting character: eyes shut (soft downward arcs), small mouth, ears relaxed, z z Z rising
+  (character2d.zzz2d). Mixed: a lying bear in a cave becomes a sitting dozing bear (reads "asleep", not "lying").
+- characters (knob crowd=0): dressed animals up to 6 (was 3) are characters ("five cats wearing party hats" were five
+  tiny profile cats with floating hats).
+- 3D (models_person, knob inter=0): hug = both arms forward round the partner + a 60 degree turn to each other; hand
+  over = the near hand held out (the cup meets in the middle); partners in any interaction turn to each other.
+  Sheet: out/night/characters/r6/sheet_3d_interactions.png
+- parse regression 612/613. Sheet: out/night/characters/r6/pairs_px.png
