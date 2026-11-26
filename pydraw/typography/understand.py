@@ -129,6 +129,14 @@ def _carrier_before(text, pos):
                 best = (ph[:-1], CARRIERS[ph[:-1]])
                 break
         if best:
+            if best[1] == "generic" and _lang_on("carrier"):
+                # night wave (language): "a sign above a door that says X" - a real carrier a little further back wins
+                # over a generic surface right before the verb
+                for i2 in range(i - 1, max(-1, i - 7), -1):
+                    for n2 in (2, 1):
+                        ph2 = " ".join(words[max(0, i2 - n2 + 1):i2 + 1])
+                        if ph2 in CARRIERS and CARRIERS[ph2] != "generic":
+                            return (ph2, CARRIERS[ph2])
             return best
         if len(words) - i > 9:
             break
@@ -229,6 +237,9 @@ def extract(text, trace=None):
             words.append(t)
         if not words or (words[0].lower() in ("a", "an", "the") and len(words) == 1):
             continue
+        if re.match(r"\s*(?:(?:that|which)\s+)?(?:reads|reading|read)\b", m.group(0), re.I) and words[0].lower() in STOP \
+                and _lang_on("reading"):
+            continue   # night wave (language): "a girl reading in her bedroom" - a preposition after reading is not writing
         if re.match(r"\s*(?:(?:that|which)\s+)?(?:reads|reading|read)\b", m.group(0), re.I) and not words[0][:1].isupper() \
                 and not words[0][:1].isdigit() and not _carrier_before(work, m.start()) and _lang_on("reading"):
             continue   # night wave (language): "a fox reading a book", "a reading nook" = the activity, not writing

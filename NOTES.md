@@ -447,6 +447,20 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - imagine bug (old): a named creature's token is a stand-in during parsing, so any second op on it was lost:
   "a mermaid made of seaweed" (no skin), "a griffin with butterfly wings" (no wings). Creature ops now run first and
   record entity["stand_in"]; _find matches it. Fresh dev5 (hybrids): 95.6%.
+- "made of X" where X has no pixel material (seaweed, coal...): tint from X's WordNet gloss colour ("rich blue
+  corundum"), or green for plants / algae (knob derivedtint).
+- full suite on the merged tree (master e306063 + language r5): 59 passed (18 min).
+- sheet: /home/ubuntu/pydraw/out/night/language/r6/sheet_px.png
+## night wave, lane "language", round 7 (critic round 7 + pixel2 reports)
+- typography: "a sign above a door that says X" put X on the door (nearest carrier); a real carrier (sign, banner,
+  poster...) a few words further back now wins over a generic surface (knob carrier). "a girl reading in her bedroom"
+  printed "IN HER BEDROOM": a preposition after a read-verb is never writing.
+- "a pumpkin carriage", "a mushroom house", "a teapot lamp": second thing in the first one's shape (imagine morph;
+  knob shapecompound). "icy / frozen hill / slope" = snowy hill (snow place). A wave / sandcastle / lifeguard tower
+  with no place = beach (surfboard alone is left alone: GenEval has surfboard prompts).
+- "with holes / rips (in the elbows)" no longer leaves hole blobs; the condition pass makes the thing torn.
+- person nouns: a first-sense person whose 2nd / 3rd sense is an artifact ("hanger") is the artifact, unless a
+  human -ing verb follows ("campers telling stories").
 ## night 2026-11-25/26 pixel round 1: light that tells the time, atmosphere (pydraw/atmos.py, pixel renderer only)
 - new pydraw/atmos.py, run from scenes.weather after all objects are drawn, before the grade (cv.ss == 1 only).
   Knob atmos=0 turns all of it off (craft=0 too); per rule: cast, reflect, glitter, moonlit, nightwin, fog2, rain2,

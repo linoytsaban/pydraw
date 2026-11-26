@@ -118,3 +118,13 @@ def test_round6_holes_christmas_village():
     s = parse("a quiet snowy village at christmas with lights in the windows", [])
     assert s["place"] == "snow" and s["time"] == "sunset" and s["entities"][0]["concept"] == "house"
     assert parse("a cottage with lit windows at night", [])["time"] == "night"
+
+
+def test_round7_critic():
+    assert parse("a sign above a door that says NO DRAGONS ALLOWED", [])["entities"][0]["attrs"]["text"]["text"] == "NO DRAGONS ALLOWED"
+    assert not any((e.get("attrs") or {}).get("text") for e in ents("a girl in a white shirt reading in her bedroom"))
+    assert ents("a pumpkin carriage")[0]["concept"] == "carriage shaped like pumpkin"
+    assert parse("two penguins sliding down an icy hill", [])["place"] == "snow"
+    assert parse("a surfer riding a big wave", [])["place"] == "beach"
+    assert [e["concept"] for e in ents("a sweater on a hanger")] == ["t shirt", "hanger"]
+    assert ents("campers telling stories around a fire")[0]["concept"] == "person"

@@ -557,7 +557,8 @@ def match_noun(toks, i, fallback=True):
                                                                      and (idx[(toks[i - 1],)][0] == "person"
                                                                           or CONCEPTS.get(idx[(toks[i - 1],)][0], {}).get("animal")
                                                                           or idx[(toks[i - 1],)][0] in ("robot", "snowman", "alien"))):
-            ph = person_noun(toks[i])
+            ph = person_noun(toks[i], acting=i + 1 < len(toks) and toks[i + 1].endswith("ing")
+                             and toks[i + 1] not in ("building", "ceiling", "wedding", "clothing", "painting", "morning", "evening"))
             if ph:
                 return ph, 1
         # rule: a noun without a concept: a specific generator family (WordNet taxon near the word) first, then the

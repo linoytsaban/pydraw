@@ -136,8 +136,8 @@ PHRASES = [  # (tokens, replacement): fixed phrases whose words mislead the word
     (("sun", "sets"), ("sunset",)), (("sun", "is", "rising"), ("sunrise",)), (("rising", "sun"), ("sunrise",)),
     (("getting", "dark"), ("dusk",)), (("growing", "dark"), ("dusk",)), (("night", "falls"), ("dusk",)),
     (("parking", "lot"), ("street",)), (("car", "park"), ("street",)),
-    (("never", "stops"), ()), (("never", "stop"), ()), (("keeps", "on"), ()), (("with", "holes"), ("tattered",)),
-    (("full", "of", "holes"), ("tattered",)), (("with", "rips"), ("tattered",)), (("with", "tears"), ("tattered",)),
+    (("never", "stops"), ()), (("never", "stop"), ()), (("keeps", "on"), ()), (("with", "holes"), ()),
+    (("full", "of", "holes"), ()), (("with", "rips"), ()),
     (("carved", "out", "of", "a", "tree", "trunk"), ("made", "of", "wood")), (("carved", "from", "a", "tree", "trunk"),
                                                                              ("made", "of", "wood")),
     (("made", "of", "driftwood"), ("made", "of", "wood")), (("made", "from", "driftwood"), ("made", "of", "wood")),
@@ -148,10 +148,15 @@ PHRASES = [  # (tokens, replacement): fixed phrases whose words mislead the word
     (("lights", "in", "the", "windows"), ("dusk",)), (("lights", "in", "its", "windows"), ("dusk",)),
     (("lights", "in", "every", "window"), ("dusk",)), (("lit", "windows"), ("dusk",)), (("glowing", "windows"), ("dusk",)),
     (("windows", "glowing"), ("dusk",)), (("lit", "up", "windows"), ("dusk",)),
+    (("icy", "hill"), ("snowy", "hill")), (("frozen", "hill"), ("snowy", "hill")), (("icy", "slope"), ("snowy", "hill")),
+    (("snowy", "slope"), ("snowy", "hill")), (("icy", "field"), ("snowy", "field")),
     (("at", "christmas"), ("in", "winter")), (("at", "christmastime"), ("in", "winter")),
     (("christmas", "eve"), ("winter", "night")), (("christmas", "village"), ("snowy", "village")),
     (("christmas", "market"), ("snowy", "market")), (("christmas", "morning"), ("winter", "morning")),
 ]
+SHAPE_GIVERS = {"pumpkin", "watermelon", "melon", "mushroom", "strawberry", "pear", "acorn", "egg", "pineapple", "teapot",
+                "shoe", "boot", "seashell", "shell", "barrel", "bottle"}
+SHAPE_HEADS = {"carriage", "coach", "house", "cottage", "hut", "car", "boat", "bus", "castle", "lamp", "tower", "home"}
 # rule: plural "stars" after these words is the night sky ("under the stars", "a sky full of stars"), not objects
 STAR_SKY = {"the", "of", "with", "beneath", "twinkling", "bright", "shining", "glittering", "starlit"}
 # rule: what is waited / searched for is not in the picture ("a dog waiting for its owner")
@@ -181,6 +186,9 @@ def _phrases(toks, trace):
         if hit and hit[1] == ("dusk",) and any(t in ("night", "midnight", "nighttime", "evening", "dusk", "sunset", "twilight",
                                                     "dawn", "sunrise", "moon", "moonlit", "starry") for t in toks):
             hit = (hit[0], ())   # lit windows: the time the prompt names wins
+        if hit and hit[1] == () and hit[0][-1] in ("holes", "rips") and tuple(toks[i + len(hit[0]):i + len(hit[0]) + 2]) in (
+                ("in", "the"), ("in", "its"), ("at", "the")) and i + len(hit[0]) + 2 < n:
+            hit = (tuple(toks[i:i + len(hit[0]) + 3]), ())   # "... in the elbows" goes with the holes (condition pass: torn)
         if hit:
             out += list(hit[1])
             trace.append("language: '%s' -> %s" % (" ".join(hit[0]), " ".join(hit[1])))
@@ -253,6 +261,13 @@ def _phrases(toks, trace):
                 out.pop()
             out += ["8", w_]   # rule: "a lantern festival" = many lanterns
             trace.append("language: '%s %s' -> many %s" % (w_, toks[i], w_))
+            i += 1
+            continue
+        if toks[i] in SHAPE_HEADS and out and out[-1] in SHAPE_GIVERS and on("shapecompound"):
+            # rule: "a pumpkin carriage", "a mushroom house", "a watermelon boat": the second thing in the first one's shape
+            w_ = out.pop()
+            out += [toks[i], "shaped", "like", "a", w_]
+            trace.append("language: '%s %s' -> %s shaped like a %s" % (w_, toks[i], toks[i], w_))
             i += 1
             continue
         if toks[i] == "stars" and out and out[-1] in STAR_SKY and on("stars"):
@@ -527,11 +542,24 @@ def places(toks, trace, SETTINGS, stable):
 _PERSON_CACHE = {}
 
 
-def person_noun(w):
+def person_noun(w, acting=False):
     """('person', None, plural) for a noun whose main WordNet sense is a person (gardener, violinist, blacksmith),
-    or a legendary little person (gnome, elf)"""
+    or a legendary little person (gnome, elf). acting: a human activity verb follows ("campers telling stories"), so a
+    first-sense person wins even when another sense is a thing (camper van, hanger)."""
     if not on("person") or " " in w:
         return None
+    if acting and _PERSON_CACHE.get(("act", w)) is not None:
+        return _PERSON_CACHE[("act", w)]
+    if acting:
+        try:
+            from nltk.corpus import wordnet as wn
+            lem = wn.morphy(w, "n")
+            syn = wn.synsets(lem, "n")[:1] if lem else []
+            if syn and "person.n.01" in {h.name() for h in syn[0].closure(lambda x: x.hypernyms())}:
+                _PERSON_CACHE[("act", w)] = ("person", None, lem != w)
+                return _PERSON_CACHE[("act", w)]
+        except Exception:
+            pass
     if w in _PERSON_CACHE:
         return _PERSON_CACHE[w]
     res = None
@@ -546,8 +574,9 @@ def person_noun(w):
                 syn = wn.synsets(lem, "n")
                 vl = wn.morphy(w, "v")
                 other = len(wn.synsets(vl, "v") if vl else []) + len(wn.synsets(w, "a"))
-                if syn and other <= len(syn) and "person.n.01" in {h.name() for h in syn[0].closure(lambda x: x.hypernyms())}:
-                    res = ("person", None, lem != w)
+                if syn and other <= len(syn) and "person.n.01" in {h.name() for h in syn[0].closure(lambda x: x.hypernyms())} \
+                        and not any("artifact.n.01" in {h.name() for h in s2.closure(lambda x: x.hypernyms())} for s2 in syn[1:3]):
+                    res = ("person", None, lem != w)   # ("hanger": a worker who hangs, but mostly a coat hanger)
         except Exception:
             pass
     _PERSON_CACHE[w] = res
@@ -824,8 +853,18 @@ def derived_tint(scene, trace):
             trace.append("language: %s made of %s -> tint %s (WordNet gloss)" % (e["concept"], w, col))
 
 
+def sea_things(scene, trace):
+    """rule: a surfer's wave / a sandcastle / a lifeguard tower with no place named is at the beach (was a city street)"""
+    if not on("seathings") or scene.get("place"):
+        return
+    if any(e["concept"] in ("wave", "lifeguard tower", "sandcastle") for e in scene["entities"]):
+        scene["place"] = "beach"
+        trace.append("language: wave / surfboard with no place -> beach")
+
+
 def after_imagine(scene, trace):
     drop_blob_strands(scene, trace)
+    sea_things(scene, trace)
     derived_tint(scene, trace)
     village(scene, trace)
     fruit_trees(scene, trace)
