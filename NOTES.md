@@ -547,3 +547,10 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - setsun (mood._sunset_hint): "the setting / sinking / rising sun" = a low sun (sunset time; rising = dawn) unless
   another time is named ("a couple holding hands against the setting sun" was noon).
 - sheet: g_si.png.
+## night pixel2 round 9: critic2 r12 items (blizzard, winter sun, jungle moon, graffiti)
+- blizzard (atmos.blizzard + sky_colors / overcast): "blizzard / snowstorm / whiteout" = grey whiteout sky, no sun, a
+  pale veil swallowing the distance (things fogged by depth in quarter steps) and dense slanted driving snow (P16).
+- namedsun: "under a pale winter sun" - a named sun makes a snow day sunny, and shows through a mood's light haze (P18).
+- junglesun: by day the jungle canopy hides the sun (a pale disc in a canopy gap read as a moon next to the rainbow, P17).
+- graffiti rows cover part of the wall (bare brick around) and mix in a second colour per letter.
+- sheet: s_bz.png (L = master e306063), g_gr.png.

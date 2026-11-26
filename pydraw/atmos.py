@@ -1655,12 +1655,45 @@ def post(cv, ctx, scene, rng, trace, st, kinds):
         rain2(A, I, cv, ctx, scene, trace, rng, st.get("water"))
     if "wind" in kinds:
         wind(A, I, cv, ctx, scene, trace, rng)
+    if "blizzard" in kinds:
+        blizzard(A, I, cv, ctx, scene, trace, rng)
     if "fog" in kinds:
         fog2(A, I, cv, ctx, scene, trace, rng)
         from .scenes import INDOOR
         if on("mistfg") and scene.get("weather_src") != "mood" and scene["place"] not in INDOOR | PAVED | {"space", "underwater", "sky", "water", "city", "street"}:
             fog_fringe(A, I, cv, ctx, scene, trace, rng)
     cv.px = A.tolist()
+
+
+def blizzard(A, I, cv, ctx, scene, trace, rng):
+    """rule (night pixel2, blizzard): a blizzard is a whiteout - the distance vanishes into a pale veil (stronger far
+    away, things fogged by their depth) and dense snow drives sideways in short slanted streaks of two sizes (critic2
+    P16: a few calm flakes under a clear sky)"""
+    H, W = I.shape
+    y0 = ctx.y0
+    u = H / 128.0
+    night = scene["time"] == "night"
+    wc = np.array((150, 160, 186.) if night else (232, 238, 246.))
+    yy = np.arange(H)[:, None].astype(float)
+    t = np.clip((yy - y0) / max(1.0, H - y0), 0, 1)
+    dens = np.where(yy < y0, .55, .55 - .4 * t)
+    insts = getattr(cv, "id_inst", None) or {}
+    dm = np.broadcast_to(dens, (H, W)).copy()
+    for k, it in insts.items():
+        r = _root(it)
+        tt = min(1.0, max(0.0, (_ground_y(r) - y0) / max(1.0, H - y0)))
+        dm[I == k] = round(.5 * (1 - tt) ** 1.5 * 4) / 4
+    A[:] = A * (1 - dm[..., None]) + wc * dm[..., None]
+    wind = rng.choice([-1, 1])
+    sc = np.array((220, 228, 244.) if night else (255, 255, 255.))
+    for _ in range(int(W * H / (28 * u * u))):
+        x, y = rng.uniform(0, W), rng.uniform(0, H)
+        ln = rng.choice([1.2, 1.8, 2.6]) * u
+        for j in range(int(ln) + 1):
+            xi, yi = int(x + wind * j * .9), int(y + j * .35)
+            if 0 <= xi < W and 0 <= yi < H:
+                A[yi, xi] = A[yi, xi] * .25 + sc * .75
+    trace.append("atmos: blizzard - whiteout veil + driving snow")
 
 
 def fog_fringe(A, I, cv, ctx, scene, trace, rng):

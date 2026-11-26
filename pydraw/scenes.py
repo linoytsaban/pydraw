@@ -66,8 +66,10 @@ def _sunny(scene):
     v = scene.get("_sunny")
     if v is None:
         from .atmos import on, toks
-        v = scene["_sunny"] = bool(on("sunnysnow") and scene.get("time") != "night" and not scene.get("weather")
-                                   and bool(toks(scene) & {"sunny", "clear", "sunshine", "sunlit", "bluebird", "cloudless"}
+        v = scene["_sunny"] = bool(on("sunnysnow") and scene.get("time") != "night"
+                                   and (not scene.get("weather") or (scene.get("weather_src") == "mood" and on("namedsun")))
+                                   and bool(toks(scene) & ({"sunny", "clear", "sunshine", "sunlit", "bluebird", "cloudless"}
+                                                           | ({"sun"} if on("namedsun") else set()))
                                             or (on("thaw") and _thaw(scene))))
     return v
 
@@ -99,6 +101,11 @@ def _storm(scene):
     return stormy(scene)
 
 
+def _tk_(scene):
+    from .atmos import toks
+    return toks(scene)
+
+
 def _rain_dusk_on():
     from .atmos import on
     return on("rainsunset")
@@ -106,6 +113,9 @@ def _rain_dusk_on():
 
 def sky_colors(scene):
     t, p, w = scene["time"], scene["place"], scene.get("weather")
+    from .atmos import on as _aon0, toks as _tk0
+    if _aon0("blizzard") and t != "night" and _tk0(scene) & {"blizzard", "blizzards", "snowstorm", "whiteout"}:
+        return (150, 160, 178), (214, 220, 230)   # rule (night pixel2, blizzard): a snowstorm sky is a grey whiteout
     from .atmos import on as _aon
     from .atmos import storm_named as _sn
     if t == "day" and ((w == "rain" and _storm(scene)) or (_aon("galesky") and _sn(scene))):
@@ -224,6 +234,12 @@ def draw_sky(cv, ctx, scene, rng, trace):
     if scene["time"] == "day":
         from .atmos import on as _aon, storm_named as _sn
         overcast = overcast or (_aon("galesky") and _sn(scene))
+        if overcast and scene.get("weather_src") == "mood" and _aon("namedsun") and "sun" in _tk_(scene):
+            overcast = False   # rule (night pixel2, namedsun): a named sun shows through a mood's light haze (critic2 P18)
+        if _aon("blizzard") and _tk_(scene) & {"blizzard", "blizzards", "snowstorm", "whiteout"}:
+            overcast = True
+        if scene["place"] == "jungle" and _aon("junglesun") and getattr(cv, "ss", 2) == 1:
+            overcast = True   # rule (night pixel2, junglesun): the canopy hides the sun; a pale disc in a gap read as a moon (critic2 P17)
     if night:
         from .atmos import on as _aon, toks as _toks
         if cv.ss == 1 and _aon("milky") and _toks(scene) & {"starry", "stars", "milky", "galaxy", "constellations", "starlit"}:
@@ -2844,5 +2860,8 @@ def weather(cv, ctx, scene, rng, trace):
                 for i in range(3):
                     p[i] += (215 - p[i]) * a
         trace.append("scene: fog band at the horizon")
+    if st is not None and atmos.on("blizzard") and atmos.toks(scene) & {"blizzard", "blizzards", "snowstorm", "whiteout"} \
+            and scene["place"] not in INDOOR:
+        kinds.add("blizzard")
     if kinds:
         atmos.post(cv, ctx, scene, rng, trace, st, kinds)

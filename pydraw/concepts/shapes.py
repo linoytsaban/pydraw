@@ -300,8 +300,12 @@ def draw_wall(cv, ctx, inst):
             col2 = rng.choice([(250, 250, 250), (30, 30, 40), (250, 210, 40), (60, 200, 230)])
             lh = h * (.42 if rows == 1 else .3)
             cy = y0 + h * (.5 if rows == 1 else (.3 + .42 * r_))
-            gx = x0 + w * rng.uniform(.05, .15)
-            while gx < x1 - w * .12:
+            gx = x0 + w * rng.uniform(.05, .35)
+            gend = gx + w * rng.uniform(.4, .6)   # (critic2: edge-to-edge rows read as a pattern; leave bare brick)
+            alt = rng.choice([(240, 70, 120), (60, 200, 230), (250, 210, 40), (120, 220, 90), (160, 90, 230), (250, 130, 40)])
+            base_col = col
+            while gx < min(gend, x1 - w * .08):
+                col = alt if rng.random() < .3 else base_col
                 lw = lh * rng.uniform(.7, 1.15)
                 tilt = rng.uniform(-.2, .2) * lh
                 lh_ = lh * rng.uniform(.85, 1.15)
