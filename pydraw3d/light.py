@@ -329,6 +329,10 @@ def find_lights(objs, max_lights=4):
 
 def _shadow_dirs(scene, P, Ld, tmax, scl, k=8.0, steps=36):
     """soft shadow along per-point directions (towards a point light), stopping at the light"""
+    from . import _ck, _COMPILE
+    ck = _ck(scene) if _COMPILE[0] else None
+    if ck is not None:   # night wave: the same loop in the compiled kernel
+        return ck.shadow_dirs(P, Ld, tmax, scl, k, steps, .4)
     n = len(P)
     res = np.ones(n)
     t = np.full(n, .03 * scl)
@@ -394,3 +398,70 @@ def lens(col, n, tod, bloom=1.0, vignette=1.0, grain=0.0, seed=0):
         rng = np.random.default_rng(seed)
         img = img * (1 + grain * rng.standard_normal((n, n, 1)))
     return img.reshape(-1, 3)
+
+
+def beams(col, D, O, tm, objs, tod, trace, gain=1.0):
+    """night wave rule (knob beam=0): a lighthouse at night / dusk sweeps two light beams through the air - an
+    analytic light shaft per pixel: the closest approach of the camera ray (up to its hit) to each beam axis, a
+    gaussian across the beam that widens with distance, fading along it; plus a halo around the lamp."""
+    lh = [o for o in objs if o.name == "lighthouse"]
+    if not lh or tod not in ("night", "sunset"):
+        return col
+    D = np.asarray(D, float)
+    T = np.minimum(np.where(np.isfinite(tm), tm, 1e9), 1e9)
+    warm = (np.array([255, 236, 196]) / 255.0) ** 2.2
+    A = (1.4 if tod == "night" else .6) * gain
+    for o in lh:
+        P = o.base + np.array([0, .9 * o.scale, 0])
+        for sgn in (1, -1):
+            B = np.array([sgn * 1.0, -.03, -.45 * sgn + .15])
+            B /= np.linalg.norm(B)
+            w0 = O - P
+            b = D @ B
+            d = D @ w0
+            e = float(B @ w0)
+            den = np.maximum(1 - b * b, 1e-6)
+            t = np.clip((b * e - d) / den, 0, T)
+            s = np.clip((D * t[:, None] + w0) @ B, 0, 60 * o.scale)   # the ray's closest point, projected on the beam
+            q = O + D * t[:, None] - (P + s[:, None] * B)
+            dist = np.linalg.norm(q, axis=1)
+            wid = .03 * o.scale + .065 * s
+            g = np.exp(-(dist / wid) ** 2) * np.exp(-s / (12 * o.scale)) * (s > 0)
+            col = col + A * .35 * g[:, None] * warm
+        # halo around the lamp (only where the ray passes in front of it)
+        w0 = P - O
+        t = np.clip(D @ w0, 0, T)
+        dl = np.linalg.norm(O + D * t[:, None] - P, axis=1)
+        col = col + A * .9 * np.exp(-(dl / (.06 * o.scale)) ** 2)[:, None] * warm
+    trace.append("3d: lighthouse beams at %s" % tod)
+    return col
+
+
+def weather_post(img, weather, seed=0, night=False):
+    """night wave rule (knob wxpost=0): rain / snow particles for outdoor scenes WITHOUT a procedural world (streets,
+    the moon...) - the world draws its own; streets in the rain had no rain at all. Same look as world.post."""
+    from PIL import Image, ImageDraw, ImageFilter
+    n = img.shape[0]
+    rng = np.random.RandomState(seed + 7)
+    if weather in ("rain", "storm"):
+        ov = Image.new("L", (n, n), 0)
+        dr = ImageDraw.Draw(ov)
+        ang = rng.uniform(-.25, .1)
+        for _ in range(int(n * 1.6)):
+            x, y = rng.uniform(-.1, 1.1) * n, rng.uniform(0, 1) * n
+            ln = rng.uniform(.02, .07) * n
+            dr.line([x, y, x + ang * ln, y + ln], fill=int(rng.uniform(40, 110) * (.7 if night else 1)), width=1)
+        a = np.asarray(ov.filter(ImageFilter.GaussianBlur(.6))).astype(float)[..., None] / 255
+        lum = img.mean(-1, keepdims=True)
+        img = img * .82 + lum * .18
+        img = img * (1 - a) + (.6 if night else .85) * a
+    elif weather == "snow":
+        ov = Image.new("L", (n, n), 0)
+        dr = ImageDraw.Draw(ov)
+        for _ in range(int(n * .9)):
+            x, y = rng.uniform(0, 1) * n, rng.uniform(0, 1) * n
+            r = rng.uniform(.6, 1.0) ** 6 * n * .008 + .6
+            dr.ellipse([x - r, y - r, x + r, y + r], fill=int(rng.uniform(150, 255)))
+        a = np.asarray(ov.filter(ImageFilter.GaussianBlur(.8))).astype(float)[..., None] / 255
+        img = img * (1 - a) + .97 * a
+    return img

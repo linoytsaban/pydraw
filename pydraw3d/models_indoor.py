@@ -1,5 +1,6 @@
 """Indoor / household 3D models: furniture, appliances, electronics, small objects, bags.
 Same contract as models.py: base at y=0, height ~1, width along x ~= aspect, viewer sees the -z side."""
+import math
 import numpy as np
 from .models import model, Part, V, darker
 from . import sdf as S
@@ -683,3 +684,40 @@ def m_suitcase(col, inst=None):
                    Part(side, (40, 40, 45), spec=.5, rough=.3),
                    Part(wheels, BLACK, rough=.6),
                    Part(zipper, (40, 40, 45), rough=.6)], .6)
+
+
+# ---------------- night wave (render3d) ----------------
+@model("throne", aspect=.8)
+def m_throne(col, inst=None):
+    """critic: the throne was a family model (a little white house). A throne: a tall gilded back with a pointed crest,
+    a broad seat with a red cushion, carved arms, on a low dais step"""
+    gold = col or (205, 160, 55)
+    red = (150, 25, 35)
+    back = lambda p: np.minimum(S.rbox(p, V(0, .62, .14), (.3, .36, .045), .02),
+                                S.capsule(p, (0, .98, .14), (0, 1.0, .14), .07))
+    seat = lambda p: S.rbox(p, V(0, .3, -.02), (.32, .06, .2), .02)
+    legs = lambda p: S.rbox(p, V(0, .14, -.02), (.3, .12, .18), .015)
+    arms = lambda p: np.minimum(S.rbox(p, V(-.33, .45, -.04), (.04, .1, .19), .02), S.rbox(p, V(.33, .45, -.04), (.04, .1, .19), .02))
+    cushion = lambda p: np.minimum(S.rbox(p, V(0, .39, -.04), (.26, .035, .16), .03), S.rbox(p, V(0, .63, .09), (.22, .26, .02), .02))
+    dais = lambda p: S.rbox(p, V(0, .02, 0), (.42, .02, .3), .01)
+    return [Part(back, gold, spec=.8, rough=.25, metal=.6), Part(seat, gold, spec=.8, rough=.25, metal=.6),
+            Part(legs, gold, spec=.7, rough=.3, metal=.5), Part(arms, gold, spec=.8, rough=.25, metal=.6),
+            Part(cushion, red, rough=.85), Part(dais, (120, 25, 30), rough=.9)]
+
+
+@model("fireplace", "hearth", aspect=1.3)
+def m_fireplace(col, inst=None):
+    """critic: the fireplace was a little lit house. A brick hearth: a wide brick body with a dark arched opening, a
+    stone mantel shelf, logs and a glowing fire inside (emissive: at night it lights the room)"""
+    brick = col or (125, 62, 46)
+
+    def body(p):
+        d = S.rbox(p, V(0, .45, .1), (.62, .45, .14), .01)
+        hole = np.minimum(S.rbox(p, V(0, .25, -.05), (.32, .25, .2), .0), S.cylinder(rot_x(p - V(0, .5, -.05), math.pi / 2), V(0, 0, 0), .32, .2))
+        return np.maximum(d, -hole)
+    inner = lambda p: S.rbox(p, V(0, .3, .2), (.33, .3, .02), .0)
+    mantel = lambda p: S.rbox(p, V(0, .93, .06), (.7, .035, .2), .01)
+    logs = lambda p: np.minimum(S.capsule(p, (-.2, .06, .05), (.2, .08, .08), .045), S.capsule(p, (-.15, .1, .12), (.18, .05, .0), .04))
+    fire = lambda p: np.minimum(S.ellipsoid(p, V(-.05, .22, .07), V(.1, .17, .06)), S.ellipsoid(p, V(.09, .18, .06), V(.08, .12, .05)))
+    return [Part(body, brick, rough=.9, tex="tiles"), Part(inner, (30, 22, 20), rough=1.0), Part(mantel, (200, 192, 178), rough=.6, tex="stone"),
+            Part(logs, (90, 55, 30), rough=.9, tex="bark"), Part(fire, (255, 150, 50), emit=1.0)]

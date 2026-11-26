@@ -607,6 +607,10 @@ def _resolve_tex(sk, c, st, ytop):
     return None
 
 
+HARD_SKINS = {"wood", "metal", "gold", "bronze", "stone", "marble", "brick", "rust", "jade", "clay", "chocolate", "ice"}
+KEEP_CLOTH = [__import__("os").environ.get("PYDRAW3D_EXP", "").find("keepcloth=0") < 0]
+
+
 def apply_skin(parts, skin, color=None, aspect=1.0, seed=0, trace=None):
     """Re-skin a model: every part takes the skin's material; X's own colours survive only as brightness (so a
     chocolate house still shows its door and windows); eyes stay readable where the skin says so."""
@@ -628,6 +632,13 @@ def apply_skin(parts, skin, color=None, aspect=1.0, seed=0, trace=None):
                 out.append(clone(pt, color=(25, 22, 22) if lum(pt.color) < 128 else (245, 240, 230), spec=.6, rough=.2, tex=None, pat=None))
             else:
                 out.append(pt)
+            continue
+        ext_ = st["parts"][j]["hi"] - st["parts"][j]["lo"]
+        if KEEP_CLOTH[0] and isinstance(skin, str) and skin in HARD_SKINS and j != st["body"] and lum(pt.color) > 215 \
+                and st["parts"][j]["n"] and ext_.min() < .08 * max(ext_.max(), 1e-6):
+            # night wave rule (knob keepcloth=0): a hard material ("a wooden boat", "a metal ship") skins the hull, not
+            # a thin pale sheet on it - sails, flags, awnings keep their cloth (the old wooden boat had a wooden sail)
+            out.append(pt)
             continue
         small = st["parts"][j]["vol"] < .04 and j != st["body"]
         if sk.get("details") is not None and small:

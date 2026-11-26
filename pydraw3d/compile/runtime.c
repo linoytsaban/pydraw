@@ -47,6 +47,152 @@ static inline double pd_hash(int64_t ix, int64_t iy, int64_t iz, int64_t seed) {
 
 static double eval_part(int fid, double x, double y, double z);
 
+/* ---- simulation fields (night wave): unions of many elements (spheres, tapered tubes, thin triangles, placed copies
+ * of a traced part) over a uniform grid. Each cell lists every element whose bounding sphere comes within M of the
+ * cell, so the min over the list is EXACT wherever it is < M; unlisted elements are >= M away and >= a bound blended
+ * from the corner lower bounds lb (a lower bound, safe for marching). Outside the grid box (padded by pad >= M): box distance + pad. Data set from python by pd_sim_set. */
+enum { SK_SPHERE, SK_TUBE, SK_TRI, SK_INST, SK_MLS, SK_TAB };
+typedef struct {
+    int kind, stride;
+    const double *el;
+    double lo[3], hi[3], h, M, pad, prm[4];
+    int64_t nc[3];
+    const int64_t *start, *items;
+    const double *lb;
+} SimField;
+#define PD_NSIM 512
+static SimField SIMF[PD_NSIM];
+
+void pd_sim_set(int slot, int kind, int stride, const double *el, const double *box, double h, double M, double pad, const int64_t *nc,
+                const int64_t *start, const int64_t *items, const double *lb, const double *prm) {
+    SimField *f = &SIMF[slot];
+    f->kind = kind; f->stride = stride; f->el = el;
+    for (int j = 0; j < 3; j++) { f->lo[j] = box[j]; f->hi[j] = box[3 + j]; f->nc[j] = nc[j]; }
+    for (int j = 0; j < 4; j++) f->prm[j] = prm[j];
+    f->h = h; f->M = M; f->pad = pad; f->start = start; f->items = items; f->lb = lb;
+}
+
+static inline double sim_seg(double px, double py, double pz, const double *e, double *hh) {
+    double pax = px - e[0], pay = py - e[1], paz = pz - e[2];
+    double bax = e[3] - e[0], bay = e[4] - e[1], baz = e[5] - e[2];
+    double bb = bax * bax + bay * bay + baz * baz;
+    double h = (pax * bax + pay * bay + paz * baz) / (bb > 1e-12 ? bb : 1e-12);
+    h = h < 0 ? 0 : (h > 1 ? 1 : h);
+    double vx = pax - h * bax, vy = pay - h * bay, vz = paz - h * baz;
+    *hh = h;
+    return sqrt(vx * vx + vy * vy + vz * vz);
+}
+
+static inline double seg3(double px, double py, double pz, const double *a, const double *b) {
+    double e[6] = {a[0], a[1], a[2], b[0], b[1], b[2]}, h;
+    return sim_seg(px, py, pz, e, &h);
+}
+
+static double sim_tri(double px, double py, double pz, const double *e) {
+    const double *a = e, *b = e + 3, *c = e + 6;
+    double ab[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, ac[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+    double n[3] = {ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]};
+    double nn = sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) + 1e-12;
+    n[0] /= nn; n[1] /= nn; n[2] /= nn;
+    double dpl = (px - a[0]) * n[0] + (py - a[1]) * n[1] + (pz - a[2]) * n[2];
+    double pr[3] = {px - dpl * n[0], py - dpl * n[1], pz - dpl * n[2]};
+    const double *V[3] = {a, b, c};
+    int inside = 1;
+    for (int s = 0; s < 3; s++) {
+        const double *u = V[s], *v = V[(s + 1) % 3];
+        double vu[3] = {v[0] - u[0], v[1] - u[1], v[2] - u[2]}, pu[3] = {pr[0] - u[0], pr[1] - u[1], pr[2] - u[2]};
+        double cr[3] = {vu[1] * pu[2] - vu[2] * pu[1], vu[2] * pu[0] - vu[0] * pu[2], vu[0] * pu[1] - vu[1] * pu[0]};
+        if (cr[0] * n[0] + cr[1] * n[1] + cr[2] * n[2] < 0) { inside = 0; break; }
+    }
+    if (inside) return fabs(dpl);
+    double e1 = seg3(px, py, pz, a, b), e2 = seg3(px, py, pz, b, c), e3 = seg3(px, py, pz, c, a);
+    return pd_min(pd_min(e1, e2), e3);
+}
+
+static inline double sim_elem(const SimField *f, int64_t i, double px, double py, double pz) {
+    const double *e = f->el + i * f->stride;
+    switch (f->kind) {
+    case SK_SPHERE: {
+        double dx = px - e[0], dy = py - e[1], dz = pz - e[2];
+        return sqrt(dx * dx + dy * dy + dz * dz) - e[3];
+    }
+    case SK_TUBE: {
+        double h, sd = sim_seg(px, py, pz, e, &h);
+        return sd - (e[6] * (1 - h) + e[7] * h);
+    }
+    case SK_TRI:
+        return sim_tri(px, py, pz, e) - e[9];
+    default: {   /* fid, s, t[3], R[9] (local -> world); q = R^T (p - t) / s */
+        double s = e[1], dx = px - e[2], dy = py - e[3], dz = pz - e[4];
+        const double *R = e + 5;
+        double qx = (dx * R[0] + dy * R[3] + dz * R[6]) / s;
+        double qy = (dx * R[1] + dy * R[4] + dz * R[7]) / s;
+        double qz = (dx * R[2] + dy * R[5] + dz * R[8]) / s;
+        return eval_part((int)e[0], qx, qy, qz) * s;
+    }
+    }
+}
+
+static double pd_sim(int slot, double px, double py, double pz) {
+    const SimField *f = &SIMF[slot];
+    if (f->kind == SK_TAB) {   /* fields.lerp2: bilinear T[v, u], u / v clamped to the table (pz unused) */
+        int64_t nx = f->nc[0], ny = f->nc[1];
+        double u = pd_clip(px, 0, nx - 1.001), v = pd_clip(py, 0, ny - 1.001);
+        int64_t iu = (int64_t)u, iv = (int64_t)v;
+        double fu = u - iu, fv = v - iv;
+        const double *T = f->el;
+        return T[iv * nx + iu] * (1 - fu) * (1 - fv) + T[iv * nx + iu + 1] * fu * (1 - fv) + T[(iv + 1) * nx + iu] * (1 - fu) * fv
+               + T[(iv + 1) * nx + iu + 1] * fu * fv;
+    }
+    double ox = pd_max(pd_max(f->lo[0] - px, px - f->hi[0]), 0), oy = pd_max(pd_max(f->lo[1] - py, py - f->hi[1]), 0),
+           oz = pd_max(pd_max(f->lo[2] - pz, pz - f->hi[2]), 0);
+    if (ox > 0 || oy > 0 || oz > 0) return sqrt(ox * ox + oy * oy + oz * oz) + f->pad;
+    int64_t ix = (int64_t)((px - f->lo[0]) / f->h), iy = (int64_t)((py - f->lo[1]) / f->h), iz = (int64_t)((pz - f->lo[2]) / f->h);
+    ix = ix < 0 ? 0 : (ix >= f->nc[0] ? f->nc[0] - 1 : ix);
+    iy = iy < 0 ? 0 : (iy >= f->nc[1] ? f->nc[1] - 1 : iy);
+    iz = iz < 0 ? 0 : (iz >= f->nc[2] ? f->nc[2] - 1 : iz);
+    int64_t c = (ix * f->nc[1] + iy) * f->nc[2] + iz;
+    /* bound for the unlisted elements: max(M, sum_i w_i (L(c_i) - |p - c_i|)) over the 8 cell corners (trilinear w) */
+    double ux = (px - f->lo[0]) / f->h - ix, uy = (py - f->lo[1]) / f->h - iy, uz = (pz - f->lo[2]) / f->h - iz;
+    int64_t n1 = f->nc[1] + 1, n2 = f->nc[2] + 1;
+    double B = 0;
+    for (int a = 0; a < 2; a++) for (int b = 0; b < 2; b++) for (int e = 0; e < 2; e++) {
+        double w = (a ? ux : 1 - ux) * (b ? uy : 1 - uy) * (e ? uz : 1 - uz);
+        double dx = (ux - a) * f->h, dy = (uy - b) * f->h, dz = (uz - e) * f->h;
+        B += w * (f->lb[((ix + a) * n1 + iy + b) * n2 + iz + e] - sqrt(dx * dx + dy * dy + dz * dz));
+    }
+    if (f->kind == SK_MLS) {
+        /* cloth (fields.sheet_mls): blend of the 4 nearest vertices' tangent planes; prm = (edge h, thickness) */
+        double hh = f->prm[0], th = f->prm[1], kd[4]; int64_t ki[4]; int nk = 0;
+        for (int64_t j = f->start[c]; j < f->start[c + 1]; j++) {
+            const double *e = f->el + f->items[j] * 6;
+            double dx = px - e[0], dy = py - e[1], dz = pz - e[2], dd = sqrt(dx * dx + dy * dy + dz * dz);
+            int q = nk < 4 ? nk++ : 4;
+            if (q == 4) { if (dd >= kd[3]) continue; q = 3; }
+            while (q > 0 && kd[q - 1] > dd) { kd[q] = kd[q - 1]; ki[q] = ki[q - 1]; q--; }
+            kd[q] = dd; ki[q] = f->items[j];
+        }
+        if (nk == 0) return pd_max(B + 2.5 * hh - th, 2.5 * hh - th);
+        if (kd[0] > 2 * hh) return kd[0] - hh - th;
+        double ws = 0, acc = 0, s0 = 0;
+        for (int a = 0; a < nk; a++) {
+            const double *e = f->el + ki[a] * 6;
+            double w = 1.0 / ((kd[a] + .3 * hh) * (kd[a] + .3 * hh));
+            double sa = (px - e[0]) * e[3] + (py - e[1]) * e[4] + (pz - e[2]) * e[5];
+            if (a == 0) s0 = sa;
+            ws += w; acc += w * sa;
+        }
+        double sd = fabs(acc / ws), lat = sqrt(pd_max(kd[0] * kd[0] - s0 * s0, 0));
+        return (pd_max(sd, lat - .75 * hh) - th) * .8;
+    }
+    double d = pd_max(B, f->M);
+    for (int64_t j = f->start[c]; j < f->start[c + 1]; j++) {
+        double v = sim_elem(f, f->items[j], px, py, pz);
+        if (v < d) d = v;
+    }
+    return d;
+}
+
 /* scene parameter vector sp[] */
 enum { SP_GROUND, SP_HAS_BACK, SP_BACK_Z, SP_COVE, SP_HAS_STREET, SP_ST_ZF, SP_ST_M, SP_ST_SEED, SP_ACCEL, SP_HAS_WORLD,
        SP_W_Z0, SP_W_U0, SP_W_DU, SP_W_NU, SP_W_V0, SP_W_DV, SP_W_NV, SP_N };
@@ -247,6 +393,26 @@ void pd_soft_shadow(const Scene *S, int64_t n, const double *P, const double *L,
             active = (t < tend) && (r > .003);
         }
         out[i] = pow(pd_clip(res, 0, 1), 1.5);
+    }
+}
+
+/* night wave: light.py _shadow_dirs (soft shadow toward a point light, per-point direction and length) */
+void pd_shadow_dirs(const Scene *S, int64_t n, const double *P, const double *Ld, const double *tmax, double scl, double k,
+                    int64_t steps, double margin, double *out) {
+    #pragma omp parallel for schedule(dynamic, 64) if(n > 512)
+    for (int64_t i = 0; i < n; i++) {
+        double px = P[3 * i], py = P[3 * i + 1], pz = P[3 * i + 2];
+        const double *L = Ld + 3 * i;
+        double res = 1, t = .03 * scl;
+        int active = t < tmax[i];
+        for (int64_t s = 0; s < steps && active; s++) {
+            double d = scene_dist1(S, px + L[0] * t, py + L[1] * t, pz + L[2] * t, NULL, margin, NULL);
+            double r = pd_min(res, pd_clip(k * d / t, 0, 1));
+            res = r;
+            t = t + pd_clip(d, .01 * scl, .3 * scl);
+            active = (t < tmax[i]) && (r > .003);
+        }
+        out[i] = pow(res, 1.5);
     }
 }
 

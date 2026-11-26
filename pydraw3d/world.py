@@ -19,14 +19,75 @@ How it renders (fast on CPU):
 - rule: dressing never duplicates a prompted concept (no trees if the prompt has a tree, no houses if it has a
   house...) and stays secondary: it starts behind the subjects, is small with distance and fades into haze."""
 import math
+import re
 import numpy as np
 
 # ------------------------------------------------------------------------------------------------ noise
 _T = np.random.RandomState(20261125).rand(256, 256)
 
 
+_VC = [None]   # night wave: C version of vnoise (same arithmetic, no fast-math), built once; knob wvc=0
+
+
+_VSRC = r"""
+#include <math.h>
+#include <stdint.h>
+void vn(int64_t n, const double *x, const double *z, double ox, double oz, const double *T, double *out) {
+    #pragma omp parallel for if (n > 200000)
+    for (int64_t i = 0; i < n; i++) {
+        double xx = x[i] + ox, zz = z[i] + oz;
+        double xf = floor(xx), zf = floor(zz);
+        double fx = xx - xf, fz = zz - zf;
+        int64_t xi = ((int64_t)xf) & 255, zi = ((int64_t)zf) & 255;
+        int64_t x1 = (xi + 1) & 255, z1 = (zi + 1) & 255;
+        double a = T[zi * 256 + xi], b = T[zi * 256 + x1], c = T[z1 * 256 + xi], d = T[z1 * 256 + x1];
+        double ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+        double k = a - b - c + d;
+        out[i] = a + (b - a) * ux + (c - a) * uz + k * ux * uz;
+    }
+}
+"""
+
+
+def _vc():
+    if _VC[0] is None:
+        _VC[0] = False
+        try:
+            import ctypes, hashlib, os, subprocess, tempfile
+            if "wvc=0" in os.environ.get("PYDRAW3D_EXP", ""):
+                return False
+            d = os.environ.get("PYDRAW3D_KCACHE", os.path.expanduser("~/.cache/pydraw/kernels"))
+            os.makedirs(d, exist_ok=True)
+            so = os.path.join(d, "vn_%s.so" % hashlib.sha1(_VSRC.encode()).hexdigest()[:16])
+            if not os.path.exists(so):
+                with tempfile.TemporaryDirectory(dir=d) as td:
+                    c = os.path.join(td, "v.c")
+                    open(c, "w").write(_VSRC)
+                    r = subprocess.run(["gcc", "-O2", "-ffp-contract=off", "-fopenmp", "-shared", "-fPIC", c, "-o", os.path.join(td, "v.so")],
+                                       capture_output=True)
+                    if r.returncode:
+                        return False
+                    os.replace(os.path.join(td, "v.so"), so)
+            lib = ctypes.CDLL(so)
+            V = ctypes.c_void_p
+            lib.vn.argtypes = [ctypes.c_int64, V, V, ctypes.c_double, ctypes.c_double, V, V]
+            _VC[0] = (lib, np.ascontiguousarray(_T, float))
+        except Exception:
+            _VC[0] = False
+    return _VC[0]
+
+
 def vnoise(x, z, seed=0, deriv=False):
     """2D value noise in [0, 1] (smoothstep-interpolated lattice table), optionally with its analytic gradient."""
+    if not deriv and np.ndim(x) and np.size(x) > 4096 and np.result_type(x, z, 1.0) == np.float64:
+        vc = _vc()
+        if vc:
+            xb, zb = np.broadcast_arrays(np.asarray(x, float), np.asarray(z, float))
+            xc, zc = np.ascontiguousarray(xb), np.ascontiguousarray(zb)
+            out = np.empty(xc.shape)
+            p = lambda a: a.ctypes.data_as(__import__("ctypes").c_void_p)
+            vc[0].vn(xc.size, p(xc), p(zc), (seed * 37.17) % 256, (seed * 91.31) % 256, p(vc[1]), p(out))
+            return out
     x = x + (seed * 37.17) % 256
     z = z + (seed * 91.31) % 256
     xf, zf = np.floor(x), np.floor(z)
@@ -222,9 +283,12 @@ BIOMES = {
     "desert": dict(ground="sand", relief=0, far=130, far0=900, style="mesa", trees=None, dunes=26),
     "savanna": dict(ground="savanna", relief=3, far=160, far0=900, trees=("acacia", .05, 50, 24), haze=1600, hero=("acacia", "acacia")),
     "snow": dict(ground="snow", relief=6, far=380, far0=450, trees=("snowpine", .22, 40, 8), snowline=-1e9),
+    "snowforest": dict(ground="snow", relief=4, far=200, far0=450, trees=("snowpine", .92, 9, 5.5), haze=1200, snowline=-1e9),
+    "snowvillage": dict(ground="snow", relief=5, far=160, far0=500, trees=("snowpine", .12, 40, 13), houses=1, snowline=-1e9),
     "glacier": dict(ground="ice", relief=4, far=560, far0=300, trees=None, snowline=-1e9, crevasses=1),
     "arctic": dict(ground="snow", relief=1, far=220, far0=900, trees=None, snowline=-1e9, water="sea_ice"),
     "beach": dict(ground="sand", relief=0, far=170, far0=600, trees=None, water="sea", headlands=1),
+    "opensea": dict(ground="sand", relief=0, far=170, far0=900, trees=None, water="sea", open=1),
     "lagoon": dict(ground="sand", relief=0, far=100, far0=900, trees=None, water="lagoon"),
     "lake": dict(ground="grass", relief=3, far=300, far0=500, trees=("mixed", .55, 25, 7), water="lake", hero=("birch",)),
     "river": dict(ground="grass", relief=3, far=160, far0=600, trees=("broad", .4, 20, 9), water="river", hero=("willow",)),
@@ -258,7 +322,41 @@ WORLD_WORDS = [
 ]
 
 
+WINTER = {"mountains": "snow", "forest": "snowforest", "meadow": "snow", "park": "snow", "farm": "snow", "village": "snowvillage", "cornfield": "snow"}
+
+
+OPEN_SEA = ("ocean", "open sea", "at sea", "high seas", "middle of the sea", "middle of the ocean", "the sea")
+
+
 def pick_biome(scene, text):
+    b = _pick_biome(scene, text)
+    import re as _re
+    low_ = " " + _re.sub(r"[^a-z ]", " ", text.lower()) + " "
+    if b in ("beach", "lake", None) and any(" %s " % w in low_ for w in OPEN_SEA + ("open ocean",)):
+        # night wave rule (knob opensea via snowbiome switch): "a whale jumping out of the ocean", "a ship at sea":
+        # nothing in the prompt stands on land -> open water to the horizon (was a sandy beach with dunes)
+        from pydraw.registry import CONCEPTS
+        ents = scene.get("entities", [])
+        if not ents and _re.search(r"^\W*(the|a|an)? ?(sea|ocean|open sea|open ocean)\W*$", text.lower()):
+            return "opensea"   # a bare "the sea" / "the ocean": the sea itself is the subject
+        if ents and all(CONCEPTS.get(e["concept"], {}).get("setting") in ("water", "underwater", "sky")
+                        or CONCEPTS.get(e["concept"], {}).get("flying")
+                        or (e.get("pose") in ("swimming", "diving", "floating") or " open " in low_
+                            or any(" %s " % v in low_ for v in ("gliding", "swimming", "swims", "diving", "surfacing"))) and CONCEPTS.get(e["concept"], {}).get("animal")
+                        for e in ents):
+            return "opensea"
+    import re
+    low = " " + re.sub(r"[^a-z ]", " ", text.lower()) + " "
+    snowy_subject = any(e.get("concept") in ("snowman", "igloo", "sled", "sleigh", "snowflake") for e in scene.get("entities", []))
+    if b in WINTER and (scene.get("place") in ("snow", "arctic") or scene.get("season") == "winter" or snowy_subject
+                        or any(" %s " % w in low for w in ("snowy", "snow covered", "snowcovered", "winter", "wintry", "frosty"))):
+        # night wave rule (knob via PYDRAW3D_EXP snowbiome=0 in make_world): "a snowy forest" was a green summer
+        # forest (the word 'forest' picked the biome and the parser's place=snow was ignored)
+        return WINTER[b]
+    return b
+
+
+def _pick_biome(scene, text):
     import re
     low = " " + re.sub(r"[^a-z ]", " ", text.lower()) + " "
     place = scene.get("place")
@@ -334,6 +432,9 @@ class World:
     def __init__(self, biome, scene, text, objs, upm, cam, seed, tod, L, trace, KX):
         # rule (counts): a prompted moon is the only moon; the night sky does not add its own
         self.moon_prompted = any('moon' in str(e.get('concept', '')) for e in scene.get('entities', []))
+        if KX.get("preview") and KX.get("wprev", "1") == "1":
+            # night wave rule (speed, wprev=0 off): a search preview (72 px) builds the world on a 1/3-size column grid
+            self.NU, self.NV = 208, 240
         self.biome, self.b = biome, dict(BIOMES[biome])
         self.text = text.lower()
         self.m, self.cam, self.seed, self.tod = max(upm, 1e-3), cam, seed, tod
@@ -532,6 +633,17 @@ class World:
             cone = 820 * np.clip(1 - r / 2300, 0, 1) ** 1.25 - 160 * smooth(300, 120, r)
             H = np.maximum(H, cone)
             self.volc = (xv, zv)
+        if self.biome in ("mountains", "snow", "valley", "glacier", "snowforest", "lake", "river", "meadow", "forest", "farm", "village",
+                          "snowvillage") and re.search(r"\bmountains?\b(?! goat| lion| bike| bik)", self.text) \
+                and self.KX.get("massif", "1") == "1":
+            # night wave rule (massif=0 off): a prompt that names a mountain gets ONE: a big ridged massif centred a
+            # little off-axis far behind the subjects (critic3: "a mountain" was a meadow with a row of pines);
+            # ridges come from ridged noise, the snow line from the biome
+            xv, zv = ((-1) ** sd) * 260.0, 2000.0
+            r = np.hypot((xm - xv) / 1.15, zm - zv)
+            ridge = ridged(xm / 420, zm / 420, 4, sd + 41)
+            peak = 1050 * np.clip(1 - r / 1900, 0, 1) ** 1.5 * (.75 + .45 * ridge)
+            H = np.maximum(H, peak)
         H = np.where(zs < 0, 0.0, H)   # the stage itself is flat
         if B.get("cliff"):
             # rule: on a cliff / ledge the ground ends just behind the subjects and drops into a valley far below
@@ -574,7 +686,7 @@ class World:
             H = H * (1 - riv) - 1.5 * riv
         elif water in ("sea", "lagoon", "sea_ice"):
             shore = self.zwm + .5 * np.sin(xm / 9 + sd) + .6 * (fbm2(xm / 25, xm * 0, 3, sd + 14) - .45) + (30 if water == "sea_ice" else 0)
-            if self.floaters:
+            if self.floaters or B.get("open"):
                 shore = np.full_like(xm, -1e3)
             sea = smooth(shore - .2, shore + .4, zm)
             if water == "sea":
@@ -592,7 +704,14 @@ class World:
             if B.get("headlands"):
                 # rule: a coast has rocky headlands at the sides, so the sea is framed
                 u = np.abs(xm / np.maximum(zm, 1))
-                H = np.maximum(H, 160 * mh_s ** 1.2 * smooth(.2, .45, u) * smooth(80, 300, zs))
+                hl = 160 * mh_s ** 1.2 * smooth(.2, .45, u) * smooth(80, 300, zs)
+                # night wave fix (knob seafix=0): max(H, 0) where there is no headland flattened the whole sea to the
+                # water level -> no water at all, the beach read as a desert. Raise only where a headland stands.
+                H = np.where(hl > 1e-6, np.maximum(H, hl), H) if self.KX.get("seafix", "1") == "1" else np.maximum(H, hl)
+                if self.KX.get("rockhead", "1") == "1":
+                    # night wave rule: the headlands are rock with a grassy top (they read as sand dunes - critic R26),
+                    # the sand stays on the beach
+                    mat = np.where(hl > 3.0, ROCK, mat)
         elif water == "harbour":
             zq = max(self.zwm, self.float_back) + 38 + 4 * fbm2(xm / 40, xm * 0, 2, sd)
             Hw = -4.0
@@ -1128,6 +1247,10 @@ class World:
             if self.b.get("barns"):
                 wc = np.where((hsh < .6)[:, None], lin((160, 50, 40)), wc)
             rc = rpal[(hsh * 13).astype(int) % 4] * (.85 + .2 * (np.sin(ym[wm] * 25) > 0))[:, None]
+            if self.b.get("ground") == "snow":
+                # night wave rule: in a snowy world the roofs carry snow (slopes facing up), eaves keep a dark edge
+                sn = np.clip(smooth(.35, .6, N[wm][:, 1]), 0, 1)[:, None]
+                rc = rc * (1 - sn) + lin((235, 240, 248)) * sn
             lat = np.where(np.abs(N[wm][:, 0]) > np.abs(N[wm][:, 2]), zm[wm], xm[wm])
             wx = (lat / 2.4) % 1.0
             wy = ((ym[wm] - (topy - 6.2)) / 2.9) % 1.0
@@ -1534,6 +1657,15 @@ class World:
                 if self.wl > -1e8 and float(self.lookup(self.H, np.array([x]), np.array([z]))[0]) < self.wl * m - 1e-6:
                     continue
                 parts = fn(None, None)
+                if self.season in ("autumn", "winter") and self.KX.get("herofall", "1") == "1":
+                    # night wave rule: hero trees follow the season (critic3: "autumn" kept green trees in 3D):
+                    # green foliage parts turn orange / red / gold in autumn, frosted pale in winter
+                    pal = [(214, 120, 40), (190, 60, 35), (225, 175, 50)]
+                    for pt in parts:
+                        c_ = np.asarray(pt.color, float)
+                        if c_[1] > c_[0] * 1.1 and c_[1] > c_[2] * 1.1:
+                            nc = pal[int(np.random.RandomState(self.seed + 17 + i + len(out)).randint(0, 3))] if self.season == "autumn" else (225, 232, 238)
+                            pt.color = np.asarray(nc, float) * (.85 + .3 * (c_[1] / 255.0))
                 ob = Obj(parts, (x, yb, z), hh * m, rng.uniform(0, 6.28), "_world_" + nm, asp)
                 ob.col, ob.target, ob.cname, ob.dressing = None, None, None, True
                 out.append((uc, half, ob))
@@ -1559,7 +1691,7 @@ def make_world(scene, text, objs, upm, cam, seed, tod, L, trace, KX):
     place = scene.get("place")
     if place in NO_WORLD:
         return None
-    biome = pick_biome(scene, text)
+    biome = pick_biome(scene, text) if KX.get("snowbiome", "1") == "1" else _pick_biome(scene, text)
     ents = scene.get("entities", [])
     if biome in ("lake", "beach") and ents and all(CONCEPTS[e["concept"]]["setting"] == "underwater" or
                                                    e["concept"].endswith("fish") for e in ents):
@@ -1578,6 +1710,16 @@ def make_world(scene, text, objs, upm, cam, seed, tod, L, trace, KX):
         # rule: amphibious animals (frogs, turtles, crocodiles...) stand on the bank; boats, birds on water and
         # sea animals are in the water
         o.floats = c.get("setting") in ("water", "underwater") and o.base[1] < .1 * o.scale + 1e-6 and o.name not in AMPHIBIOUS
+    if biome == "opensea" and KX.get("seadraft", "1") == "1":
+        # night wave rule: in the open sea an animal (not flying, not a bird on the water) swims IN it - lowered by a
+        # third of its height (a sea turtle hovered above the water)
+        for o in objs:
+            c = CONCEPTS.get(o.name, {})
+            if c.get("animal") and not c.get("flying") and o.base[1] < .1 * o.scale + 1e-6 and o.name not in ("duck", "swan", "goose", "whale"):
+                dy = o.base[1] + .33 * o.scale
+                o.base = o.base - np.array([0, dy, 0])
+                o.center = o.center - np.array([0, dy, 0])
+                o.floats = True
     lift = 0.0
     if biome == "underwater":
         # rule: swimmers hover above the seabed (the seabed is lowered under them); things that live on the bottom

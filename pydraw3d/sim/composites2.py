@@ -433,7 +433,9 @@ class Melt:
             a = np.arctan2(p[:, 2], p[:, 0])
             # rule: a burning candle's top is a hollow cup with an uneven, slumping rim
             rim = top + sum(c * np.cos((k + 2) * a + k) for k, c in enumerate(cr))
-            d = S.cylinder(p, V(0, rim.mean() / 2, 0), R, top / 2, .02)
+            # (night wave: was rim.mean() over the QUERY BATCH - the body moved with whichever points were asked;
+            # the rim's mean over the angle is `top`, the cos terms average out)
+            d = S.cylinder(p, V(0, top / 2, 0), R, top / 2, .02)
             d = np.maximum(d, p[:, 1] - rim)
             cup = S.ellipsoid(p, V(0, top + .02, 0), V(R * .82, .1, R * .82))
             return np.maximum(d, -cup)

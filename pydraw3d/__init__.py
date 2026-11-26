@@ -7,6 +7,7 @@ Understanding and layout are pydraw's (same parser, same rules for counts/positi
 back-projected through the same pinhole camera into world space, then every concept is a 3D SDF model, lit by a sun
 and sky with soft shadows, ambient occlusion, specular highlights and aerial perspective."""
 import math, random, time
+import re as _re_mod
 import numpy as np
 from PIL import Image
 
@@ -43,6 +44,43 @@ def _ck(scene):
     from . import compile as _cmp
     return _cmp.get(scene, _accel, ACCEL)
 
+
+def _extend(parts, extra):
+    """append to a model's part list keeping its attributes (anchors, aspect...)"""
+    parts.extend(extra)
+    return parts
+
+
+INDOOR2 = ("throne room", "library", "classroom", "cafe", "restaurant", "supermarket", "garage")
+_HYBRID = [True]   # night wave: knob hybrid=0 = a scene with any untraceable object runs fully in numpy (as before)
+
+
+def _hy(scene):
+    """(compiled sub-scene of the traceable objects, the sub-scene, their indices, the other indices) or None.
+    rule (speed): sim fields (ivy, webs, piles: k-d tree closures) cannot be traced to C, and one such object used
+    to send the WHOLE scene (terrain, trees, everything) back to numpy; now only that object stays in numpy."""
+    if not (_COMPILE[0] and ACCEL and _HYBRID[0]):
+        return None
+    sig = (tuple(id(o) for o in scene.objs), id(scene.world))
+    h = scene.__dict__.get("_hy")
+    if h is not None and h[0] == sig:
+        return h[1]
+    from . import compile as _cmp
+    res = None
+    if _cmp.get(scene, _accel, ACCEL) is None:
+        bad = [k for k, o in enumerate(scene.objs) if not _cmp.traceable(o)]
+        good = [k for k in range(len(scene.objs)) if k not in bad]
+        if bad:
+            sub = Scene3D([scene.objs[k] for k in good], ground=scene.ground, backdrop_z=scene.backdrop_z,
+                          cove=scene.cove, street=scene.street)
+            sub.world = scene.world
+            cs = _cmp.get(sub, _accel, ACCEL)
+            if cs is not None:
+                res = (cs, sub, np.array(good + [-1], np.int64), bad)
+                _cmp.LOG.append("compile: hybrid, %d objects in numpy (%s)" % (len(bad), ", ".join(scene.objs[k].name for k in bad)))
+    scene.__dict__["_hy"] = (sig, res)
+    return res
+
 BACKDROPS = [(92, 158, 168), (226, 146, 124), (222, 186, 96), (150, 182, 150), (168, 160, 212), (128, 172, 218)]
 TABLE_WALLS = [(226, 214, 196), (200, 214, 222), (230, 205, 190)]
 SKIES = {   # zenith, horizon, sun colour, sun intensity, ambient
@@ -53,7 +91,8 @@ SKIES = {   # zenith, horizon, sun colour, sun intensity, ambient
 GROUNDS = {"field": ((95, 150, 60), (70, 120, 45)), "park": ((95, 150, 60), (70, 120, 45)), "farm": ((120, 150, 60), (90, 120, 45)),
            "mountains": ((100, 140, 70), (80, 110, 60)), "beach": ((225, 205, 160), (205, 185, 140)),
            "desert": ((225, 180, 120), (200, 150, 100)), "snow": ((240, 245, 252), (215, 225, 240)),
-           "street": ((95, 95, 100), (80, 80, 86)), "savanna": ((200, 170, 90), (170, 140, 70))}
+           "street": ((95, 95, 100), (80, 80, 86)), "savanna": ((200, 170, 90), (170, 140, 70)),
+           "moon": ((150, 150, 152), (112, 112, 116))}
 
 
 _STEPS = {}   # preview knobs (pydraw3d/search.py): fewer march / shadow steps
@@ -132,6 +171,28 @@ class Scene3D:
         ck = _ck(self) if _COMPILE[0] else None
         if ck is not None:
             return ck.dist(P, want_id, margin, D)
+        hy = _hy(self) if _COMPILE[0] else None
+        if hy is not None:
+            # night wave (hybrid): compiled ground / world / traceable objects, numpy for the untraceable ones (sim
+            # fields: k-d trees). Same per-object rule as the numpy loop below, so the values are the same.
+            cs, sub, good, bad = hy
+            skip = getattr(self, "skip", ())
+            sub.skip = tuple(j for j, k in enumerate(good) if k in skip) if skip else ()
+            d, ids = cs.dist(P, True, margin, D)
+            ids = np.where(ids >= 0, good[np.maximum(ids, 0)], ids)
+            for k in bad:
+                if k in skip:
+                    continue
+                o = self.objs[k]
+                db = S.length(P - o.center) - o.radius
+                near = db < margin * o.scale
+                dk = db.copy()
+                if near.any():
+                    dk[near] = o.dist(P[near], margin)
+                better = dk < d
+                d = np.where(better, dk, d)
+                ids[better] = k
+            return (d, ids) if want_id else d
         if self.world is not None and self.ground:
             d = self.world.sdf(P)
         elif D is not None and ACCEL and (self.backdrop_z is None or self.cove <= 0):
@@ -213,15 +274,28 @@ def normals(scene, P, eps):
     return n / np.maximum(S.length(n)[:, None], 1e-9)
 
 
+SH_FIT = [True]   # night wave knob shfit=0
+
+
 def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
     steps = _STEPS.get("shadow", steps)
+    # night wave rule: with the compiled kernel, shadow rays evaluate objects exactly within 1.5 x their scale (the
+    # pre-accel value); the .4 speed margin answered them with bounding-sphere bounds and drew false penumbra rings
+    # on the table around small objects
+    SHM = max(SHADOW_MARGIN, 1.5) if (_COMPILE[0] and SH_FIT[0] and not _STEPS) else SHADOW_MARGIN
     if ACCEL:
         if LIGHT and getattr(scene, "glassy", None):
-            return _light.glass_shadow(scene, P, L, tmax, scl, k, steps, SHADOW_MARGIN, _accel.soft_shadow)
+            def _sf(sc_, P_, L_, tmax_, scl_, k_, steps_, margin):
+                # night wave: the two shadow passes of a glass scene use the compiled kernel too
+                ck_ = _ck(sc_) if _COMPILE[0] else None
+                if ck_ is not None:
+                    return ck_.soft_shadow(P_, L_, tmax_, scl_, k_, steps_, margin)
+                return _accel.soft_shadow(sc_, P_, L_, tmax_, scl_, k_, steps_, margin=margin)
+            return _light.glass_shadow(scene, P, L, tmax, scl, k, steps, SHM, _sf)
         ck = _ck(scene) if _COMPILE[0] else None
         if ck is not None:
-            return ck.soft_shadow(P, L, tmax, scl, k, steps, SHADOW_MARGIN)
-        return _accel.soft_shadow(scene, P, L, tmax, scl, k, steps, margin=SHADOW_MARGIN)
+            return ck.soft_shadow(P, L, tmax, scl, k, steps, SHM)
+        return _accel.soft_shadow(scene, P, L, tmax, scl, k, steps, margin=SHM)
     # rule: shadow rays step in units of the object scale (not scene depth) so surfaces don't shadow themselves
     res = np.ones(len(P))
     t = np.full(len(P), .08 * scl)
@@ -234,14 +308,25 @@ def soft_shadow(scene, P, L, tmax, scl, k=6.0, steps=48):
     return np.clip(res, 0, 1) ** 1.5
 
 
+AO_FIT = [True]   # night wave knob aofit=0
+
+
 def ambient_occ(scene, P, N, scale):
+    mg = AO_MARGIN
+    if AO_FIT[0] and ACCEL and scene.objs:
+        # night wave rule: the AO probes reach .15 x the MEAN subject scale; an object much smaller than the mean (a
+        # lemon beside oranges) answered them with its bounding-sphere bound, and each of the 5 probes drew a
+        # concentric ring on the table around it. The exact-evaluation margin (relative to each object's scale)
+        # now covers the probe reach for the smallest object.
+        mg = max(AO_MARGIN, .2 * float(scale) / max(min(o.scale for o in scene.objs), 1e-6))
+        mg = min(mg, 4.0)
     ck = _ck(scene) if _COMPILE[0] else None
     if ck is not None:
-        return ck.ambient_occ(P, N, scale, AO_MARGIN)
+        return ck.ambient_occ(P, N, scale, mg)
     occ, w = 0.0, 1.0
     for i in range(1, 6):
         h = scale * .03 * i
-        occ = occ + w * np.maximum(h - scene.dist(P + N * h, margin=AO_MARGIN), 0)
+        occ = occ + w * np.maximum(h - scene.dist(P + N * h, margin=mg), 0)
         w *= .7
     return np.clip(1 - 3.0 * occ / scale / .03 / 5, 0, 1)
 
@@ -451,7 +536,12 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     for k_, v_ in (("fog", ".35"), ("sat", "1.25"), ("con", "1.12"), ("rim", ".5"), ("soft", ".7")):
         KX.setdefault(k_, v_)
     fogk = float(KX.get("fog", 1.0))
-    _COMPILE[0] = KX.get("compile", "0") == "1"
+    # night wave: the scene compiler is ON by default (byte-identical to numpy, 4-8x faster); compile=0 = pure numpy.
+    # It needs gcc; without it every scene quietly falls back to numpy.
+    _COMPILE[0] = KX.get("compile", "1") == "1"
+    _HYBRID[0] = KX.get("hybrid", "1") == "1"
+    AO_FIT[0] = KX.get("aofit", "1") == "1"
+    SH_FIT[0] = KX.get("shfit", "1") == "1"
     _GI[0] = int(KX.get("gi", 0)) if _COMPILE[0] else 0
     _GI[1] = float(KX.get("giao", 1.0))
     if _COMPILE[0]:
@@ -496,6 +586,11 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 trace.append("3d: %s has no hand-made 3D model -> generator family" % c_)
     missing = sorted({e["concept"] for e in ents if e["concept"] not in MODELS and e.get("worn_on") is None   # (worn: drawn by the wearer)
                       and (((e.get("attrs") or {}).get("text") or {}).get("kind") or "generic") == "generic"})
+    if missing and KX.get("relief", "1") == "1":
+        # night wave (parity): concepts with no 3D model become reliefs of their own pixel drawing (pydraw3d/relief.py)
+        # instead of sending the whole picture to the pixel renderer
+        trace.append("3d: no 3D model for %s -> relief of the pixel drawing" % ", ".join(missing))
+        missing = []
     if missing and KX.get("fallback", "pixel") == "pixel":
         # rule: if any object has no 3D model yet, the whole picture uses the pixel renderer (consistent style
         # beats a mix of 3D models and placeholder boxes)
@@ -562,7 +657,35 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             fn, aspect = carrier_model(e["attrs"]["text"], it, e, MODELS.get(it.concept), trace)
         else:
             fn, aspect = interact.model_for(it, e, MODELS.get(it.concept), trace) or (None, CONCEPTS[it.concept]["aspect"])
-        parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
+        parts = None
+        if fn is None and it.concept not in MODELS and KX.get("relief", "1") == "1":
+            from .relief import relief_parts
+            rp = relief_parts(it, scene, col)
+            if rp is not None:
+                parts, aspect = rp
+                fn = None
+        if parts is None:
+            parts = fn(col, it) if fn else fallback(col, CONCEPTS[it.concept]["aspect"])
+        if scene.get("season") == "autumn" and not cname and KX.get("fallleaves", "1") == "1" and \
+                ("tree" in it.concept or it.concept in ("oak", "maple", "bush", "hedge", "shrub")) and "pine" not in it.concept:
+            # night wave rule: in autumn a prompted (uncoloured) tree turns too, not only the world's trees
+            _pal = [(214, 120, 40), (190, 60, 35), (225, 175, 50)]
+            for _j, _pt in enumerate(parts):
+                _c = np.asarray(_pt.color, float)
+                if _c[1] > _c[0] * 1.1 and _c[1] > _c[2] * 1.1:
+                    _pt.color = np.asarray(_pal[(_j + seed) % 3], float) * (.85 + .3 * (_c[1] / 255.0))
+            trace.append("3d: %s in autumn colours" % it.concept)
+        if KX.get("contents", "1") == "1" and it.concept in __import__("pydraw3d.contents", fromlist=["x"]).CONTAINERS:
+            # night wave: "a vase of flowers", "a basket of oranges", "a cup of coffee" - fill the container
+            from .contents import contents_parts
+            try:
+                extra = contents_parts(it.concept, e.get("word") or it.concept, text, parts, aspect,
+                                       random.Random(seed * 31 + 7 + it.k), trace)   # (own rng: the scene's draws stay put)
+            except Exception as ex_:
+                extra = []
+                trace.append("3d: contents of %s skipped (%s)" % (it.concept, type(ex_).__name__))
+            if extra:
+                parts = parts + extra if not hasattr(parts, "__dict__") else _extend(parts, extra)
         if (e.get("imagine") or e.get("material")) and not (e.get("attrs") or {}).get("text"):   # (writing carriers handle their material)
             # rule: imagination (materials / skins on any model): see pydraw3d/imagine.py
             from .imagine import apply_entity
@@ -615,7 +738,26 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         objs[-1].yaw += program.get("yaw", {}).get((objs[-1].ent, objs[-1].k), 0.0)
         if mat3 in ("metal", "gold", "bronze"):
             objs[-1].target = None   # rule: a metal's colour lives in its reflections; the colour check would flatten them
+        _nt = len(trace)
         interact.place(it, objs[-1], trace)   # wave 11: held things in hand / mouth / beak, riders on the saddle
+        if KX.get("rest", "1") == "1" and it.bound is not None and it.rel == "on" and len(trace) == _nt and not it.concept.startswith("sim ") \
+                and getattr(it, "held_by", None) is None and getattr(it, "worn_by", None) is None and not getattr(it, "riding", False) \
+                and it.concept != "person" and not (getattr(it, "attrs", None) or {}).get("fixed_scale") and getattr(it, "pose", None) != "flying":
+            # night wave rule (rest=0 off; not for simulated composites, which place themselves): a thing ON another
+            # thing rests on the host model's real top surface (the
+            # layout's box top floats above a low family model: apples hovered over a wheelbarrow), at the host's depth
+            hob = interact._OBJ.get(id(it.bound))
+            if hob is not None and hob is not objs[-1]:
+                o_ = objs[-1]
+                lx = S.rot_y((o_.base - hob.base)[None, :] / hob.scale, -hob.yaw)[0]
+                tp = interact.top_point(hob.parts, x=float(np.clip(lx[0], -.45 * hob.radius / hob.scale, .45 * hob.radius / hob.scale)))
+                if tp is not None:
+                    w_ = interact.world_pt(hob, (lx[0], tp[1], 0.0))
+                    nb = np.array([o_.base[0], w_[1] - .04 * o_.scale, w_[2]])
+                    if abs(nb[1] - o_.base[1]) > .02 * hob.scale or abs(nb[2] - o_.base[2]) > .05 * hob.scale:
+                        o_.center = o_.center + (nb - o_.base)
+                        o_.base = nb
+                        trace.append("3d: %s rests on the top of %s" % (it.concept, it.bound.concept))
         trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
     objs += interact.extras(objs, Obj, trace)   # night characters 2: leashes joining two placed objects
     camd = None
@@ -633,15 +775,24 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         # rule: a director of photography picks the shot, composes by search and places the key light (pydraw3d/camera.py)
         from . import camera as _camera
         camd = _camera.direct(text, scene, objs, place, tod, upm, R, seed, trace)
-    indoor = place in ("studio", "table", "room", "kitchen", "bedroom", "bathroom", "office") and KX.get("wall", "1") == "1"
+    # night wave rule (indoor2=0 off): the named rooms the pixel renderer furnishes (throne room, library, classroom,
+    # cafe, restaurant, supermarket, garage) are rooms in 3D too (they were an empty field with a sky)
+    _rooms = ("room", "kitchen", "bedroom", "bathroom", "office") + (INDOOR2 if KX.get("indoor2", "1") == "1" else ())
+    indoor = place in ("studio", "table") + _rooms and KX.get("wall", "1") == "1"
     wall_z = None
     if indoor:
         zs = [o.base[2] + o.scale * .6 for o in objs] or [cam * 3]
         wall_z = max(zs) * (1.35 if place in ("studio", "table") else 1.6) + .2 * cam
+    # night wave: "a snowy street" - falling snow on streets (no world draws it) and a snowy pavement
+    _snowwd = place == "street" and not scene.get("weather") and bool(_re_mod.search(r"\b(snowy|snowing|snowfall|blizzard|winter)\b", text.lower()))
     street = None
     if place == "street" and KX.get("facades", "1") == "1":
         zc_ = float(np.median([o.base[2] for o in objs])) if objs else 4 * cam
-        street = (zc_ + 9.0 * upm, upm, seed)
+        # night wave rule (cityview=0 off): with nothing (or only small things) in the street, the facade row stands
+        # further back so the picture shows a street receding to a skyline, not one grey wall filling the frame
+        _small = all(o.scale < .6 * cam for o in objs)
+        _cv = KX.get("cityview", "1") == "1"
+        street = (zc_ + ((26.0 if _small else 16.0) if _cv else 9.0) * upm, upm, seed)
     sc = Scene3D(objs, backdrop_z=wall_z, cove=(.35 * wall_z if place == "studio" else .0), street=street)
     sc.glassy = {k for k, o in enumerate(objs) if any(getattr(pt, "glass", 0) for pt in o.parts)} if LIGHT else set()
 
@@ -652,8 +803,34 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     if camd is not None:
         O = camd.O
         zfar = max([float(np.linalg.norm(o.base - O)) for o in objs] + [cam * 8]) * 6
+    if KX.get("wornfront", "1") == "1":
+        # night wave rule: a worn thing the wearer's model does not draw itself (sunglasses on a snowman, a relief hat)
+        # sits on the wearer's FRONT surface as seen from the camera, not at the wearer's centre (inside the head)
+        for o in objs:
+            wb = getattr(o.inst, "worn_by", None) if o.inst is not None else None
+            host = [h_ for h_ in objs if h_ is not o and h_.ent == wb] if wb is not None else []
+            if not host:
+                continue
+            c_ = o.base + np.array([0, .5 * o.scale, 0])
+            dvec = c_ - O
+            L_ = float(np.linalg.norm(dvec))
+            dvec = dvec / max(L_, 1e-9)
+            ts = np.linspace(max(L_ - 2.5 * host[0].radius, 0), L_, 160)
+            dd = host[0].dist(O + ts[:, None] * dvec[None, :])
+            inside = np.nonzero(dd < 0)[0]
+            if len(inside) and ts[inside[0]] < L_:
+                shift = (L_ - ts[inside[0]]) + .06 * o.scale
+                o.base = o.base - dvec * shift
+                o.center = o.center - dvec * shift
+                trace.append("3d: %s worn on the front of %s" % (o.name, host[0].name))
 
     zen, hor, sunc, sun_i, amb = SKIES[tod]
+    moon3d = place == "moon" and KX.get("moon3d", "1") == "1"
+    if moon3d:
+        # night wave rule (moon3d=0 off): on the moon the sky is black at any hour (stars, the Earth hanging in it),
+        # the sun is hard and white, almost no ambient light; the ground is grey regolith with craters (it was a
+        # green meadow under a blue sky once a concept without a 3D model stopped sending the picture to pixel art)
+        zen, hor, sunc, sun_i, amb = (4, 5, 12), (10, 10, 18), (255, 252, 245), 3.2, .22
     zen, hor, sunc = lin(zen), lin(hor), lin(sunc)
     if LIGHT and tod == "night":
         sun_i, amb = .35, .2   # rule: moonlight is dimmer, so lamps, fires and windows carry the picture
@@ -667,7 +844,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     sx = program.get("sun_x", sx)
     L = np.array([sx, program.get("sun_y", .55) if tod == "day" else .18, -.45])
     L /= np.linalg.norm(L)
-    studio = place in ("studio", "table") or place in ("room", "kitchen", "bedroom", "bathroom", "office")
+    studio = place in ("studio", "table") or place in _rooms
     if studio:
         back = rng.choice(BACKDROPS)
         if place == "table":
@@ -680,9 +857,11 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         sun_i, amb = 2.4, 1.1
         if tod == "night" and LIGHT:
             # rule: a room at night is dark: dim walls, faint cool moonlight; its lamps, candles and screens light it
-            back = back * .16
+            _cz = (scene.get("mood") or {}).get("glow", 0) > .5 and KX.get("cozylamp", "1") == "1"
+            # (night wave: a COZY room at night is lamp-lit, not dark: brighter warm walls, more ambient)
+            back = back * (.3 if _cz else .16) * (np.array([1.15, 1.0, .8]) if _cz else 1.0)
             hor, zen = back, back * .7
-            sunc, sun_i, amb = lin((150, 170, 225)), .35, .45
+            sunc, sun_i, amb = lin((150, 170, 225)), .35, (.75 if _cz else .45)
     rimk = float(KX.get("rim", "0"))
     if camd is not None:
         L, rimk = _camera.key_light(camd, tod, studio, trace)
@@ -699,18 +878,23 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         if world is not None:
             world.build()
             zen, hor, sunc, sun_i, amb = world.light(zen, hor, sunc, sun_i, amb)
+            if world.b.get("ground") == "snow" and tod == "sunset" and place not in ("snow", "mountains"):
+                sunc = sunc * .35 + lin((255, 240, 225)) * .65   # (same rule as above: snow stays white at golden hour)
             objs.extend(world.hero_objects(Obj, objs))
             sc.world = world
             sc_obj = Scene3D(objs, ground=False)
             tobj = max([float(S.length(o.center[None, :] - O[None, :])[0]) + o.radius for o in objs] or [cam]) * 1.2
 
     lights = _light.find_lights(objs) if LIGHT and tod in ("night", "sunset") and KX.get("plights", "1") == "1" else []
-    if LIGHT and studio and tod == "night" and not lights and KX.get("plights", "1") == "1":
+    _cozy = (scene.get("mood") or {}).get("glow", 0) > .5 and KX.get("cozylamp", "1") == "1"
+    if LIGHT and studio and tod == "night" and (not lights or _cozy) and KX.get("plights", "1") == "1":
+        # (night wave, cozylamp=0 off: a COZY room at night always gets the warm practical, even when a small lamp
+        # or fire is in the scene - "a cozy library" was nearly black)
         # rule: a room at night with no lamp in the prompt still has one, off-screen up and to the side (warm practical)
         zc_ = float(np.median([o.base[2] for o in objs])) if objs else 3 * cam
         sc_ = float(np.median([o.scale for o in objs])) if objs else cam
         lights = [(np.array([-L[0] / abs(L[0]) * 1.2 * sc_, 2.2 * sc_, zc_ - 1.0 * sc_]), lin((255, 200, 140)) / lin((255, 200, 140)).max(),
-                   2.2 * sc_ ** 2, -99, .3 * sc_)]
+                   (3.2 if _cozy else 2.2) * sc_ ** 2, -99, .3 * sc_)] + list(lights)
     lgain = float(KX.get("lgain", .7)) * (1.0 if tod == "night" else .35)
     if lights:
         trace.append("3d: %d emissive point light(s) from %s" % (len(lights), ", ".join(sorted({objs[l[3]].name if l[3] >= 0 else "off-screen lamp" for l in lights}))))
@@ -734,7 +918,22 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             # rule: a few soft cumulus clouds high in the sky (fbm on the ray direction)
             cl = S.fbm(np.stack([D[:, 0] / np.maximum(up, .05) * 1.2, D[:, 2] / np.maximum(up, .05) * 1.2, np.zeros(len(D))], -1) * 1.5, 4, seed)
             cov = np.clip((cl - .52) * 4, 0, 1) * np.clip(up * 6, 0, 1)
-            if tod != "night":
+            if moon3d:
+                stars = (S.noise3(D * 300, seed) > .982) * np.clip(up * 6 + .2, 0, 1)
+                sky = sky + stars[:, None] * .7
+                # the Earth: a blue-white disc with cloud swirls, high on the side away from the sun
+                ed = np.array([-np.sign(L[0]) * .45, .42, 1.0])
+                ed /= np.linalg.norm(ed)
+                ca = D @ ed
+                er = np.sqrt(np.maximum(1 - ca * ca, 0))
+                disc = (ca > 0) & (er < .07)
+                if disc.any():
+                    cl_ = S.fbm(D[disc] * 40, 3, seed + 9) > .55
+                    land_ = S.fbm(D[disc] * 25, 3, seed + 11) > .58
+                    ec = np.where(cl_[:, None], lin((240, 245, 250)), np.where(land_[:, None], lin((90, 140, 80)), lin((40, 90, 190))))
+                    shade_ = np.clip(.25 + ((D[disc] - ed) @ L) * 12, .15, 1.2)[:, None]
+                    sky[disc] = ec * shade_ * 1.2
+            elif tod != "night":
                 cloud = hor * .4 + sunc * .9
                 sky = sky * (1 - cov[:, None] * .85) + cloud * cov[:, None] * .85
             else:
@@ -886,12 +1085,28 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                     spec[g], rough[g] = sp_, ro_
                 else:
                     c1, c2 = GROUNDS.get(place, GROUNDS["field"])
+                    if _snowwd:
+                        c1, c2 = (225, 228, 235), (200, 205, 215)
                     if scene.get("season") == "autumn" and place in ("field", "park"):
                         c1, c2 = (150, 140, 60), (120, 100, 45)
                     m = S.fbm(q * 2.0 / max(upm, 1e-3), 4, seed)[:, None]
                     fine = S.noise3(q * 60 / max(upm, 1e-3), seed + 3)[:, None]
                     alb[g] = lin(c1) * (1 - m) + lin(c2) * m
                     alb[g] *= (0.85 + .3 * fine)
+                    if moon3d:
+                        # regolith: craters = dark floors with a bright rim (hashed cells, several sizes)
+                        gg = alb[g]
+                        for cs_, k_ in ((.9, 0), (.35, 1), (.15, 2)):
+                            cs = cs_ * upm
+                            ci = np.floor(q[:, [0, 2]] / cs).astype(np.int64)
+                            hsh = S._hash(ci[:, 0], ci[:, 1], np.zeros(len(ci), np.int64) + 21 + k_, seed)
+                            fr = q[:, [0, 2]] / cs - ci - .5
+                            rr = np.sqrt((fr ** 2).sum(-1))
+                            has = hsh > .6
+                            rad = .2 + .2 * S._hash(ci[:, 0], ci[:, 1], np.zeros(len(ci), np.int64) + 31 + k_, seed)
+                            gg = np.where((has & (rr < rad * .8))[:, None], gg * .72, gg)
+                            gg = np.where((has & (np.abs(rr - rad) < .06))[:, None], gg * 1.25, gg)
+                        alb[g] = gg
                     if place in ("field", "park", "farm", "mountains") and tod != "night" and KX.get("flowers", "1") == "1":
                         # rule: a meadow has scattered small flowers (hashed cells; a few colours)
                         cs = .06 * upm
@@ -1084,10 +1299,101 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
 
         return col, idmap, tmap, cmap
 
+    zoom = None
+    if camd is None and place == "table" and KX.get("tzoom", "1") == "1" and insts:
+        # night wave rule (tzoom=0 off): a tabletop still life is framed like a photograph: the camera zooms in (a
+        # window of the layout's view) until the group spans ~72% of the width, the group's base low in the frame
+        # (a row of apples was a thin strip along the bottom of an empty wall)
+        subj = [o for o in objs if o.inst is not None and not getattr(o, "dressing", False)]
+        free = [o for o in subj if getattr(o.inst, "bound", None) is None]
+        if len(free) >= 2 and len(free) == len(subj) and KX.get("tpack", "1") == "1":
+            # rule (still life, tpack=0 off): the things stand close together (gap ~ a fifth of their width); three
+            # stagger the middle one back, four or more form two rows (a cluster, not a parade across the table)
+            free.sort(key=lambda o: o.base[0])
+            for o in free:
+                if not hasattr(o, "pbox"):
+                    _accel.compute_bounds(o)
+            ws = [(.5 * float(o.box[1][0] - o.box[0][0]) * o.scale if getattr(o, "box", None) is not None else .5 * o.radius) for o in free]
+            gap = .18 * float(np.mean(ws))
+            xc = float(np.mean([o.base[0] for o in free]))
+            # four or more: two staggered rows (the back row sits in the front row's gaps)
+            rows = [list(range(len(free)))] if len(free) < 4 else [list(range(0, len(free), 2)), list(range(1, len(free), 2))]
+            for r_, idx in enumerate(rows):
+                tot = sum(2 * ws[j] for j in idx) + gap * (len(idx) - 1)
+                x_ = xc - tot / 2 + (.5 * (2 * float(np.mean(ws)) + gap) if r_ == 1 else 0.0) * (1 if len(rows[0]) == len(idx) else 0)
+                for k_, j in enumerate(idx):
+                    o, w_ = free[j], ws[j]
+                    nb = o.base.copy()
+                    nb[0] = x_ + w_
+                    if len(rows) == 2:
+                        nb[2] = nb[2] + (2.2 * float(np.mean(ws)) if r_ == 1 else 0.0)
+                    elif len(free) == 3 and k_ == 1:
+                        nb[2] = nb[2] + .6 * float(np.mean(ws))
+                    o.center = o.center + (nb - o.base)
+                    o.base = nb
+                    x_ += 2 * w_ + gap
+            trace.append("3d: still life - %d things packed into a cluster" % len(free))
+        # the group's screen box in the layout camera (pinhole: x = R/2 + X f / Z, y = y0 - (Y - cam) f / Z)
+        px = []
+        for o in subj:
+            for dx in (-1, 1):
+                for yy in (o.base[1], o.base[1] + o.scale):
+                    Z_ = max(o.base[2] - .3 * o.radius, 1e-3)
+                    hw_ = .5 * float(o.box[1][0] - o.box[0][0]) * o.scale if getattr(o, "box", None) is not None else .6 * o.radius
+                    px.append((R / 2 + (o.base[0] + dx * hw_) * f / Z_, y0 - (yy - cam) * f / Z_))
+        px = np.array(px) if px else np.zeros((1, 2))
+        gx0, gx1 = px[:, 0].min(), px[:, 0].max()
+        gy0, gy1 = px[:, 1].min(), px[:, 1].max()
+        Wn = max((gx1 - gx0) / .76, (gy1 - gy0) / .55, R * .35)
+        if Wn < R * .97:
+            # (the window may reach below the layout frame: the camera just looks a little lower, more table in front)
+            wx0 = (gx0 + gx1) / 2 - Wn / 2
+            wy0 = gy1 - .8 * Wn
+            zoom = (wx0, wy0, Wn / R)
+            trace.append("3d: tabletop framing - zoom x%.2f on the group" % (R / Wn))
+        trace.append("3d: tabletop group box x %.0f-%.0f y %.0f-%.0f" % (gx0, gx1, gy0, gy1))
+    elif camd is None and place not in ("table", "sky", "space", "moon") and KX.get("gzoom", "1") == "1":
+        # night wave rule (gzoom=0 off): small subjects in a big frame (two figures at the edge of a room, a girl and
+        # a cake specks in a field): the camera zooms in (a window of the layout view, at most 1.6x) so the group
+        # spans ~60% of the frame width, its base low in the frame; never when the group already fills it
+        subj = [o for o in objs if o.inst is not None and not getattr(o, "dressing", False)]
+        px = []
+        for o in subj:
+            if not hasattr(o, "pbox"):
+                _accel.compute_bounds(o)
+            hw_ = .5 * float(o.box[1][0] - o.box[0][0]) * o.scale if getattr(o, "box", None) is not None else .6 * o.radius
+            Z_ = max(o.base[2] - .3 * o.radius, 1e-3)
+            for dx in (-1, 1):
+                for yy in (o.base[1], o.base[1] + o.scale):
+                    px.append((R / 2 + (o.base[0] + dx * hw_) * f / Z_, y0 - (yy - cam) * f / Z_))
+        if px:
+            px = np.array(px)
+            gx0, gx1, gy0, gy1 = px[:, 0].min(), px[:, 0].max(), px[:, 1].min(), px[:, 1].max()
+            Wn = max((gx1 - gx0) / .6, (gy1 - gy0) / .62, R / 1.6)
+            # keep the horizon in the picture (>= 34% from the top: room for sky), else a zoom on a low group shows only ground
+            if world is not None or not studio:
+                Wn = max(Wn, (gy1 - y0) / .58)
+            if Wn < R * .8:
+                wx0 = (gx0 + gx1) / 2 - Wn / 2
+                wy0 = max(gy1 - .84 * Wn, gy0 - .3 * Wn)
+                if world is not None or not studio:
+                    wy0 = min(wy0, y0 - .34 * Wn)
+                zoom = (wx0, wy0, Wn / R)
+                trace.append("3d: group framing - zoom x%.2f on the subjects" % (R / Wn))
+            elif gy1 > R * 1.02 and scene.get("framing") != "close" and KX.get("unclip", "1") == "1":
+                # night wave rule (unclip=0 off): subjects whose base falls below the frame (people sitting on the
+                # ground in front of the camera were cut at the waist) - the camera widens (<= 1.35x) until the base
+                # is inside, keeping the top edge where it was
+                Wn = min(R * 1.35, gy1 / .95)
+                zoom = (R / 2 - Wn / 2, 0.0, Wn / R)
+                trace.append("3d: group framing - widen x%.2f so the subjects' base is in the frame" % (Wn / R))
+
     def rays(xp, yp):
         if camd is not None:
             Dd = camd.rays(xp, yp, R)
             return Dd.astype(np.float32) if KX.get("f32", "1") == "1" else Dd
+        if zoom is not None:
+            xp, yp = zoom[0] + xp * zoom[2], zoom[1] + yp * zoom[2]
         Dd = np.stack([(xp - R / 2) / f, (y0 - yp) / f, np.ones_like(xp)], -1)
         Dd = Dd / S.length(Dd)[:, None]
         return Dd.astype(np.float32) if KX.get("f32", "1") == "1" else Dd
@@ -1142,6 +1448,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         col, idm, tm, cmp_ = shade(rays(xsf, ysf), xsf, ysf)
         ss_eff = ss
 
+    if LIGHT and KX.get("beam", "1") == "1" and not KX.get("preview"):
+        col = _light.beams(col, rays(xsf, ysf), O, tm, objs, tod, trace)
     # ---- tone map, grade, output ----
     if LIGHT and KX.get("lens", "1") == "1":
         col = _light.lens(col, n, tod, float(KX.get("bloom", 1.0)), float(KX.get("vig", 0.0 if _NAT.ON else 1.0)), float(KX.get("grain", 0)), seed)
@@ -1164,6 +1472,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = _camera.finish(np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), tm.reshape(n, n), camd, place, tod, hor, seed, trace).reshape(-1, 3)
     if world is not None:
         out = world.post(np.clip(out, 0, 1).reshape(n, n, 3), tm.reshape(n, n), idm.reshape(n, n), None).reshape(-1, 3)
+    elif LIGHT and wall_z is None and (scene.get("weather") in ("rain", "storm", "snow") or _snowwd) and KX.get("wxpost", "1") == "1":
+        out = _light.weather_post(np.clip(out, 0, 1).reshape(n, n, 3), scene.get("weather") or "snow", seed, tod == "night").reshape(-1, 3)
+        trace.append("3d: %s particles (no world)" % scene.get("weather"))
     if KX.get("simfx", "1") == "1":
         # wave 12: smoke / steam puffs and lightning from the simulators (pydraw3d/sim/post.py)
         from .sim.post import post3d as _simpost

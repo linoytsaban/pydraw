@@ -1007,3 +1007,218 @@ Next: breadth (concepts beyond COCO, new settings) + aesthetics; Parti-100 unsee
 - sharing (knob sharing): "X and Y sharing Z" = both beside Z (Z between them); sharing a bench / bed / couch / blanket
   = both on it (was: X holds Z).
 - sheets: /home/ubuntu/pydraw/out/night/language2/r2/sheet_px.png ; 3D: r2e/sheet_3d.png
+## night wave (render3d) round 1: 3D speed (compiler on by default, sim fields in C, hybrid scenes)
+- profile (cProfile + bench/speed3d.py per-stage wall time): the ivy-sign prompt spent ~60% inside the numpy sim
+  instance fields (k-d tree queries + 8/32-candidate ivy leaf evaluations); the C scene compiler (byte-identical,
+  wave 12) was OFF by default and any sim object sent the whole scene back to numpy.
+- changes (each with a knob in PYDRAW3D_EXP):
+  - compile=1 is the default now (compile=0 = pure numpy). gcc missing / failing -> quiet numpy fallback
+    (get() catches any exception). Non-sim prompts render BYTE-IDENTICAL (checked on 9 of the 12 bench prompts).
+  - sim fields in C (simc=0 off): spheres / tapered tubes / triangle shells / instance copies carry their elements
+    (fn._sim); traced, a field is one node sim(slot, x, y, z); runtime.c pd_sim evaluates it over a uniform grid
+    whose cells list every element within M of the cell: exact below M, beyond that a continuous lower bound
+    (trilinear blend of corner bounds minus the blended corner distances). Grid padded by ~1/3 of the field size
+    (a thin pad gave a box-shaped AO / shadow halo on the table around spilled apples). Copies placed by an instance
+    field get their own compiled part functions. Verify for sim parts: numpy (always a lower bound) must not exceed
+    C where C is exact; the grid itself was checked against brute force (0 mismatches below M on web + ivy).
+  - hybrid=1: a scene with an untraceable object compiles everything else (terrain, trees, other objects) and
+    evaluates only that object in numpy (before: the whole scene went back to numpy).
+  - tightr=1: instance copy radius from a fine grid (provable enclosing radius) instead of the coarse +.25 slack:
+    ivy leaves' rmax .136 -> .077, ambiguous 4k retries 59% -> 0.7% of points (numpy path: ivy 78 -> 37 s).
+  - glass scenes: both shadow passes of glass_shadow use the compiled soft shadow (identical output).
+- bench (bench/speed3d.py --ab <unpacked d9e8909>, 12 varied prompts, interleaved before/after, light box load):
+  sum 163.3 -> 69.3 s; ivy sign 25.1 -> 7.3, web 39.5 -> 10.4, castle 21.2 -> 6.5, wizard 11.7 -> 3.9, fox 10.6 -> 6.3.
+  What remains is mostly numpy shading / textures / natural camera post / parse+layout (setup 0.2-2.6 s).
+- visible changes (sim scenes only): ivy leaves lose a false AO/shadow darkening (the loose bound used to read as
+  occlusion) -> brighter, individual leaves readable; web threads / frost / apples: small contact-shading changes;
+  pancake stack: numpy contour-band artefacts gone (C exact). Sheets: out/night/render3d/ab_r1 (before/after dirs),
+  out/night/render3d/sim_np_vs_c3.png (numpy sim fields | C | 4x diff), t1_ivy_zoom.png.
+- still numpy (hybrid): cloth (sheet_mls k-nearest blend), coral brain dome (table lookup), melting candle (a
+  batch mean inside the SDF), reef / drape / flag stay 15-55 s.
+## night wave (render3d) round 2a: no more whole-picture pixel fallback (pydraw3d/relief.py, knob relief=0)
+- 74 of 495 concepts had neither a 3D model nor a generator family (sunglasses, ladder, sandcastle, crab, treehouse,
+  scarecrow, ferris wheel, skull, anchor, volcano, greek temple, red barn, globe...); ONE of them in a prompt turned
+  the whole 3D picture into pixel art (critic R1 / R7 / R12).
+- now: such a concept's own pixel draw function paints it alone on a smooth canvas (neutral daylight); its
+  silhouette -> 2D signed distance (EDT), extruded as a pillow (half depth ~ sqrt of the inner distance, rounded
+  edge), colours = the drawing (bilinear lookup; outside pixels take the nearest inside colour). Lit, shadowed and
+  placed like any model; untraceable (table lookups) so it runs in numpy next to the compiled rest (hybrid).
+- sheet: out/night/render3d/relief_ab_sheet.png (16 prompts: before = pixel fallback | after = 3D with reliefs).
+  Reads well for flat-ish things (ladder, ferris wheel, anchor, barn, temple, traffic cone); round things (skull,
+  globe) look like pillows / cookies, still better than switching style. Render 6-13 s each.
+## night wave (render3d) round 2b: snowman, worn things in front, the beach has a sea again
+- snowman: hand model (three snowballs, coal eyes/buttons, carrot nose toward the camera, twig arms, red scarf);
+  the generator family gave a cone-bodied person.
+- wornfront=1: a worn thing drawn as its own object (sunglasses relief on a snowman) moves along the camera ray to the
+  wearer's front surface (it sat at the wearer's centre, inside the head).
+- seafix=1 (world.py): the beach / coast "headlands" rule did H = max(H, headland) with headland = 0 in the middle,
+  which lifted the whole sea to the water level: no water anywhere, every beach read as a desert (critic R13).
+- sheet: out/night/render3d/beach_ab_sheet.png (8 beach prompts, before | after).
+## night wave (render3d) round 2c: things ON things rest on the real surface; plates lie flat
+- rest=1: a thing "on" another (not held / worn / riding / flying, and not already placed by interact.place) drops
+  to the host model's real top surface at its x, at the host's depth (the layout's box top floats above low family
+  models: apples hovered over a wheelbarrow, a cat over a car roof, a cup above its saucer, a crown above a pillow).
+- plate / saucer / dish / dinner plate: hand model lying flat (wide shallow lathe, coloured rim band, foot ring);
+  the family model stood a disc on its edge (critic R8).
+- sheets: out/night/render3d/on_ab2_sheet.png (12 "on" prompts), plate_ab_sheet.png. 8 of 12 "on" prompts unchanged.
+## night wave (render3d) round 3a: cloth and the melting candle compile too
+- cloth (fields.sheet_mls, drape / flag / tablecloth): runtime.c SK_MLS - vertices listed within 3.5 h of each grid
+  cell, the 4 nearest found by insertion, same tangent-plane blend as numpy (identical near the cloth); no vertex in
+  reach -> a lower bound from the corner field. Towel on chair 23.9 -> 12.3 s, flag 15.0 -> 8.1, tablecloth 19.2 -> 9.5
+  (the rest is the cloth simulation itself, 2-7 s, in setup).
+- melting candle: the body's cylinder centre was rim.mean() over the QUERY BATCH (the SDF changed with whichever
+  points were asked, and blocked tracing); now `top / 2` (the rim's mean over the angle). 11.8 -> 5.7 s, tiny shape change.
+- flag on a pole: with rest=1 the flag now stands on the post it is "on" (it stood beside it).
+- sheet: out/night/render3d/cloth_ab_sheet.png. Still numpy: coral reef brain dome (table lookup).
+## night wave (render3d) round 3b: baked 2D tables compile (fields.lerp2) -> reliefs and the coral reef in C
+- fields.lerp2(T, u, v): bilinear table lookup (u, v clamped); traced it is one sim node of kind "tab" (runtime.c).
+  Used by the relief fallback (silhouette distance + depth tables) and the brain coral's reaction-diffusion grooves.
+  Parts that only read tables keep the strict numeric verification.
+- relief prompts (16): byte-identical images, 147 -> 88 s; coral reef 41-55 -> ~10-14 s.
+## night wave (render3d) round 4a: winter worlds
+- snowbiome=1 (world.pick_biome): a world word (forest / woods / meadow / park / farm / village / cornfield) used to
+  pick a SUMMER biome even when the parser said place=snow ("a snowy forest", "the woods in winter" were green). Now
+  winter (place snow / arctic, season winter, or snowy / snow covered / winter / wintry / frosty) maps them to
+  snowforest (dense snow pines on snow), snowvillage (houses on snow) or snow.
+- snowy worlds: house roofs carry snow (up-facing slopes); golden-hour sun stays near-white over snow (the existing
+  place=snow rule, now also for snow biomes reached through world words).
+- sheet: out/night/render3d/snow_ab_sheet.png (6 prompts; the two non-winter forest prompts are byte-identical).
+## night wave (render3d) round 4b: lighthouse beams (light.beams, knob beam=0)
+- a lighthouse at night / dusk sweeps two beams: per pixel, the camera ray's closest approach (up to its hit) to each
+  beam axis -> a gaussian shaft widening with distance and fading along it, plus a lamp halo; added in linear light
+  before the lens / tone map. Sheet: out/night/render3d/lh_ab_sheet.png (master | now; also shows the sea fix).
+## night wave (render3d) round 4c: no false penumbra / AO rings around small objects (shfit, aofit)
+- the accel speed margins answered shadow rays (.4 x scale) and AO probes (.3 x scale, probes reach .15 x the MEAN
+  subject scale) with bounding-sphere bounds; on a table that drew concentric rings / false penumbras around small
+  objects (pear, lemon). With the compiled kernel evaluation is cheap: shadow margin back to the pre-accel 1.5
+  (shfit=0 off), AO margin scaled so the probes are exact for the smallest object (aofit=0 off).
+- cost +~10% on the 12-prompt bench (64.5 -> 70.9 s, same load); pixel change small (mean |diff| <= 2.4 levels).
+  Sheet: out/night/render3d/shfit_table_sheet.png. A ring right at the pear's / lemon's base remains with exact
+  evaluation too (accel=0): it comes from those models, not from the bounds.
+## night wave (render3d) round 4d: tabletop still lifes (tpack, tzoom)
+- tabletop scenes (place table, layout camera, no director): free-standing things pack into a cluster (gap ~ a fifth
+  of their width; 3 things stagger the middle one back; 4+ form two staggered rows), then the camera frames the
+  group (a window of the layout view sized so the group spans ~76% of the width, its base at 80% height; the window
+  may extend below the layout frame). Only when that zooms in (window < .97 frame).
+- before: "four green apples and a banana on a table" was a thin row of tiny fruit along the bottom of a blank wall.
+  Sheet: out/night/render3d/tzoom_ab_sheet.png (6 tabletop prompts; 2-3 object scenes mostly unchanged).
+## night wave (render3d) round 5a: containers with contents (pydraw3d/contents.py, knob contents=0)
+- "a vase of flowers", "a basket of oranges", "a bowl of cherries", "a bucket of apples", "a plate of cookies": the
+  parser keeps the container and drops "of Y", so 3D drew it EMPTY (critic). 3D now re-reads "<container> (full) of
+  <thing>" from the prompt (container word only, no parse change) and fills the container in its own model frame:
+  liquids -> a coloured surface below the rim; flowers -> a fanned bouquet of the flower model in the neck; other
+  things with a model -> a heap (ring + one on top, lifted to peek over the rim), one instanced field (compiles).
+  Own rng, so the scene's other random choices (wall colours) do not move.
+- sheet: out/night/render3d/contents_ab_sheet.png (8 prompts). Not done: the cup model already shows coffee; "a
+  glass of milk" has no glass concept (relief of a blue box - language / concepts).
+## night wave (render3d) round 5b: search previews 8x cheaper
+- plot3d(search=True) previews cost 5.6 s each on the ivy sign (only 2 fit the 8 s budget): every preview rebuilt the
+  sim grids (python loop per element, ~0.4 s per field) and the full-size world (1.3 s).
+- sim_grid: cell lists built vectorised per group of equal cell-box size, and grids cached by content hash (the same
+  simulation rebuilt by each preview reuses its grid). Grid contents identical (min over the same lists).
+- wprev=1: a search preview (72 px) builds the world on a 1/3-size column grid (208 x 240).
+- ivy sign search: 2 previews at 5.6 s -> 12 previews at 0.69 s in the same budget. Normal renders unaffected.
+- (round 5c) keepcloth=1 (imagine.apply_skin): a hard material skin (wood, metal, stone, gold...) leaves thin pale
+  sheets on the model alone (sails, flags, awnings): "a wooden boat" had a wooden sail. 8 material prompts: only the
+  boat changes (out/night/render3d/mat_ab_sheet.png).
+- (round 5d) world.vnoise in C (wvc=0 off): same arithmetic (no fast-math, no FMA contraction), bit-identical images
+  on the 12-prompt bench; vnoise 3x faster, but that is only ~0.3-0.4 s of an outdoor render (bench sum 58.9 -> 58.5 s,
+  within noise).
+## night wave (render3d) round 6a: named rooms are rooms in 3D (indoor2)
+- places the pixel renderer furnishes (throne room, library, classroom, cafe, restaurant, supermarket, garage) were
+  in world.NO_WORLD but not in plot3d's indoor list: 3D drew an empty field under a sky. Now they are rooms (back
+  wall, furniture along it, rug, window, paintings, studio-style light); interior.py had furniture for library /
+  classroom / cafe / restaurant already. Added: throne room (stone block walls, red carpet runner with gold edges,
+  pillars / banner / torch when there is room), library (dark wood panelling), supermarket / garage shelves.
+- sheet: out/night/render3d/rooms_ab_sheet.png (6 prompts, before | after). knob indoor2=0.
+- (round 6b) carriers of writing compile: pydraw/typography/draw3d.py Grid.sample's bilinear table read now goes
+  through fields.lerp2 (same clamp + bilinear), so signs / tombstones / neon signs no longer push their object to
+  numpy. Byte-identical on 5 writing prompts, 52.3 -> 26.6 s (tombstone 17.9 -> 4.4 s). Scan of 150 critic prompts
+  (r1-r6) in 3D: these 2 were the only remaining numpy objects; now 0.
+- (round 6c) critic2: plot3d below ~100 px returned an all-black frame: natural.spectral_sharpen's low band
+  (2/n .. .02 c/px) is empty for n < 100 -> mean of nothing = NaN. The band now reaches 4/n and an empty band skips
+  the sharpening. Renders >= 200 px unchanged (same band).
+## night wave (render3d) round 6d: rooms dressed (critic2 review of bf5e9ff)
+- garage: grey concrete walls, a roll-up door instead of the window + curtains, no paintings; supermarket: white
+  wall tiles, no paintings. Furniture may stand at the frame edges when a big subject fills the middle (a library
+  with a sleeping cat had no bookshelf); the bookshelf is only skipped when a shelf / bookcase is in the prompt
+  (was: any "book"). Round jute rug braid softer (it read as the ring artefact).
+- hand models: fireplace / hearth (brick body, arched opening, mantel, logs, emissive fire - it lights the room at
+  night; was a little lit house), throne (gilded high back, red cushion, dais; ready - the parser currently turns
+  "sitting on a throne in a great hall" into place=throne room + a "great hall" building entity, language).
+- sheet: out/night/render3d/rooms2_ab_sheet.png
+- (round 6e) point-light soft shadows (light._shadow_dirs: lamps, windows, fires at night) run in the compiled kernel
+  (runtime.c pd_shadow_dirs, same loop). Images equal except a lamp scene (max 15 levels on 0.2% of pixels: float
+  order); the gain is small (night scenes with lights, ~1 s).
+## night wave (render3d) round 7a: group framing for small subjects (gzoom)
+- outside tabletops, with the layout camera (no director): when the subjects' screen box is small (zoom window <
+  .8 frame), the camera zooms (window of the same pinhole, at most 1.6x) so the group spans ~60% of the width, base
+  low, horizon kept >= 20% from the top outdoors. Fires on 3 of 18 varied prompts (girl + birthday cake specks in a
+  field, sailboat on a stormy sea, owl); the rest unchanged (byte-identical). Sheet out/night/render3d/gzoom_ab_sheet.png
+- (round 7b) winview=1: a room's window view follows the scene's time and weather (night: dark sky + stars, dark
+  land; sunset: warm sky; snow: white ground, frosted trees, flakes; rain: grey sky, slanted streaks, drops; fog:
+  washed out). Before, every room window showed a sunny day (critic2 R25). Small in most frames (the room window is
+  small / at the side); a window ENTITY ("a rainy window") is a separate model and is not covered.
+## night wave (render3d) round 7c: the open sea, rocky headlands, a whale
+- opensea biome: "ocean / at sea / open sea / the sea" with nothing in the prompt standing on land (all water / sky /
+  flying concepts) -> open water to the horizon (was a sandy beach between two dunes). A lighthouse by the ocean
+  keeps its beach.
+- rockhead=1: the beach's headlands are rock (they read as sand dunes, critic2 R26).
+- whale: hand model (tapered body chain, pale belly, long flippers, hump, flukes, eye), low in the water when
+  swimming, arched nose-up when jumping / breaching (own_poses: interact.model_for keeps it instead of the flat fish
+  family model). Critic2 R24.
+- gzoom keeps the horizon >= 34% from the top (room for sky; at 20% open-sea frames were all water).
+- sheet: out/night/render3d/sea_ab_sheet.png, beach_ab2_sheet.png
+- (round 7d) unclip=1: when the subjects' base falls below the frame (layout camera, no close-up framing) the camera
+  widens (<= 1.35x, top edge kept) until it is inside: sitting people were cut at the waist (characters2). 3 of 5
+  sitting prompts change, all now show the whole figure. Sheet out/night/render3d/sit_ab_sheet.png
+- (round 7e) FIX (my regression since r2c): rest=1 also moved simulated composites that sit "on" a host ("a pile of
+  oranges in a wooden bowl": the pile dropped to the bowl's floor and its oranges poked out under the bowl). Sim
+  composites place themselves; the rule now skips them (the flag on a pole is back beside its post as in master).
+## night wave (render3d) round 8a: broad check + the moon
+- broad A/B: 150 critic prompts (r1-r6) at 192 px, master d9e8909 vs my head: sheets of the 60+ changed frames in
+  out/night/render3d/broad_changed_{0..5}.png. Most changes are pixel-fallback frames that are 3D now (relief).
+  Where 3D is now weaker than the old pixel fallback: place=moon (3D had no moon - a meadow), "under the stars" /
+  shooting stars (pixel infers night; 3D stays day until pixel2's moonnight rule is merged), attic / "having tea"
+  rooms, flower shop. Moon fixed here; the rest routed on the board.
+- moon3d=1: on the moon the sky is black (stars, the Earth as a shaded blue / green / cloud disc away from the sun),
+  hard white sun, little ambient; grey regolith with craters (dark floors, bright rims, three sizes).
+  out/night/render3d/moon_after.png
+- (round 8b) whale model rebuilt as one smooth tapered body along the arc (the ellipsoid chain looked lumpy and
+  worse than the family whale in "a giant whale swimming through the clouds"), pale belly band visible, no built-in
+  draft (whales also swim through skies). out/night/render3d/whale_sky_after.png
+- (round 8c) critic3: open sea also for an animal swimming / diving / floating (or "open ocean") in the ocean / sea
+  ("a turtle swimming in the open ocean" was a turtle on grass by a lake).
+- NOTE on A/B hygiene: the scratchpad is shared between agents; my d9e8909 snapshot there was overwritten at 01:49.
+  A/Bs from then on with "base" are invalid; the broad A/B was re-run against the read-only snapshot
+  out/night/render3d/base_d9e8909 (head snapshots used for the r7 sheets were checked: unmodified).
+- (round 8d) critic3 parity items: a snowman / igloo / sled brings winter to the world ("a snowman in a quiet village"
+  was green grass); bare "the sea" / "the ocean" -> open sea (was a pool between two dunes); cozylamp=1: a cozy room at
+  night always gets the warm off-screen practical light (+45% power), even with a small lamp / fire in the scene.
+- (round 8e) autumn trees in 3D: prompted uncoloured trees (fallleaves=0 off) and the world's hero trees (herofall=0)
+  turn orange / red / gold in autumn (hero trees frost pale in winter); "an oak tree in a park in autumn" was green.
+  out/night/render3d/autumn_after.png. r8 checks: out/night/render3d/r8_ab_sheet.png (vs a read-only d9e8909 snapshot).
+- broad A/B redone vs the clean d9e8909 snapshot: 150 critic prompts at 192 px, 0 errors, sum 581.9 -> 398.8 s
+  (heavy box load), changed frames in out/night/render3d/broad_changed_{0..4}.png: mostly pixel-fallback -> 3D; I
+  found no 3D frame that got clearly worse (pancake/pile/whale/moon issues fixed this round).
+## night wave (render3d) round 9a: a mountain you can see (massif)
+- massif=1: a prompt naming a mountain (mountains / snow / valley / glacier worlds) gets one big ridged massif, a
+  little off-axis, ~2 km behind the subjects (critic3 r17: "a mountain" was a meadow with pines). "a snowy mountain"
+  maps the mountains world to snow (WINTER). Sheet out/night/render3d/mtn_ab_sheet.png (5 prompts vs d9e8909).
+- (round 9b) cityview=1: a street with nothing big in it puts the facade row 26 m back instead of 9 m ("a city" was one
+  grey wall filling the frame; now buildings with sky above). Sheet out/night/render3d/city_ab_sheet.png
+- (round 9c) wxpost=1: rain / snow particles for outdoor scenes without a procedural world (streets): "a rainy city
+  street at night" and "a clown in the rain" had no rain in 3D. Same streak / flake look as world.post, dimmer at
+  night. Sheet out/night/render3d/wx_ab_sheet.png
+- (round 9d) seadraft=1: in the open sea a grounded non-flying animal swims IN the water (lowered by a third of its
+  height); "gliding / swimming / diving / surfacing" in the text count as swimming for the open-sea rule. Whale model
+  aspect 2.3 (its flukes reached past the declared 2.0). Not solved: "a sea turtle gliding through the ocean" - the
+  layout lifts the turtle into the sky ("gliding" = flying pose), so it hovers (language / layout).
+  Sheet out/night/render3d/swim_ab_sheet.png
+- (round 9e) cozy rooms at night: walls x.3 (was x.16) with a warm tint and ambient .75 (cozylamp knob). Sheet
+  out/night/render3d/cozy_ab_sheet.png (cozy living room clearly warmer; the cabin kitchen is still dim - its giant
+  loaf is a scene/size issue, S62).
+- (round 9f) a snowy / winter street gets falling snow (wxpost) - out/night/render3d/snowy_street_after.png
+- (round 9g) massif also behind lakes / rivers / meadows / forests / villages when the prompt names a mountain ("a
+  deer in front of a mountain lake"); "mountain goat / lion / bike" do not count. Streets with big things keep the
+  facades at 16 m (was 9). Sheet out/night/render3d/r9g_ab_sheet.png

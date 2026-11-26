@@ -100,11 +100,7 @@ class Reef:
             # hemi-octahedral map of the direction onto the square (low distortion on a dome)
             u_ = (v[:, 0] / l1 * .5 + .5) * (n - 1)
             w_ = (v[:, 2] / l1 * .5 + .5) * (n - 1)
-            iu = np.clip(u_.astype(int), 0, n - 2)
-            iw = np.clip(w_.astype(int), 0, n - 2)
-            fu, fw = u_ - iu, w_ - iw
-            return (Vg[iw, iu] * (1 - fu) * (1 - fw) + Vg[iw, iu + 1] * fu * (1 - fw) + Vg[iw + 1, iu] * (1 - fu) * fw
-                    + Vg[iw + 1, iu + 1] * fu * fw)
+            return Fd.lerp2(Vg, u_, w_)   # (night wave: one traceable lookup, compiles to C)
 
         def brain(p):
             d = S.ellipsoid(p, V(*cen), V(R, R * .8, R))

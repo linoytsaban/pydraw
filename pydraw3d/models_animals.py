@@ -659,3 +659,41 @@ def m_teddy(col, inst=None):
     parts += eyes((.08, .77, -.19), .028, (0, 0, -1), white=False, both=False)
     parts += eyes((-.08, .77, -.19), .028, (0, 0, -1), white=False, both=False)
     return parts
+
+
+# ---------------- night wave (render3d) ----------------
+@model("whale", aspect=2.3)
+def m_whale(col, inst=None):
+    """critic R24: the whale was a thin flat disc (generator family). A whale: a long tapered body (a smooth chain of
+    ellipsoids), a pale grooved belly, long pectoral flippers, a small dorsal hump, wide horizontal flukes, a small
+    eye; side view facing -x. "jumping" / "breaching" arches it nose-up out of the water."""
+    c = col or (70, 96, 130)
+    belly = (215, 220, 225)
+    pose = getattr(inst, "pose", None) if inst is not None else None
+    up = .45 if pose in ("jumping", "leaping", "breaching", "flying") else 0.0
+    sink = 0.0   # (a whale also swims through skies: no built-in draft)
+
+    def arc(x):
+        return .45 - sink + up * (-x * .9) + .06 * np.cos(x * 2.2)
+
+    def body(p):
+        # one smooth tapered body along the arc: radius rises fast behind the blunt head, tapers to the tail stock
+        x = p[:, 0]
+        u = np.clip((x + .88) / 1.8, 0, 1)
+        r = .3 * (1 - u) ** 1.1 * np.clip(u * 7, 0, 1) ** .45 + .035
+        d = np.hypot(p[:, 1] - arc(x), p[:, 2] * 1.08) - r
+        return np.maximum(d, np.abs(x - .02) - .9) * .7
+    def bel(p):
+        # the pale belly: the body's skin below a line under the arc
+        return np.maximum(body(p) - .006, p[:, 1] - (arc(p[:, 0]) - .06))
+    flip = lambda p: np.minimum(S.capsule(p, (-.35, arc(-.35) - .12, -.2), (-.05, arc(-.05) - .2, -.5), .035),
+                                S.capsule(p, (-.35, arc(-.35) - .12, .2), (-.05, arc(-.05) - .2, .5), .035))
+    hump = lambda p: S.ellipsoid(p, V(.3, arc(.3) + .11, 0), V(.07, .04, .025))
+    fluke = lambda p: np.minimum(S.ellipsoid(p, V(.98, arc(.95), -.16), V(.12, .025, .17)),
+                                 S.ellipsoid(p, V(.98, arc(.95), .16), V(.12, .025, .17)))
+    eye = lambda p: S.sphere(p, V(-.6, arc(-.6) - .03, -.2), .018)
+    return [Part(body, c, spec=.5, rough=.3), Part(bel, belly, spec=.4, rough=.35), Part(flip, c, spec=.5, rough=.3, k=.03),
+            Part(hump, c, k=.04), Part(fluke, c, spec=.5, rough=.3, k=.05), Part(eye, (20, 20, 25), spec=.8, rough=.2)]
+
+
+m_whale.own_poses = True

@@ -18,8 +18,13 @@ ROOM_FURNITURE = {
     "bathroom": [("potted plant", .8, .35)],
     "restaurant": [("potted plant", 1.2, .35), ("floor lamp", 1.6, .3)],
     "cafe": [("potted plant", 1.1, .35), ("bookshelf", 1.7, .2)],
+    # night wave: the other rooms 3D now furnishes (family models where there is no hand model)
+    "throne room": [("pillar", 2.6, .25), ("banner", 2.0, .1), ("pillar", 2.6, .25), ("torch", 1.7, .15)],
+    "supermarket": [("shelf", 1.8, .2), ("shelf", 1.8, .2)],
+    "garage": [("shelf", 1.8, .2), ("toolbox", .6, .3)],
 }
-SKIP_WORDS = {"bookshelf": {"bookshelf", "bookcase", "shelf", "book", "books"},
+WINVIEW = [__import__("os").environ.get("PYDRAW3D_EXP", "").find("winview=0") < 0]
+SKIP_WORDS = {"bookshelf": {"bookshelf", "bookcase", "shelf"},
               "floor lamp": {"lamp", "floor lamp", "light", "lantern", "candle"},
               "potted plant": {"potted plant", "plant", "flower", "flowers", "vase", "tree", "cactus", "houseplant"}}
 
@@ -55,6 +60,10 @@ class Interior:
         self.rug_style = rng.randint(3)
         self.wallpaper = rng.rand() < .4
         kind = scene.get("place") if scene.get("place") in ROOM_FURNITURE else "room"
+        self.kind = kind
+        # night wave: the window shows the scene's time and weather (rain on a rainy day, snow, a night sky)
+        self.wx_time = scene.get("time") or "day"
+        self.wx = scene.get("weather") or ("snow" if scene.get("place") == "snow" or scene.get("season") == "winter" else None)
         self.objs = []
         placed = []
         for name, h, dwall in ROOM_FURNITURE[kind]:
@@ -74,9 +83,11 @@ class Interior:
             sc = h * upm
             half = .5 * sc * asp / z
             ok = None
-            for tries in range(16):
+            for tries in range(24):
                 side = 1 if (tries + len(placed)) % 2 == 0 else -1
-                uc = side * rng.uniform(.18, .5)
+                # night wave rule: later tries may stand at the frame edges (half cut off, framing the room), so a big
+                # central subject no longer leaves a library without bookshelves
+                uc = side * (rng.uniform(.18, .5) if tries < 12 else rng.uniform(.45, .85))
                 lo, hi = uc - half, uc + half
                 if any(not (hi < a - .03 or lo > b + .03) for a, b in self.usub + placed):
                     continue
@@ -107,6 +118,41 @@ class Interior:
                 self.pictures.append((px, rng.uniform(1.35, 1.65) * upm, pw, ph, rng.randint(3), rng.rand()))
                 break
         trace.append("interior: %s furniture %s, %d paintings, rug=%s" % (kind, [o.name[6:] for o in self.objs], len(self.pictures), self.rug is not None))
+
+    def _weather_view(self, sky, wx, wy, hill, trees):
+        """night wave rule (knob winview=0): the window's view follows the scene - night (dark blue, stars, dark land),
+        sunset (warm sky), snow (white ground, frosted trees, falling flakes), rain (grey sky, slanted streaks, drops
+        on the glass), fog (washed out)"""
+        land = hill | trees
+        t, w = self.wx_time, self.wx
+        if w == "snow":
+            sky[hill] = lin((232, 236, 244)) * (.92 + .1 * vnoise(wx[hill] * 9, wy[hill] * 9, self.seed))[:, None]
+            sky[trees] = sky[trees] * .6 + lin((220, 228, 238)) * .4
+            sky[~land] = sky[~land] * .45 + lin((205, 210, 220)) * .55
+        if w in ("rain", "storm"):
+            sky[~land] = sky[~land] * .25 + lin((150, 156, 165)) * .75
+            sky[land] = sky[land] * .7
+        if w == "fog":
+            sky = sky * .35 + lin((215, 218, 222)) * .65
+        if t == "sunset":
+            g = np.clip(wy, 0, 1)[:, None]
+            sky[~land] = (lin((250, 170, 110)) * (1 - g) + lin((120, 100, 160)) * g)[~land]
+            sky[land] = sky[land] * .55
+        elif t == "night":
+            sky[~land] = (lin((20, 28, 60)) * (1 - wy[:, None]) + lin((6, 10, 28)) * wy[:, None])[~land]
+            st = (~land) & (vnoise(wx * 90, wy * 90, self.seed + 77) > .93)
+            sky[st] = lin((230, 230, 245))
+            sky[land] = sky[land] * (.18 if w != "snow" else .35)
+        if w in ("rain", "storm"):
+            # slanted streaks + a few bright drops on the glass
+            st = (np.sin((wx * 40 + wy * 14) * 2 * math.pi / 3) > .96) & (vnoise(wx * 30, wy * 6, self.seed + 81) > .45)
+            sky[st] = sky[st] * .5 + lin((225, 230, 238)) * .5
+            dr = vnoise(wx * 55, wy * 55, self.seed + 83) > .9
+            sky[dr] = lin((240, 244, 250))
+        elif w == "snow":
+            fl = vnoise(wx * 70, wy * 70, self.seed + 85) > .9
+            sky[fl] = lin((250, 250, 252))
+        return sky
 
     def surfaces(self, q, wallm, a_, win, frame):
         """room surfaces: rug on the floor under the subjects, wallpaper, paintings, curtains, window view"""
@@ -142,17 +188,46 @@ class Interior:
                     c[rr > .94] = lin((230, 225, 210))
                 else:
                     # round braided jute
-                    c = lin((180, 150, 100)) * (.8 + .25 * (np.sin(rr * 60) > 0))[:, None]
+                    c = lin((180, 150, 100)) * (.9 + .1 * (np.sin(rr * 60) > 0))[:, None]   # (night: softer braid, read as rings)
                 a_[inside] = c * wool
         wm = wallm & ~win & ~frame
-        if self.wallpaper and wm.any():
+        if self.kind == "throne room" and wm.any():
+            # night wave rule: a throne room has dressed stone walls (offset blocks, pale mortar, a little soot) and
+            # a red carpet runs from the camera to the subjects (gold edges)
+            xx, yy = q[wm, 0] / m, q[wm, 1] / m
+            row = np.floor(yy / .32)
+            u = (xx + (row % 2) * .3) / .6
+            mort = (np.abs(yy / .32 - np.round(yy / .32)) < .05) | (np.abs(u - np.round(u)) < .03)
+            blk = (.78 + .22 * vnoise(np.floor(u) * 3.1, row * 2.7, self.seed + 9))[:, None]
+            a_[wm] = np.where(mort[:, None], lin((150, 145, 135)), lin((122, 118, 112)) * blk)
+        elif self.kind in ("garage", "supermarket") and wm.any():
+            # a garage: bare grey concrete with stains; a supermarket: white wall tiles
+            xx, yy = q[wm, 0] / m, q[wm, 1] / m
+            if self.kind == "garage":
+                a_[wm] = lin((150, 150, 146)) * (.82 + .22 * fbm2(xx * 1.5, yy * 1.5, 4, self.seed + 3))[:, None]
+            else:
+                tile = (np.abs(xx / .3 - np.round(xx / .3)) < .03) | (np.abs(yy / .3 - np.round(yy / .3)) < .03)
+                a_[wm] = np.where(tile[:, None], lin((200, 200, 200)), lin((238, 240, 240)))
+        elif self.kind == "library" and wm.any():
+            # a library's walls are dark wood panelling
+            xx, yy = q[wm, 0] / m, q[wm, 1] / m
+            seam = np.abs((xx / .45) - np.round(xx / .45)) < .02
+            grain = (.85 + .2 * vnoise(xx * 30, yy * 2, self.seed + 4))[:, None]
+            a_[wm] = np.where(seam[:, None], lin((60, 38, 24)), lin((112, 70, 42)) * grain)
+        if self.kind == "throne room" and self.rug is not None:
+            cx, cz, rx, rz = self.rug
+            run = floorm & (np.abs(q[:, 0] - cx) < .45 * m) & (q[:, 2] < cz + rz)
+            if run.any():
+                edge = np.abs(np.abs(q[run, 0] - cx) - .4 * m) < .03 * m
+                a_[run] = np.where(edge[:, None], lin((210, 170, 60)), lin((150, 22, 30)) * (.9 + .15 * vnoise(q[run, 0] / m * 40, q[run, 2] / m * 40, self.seed))[:, None])
+        if self.wallpaper and wm.any() and self.kind not in ("throne room", "library"):
             # rule: some rooms have wallpaper: soft vertical stripes with a faint damask
             xx = q[wm, 0] / m
             st = (np.sin(xx * 2 * math.pi / .18) > .3) * .06
             dm = .04 * (np.sin(xx * 25) * np.sin(q[wm, 1] / m * 25) > .4)
             a_[wm] = a_[wm] * (1 - st - dm)[:, None] + lin((240, 235, 220)) * (st + dm)[:, None]
-        # paintings
-        for px, py, pw, ph, style, hh in self.pictures:
+        # paintings (not in a garage / supermarket)
+        for px, py, pw, ph, style, hh in (self.pictures if self.kind not in ("garage", "supermarket") else ()):
             lx, ly = (q[:, 0] - px) / (pw * .5), (q[:, 1] - py) / (ph * .5)
             inside = wallm & (np.abs(lx) < 1) & (np.abs(ly) < 1)
             if not inside.any():
@@ -181,6 +256,11 @@ class Interior:
             c[fr] = lin((60, 40, 28)) if hh < .6 else lin((190, 150, 70))
             a_[inside] = c
         # window: a view instead of a white rectangle, plus curtains on both sides
+        if win.any() and self.kind == "garage":
+            # a garage's opening is a roll-up door: horizontal metal slats
+            wy = q[win, 1] / m
+            a_[win] = lin((185, 188, 190)) * (.8 + .2 * (np.sin(wy * 2 * math.pi / .12) > 0))[:, None]
+            return a_
         if win.any():
             wx = (q[win, 0] - self.win_x) / (.55 * m)
             wy = (q[win, 1] / m - .9) / 1.1     # 0 bottom .. 1 top of the window
@@ -191,6 +271,8 @@ class Interior:
             sky[hill] = lin((110, 150, 95)) * (.85 + .2 * vnoise(wx[hill] * 9, wy[hill] * 9, self.seed))[:, None]
             trees = wy < .18 + .07 * np.abs(np.sin(wx * 13 + 2 * fbm2(wx * 5, wx * 0, 2, self.seed)))
             sky[trees] = lin((60, 100, 60))
+            if WINVIEW[0]:
+                sky = self._weather_view(sky, wx, wy, hill, trees)
             a_[win] = sky * 2.2
         cur = wallm & (q[:, 1] > .75 * m) & (q[:, 1] < 2.2 * m) & (np.abs(np.abs(q[:, 0] - self.win_x) - .7 * m) < .17 * m)
         if cur.any():
