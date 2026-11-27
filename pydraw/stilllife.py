@@ -530,7 +530,7 @@ def _fruit_colour(kind, base, rng, nz):
     return col
 
 
-def fruit(G, kind, pos, yaw, tilt, size, colour, xs, oid, rng, nz):
+def fruit(G, kind, pos, yaw, tilt, size, colour, xs, oid, rng, nz, stem=True):
     """one fruit, resting on y=pos[1]. Returns its radius (footprint) and height"""
     r = FRUIT_R.get(kind, 3.0) * size
     base = colour if colour is not None else FRUIT_COL.get(kind, [(200, 80, 60)])[rng.randrange(len(FRUIT_COL.get(kind, [0])))]
@@ -588,7 +588,9 @@ def fruit(G, kind, pos, yaw, tilt, size, colour, xs, oid, rng, nz):
         return grape_bunch(G, T, yaw, size, base, xs, oid, rng, nz)
     if kind == "cherry":
         revolve(G, [(y * r, q * r) for y, q in _sphere_pts(1.0, .95)], (Rm, T), xs, col, SKIN, oid)
-        tube(G, [(0, 1.8 * r, 0), (.5 * r, 3.0 * r, .3 * r), (1.5 * r, 4.2 * r, .2 * r), (2.8 * r, 4.6 * r, 0)], .07 * r + .06, (Rm, T), xs, (80, 95, 40), MATTE, oid)
+        if stem:
+            tube(G, [(0, 1.8 * r, 0), (.5 * r, 3.0 * r, .3 * r), (1.5 * r, 4.2 * r, .2 * r), (2.8 * r, 4.6 * r, 0)], .07 * r + .06,
+                 (Rm, T), xs, (80, 95, 40), MATTE, oid)
         return r, 2 * r
     if kind == "cookie":
         pts = [(0, 0), (0, .95), (.12, 1.0), (.3, .97), (.36, .5), (.37, 0)]
@@ -1240,22 +1242,43 @@ def heap(G, cont, ob, rim_y, rim_r, xs, oid, rng, nz, flat=False):
                 pos.append((rr * math.cos(a), rim_y, rr * math.sin(a), 0))
             pos.append((0, rim_y + base_r * 1.2, 0, 0))
     else:
-        ring = max(4, min(8, int(2 * math.pi * r_in * .62 / (base_r * 1.7))))
-        for i in range(ring):
-            a = i / ring * 2 * math.pi + rng.uniform(-.15, .15)
-            pos.append((r_in * .62 * math.cos(a), rim_y - base_r * .95, r_in * .62 * math.sin(a), 0))
-        pos.append((rng.uniform(-.2, .2) * base_r, rim_y + base_r * .05, rng.uniform(-.2, .2) * base_r, 0))
-        if r_in > base_r * 1.6:
-            for i in range(2):
-                a = rng.uniform(0, 2 * math.pi)
-                pos.append((r_in * .32 * math.cos(a), rim_y - base_r * .3, r_in * .32 * math.sin(a), 0))
+        # rule: a heap is packed, not interpenetrating - a ring of fruit resting against the wall (as many as fit side by
+        # side, ~1.9 r apart), then one or two on top in the hollow they leave (else the shapes read as cut wedges)
+        rr = max(base_r * 1.05, rim_r - base_r * 1.05)
+        y1 = rim_y - base_r * .95
+        a0 = rng.uniform(0, 6.3)
+        if rr > 3.2 * base_r:   # small things (cherries, plums, eggs in a big bowl): concentric rings, a low dome
+            k = 0
+            q = rr
+            while q > .5 * base_r:
+                n = max(1, int(math.pi / math.asin(min(1.0, .95 * base_r / q))))
+                for i in range(n):
+                    a = a0 + k * .5 + i / n * 2 * math.pi
+                    pos.append((q * math.cos(a), y1 + (1 - q / rr) * base_r * 2.2, q * math.sin(a), 0))
+                q -= 1.9 * base_r
+                k += 1
+            pos.append((0.0, y1 + base_r * 2.4, 0.0, 0))
+        else:
+            ring = max(3, min(8, int(math.pi / math.asin(min(1.0, .95 * base_r / rr)))))
+            for i in range(ring):
+                a = a0 + i / ring * 2 * math.pi
+                pos.append((rr * math.cos(a), y1, rr * math.sin(a), 0))
+            dy = math.sqrt(max(0.0, (1.9 * base_r) ** 2 - rr ** 2))
+            if rr > 2.2 * base_r:   # a wide bowl: three on the second layer
+                for i in range(3):
+                    a = a0 + (i + .5) / 3 * 2 * math.pi
+                    q = rr * .5
+                    d2 = math.sqrt(max(0.0, (1.9 * base_r) ** 2 - (rr - q) ** 2))
+                    pos.append((q * math.cos(a), y1 + d2 * .9, q * math.sin(a), 0))
+            else:
+                pos.append((0.0, y1 + max(dy, base_r * .6), 0.0, 0))
     for j, (x, y, z, tl) in enumerate(pos):
         k = kinds[j % len(kinds)]
         if kind == "fruit" and k in ("lemon",) and j < len(pos) - 1:
             pass
         p = T + Rm @ np.array([x, y, z])
         fruit(G, k, p, rng.uniform(0, 6.3), tl if flat else rng.uniform(-.3, .3), rng.uniform(.9, 1.08) * (base_r / FRUIT_R.get(k, 3.0)
-              if kind == "fruit" else 1.0), col, xs, oid + j, rng, nz)   # each fruit its own id: own outline + shadows
+              if kind == "fruit" else 1.0), col, xs, oid + j % 58, rng, nz, stem=len(pos) < 12 or rng.random() < .25)   # each fruit its own id: own outline + shadows
     if grapes:
         # rule: a bunch of grapes hangs over the FRONT rim of the bowl (toward the light side), spilling out
         a = rng.choice([.55, -.55])

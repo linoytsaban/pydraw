@@ -2064,3 +2064,8 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
 - highlights: smaller on skins (threshold .986) and tinted toward the skin colour, with a faint sheen band round them; glaze sharper.
 - contents: "a basket of bread" = bread rolls (crust, pale slashes), "a jar of olives" = olives.
 - sheets: out/wave14_stilllife/r3.png (L r2 | R r3), cl4.png (cloth).
+## wave 14 stilllife, round 4: packed heaps (critic6 20:31: apples read as cut wedges)
+- the heap in a bowl / basket is packed instead of interpenetrating: a ring of fruit against the wall with as many as fit ~1.9 r
+  apart, then one (or three in a wide bowl) in the hollow on top; small things (cherries, eggs, plums in a big bowl) fill
+  concentric rings in a low dome, only ~1/4 of the cherries show a stem. Each fruit keeps its round silhouette + own outline.
+- sheet: out/wave14_stilllife/h3.png pair (L r3 | R r4) as z-pairs in heap.txt; big0.png (basket of red apples on the grass).
