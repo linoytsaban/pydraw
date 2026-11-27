@@ -25,7 +25,7 @@ _EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") 
 LUM = np.array([.3, .59, .11])
 
 
-OFF_BY_DEFAULT = {"vplan", "edges", "vplan_simp"}   # round 1: speck simplification read flatter, not calmer; the ground-mass value step helped
+OFF_BY_DEFAULT = {"vplan", "edges", "vplan_simp", "dapple"}   # round 1: speck simplification read flatter, not calmer; the ground-mass value step helped
 # a boat on water / a fox in a forest but snapped desert sand onto a tan skin tone and erased the meadow texture
 # (sheets out/wave14_craft/pair_a1_*); kept as a hook (value_plan, shade_ramp) for smooth / 3D buffers.
 # edges: most pictures are ONE subject group (secondary things are drawn as setting), so it changed ~nothing (e1).
@@ -769,7 +769,7 @@ def cloud_shadows(cv, A, I, trace):
         ywarp = ywarp / ywarp[-1] * H
         n = _vnoise(H, W, sy, sx * (H / 192), seed + k * 17)
         v += w * n[np.clip(ywarp.astype(int), 0, H - 1)]
-    shade = v > knob("dapple_thr", .56)
+    shade = (v > knob("dapple_thr", .56)) & ground & (t > knob("dapple_far", .14))
     if main is not None:
         S = np.isin(I, list(S_ids))
         ys, xs = np.nonzero(S)
@@ -779,15 +779,17 @@ def cloud_shadows(cv, A, I, trace):
             ry = max(H * .05, rx * .35)
             lit = ((np.arange(W)[None, :] - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 < 1
             shade &= ~lit
-            # a patch never touches the subject's silhouette (a dark patch hugging the back reads as an aura): any patch
-            # that comes within a few px of it is dropped whole
-            from scipy import ndimage
-            near = ndimage.binary_dilation(S, iterations=4)
-            lab, nl = ndimage.label(shade)
-            if nl:
-                bad = np.unique(lab[near & (lab > 0)])
-                shade &= ~np.isin(lab, bad)
-    shade &= ground & (t > knob("dapple_far", .14))   # no thin dark slivers along the horizon (they read as stripes)
+    # (t > dapple_far above: no thin dark slivers along the horizon, they read as stripes)
+    # shape design: a few big simple shapes, not a rash of blotches - round off, drop the small ones, keep at most 3
+    from scipy import ndimage as _nd
+    shade = _nd.binary_closing(_nd.binary_opening(shade, iterations=2), iterations=2) & ground
+    lab, nl = _nd.label(shade)
+    if nl:
+        sz = np.bincount(lab.ravel())
+        sz[0] = 0
+        keep = np.argsort(-sz)[:3]
+        keep = keep[sz[keep] >= ground.sum() * .03]
+        shade = np.isin(lab, keep)
     if shade.sum() < 40 or shade.sum() > ground.sum() * .7:
         return A
     out = A.copy()

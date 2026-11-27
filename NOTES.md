@@ -2036,7 +2036,7 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
   vertical barcode canopy. Sheet pair_t1_0.png.
 - facets (knob): a rock / boulder is built from planes - a few Voronoi cells each with one firm normal into cv.nbuf, so the
   light breaks into chipped planes instead of a pillow. Subtle (the rock concept already draws facets). pair_k1_0.png.
-- dapple (knob dapple = depth of the step, default .26; dapple_thr): on sunny days in open country, big cloud shadows drift
+- dapple (OFF by default after r1b: PYDRAW_EXP dapple=.26 turns it on; dapple_thr): on sunny days in open country, big cloud shadows drift
   over the ground - organic patches (value noise flattened toward the horizon by a perspective row-warp) of the ground in
   its own ramp's shadow step, a little greyer and cooler; the subject's patch of ground stays in the sun. A value plan the
   landscape paints itself (a white horse now runs against a shadowed field) without a halo. Ground (background) pixels
@@ -2048,3 +2048,5 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
 - wool (knob wool): a fleece (sheep, lamb, alpaca, poodle) is a field of curls - every ~6 px on staggered rows (jittered), a
   small bump with a dark crescent under it in the fleece's next darker band (lighter on the shadow band), only inside flat
   runs, never on the face. Sheet pair_w1_0.png. A first 3-px hook on a 4-px grid read as stitching / a dashed grid.
+- dapple turned OFF (r1c): with shape design (round off, keep <= 3 big patches) it fired rarely, and the one patch that
+  made the white horse pop is the same kind that hugs a lion's back like an aura; inconsistent -> off, knob kept.
