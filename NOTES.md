@@ -2353,3 +2353,26 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
   wall's soft noise breaks into camouflage blotches (pair_sl.png); smoothing the backdrop first (mr_stillsmooth) erased the table's
   plank lines (pair_sl2.png). Objects only (mr_stillobj, default inside mr_still): crisper fruit bands, backdrop as painted
   (z_slobj.png) - left OFF for critic6 to judge (still lifes hold the only keep-4 tile): PYDRAW_EXP=mr_still=1.
+## wave 14, craft2 lane, round 5: critic6 22:07 regressions (night, glows, fog, gold-on-gold, window sky, cap)
+- night (mr_dark): differences between dark colours count relatively (OKLab a/b scaled up below L .5 in the families, the ramp
+  clustering and the budget): a navy facade vs the navy rain sky stay apart; vk_night: vkeep never moves ramps at night (the night
+  is its own plan: lights vs dark); at night lit steps keep their (warm) hue, only shadows go cool.
+- glows: mr_skysat - sky pixels the skies lane does not re-band (sun halo, glows, rays) get the same 1.15x saturation lift
+  sky_ramp gives the plain sky, so the halo is no greyish ring on a richer sky (the "hollow sun"); mr_chroma - a family's chroma
+  span buys extra steps (a warm glow on a wall is a change of colour more than of value); the general 5-step backdrop cap is gone
+  (it swallowed sun discs / glow pools), only studio backdrops keep 3 values.
+- fog (mr_seed .0003, mr_kbg 20, mr_neutral .014): faint colours seed their own family (farthest-point seeding only among points
+  that really are another colour - the old loop stopped early on a weighted pick), a faint fogged barn / field strip is not joined
+  into the fog grey.
+- subject vs ground / hue safety (mr_subj, mr_soft 4): a subject step only merges with a non-subject step when practically the same
+  colour; cross-hue, colour->neutral and subject->backdrop merges are 4x as costly instead of impossible (an all-"impossible"
+  matrix left only absurd merges - a white cloud took a brown step); mr_dmax .6 stops absurd merges; mr_adj - under budget pressure a
+  ramp gives up a shade (two NEIGHBOURING steps merge, value order kept) before the picture gives up a hue (curtains stayed red, the
+  window's pink band stayed). mr_wexp .5: big masses keep their colours, specks give way.
+- window sky (mr_blues): blues / violets are not pushed further cool (a blue window sky went violet) nor toward yellow.
+- patterns: every significant drawn colour (>= 4% of its family) seeds its own step (a night wallpaper's two stripes 0.019 apart in
+  value were averaged into one); a patterned backdrop (local variance) uses a finer step (.035) and up to 12 shades.
+- cap (mr_cap): the final colour count is trimmed to ncol (48) after the late passes (sky bands, hand AA added 2-15 colours).
+  Still lifes stay as painted (stilllife's own path, 300-900 colours; mr_still hook off).
+Sheets: pair_r3_fix.png (12 own analogues of the 9 regressions, L = master, R = now), pair_r3_a/b.png (56), pair_r3_wide.png,
+z_r3e.png, z_sk4.png (studio 3 values), pp_* pre/post diagnostics in the scratchpad only.
