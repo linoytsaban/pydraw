@@ -2317,3 +2317,9 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 - cloth: inside each fold tube light / halftone / core / a lifted shadow (light bounced between folds) instead of dark wedges;
   widths 2-9 cm, gaps 1.1-2.8 x, depths .25-.65 x the width (big-medium-small, no regular teeth).
 - sheets: out/wave14_stilllife/r5_kitchen.png (L master | R r5), r5_window.png (stillbeam=0 | on), r5_cloth.png (r4 | r5).
+## wave 14 figures2, round 4: acting on critic6 20:47
+- pround: the one standing behind the thing is never hidden by it (a counted dog vanished behind the kennel): it stands
+  just past the far corner, at most a quarter of its width overlapped. r4_a.png.
+- qdeer: the pale belly is a thin band under the ribcage that follows the tucked underline (a broad pale fade under the
+  new deep chest read as a hanging sack).
+- psmile: below portrait size (ry < 9.5) the closed smile is a dark, thicker curve that stays visible at 192 px.
