@@ -2050,3 +2050,9 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
   runs, never on the face. Sheet pair_w1_0.png. A first 3-px hook on a 4-px grid read as stitching / a dashed grid.
 - dapple turned OFF (r1c): with shape design (round off, keep <= 3 big patches) it fired rarely, and the one patch that
   made the white horse pop is the same kind that hugs a lion's back like an aura; inconsistent -> off, knob kept.
+- mane (knob mane): sleek horses / ponies / zebras / donkeys / unicorns / giraffes keep a clean coat, but the mane (top of
+  the neck) and tail (rear) - the body's darkest distinct cluster - get the tufted silhouette. Skipped when the whole animal
+  is dark (a black horse's mane can't be told from its leg shadows: it grew hairy legs). Sheet pair_n1_0.png.
+- teddy bears are plush: short strands + tufts (pair_y1_0.png).
+- compatibility: merged with figures2 198b2dd in a scratch tree - only NOTES.md conflicts; construct + folds read right with
+  its parts / hair strands (out/wave14_craft/pair_mix_0.png, L = figures2 + craft off, R = both on).

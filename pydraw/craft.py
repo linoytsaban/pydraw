@@ -349,6 +349,8 @@ SLEEK = {"horse", "pony", "zebra", "deer", "cow", "bull", "ox", "calf", "goat", 
          "kangaroo", "moose", "elk", "antelope", "gazelle", "unicorn", "reindeer", "cheetah", "leopard", "panther",
          "jaguar", "greyhound", "dalmatian", "dachshund", "chihuahua", "pug", "boxer", "doberman", "bat", "mouse", "rat"}
 WOOL = {"sheep", "lamb", "alpaca", "poodle"}
+PLUSH = {"teddy bear"}
+MANED = {"horse", "pony", "zebra", "donkey", "mule", "unicorn", "giraffe"}
 SHAGGY = {"bear", "brown bear", "grizzly", "polar bear", "wolf", "husky", "yak", "bison", "buffalo", "llama",
           "mammoth", "gorilla", "orangutan", "monkey", "chimpanzee", "sloth", "koala", "panda", "raccoon", "badger",
           "beaver", "skunk", "hedgehog", "porcupine", "otter", "golden retriever", "collie", "sheepdog", "wolfhound",
@@ -357,6 +359,8 @@ SHAGGY = {"bear", "brown bear", "grizzly", "polar bear", "wolf", "husky", "yak",
 
 def coat(it):
     """-> (length scale, density) of the fur strands for this instance, or None (no strands)"""
+    if it is not None and it.concept in PLUSH:
+        return .55, knob("fur_dens", .36) * .7   # rule: a teddy bear is plush - short fur strands like a medium coat
     if it is None or not it.info.get("animal") or it.concept in SMOOTH_SKIN or it.concept in WOOL:
         return None
     if (getattr(it, "attrs", None) or {}).get("char"):
@@ -474,6 +478,30 @@ def fur_tufts(cv, A, I, trace):
     I = I.copy()
     for oid, it in inst.items():
         cz = coat(it)
+        hair_only = None
+        if cz is None and on("mane") and it is not None and it.concept in MANED and it.info.get("animal"):
+            # rule (mane, knob mane): a sleek horse keeps its clean coat, but its mane and tail are hair - the darkest
+            # colour cluster of the body (where it is a distinct hair colour) gets the tufted silhouette
+            M0 = I == oid
+            if M0.sum() < 150:
+                continue
+            Ai = np.round(A[M0]).astype(np.int64)
+            k0 = (Ai[:, 0] << 16) | (Ai[:, 1] << 8) | Ai[:, 2]
+            lum0 = A[M0] @ LUM
+            dark = lum0 < np.percentile(lum0, 18)
+            if dark.sum() < 15 or np.median(lum0) < 70 or np.median(lum0) - np.median(lum0[dark]) < 35:
+                continue   # a black horse's mane is its own colour: no way to tell it from the leg shadows
+            hair_only = np.zeros(I.shape, bool)
+            hair_only[M0] = dark
+            # the mane is on the top of the neck, the tail at the rear - not the shadowed legs or belly
+            ys0, xs0 = np.nonzero(M0)
+            side = 1 if getattr(it, "facing", "right") == "right" else -1
+            yy0, xx0 = np.mgrid[0:H, 0:W]
+            rel_x = (xx0 - xs0.min()) / max(1, xs0.max() - xs0.min())
+            rear = (rel_x < .22) if side > 0 else (rel_x > .78)
+            top = yy0 < ys0.min() + .5 * (ys0.max() - ys0.min())
+            hair_only &= top | rear
+            cz = (1.0, knob("fur_dens", .36) * 1.4)
         if cz is None:
             continue
         clen, dens = cz
@@ -491,7 +519,7 @@ def fur_tufts(cv, A, I, trace):
         L = 2 if clen >= 1 else 1
         cand = []
         for y, x in zip(ys.tolist(), xs.tolist()):
-            if y >= yfoot:
+            if y >= yfoot or (hair_only is not None and not hair_only[y, x]):
                 continue
             ny = nx = 0
             for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
