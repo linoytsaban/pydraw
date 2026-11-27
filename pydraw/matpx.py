@@ -549,6 +549,13 @@ def paint_all(cv, A, I, trace):
         if fn is None or not on(name):
             continue
         M = _part_mask(A, I, oid, part)
+        if id_concept.get(oid) == "tree" and name in ("bark", "foliage") and _EXP.get("treeparts", "1") != "0":
+            # wave 14 (craft): a tree's bark is its narrow trunk, its foliage the wide crown whatever its colour - an
+            # autumn crown is orange / red, matched the "brown" bark family and got vertical furrows (a barcode canopy)
+            O_ = I == oid
+            ys_, xs_ = np.nonzero(O_)
+            narrow = O_ & (_runs(O_, 1) <= max(3, .3 * (xs_.max() - xs_.min() + 1)))
+            M = (M & narrow) if name == "bark" else ((M | (O_ & ~narrow)) if M.sum() < 40 else M & ~narrow)
         if M.sum() < 40:
             continue
         light = None

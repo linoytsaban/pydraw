@@ -155,6 +155,8 @@ def finish(cv, outline_ids, trace, dither=6.0):
         import numpy as np
         from . import formlight as _fl
         if _fl.on():   # wave 13 (form): one light model for every object (pydraw/formlight.py), replaces form_shadow
+            from .craft import construct as _construct   # wave 14 (craft): creatures built from cylinders / balls
+            _construct(cv, np.asarray(cv.ids, np.int64), trace)
             cv.px = _fl.apply(np.asarray(cv.px, float), np.asarray(cv.ids, np.int64), cv, trace).tolist()
         elif _EXP.get("craft", "1") != "0":
             from . import pixelcraft as _pc
@@ -177,12 +179,18 @@ def finish(cv, outline_ids, trace, dither=6.0):
         A = pc.smooth_bands(A, I, trace)
         from .matpx import paint_all as _mat   # wave 13 (world): material marks in each object's own ramp
         A = _mat(cv, A, I, trace)
+        from .craft import pass_px as _craft   # wave 14 (craft): detail budget + value plan around the focus
+        A = _craft(cv, A, I, trace)
         A = pc.bgpop(A, I, trace)
         A, I = pc.silhouette(A, I, trace)
+        from .craft import fur_tufts as _tufts   # wave 14 (craft): furry silhouettes break into tufts
+        A, I = _tufts(cv, A, I, trace)
         O = pc.outline_mask(I, outline_ids)
         A, I, O = pc.thin_lines(A, I, O, trace)
         A = pc.selout_colors(A, I, O, getattr(cv, "light_dx", 0), getattr(cv, "time", "day") == "night")
         A = pc.dark_rim(A, I, O, getattr(cv, "light_dx", 0), getattr(cv, "time", "day") == "night", trace)
+        from .craft import edges as _edges   # wave 14 (craft): line weight by plane (lost / found edges)
+        A = _edges(cv, A, I, O, trace)
         cv.px = A.tolist()   # nested lists of [r, g, b] lists, as the canvas expects
         cv.ids = I.tolist()
         ys, xs = np.nonzero(O)
