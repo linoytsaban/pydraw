@@ -39,9 +39,16 @@ VARY_COLOR = {
 OUTDOOR = {"field", "park", "farm", "mountains", "forest", "beach", "snow", "desert", "savanna", "water", "street", "sky", "jungle"}
 
 
+def _sk_on(name):
+    from .skies import on
+    return on(name)
+
+
 def vary(scene, trace, rng, strength=1.0, off=None, light=False):
     """Decide the open choices up front (before layout) and record them in the scene.
     off: set of switches to disable (v variants, c colours, t time, s season, p place, f framing, m mood)."""
+    from .skies import words as _sk_words
+    _sk_words(scene, trace)   # wave 14 (skies): explicit light words pin the time before anything is varied
     if strength <= 0:
         return
     import os
@@ -69,7 +76,8 @@ def vary(scene, trace, rng, strength=1.0, off=None, light=False):
     # rule: if the prompt names a colour, lighting stays neutral daylight (golden hour and colour moods tint named colours)
     named_colour = any(e.get("color") and e.get("color_explicit", True) for e in scene["entities"])
     # rule: time of day, only if the prompt names none (mostly day, sometimes golden hour)
-    if "t" not in off and not named_colour and not explicit_time and scene.get("style") not in ("neon", "silhouette") and rng.random() < .25 * strength:
+    if "t" not in off and not named_colour and not explicit_time and scene.get("style") not in ("neon", "silhouette") and rng.random() < .25 * strength \
+            and not (scene.get("weather") and _sk_on("sk_prec")):   # wave 14 (skies): a named storm / rain / fog keeps its own light
         v["time"] = "sunset"
     # rule (night pixel2, barelight; pixel only): a prompt that names no time, weather, place or colour gets its light
     # from a pleasant set - noon, golden hour, misty dawn, moonlit night - instead of noon three times in four
