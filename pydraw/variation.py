@@ -96,7 +96,7 @@ def vary(scene, trace, rng, strength=1.0, off=None, light=False):
             elif r < .52:
                 v.pop("time", None)
     # rule: season, only outdoors and only if unnamed
-    if "s" not in off and not explicit_season and rng.random() < .15 * strength:
+    if "s" not in off and not explicit_season and rng.random() < .15 * strength and not scene.get("_sk_summer"):
         v["season"] = "autumn"
     # rule: setting variant for an unnamed outdoor place (decided after the layout picks "field")
     if "p" not in off and not explicit_place:
