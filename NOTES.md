@@ -2009,3 +2009,43 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
 Wave 13 net (pixel): keep 2.38 -> 2.69, comp 2.48 -> 2.76, fig 2.30 -> 2.70; light and palette flat; 3D untouched. No tile reached keep 4.
 Weakest after wave 13: still lifes (containers drawn empty, tablecloth = cushions), prompt light/weather words ignored (blue sky, storm,
 rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour base colour, symmetric bookend staging.
+## wave 14, stage3d lane, round 1: the 2D director stages 3D; an illustrator's light + inked silhouettes (agent stage3d)
+- p3dir (plot3d sets scene["_director"] = {seed, pad .06}): pydraw/director.py now runs on the 3D layout too, so hero
+  framing (lone person = American / big full shot, lone animal / thing fills ~65%), stagger in depth for lineups, subject
+  on a third and the horizon on a third flow through the back-projection. Before: every outdoor 3D subject stood small
+  and centred on a meadow strip (critic6: 3D comp 2.58). director.py hook: `pad` (3D headroom) in _hero only.
+- p3lead: a lone side-view creature / vehicle on the layout camera slides so its body sits ~10% behind the middle and
+  the open side is in front of it (the 2D director sees the wide 2D box and cannot move it; the turned 3D model is narrower).
+- p3fit: 3D models overhang their 2D boxes (a kite flies a model-height above the hand, a boat hull / umbrella is wider
+  than its box): after the hero move nothing named is cut by the top or sides (a tree crown may leave the top; a person's
+  shins the bottom) - measured on surface samples of the models (camera.cloud), the camera dollies back just enough
+  (max x1.6; if a side still overflows the group is centred).
+- neutkeep: a neutral colour word (white / grey / black) whose coloured parts cover >= 25% of the object recolours only
+  those parts (a white cottage seen from the side had its red roof and door bleached white).
+- p3paint (_paint_light, numpy shading path, so gcc kernel and numpy fallback both get it): key light as a value plan -
+  shadow / half-tone / light steps with a narrow soft terminator (cast and form shadow share the shadow step); the shadow
+  step's sky fill is cooled toward the zenith hue and lowered 30% (not at night); contact AO squared on objects.
+- p3cool (part of p3paint): cast shadows on the ground get an additive sky fill (zenith colour) - snow shadows turn
+  the classic blue instead of grey; on grass the green albedo keeps them green-dark (as it should). Not at night.
+- p3air (world.fog, world.py): aerial perspective as a value plan - extra haze optical depth (x1.6*0.6 of the base, capped
+  at +0.6 so a far range keeps ~55% of its contrast): mountains a few hundred metres off step back toward the sky colour
+  instead of a murky dark wall level with the foreground (sheets land1.png .. land3.png, off | on). Not in fog / rain / snow.
+- numpy fallback: compile=0 vs kernel differ by 0.1-0.15 / 255 mean on wolf / boat / portrait; timing unchanged.
+- p3key: by day (not on streets: facades face the camera and went dark) the sun comes from ~55 degrees to the side instead of 3/4 front, so the subject shows a lit side, a
+  terminator and a shadow side; for a profile subject it comes from its head side so the flank the camera sees is lit.
+- p3edge (_edges, post pass on id + depth buffers): coloured ink lines (the object's own colour x.38) only on silhouettes
+  in front of farther things; found on named subjects / shadow side / ground contact, lost on lit edges against a light
+  background and on far things (falls with depth / subject depth). 2 px under named subjects at >= 320 px.
+- p3studio: a portrait / close-up of a creature in the studio is lit like a painter's sitter: key high on one side
+  (~45 degrees round, ~40 up), backdrop muted (half chroma, x.62 value) so the subject owns the colour, and counterchange -
+  the backdrop's light pool sits behind the shadow side. Before: a frontal-lit mannequin on saturated yellow / teal paper.
+  Sheets portrait1.png / portrait2.png (off | on).
+- p3budget (OFF by default, p3budget=1 to try): a screen-space detail budget (texture pulled to its local mean away from
+  the subject's head and behind it, after the camera's sharpening). At 192 px the gain was too small to see; kept as a knob.
+- p3fit only checks sides / bottom for what must be seen whole (creatures, held things, vehicles, boats); a branch or a
+  tree crown may run out of the frame (the owl had been pulled back x1.36 for its branch).
+- sheets: out/wave14_stage3d/r1_q24.png (critic6's 3D-24 kinds, base | round 1), out/wave14_stage3d/r1_fresh.png (12 fresh prompts, base | r1), q_r2.png (critic6's 3D-24 kinds, base | r1),
+  zoom_key.png / zoom_edge2.png (off | paint | paint+key+edge), night.png (off | on | on compile=0), r1_crash.png
+  (20 mixed prompts seed 3, all knobs off | on; 0 errors).
+- weak: girl under the oak - head touches the crown; pink things in shadow lean violet; staging of 3-animal farms still
+  close to a lineup; 3D interiors untouched by the director (shot "still").
