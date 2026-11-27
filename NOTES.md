@@ -2095,6 +2095,9 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 | 2ab3a5b | pixel 48 | 2.68 | 3.05 | 2.76 | 2.70 | 2.81 | 3.02 | 2.69 | 2.45 | 2.82 |
 | 2ab3a5b | 3D old 12 | 3.17 | 3.25 | 2.58 | 2.40 | 2.17 | 3.00 | 2.58 | 2.38 | 2.74 |
 | 2ab3a5b | 3D 24 | 3.04 | 3.08 | 2.58 | 2.33 | 2.04 | 2.92 | 2.46 | 2.27 | 2.64 |
+| 4044f04 | pixel 48 | 2.86 | 3.17 | 2.93 | 2.74 | 2.99 | 3.14 | 2.94 | 2.66 | 2.97 |
+| 4044f04 | 3D old 12 | 3.17 | 3.25 | 2.62 | 2.40 | 2.17 | 3.00 | 2.62 | 2.38 | 2.75 |
+| 4044f04 | 3D 24 | 3.08 | 3.08 | 2.75 | 2.33 | 2.10 | 2.92 | 2.60 | 2.31 | 2.70 |
 - closest to keep 4 (pixel): 16 owl, 11 beach sunset, 37 fisherman lake, 43 city rain night, 20 ducks, 24 library, 0 fisherman, 10 pine forest.
 - reviewed: stage3d 7bfcdef = BETTER in 3D (hero framing for people, side key, ink silhouette); pixel untouched; small crops at frame edge (28, 26, 42).
 ## wave 14 stilllife, round 1: still lifes painted the way a still-life painter builds them (pydraw/stilllife.py)
@@ -2323,3 +2326,8 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 - qdeer: the pale belly is a thin band under the ribcage that follows the tucked underline (a broad pale fade under the
   new deep chest read as a hanging sack).
 - psmile: below portrait size (ry < 9.5) the closed smile is a dark, thicker curve that stays visible at 192 px.
+- 4044f04 (critic6 21:40 UTC; sheets out/wave14_critic6/m4044/): pixel mean7 2.82->2.97, keep 2.69->2.94, craft 2.45->2.66;
+  3D24 mean7 2.64->2.70, keep 2.46->2.60. Keep 4: 28 bowl of fruit (the only one). Closest (3.5): 11 beach sunset, 16 owl,
+  29 roses, 31 books + candle. Gains: still lifes 28-33 (keep 1-2 -> 3-4), 3D 8 waterfall (1 -> 3), steel knight 3, fur 19/21,
+  rain on 5, blue sky on 13, rainbow valley 47. Weakest: 46 foggy farm (1.5), 18 cat not sleeping (2), 4 knitting room (2),
+  23 kitchen (2), 13 stamped flowers, 44 lighthouse flat sand; 3D materials 2.10 and figures 2.33 unchanged; rooms 22-27 untouched.
