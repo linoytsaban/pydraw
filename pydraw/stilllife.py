@@ -76,10 +76,19 @@ ROOM_WORDS = r"\b(?:in|inside|at)\s+(?:a|an|the)\s+(?:\w+\s+){0,2}(?:kitchen|roo
 LIVING = r"\b(?:cat|dog|kitten|puppy|bird|man|woman|girl|boy|child|person|people|mouse|parrot|hand|hands)s?\b"
 
 
+_TXT = [""]
+
+
 def _ent_kind(e):
     c = e["concept"]
     if c.startswith("sim item=book"):
         return "books"
+    if c == "saucer":
+        return "skip"   # a cup already stands on its saucer
+    if c == "sunglasses" and re.search(r"\bglass(?:es)? of\b", _TXT[0]):
+        return "wine glass"   # "two glasses of wine" (the parser read "glasses" as eyewear)
+    if c in ("milk", "juice", "water") and re.search(r"\bglass of (?:milk|juice|water)\b", _TXT[0]):
+        return "tumbler"
     if c in ("coffee", "tea", "milk", "juice"):
         return "cup"
     if c in ("cup", "mug"):
@@ -105,16 +114,24 @@ def plan(scene, text):
     if not on():
         return None
     t = " ".join((text or "").lower().split())
+    _TXT[0] = t
     ents = scene.get("entities") or []
     if not ents or scene.get("style") in ("abstract", "silhouette", "neon"):
         return None
     if scene.get("place") not in PLACE_OK or re.search(ROOM_WORDS, t) or re.search(LIVING, t):
         return None
+    from .registry import CONCEPTS
     kinds = []
     for e in ents:
         k = _ent_kind(e)
         if k is None:
-            return None
+            c = CONCEPTS.get(e["concept"], {})
+            # rule (stillbill): another tabletop thing (cheese, skull, knife, clock...) is drawn by its own concept
+            # and stood into the still life as a lit card; anything alive / big still sends the prompt to the general path
+            if on("stillbill") and c.get("setting") == "table" and not c.get("animal") and c.get("height", 1) <= .45:
+                k = "bill"
+            else:
+                return None
         kinds.append(k)
     objs = [(k, e) for k, e in zip(kinds, ents) if k not in ("table", "cloth", "window", "skip")]
     if not objs and not re.search(r"\b(?:%s) of\b" % "|".join(CONTAINERS), t):
@@ -146,7 +163,24 @@ def plan(scene, text):
             o["kind"] = "book"
         if e["concept"] in ("coffee", "tea", "milk", "juice"):
             o["contents"] = {"kind": e["concept"], "color": None}
+        if k in ("wine glass", "tumbler") and e["concept"] in ("sunglasses", "milk", "juice", "water"):
+            o["color"] = None
+            mm = re.search(r"\bglass(?:es)? of (\w+)", t)
+            o["contents"] = {"kind": CONTENT.get(mm.group(1), "wine") if mm else "wine", "color": None}
+        if k == "bill":
+            o["concept"] = e["concept"]
+            o["ent"] = e
         P["objects"].append(o)
+    # rule: "apples in a bowl": a loose content entity related IN a container becomes its contents
+    for si, rel, oi in scene.get("relations") or []:
+        if rel in ("in", "in_a", "inside") and si < len(kinds) and oi < len(kinds):
+            ks, ko = kinds[si], kinds[oi]
+            if (ks in FRUIT or ks in FLOWER_KINDS or ks == "grapes") and ko in ("bowl", "basket", "vase", "jar", "plate", "cooking pot"):
+                host = next((o for o in P["objects"] if o["kind"] == ko and not o["contents"]), None)
+                src = next((o for o in P["objects"] if o["kind"] == ks), None)
+                if host is not None and src is not None:
+                    host["contents"] = {"kind": ks, "color": src.get("color")}
+                    P["objects"].remove(src)
     # rule: "X of Y": the container X holds Y (the parser keeps only X)
     for m in re.finditer(r"\b(%s)\s+of\s+((?:\w+\s+){0,3}?)(%s)\b" % ("|".join(sorted(CONTAINERS, key=len, reverse=True)),
                                                                     "|".join(sorted(CONTENT, key=len, reverse=True))), t):
@@ -157,7 +191,7 @@ def plan(scene, text):
             if id(o) in used:
                 continue
             if o["kind"] == cont or (cont == "vase" and o["kind"] in ("vase", "bouquet")) or \
-                    (cont == "cup" and o["kind"] == "cup") or (cont == "wine glass" and o["kind"] == "wine glass"):
+                    (cont == "cup" and o["kind"] == "cup") or (cont == "wine glass" and o["kind"] in ("wine glass", "tumbler")):
                 host = o
                 break
         if host is None and cont in ("bunch", "pile"):
@@ -878,6 +912,20 @@ def _make(k, o, col, cont, rng, nz, i):
             hp = np.stack([1.0 * W + np.sin(a) * W * .42, H * .5 + np.cos(a) * H * .3, np.zeros_like(a)], -1)
             tube(G, hp, .32, xf2, xs, glaze, GLAZE, oid)
         return Obj("cup", W * (1.7 if not mug else 1.3), H + (.2 * W if not mug else 0), d, prio=1)
+    if k == "tumbler":
+        W = 3.2 * sz
+        liq = (cont or {}).get("kind") or "water"
+        lcol = {"milk": (246, 244, 238), "juice": (245, 150, 30), "water": (190, 215, 220), "wine": (120, 15, 40)}.get(liq, (190, 215, 220))
+        prof = [(0, 0), (0, .85 * W), (.3, .88 * W), (3.4 * W, 1.0 * W)]
+
+        def d(G, xs, oid, ob, GL=None):
+            xf = (_rot_y(ob.yaw), np.array([ob.X, 0, ob.Z]))
+            open_vessel(GL if GL is not None else G, prof, .15, xf, xs, (225, 232, 235), (225, 232, 235), GLASS, oid)
+            lv = 2.5 * W
+            revolve(G, [(.35, 0), (.35, .82 * W), (lv, .93 * W), (lv, 0)], xf, xs, lcol, LIQUID, oid, smooth=0)
+        ob = Obj("tumbler", W, 3.4 * W, d, prio=2)
+        ob.glassy = True
+        return ob
     if k == "wine glass":
         W = 3.6 * sz
         liq = (cont or {}).get("kind") or "wine"
@@ -897,6 +945,7 @@ def _make(k, o, col, cont, rng, nz, i):
         return ob
     if k == "bottle":
         dark = o.get("material") != "glass" and (col is None or col.mean() < 120) and rng.random() < .75 and "glass bottle" not in o.get("word", "")
+        dark = dark or ((cont or {}).get("kind") == "wine" and col is None)   # a bottle of wine: dark green glass
         gcol = col if col is not None else np.array((40, 75, 45) if dark else (170, 205, 180), float)
         W = 3.8 * sz
         prof = [(0, 0), (0, .9 * W), (.1 * W, 1.0 * W), (4.4 * W, 1.0 * W), (5.1 * W, .8 * W), (5.6 * W, .37 * W),
@@ -1045,6 +1094,8 @@ def _make(k, o, col, cont, rng, nz, i):
                     return np.where(cov[..., None], _c * .85, _p * lines[..., None])
                 box(G, L_, T_, D_, xf, xs, fc, PAPER, oid)
         return Obj("book", 11 * sz, H, d, prio=3 if n > 1 else 1)
+    if k == "bill":
+        return _billboard(o, rng)
     if k == "bread":
         W = 12 * sz
 
@@ -1056,6 +1107,86 @@ def _make(k, o, col, cont, rng, nz, i):
             revolve(G, prof, (Rm @ np.diag([1, 1, 1]), np.array([ob.X + 12, 3.2, ob.Z])), xs, crust, MATTE, oid, rmod=sq)
         return Obj("bread", W, 8, d, prio=3)
     return None
+
+
+FLAT_THINGS = {"knife", "fork", "spoon", "key", "pen", "pencil", "chopsticks", "paintbrush", "coin", "cash", "envelope",
+               "newspaper", "playing card", "ruler", "scissors", "diploma", "feather", "cigarette", "tie", "sunglasses", "watch",
+               "screwdriver", "wrench", "hammer", "saw", "toothbrush", "tv remote", "cell phone"}
+
+
+def _billboard(o, rng):
+    """a tabletop thing the painter cannot construct: its concept draws it on a small canvas (own shading off-axis),
+    the drawing stands in the still life as a card facing the camera; its normals are a dome from the silhouette
+    (distance to the edge), so the window light, cast shadows and contact occlusion treat it like the rest"""
+    from .registry import CONCEPTS
+    c = CONCEPTS[o["concept"]]
+    hgt = max(3.0, min(40.0, c.get("height", .1) * 100))
+    asp = c.get("aspect", 1.0)
+    e = o["ent"]
+    lying = o["concept"] in FLAT_THINGS
+    if lying:
+        hgt = max(hgt, 12.0)
+
+    def d(G, xs, oid, ob):
+        from .canvas import Canvas
+        from .compose import Ctx, make_light
+        from .layout import Inst
+        hp = max(8, int(hgt * xs))
+        wp = max(8, int(hgt * asp * xs))
+        Wc, Hc = wp + 8, hp + 8
+        cv = Canvas(Wc, Hc, bg=(0, 0, 0), ss=1)
+        cv.id_concept, cv.id_inst = {}, {}
+        cv.unit = max(1.0, xs * 2.2 / 4)
+        ctx = Ctx()
+        ctx.time, ctx.place, ctx.season, ctx.y0, ctx.W, ctx.H = "day", "table", "summer", 0, Wc, Hc
+        ctx.sun = (Wc * (.1 if ob.light_side < 0 else .9), 0)
+        ctx.L = make_light({"time": "day", "place": "table"}, ctx.sun[0], 0, Wc, Hc, [])
+        ctx.haze_color, ctx.deco_flowers, ctx.colored_ids, ctx.organic_ids = (200, 220, 240), False, set(), set()
+        it = Inst(concept=o["concept"], ent=0, k=0, info=c, color=e.get("color"), shade=1.0, pose=None, facing="left",
+                  world_h=hgt / 100, word=e.get("word", ""), wall=False, implicit=False, material=None, side=None, depth=None,
+                  color_explicit=True, hair=None, beard=None, expression=None, x=Wc / 2, y=Hc - 4, w=wp, h=hp, d=1.0,
+                  rel=None, bound=None, attrs={}, ground_y=Hc - 4)
+        cv.cur_id = 1
+        c["draw"](cv, ctx, it)
+        if it.color:
+            from .colorcheck import enforce
+            enforce(cv, 1, it.color, [], o["concept"])
+        A = np.asarray(cv.px, float)
+        M = np.asarray(cv.ids) == 1
+        if M.sum() < 6:
+            return
+        from scipy import ndimage
+        D = ndimage.distance_transform_edt(M)
+        r = max(2.0, D.max())
+        h = np.sqrt(np.clip(1 - (1 - np.clip(D / r, 0, 1)) ** 2, 0, 1))
+        gy, gx = np.gradient(h)
+        ys, xs_ = np.nonzero(M)
+        nx, ny = -gx[M] * r * .5, gy[M] * r * .5
+        nzv = np.ones_like(nx)
+        N = _nrm(np.stack([nx, ny, nzv], -1))
+        # card coords: x across, y up from the base line; the card stands at the object's spot, facing the camera
+        px_ = (xs_ - Wc / 2 + .5) / xs
+        py_ = (Hc - 4 - ys - .5) / xs
+        # flatten the concept's own baked shading a little so the scene light reads
+        col = A[M]
+        lum = col.mean(-1, keepdims=True)
+        med = np.median(lum)
+        col = col * np.clip((med / np.maximum(lum, 1)) ** .35, .75, 1.35)
+        sub = 1.0 / 1.0
+        for oy in (0.0, .5):
+            for ox in (0.0, .5):
+                if lying:   # a knife / spoon / pen lies flat on the table: the card's up axis runs back into depth
+                    P = np.stack([ob.X + px_ + ox / xs, .25 + h[M] * .4, ob.Z + hgt / 2 - (py_ - oy / xs) * 1.6], -1)
+                    Nw = _nrm(np.stack([N[:, 0], N[:, 2], -N[:, 1]], -1))
+                else:
+                    P = np.stack([ob.X + px_ + ox / xs, py_ - oy / xs, np.full_like(px_, ob.Z)], -1)
+                    P[:, 2] += h[M] * min(hgt, hgt * asp) * .25   # a little bulge toward the viewer
+                    Nw = N
+                G.add(P, Nw, np.clip(col, 0, 255), MATTE if not lying else METAL, oid)
+    w = hgt * asp
+    if lying:
+        return Obj("bill", max(2.0, w / 2), 1.0, d, prio=0)
+    return Obj("bill", max(2.0, w / 2), hgt, d, prio=2 if hgt > 10 else 1)
 
 
 def heap(G, cont, ob, rim_y, rim_r, xs, oid, rng, nz, flat=False):
@@ -1274,6 +1405,8 @@ def _paint(P, R, seed, renderer, trace):
     if not objs:
         return None
     arrange(objs, rng, light_side)
+    for o in objs:
+        o.light_side = light_side
     phi = math.radians(rng.uniform(19, 25))
     sphi, cphi = math.sin(phi), math.cos(phi)
     # --- frame the group: bounds in camera space
@@ -1319,8 +1452,7 @@ def _paint(P, R, seed, renderer, trace):
         key, shadow_tint = np.array([.78, .84, 1.0]), np.array([.5, .52, .7])
     flame = None
     if candle:
-        cd = next(o for o in objs if o.kind == "candle")
-        flame = np.array([cd.X, cd.flame_h, cd.Z])
+        flame = np.array([[cd.X, cd.flame_h, cd.Z] for cd in objs if cd.kind == "candle"])   # every candle is a light
     V = np.array([0, sphi, cphi])
 
     def project(Pt):
@@ -1401,10 +1533,9 @@ def _paint(P, R, seed, renderer, trace):
     GD[ii, jj] = dd[sel]
     _fill_holes(GP, GN, GC, GM, GI, GD)
     # --- shadow map from the light (directional; the candle: from the flame toward the group)
-    Lsm = Ld if flame is None else _nrm(flame - np.array([np.mean([o.X for o in objs]), 0, np.mean([o.Z for o in objs])]))
+    Lsm = Ld if flame is None else _nrm(flame[0] - np.array([np.mean([o.X for o in objs]), 0, np.mean([o.Z for o in objs])]))
     if flame is not None:   # the candle does not shadow its own light (the directional stand-in for a point light)
-        cid = next(o.oid for o in objs if o.kind == "candle")
-        keep = Iw != cid
+        keep = ~np.isin(Iw, [o.oid for o in objs if o.kind == "candle"])
         sh = _shadows(Pw[keep], Lsm, GP, GI, GM, s, Iw[keep])
     else:
         sh = _shadows(Pw, Lsm, GP, GI, GM, s, Iw)
@@ -1430,9 +1561,11 @@ def _paint(P, R, seed, renderer, trace):
         A = _glass(A, Pg, Ng, Cg, Ig, GD, project, V, Ld, key, s, W, H, smooth)
         # glass edges need ids for the outline pass (no outline drawn on glass itself)
     if flame is not None:
-        fx, fy, _ = project(flame[None, :])
-        rr = np.hypot(xx - fx[0], yy - fy[0]) / (W * .45)
-        glow = np.clip(1 - rr, 0, 1) ** 2
+        fx, fy, _ = project(flame)
+        glow = np.zeros((H, W))
+        for k in range(len(fx)):
+            rr = np.hypot(xx - fx[k], yy - fy[k]) / (W * .45)
+            glow = np.maximum(glow, np.clip(1 - rr, 0, 1) ** 2)
         A = A * (.72 + .6 * glow[..., None]) + np.array([60, 35, 10]) * glow[..., None] ** 3
     A = np.clip(A, 0, 255)
     if not smooth:
@@ -1513,9 +1646,18 @@ def _shade(GP, GN, GC, GM, GI, sh, shg, Ld, key, shadow_tint, top, flame, V, smo
     H, W = GI.shape
     N = GN
     if flame is not None:
-        Lp = _nrm(flame[None, None, :] - GP)
-        dist = np.linalg.norm(flame[None, None, :] - GP, axis=-1)
-        fall = np.clip(1.45 - dist / 80, .35, 1.3)
+        best = None
+        for f in flame:   # each pixel is lit by the candle that lights it most
+            Lk = _nrm(f[None, None, :] - GP)
+            fk = np.clip(1.45 - np.linalg.norm(f[None, None, :] - GP, axis=-1) / 80, .35, 1.3)
+            sc = np.clip((GN * Lk).sum(-1), -.2, 1) * fk
+            if best is None:
+                best, Lp, fall = sc, Lk, fk
+            else:
+                b = sc > best
+                best = np.where(b, sc, best)
+                Lp = np.where(b[..., None], Lk, Lp)
+                fall = np.where(b, fk, fall)
     else:
         Lp = np.broadcast_to(Ld, GP.shape)
         fall = np.ones((H, W))
@@ -1710,7 +1852,7 @@ def _cloth(G, cloth, objs, zf, zb, s, cx, W, xs, rng, nz, light_side):
         hang = dn >= 0
         depth = .35 + .65 * np.clip(dn / 6, 0, 1)   # folds start at the edge and open toward the hem
         fold = (np.sin(x / fw * 2 * math.pi + ph[1] + 1.3 * np.sin(x / 17 + ph[3])) * .6 + np.sin(x / fw * 3.1 * math.pi + ph[2]) * .4)
-        y = np.where(hang, -.45 - dn, y)
+        y = np.where(hang, -.45 - dn * (1 + .07 * fold), y)   # the hem rises and falls with the folds
         z = np.where(hang, zf + .6 + (fold + 1) * .9 * depth, z)
         return np.stack([x, y, z], -1)
 
@@ -1892,6 +2034,7 @@ def _sprite(cv, ctx, it, scene, trace):
                 cv.id_inst[nid] = it
             cv.ids[y][x] = nid
     it.form_skip = True
+    it.form_kind = "keep"   # formlight keeps the painted values but still lays its footprint shadow on the ground
     trace.append("still: %s%s painted by the still-life painter (constructed, contents with occlusion)" %
                  (it.concept, " of %s" % cont["kind"] if cont else ""))
     return True

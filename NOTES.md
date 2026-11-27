@@ -2038,3 +2038,15 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
 - sheets: out/wave14_stilllife/r1_dev.png, r1_dev2.png (L master | R r1), x1.png (sprite off | on), s7.png (seeds 1 | 2).
 - known gaps: unknown table things (cheese, skull, knife, spoon...) fall back to the general path (whole prompt); grapes / flower
   heads small at 192; three candles light from the first only; the craft lane's value_plan / edges are not called on this path.
+## wave 14 stilllife, round 2: other table things, "Y in a X", glasses of wine, several candles
+- stillbill (knob): a tabletop thing the painter cannot construct (cheese, skull, hourglass, croissant, pineapple, knife, clock ...)
+  no longer sends the whole prompt back to the general path: its concept draws it on a small canvas and it stands in the still life
+  as a card with dome normals from its silhouette (window light, cast shadows, contact occlusion as for the rest); knives / spoons /
+  pens / keys lie flat on the table (FLAT_THINGS).
+- "apples in a bowl", "pears in a basket" (relation in): the loose thing becomes the container's contents.
+- "two glasses of wine" (parser: sunglasses) -> wine glasses with wine; "a glass of milk / juice / water" -> a tumbler; a saucer is
+  the cup's own; a bottle of wine is dark green glass.
+- several candles: each pixel is lit by the candle that lights it most; every flame glows.
+- the cloth hem rises and falls with its folds; general-path sprites get form_kind keep (formlight keeps the values but lays the
+  footprint shadow).
+- sheets: out/wave14_stilllife/b2.png (cards), p3.png (in a / glasses / tumbler), r2a (candles, cloth).
