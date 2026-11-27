@@ -476,6 +476,49 @@ def _hsv2rgb(h, s, v):
     return np.stack([r, g, b], -1)
 
 
+_NEUTKEEP = [True]
+_PAINT_GND = [True]
+_FILL = [None]   # (per-pixel sky fill of the ground's cast shadows, read by shade())
+_PAINT = [0.0]   # wave 14 (stage3d): strength of the illustrator's light (knob p3paint, 0 = the smooth cosine)
+
+
+def _ss(a, b, v):
+    t = np.clip((v - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def _paint_light(dsh, ao, ids, zen, sunc, k, night=False):
+    """wave 14 (stage3d, knob p3paint): light drawn the way an illustrator / game artist plans it, not a smooth cosine.
+    - value plan of the key light: three steps (shadow / half-tone / light) joined by a narrow soft terminator; the
+      form shadow and the cast shadow fall into the same shadow step, so a figure reads as two or three clear shapes
+      of light and dark instead of a plastic gradient (a little of the true gradient is kept inside each step);
+    - temperature, not grey: the shadow side is lit by the sky, so it is pushed toward the sky's hue (cool under a
+      blue sky, violet at dusk) instead of only getting darker;
+    - contact AO: crevices and the places where things touch the ground get darker (AO squared on objects).
+    Returns (direct term, ao, ambient tint per pixel)."""
+    ob = ids >= 0
+    band = .42 * _ss(.03, .13, dsh) + .58 * _ss(.34, .48, dsh)
+    d2 = dsh * (1 - .7 * k) + band * .7 * k
+    # the ground gets the same crisp cast shadow edge, but keeps its flat direct light
+    gnd = ~ob
+    d2[gnd] = dsh[gnd] * (1 - .5 * k) + (dsh[gnd] * _ss(.08, .35, dsh[gnd]) ** .5) * .5 * k
+    ao2 = np.where(ob, ao ** (1 + .8 * k), ao)
+    zc = np.asarray(zen, float)
+    cool = zc / max(float(zc.mean()), 1e-6)
+    cool = np.clip(cool, .75, 1.35)
+    shade_w = (1 - band) * ob * k   # how deep in the shadow step a pixel sits
+
+    # the shadow step is a step: the sky fill is cooled AND lowered there (values group: light vs shadow)
+    tint = (1 + (cool[None, :] - 1) * .35 * shade_w[:, None]) * (1 - (0 if night else .3) * shade_w)[:, None]
+    if _PAINT_GND[0] and not night:
+        # cast shadows on the ground are filled by the sky: cooler and a little lifted (a painter's cast shadow is
+        # about half the lit value and takes the sky's hue), not a near-black grey-green hole
+        _FILL[0] = (1 - _ss(.08, .35, dsh)) * gnd * k
+    else:
+        _FILL[0] = None
+    return d2, ao2, tint
+
+
 def color_fix(out, idm, cmp_, objs, trace):
     """rule: a named colour must read as that colour in the final image (lighting, tone mapping and grading shift
     brown->orange, black->grey, orange->yellow). For each object with a named colour, its colour pixels are pulled
@@ -489,7 +532,10 @@ def color_fix(out, idm, cmp_, objs, trace):
         if objm.sum() < 20:
             continue
         m = objm & cmp_
-        if m.sum() < .55 * objm.sum():
+        neutral_t = o.cname in ("white", "gray", "grey", "black")
+        if m.sum() < .55 * objm.sum() and not (neutral_t and m.sum() >= .25 * objm.sum() and _NEUTKEEP[0]):
+            # (wave 14 stage3d, knob neutkeep=0 off: a WHITE cottage seen from the side shows more roof than wall; a
+            # neutral colour word must not bleach its red roof and door - the coloured parts carry the word)
             m = objm
         idx = np.nonzero(m)[0]
         h, sat, v = _rgb2hsv(out[idx])
@@ -509,6 +555,207 @@ def color_fix(out, idm, cmp_, objs, trace):
             h2 = np.full_like(h, th)
         out[idx] = _hsv2rgb(h2, s2, v2) * .85 + out[idx] * .15
         trace.append("3d: colour check %s -> %s (%d px, V x%.2f)" % (o.name, o.cname, len(idx), vk))
+    return out
+
+
+def _lead_room(objs, scene, trace):
+    """wave 14 (stage3d, knob p3lead=0 off): a lone side-view creature or vehicle on the layout camera stood dead centre
+    with its head at the middle of the frame (the 2D director sees the wide 2D box and has no room to move it, but the
+    3D model is turned 30 degrees toward the camera and is narrower). Rule: slide it (with what it carries) so its body
+    sits a little behind the middle and the open side of the frame is in front of it - lead room."""
+    main = [o for o in objs if o.inst is not None and not getattr(o.inst, "implicit", False)]
+    if not main:
+        return
+    subj = main[0]
+    info = CONCEPTS.get(subj.name, {})
+    vehicle = subj.name in ("car", "bus", "truck", "tractor", "bicycle", "motorcycle", "boat", "sailboat", "train", "van")
+    if not ((info.get("animal") or vehicle) and float(info.get("aspect", 1) or 1) > 1.05):
+        return
+    if getattr(subj.inst, "pose", None) == "flying" or getattr(subj.inst, "side", None):
+        return
+
+    def root(it):
+        seen = set()
+        while getattr(it, "bound", None) is not None and id(it) not in seen:
+            seen.add(id(it))
+            it = it.bound
+        return it
+    r0 = root(subj.inst)
+    group = [o for o in main if root(o.inst) is r0]
+    if len(group) != len(main) or len({o.ent for o in main}) > 2:
+        return   # only a lone subject (with its rider / held / worn things)
+    fx = math.cos(subj.yaw)
+    if abs(fx) < .3:
+        return
+    face = 1.0 if fx > 0 else -1.0
+    Z = max(float(subj.center[2]), 1e-3)
+    u = .5 + float(subj.center[0]) / Z
+    asp = float(info.get("aspect", 1) or 1)
+    hw = .5 * subj.scale * (asp * abs(fx) + .45 * abs(math.sin(subj.yaw))) / Z
+    # body centre at 42% of the frame from the side it faces away from, the whole body inside .04 .. .96
+    ut = .5 - face * .1
+    ut = min(max(ut, .04 + hw), .96 - hw) if 2 * hw < .9 else .5
+    du = ut - u
+    if abs(du) < .02:
+        return
+    for o in group:
+        z_ = max(float(o.center[2]), 1e-3)
+        d_ = np.array([du * z_, 0.0, 0.0])
+        o.base = o.base + d_
+        o.center = o.center + d_
+    trace.append("3d: lead room - %s slides %+.2f of the frame (faces %s)" % (subj.name, du, "right" if face > 0 else "left"))
+
+
+def _fit_top(objs, v0, cam, trace):
+    """wave 14 (stage3d, knob p3fit=0 off): 3D models overhang their 2D layout boxes (a kite flies a model-height above
+    the hand that holds it, a boat's hull and a tractor are wider than their boxes once turned): after the 2D director has
+    moved the camera in, a named thing can be cut by the frame. Rule: nothing named is cut by the top or the sides (a
+    tree crown may leave the top on purpose; a person's shins may leave the bottom - the American shot), and nothing
+    stands with its feet below the bottom edge: the camera dollies back (every thing slides away along its line of
+    sight, feet on the ground) just enough, at most x1.6; if a side still overflows, the group slides inward."""
+    from .camera import cloud
+    pts = []
+    for o in objs:
+        if o.inst is None or getattr(o.inst, "implicit", False) or float(o.center[2]) <= 1e-3:
+            continue
+        ci = CONCEPTS.get(o.name, {})
+        P = cloud(o, n=12, keep=300)
+        scenery = ci.get("row") == "back" or float(ci.get("height", 1) or 1) > 3.0
+        # sides / bottom only for what must be seen whole: creatures, what they hold, vehicles and boats (a branch,
+        # a tree, a long fence may run out of the frame on purpose)
+        whole = bool(ci.get("animal")) or o.name == "person" or getattr(o.inst, "held_by", None) is not None \
+            or o.name in ("car", "bus", "truck", "tractor", "bicycle", "motorcycle", "boat", "sailboat", "train", "van",
+                          "canoe", "rowboat", "ship", "airplane")
+        if scenery and not whole:
+            continue
+        pts.append((P, scenery, o.name == "person", o.base.copy(), whole))
+    if not pts:
+        return
+
+    def bad(k, dx=0.0):
+        worst = 0.0
+        for P, scenery, person, b0, whole in pts:
+            # (the dolly moves each thing's base along the line of sight; the model keeps its size)
+            X = P[:, 0] + b0[0] * (k - 1) + dx * k
+            Z = P[:, 2] + b0[2] * (k - 1)
+            Z = np.maximum(Z, 1e-3)
+            ab = P[:, 1] >= -.01 * cam   # (a hull below the waterline, roots below the ground do not count)
+            if not ab.any():
+                continue
+            X, Z, Py = X[ab], Z[ab], P[ab, 1]
+            u = .5 + X / Z
+            v = v0 - (Py - cam) / Z
+            m = Py > .02 * cam
+            if whole:
+                worst = max(worst, .02 - u.min(), u.max() - .98)
+            if not scenery and m.any():
+                worst = max(worst, .03 - v[m].min())
+            if whole and not person:
+                worst = max(worst, v.max() - .995)
+        return worst
+    if bad(1.0) <= 0:
+        return
+    k = None
+    for kk in np.linspace(1.04, 1.6, 15):
+        if bad(kk) <= 0:
+            k = float(kk)
+            break
+    dx = 0.0
+    if k is None:
+        k = 1.6
+        allx = np.concatenate([P[:, 0] / np.maximum(P[:, 2], 1e-3) for P, _, _, _, _ in pts])
+        cx = float((allx.min() + allx.max()) / 2)
+        zc = float(np.median(np.concatenate([P[:, 2] for P, _, _, _, _ in pts])))
+        dx = -cx * zc
+    for o in objs:
+        d_ = np.array([o.base[0] * (k - 1) + dx * k, 0.0, o.base[2] * (k - 1)])
+        o.base = o.base + d_
+        o.center = o.center + d_
+    trace.append("3d: frame check - camera steps back x%.2f%s so nothing named is cut by the frame" % (k, " and centres" if dx else ""))
+
+
+def _budget(img, idg, tg, objs, k, trace):
+    """wave 14 (stage3d, knob p3budget=strength): a detail budget, the way an illustrator spends detail. The eye lands on
+    the subject's centre of interest (the top of the named subjects - a creature's head); fine detail (meadow flower
+    specks, grass and sand grain, wall noise, far texture) keeps its full contrast only near there and is simplified -
+    pulled toward its local mean colour, big shapes and values kept - toward the frame edges and with distance behind
+    the subject. Named subjects are never simplified."""
+    from scipy.ndimage import gaussian_filter
+    n = idg.shape[0]
+    named = [i for i, o in enumerate(objs) if o.inst is not None and not getattr(o.inst, "implicit", False)]
+    sm = np.isin(idg, named)
+    if sm.sum() < 12:
+        return img
+    ys, xs = np.nonzero(sm)
+    y0_, y1_ = ys.min(), ys.max()
+    top = ys < y0_ + .45 * (y1_ - y0_ + 1)
+    fy, fx = float(ys[top].mean()) / n, float(xs[top].mean()) / n
+    gy, gx = np.mgrid[0:n, 0:n] / n
+    r = np.sqrt((gx - fx) ** 2 + (gy - fy) ** 2)
+    B = np.clip(1 - (r - .18) / .55, 0, 1)                        # full detail within ~0.18 of the focus
+    tt = np.where(np.isfinite(tg), tg, 1e9)
+    tf = float(np.median(tt[sm]))
+    B = B * np.clip(1.6 - .6 * tt / max(tf, 1e-6), .35, 1)         # behind the subject, less
+    keep = .2 + .8 * B                                              # how much fine contrast survives
+    mean = np.stack([gaussian_filter(img[..., c], n / 110) for c in range(3)], -1)
+    w = np.where(sm, 1.0, 1 - (1 - keep) * k)[..., None]
+    out = mean + (img - mean) * w
+    trace.append("3d: detail budget - focus at (%.2f, %.2f); texture simplified toward the edges and behind" % (fx, fy))
+    return out
+
+
+def _edges(img, idg, tg, objs, k, trace):
+    """wave 14 (stage3d, knob p3edge=strength): edge control, the way an illustrator inks a picture. A line is drawn
+    only on silhouettes (where an object stands in front of something farther away), never inside a surface, and its
+    weight varies: FOUND (dark, a coloured line = the object's own colour much darker, not black) on the named
+    subjects, on their shadow side and where they meet the ground; LOST (faint or none) on the lit side against a light
+    background and on far / secondary things, fading with distance. 1 px at small sizes, 2 px under big subjects."""
+    n = idg.shape[0]
+    obj = idg >= 0
+    if not obj.any():
+        return img
+    tt = np.where(np.isfinite(tg), tg, 1e9)
+    lum = img @ np.array([.299, .587, .114])
+    named = np.zeros(max(len(objs), 1) + 1, float)
+    tsub = []
+    for i, o in enumerate(objs):
+        if o.inst is not None and not getattr(o.inst, "implicit", False):
+            named[i] = 1.0
+            m = idg == i
+            if m.any():
+                tsub.append(float(np.median(tt[m])))
+    tf = float(np.median(tsub)) if tsub else float(np.median(tt[obj]))
+    edge = np.zeros((n, n))
+    bgl = np.zeros((n, n))
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+        nid = np.roll(np.roll(idg, dy, 0), dx, 1)
+        nt = np.roll(np.roll(tt, dy, 0), dx, 1)
+        nl = np.roll(np.roll(lum, dy, 0), dx, 1)
+        sil = obj & (nid != idg) & (nt > tt * 1.04)
+        if dy:
+            sil[0 if dy > 0 else -1, :] = False
+        else:
+            sil[:, 0 if dx > 0 else -1] = False
+        edge = np.maximum(edge, sil.astype(float))
+        bgl = np.where(sil, np.maximum(bgl, nl), bgl)
+    if not edge.any():
+        return img
+    ids_c = np.clip(idg, 0, len(named) - 1)
+    imp = np.where(obj, named[ids_c], 0.0)
+    s = edge * (.45 + .55 * imp)                                   # named things found, dressing softer
+    s *= np.clip(tf / np.maximum(tt, 1e-6), .25, 1.0) ** .8        # far things lose their line
+    lit = np.clip((lum - .5) / .3, 0, 1) * np.clip((bgl - .55) / .25, 0, 1)
+    s *= 1 - .75 * lit                                             # lit side against a light ground: lost edge
+    s = np.clip(s * k, 0, 1)
+    if n >= 320:
+        # a second, weaker pixel of weight inside the silhouette of the named subjects (line weight scales with size)
+        inner = np.zeros((n, n))
+        for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+            inner = np.maximum(inner, np.roll(np.roll(s, dy, 0), dx, 1))
+        s = np.maximum(s, .45 * inner * obj * (idg == np.roll(idg, 0, 0)) * imp)
+    dark = img * np.array([.38, .36, .42])                         # the object's own colour, darker and a touch cool
+    out = img * (1 - s[..., None]) + dark * s[..., None]
+    trace.append("3d: edge control - %d silhouette pixels inked (found on the subject, lost on lit / far edges)" % int((s > .05).sum()))
     return out
 
 
@@ -540,6 +787,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     # It needs gcc; without it every scene quietly falls back to numpy.
     _COMPILE[0] = KX.get("compile", "1") == "1"
     _HYBRID[0] = KX.get("hybrid", "1") == "1"
+    _NEUTKEEP[0] = KX.get("neutkeep", "1") == "1"
+    _PAINT[0] = float(KX.get("p3paint", "1"))
+    _PAINT_GND[0] = KX.get("p3cool", "1") == "1"
     AO_FIT[0] = KX.get("aofit", "1") == "1"
     SH_FIT[0] = KX.get("shfit", "1") == "1"
     _GI[0] = int(KX.get("gi", 0)) if _COMPILE[0] else 0
@@ -611,6 +861,11 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         trace.append("3d: things on a table -> tabletop close-up")
     if "lseed" in program:
         rng = random.Random(program["lseed"])
+    if KX.get("p3dir", "1") == "1" and not program.get("inst"):
+        # wave 14 (stage3d, knob p3dir=0 off): the 2D director (pydraw/director.py) stages the 3D layout too - hero
+        # framing for a lone subject, a stagger in depth instead of a lineup, the subject on a third with lead room,
+        # the horizon off the middle - and the back-projection turns those 2D moves into a 3D placement
+        scene["_director"] = {"seed": seed, "pad": .06}
     insts, y0 = layout(scene, R, R, rng, trace)
     if program.get("inst"):
         from .search import apply_nudges
@@ -773,6 +1028,10 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     # rule (merge): the procedural world needs the layout camera (its terrain caster assumes it), so a single outdoor
     # subject keeps the world unless the prompt asks for a framing
     _cam_on = KX.get("cam", "auto") == "1" or (KX.get("cam", "auto") == "auto" and (_framing or (_single and not (_outdoor and KX.get("world", "1") == "1"))))
+    if not _cam_on and objs and KX.get("p3lead", "1") == "1":
+        _lead_room(objs, scene, trace)
+    if not _cam_on and objs and KX.get("p3fit", "1") == "1":
+        _fit_top(objs, y0 / f, cam, trace)
     if _cam_on and objs:
         # rule: a director of photography picks the shot, composes by search and places the key light (pydraw3d/camera.py)
         from . import camera as _camera
@@ -845,6 +1104,16 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     sx = -.55 if rng.random() < .5 else .55
     sx = program.get("sun_x", sx)
     L = np.array([sx, program.get("sun_y", .55) if tod == "day" else .18, -.45])
+    if KX.get("p3key", "1") == "1" and tod == "day" and place != "street" and "sun_x" not in program and "sun_y" not in program:
+        # wave 14 (stage3d, knob p3key): a form-revealing key - the sun more to the side (~60 degrees off the view axis)
+        # than from behind the camera, so the subject shows a lit side, a terminator and a shadow side (a 3/4 front
+        # light lights almost everything the camera sees and flattens the form); the cast shadow then reads sideways
+        _m = [o for o in objs if o.inst is not None and not getattr(o.inst, "implicit", False)]
+        if _m and float(CONCEPTS.get(_m[0].name, {}).get("aspect", 1) or 1) > 1.05 and abs(math.cos(_m[0].yaw)) > .3:
+            # a profile subject turned toward the camera shows the flank it faces away from: the key comes from behind
+            # its head side, so that visible flank is the lit one (else a cow is one big shadow shape)
+            sx = -abs(sx) if math.cos(_m[0].yaw) > 0 else abs(sx)
+        L = np.array([sx * 1.45, .55, -.3])   # (street facades face the camera: they keep the frontal sun)
     L /= np.linalg.norm(L)
     studio = place in ("studio", "table") or place in _rooms
     if studio:
@@ -867,6 +1136,22 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     rimk = float(KX.get("rim", "0"))
     if camd is not None:
         L, rimk = _camera.key_light(camd, tod, studio, trace)
+    _pool_dx = 0.0
+    if camd is not None and place == "studio" and getattr(camd.main_ent, "living", False) and tod != "night" \
+            and KX.get("p3studio", "1") == "1":
+        # wave 14 (stage3d, knob p3studio=0 off): a painter's portrait set-up instead of a person on a saturated paper
+        # sweep. Key from high on one side (Rembrandt-like: ~45 degrees round, ~40 up) so the face and body split into a lit
+        # side and a shadow side; the backdrop is muted (half the chroma, darker) so the subject owns the colour; and
+        # counterchange: the backdrop's light pool sits behind the SHADOW side and falls off behind the lit side -
+        # light against dark, dark against light - so both edges of the figure read.
+        side = 1.0 if float(L @ camd.right) >= 0 else -1.0
+        L = -camd.fwd * .65 + camd.right * side * .7 + np.array([0, .75, 0])
+        L = L / np.linalg.norm(L)
+        lum_ = float(back.mean())
+        back = (lum_ + (back - lum_) * .5) * .62
+        hor, zen = back, back * .7
+        _pool_dx = -side * .22
+        trace.append("3d: portrait set-up - Rembrandt key from the %s, muted backdrop, light pool behind the shadow side" % ("right" if side > 0 else "left"))
     world = interior = None
     if wall_z is not None and place not in ("studio", "table") and KX.get("interior", "1") == "1":
         # rule (interior): rooms are furnished: furniture along the back wall, rug, paintings, curtains, a window view
@@ -945,8 +1230,12 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 sky = landscape(sky, D, up, place, tod, scene, hor, sunc, L, seed)
         else:
             # rule: studio/indoor backdrops are a soft vignette pool of one colour
-            r2 = ((xsf - R * .5) / R) ** 2 + ((ysf - y0 * .9) / R) ** 2
-            sky = back * (1.05 - .9 * r2)[:, None]
+            if _pool_dx:
+                r2 = ((xsf - R * (.5 + _pool_dx)) / R) ** 2 + ((ysf - R * .4) / R) ** 2
+                sky = back * np.clip(1.35 - 2.2 * r2, .45, 1.35)[:, None]
+            else:
+                r2 = ((xsf - R * .5) / R) ** 2 + ((ysf - y0 * .9) / R) ** 2
+                sky = back * (1.05 - .9 * r2)[:, None]
         return sky
 
     def shade(D, xsf, ysf, lcache=None, pix=None, O_=None, depth=0):
@@ -1187,6 +1476,11 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                 if lcache is not None:
                     lcache.store(pix[hi], ids, sha, ao)
             dif = np.clip(N @ L, 0, 1)
+            dsh = dif * sha
+            amb_t = np.ones((len(hi), 1))
+            if _PAINT[0] > 0:
+                # (at night the moon is a weak key: the ambient carries the form, so it is not lowered there)
+                dsh, ao, amb_t = _paint_light(dsh, ao, ids, zen, sunc, _PAINT[0], night=(tod == "night"))
             skyl = np.clip(.5 + .5 * N[:, 1], 0, 1)
             bounce = np.clip(.5 - .5 * N[:, 1], 0, 1)
             H = L[None, :] - D[hi]
@@ -1198,12 +1492,13 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
             if _gk is not None:
                 # experimental: path-traced one-bounce diffuse light replaces sky x AO + bounce (pydraw3d/compile/gi.py)
                 from .compile import gi as _gi
-                light = sunc * sun_i * (dif * sha)[:, None] + _gi.indirect(
+                light = sunc * sun_i * dsh[:, None] + _gi.indirect(
                     _gk, Ph, N, ids, t[hi], pix[hi] if pix is not None else None, xsf[hi], ysf[hi], _GI[0], L, sunc * sun_i,
                     (zen * .6 + hor * .4) * amb, _gi.ground_albedo(place, studio, back if studio else None, GROUNDS, lin), scl, zfar * .5, R,
                     ao=ao, aok=_GI[1], lights=[(p_, c_, w_ * lgain, k_, r_) for p_, c_, w_, k_, r_ in lights])
             else:
-                light = (sunc * sun_i * (dif * sha)[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None]
+                light = (sunc * sun_i * dsh[:, None] + (zen * .6 + hor * .4) * amb * (skyl * ao)[:, None] * amb_t
+                         + ((zen * amb * .55 * _FILL[0][:, None]) if (_PAINT[0] > 0 and _FILL[0] is not None) else 0)
                          + bounce_c * (bounce * ao)[:, None])
             if lights:
                 light = light + _light.point_lights(sc, lights, Ph, N, ids, scl, lgain)
@@ -1470,6 +1765,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = _mood.grade_np(out, n, tm.reshape(-1), idm.reshape(-1), scene, tod)   # wave 12: mood grade + depth haze
     if KX.get("colorfix", "1") == "1":
         out = color_fix(np.clip(out, 0, 1), idm, cmp_, objs, trace)
+    if float(KX.get("p3edge", "1")) > 0 and not (scene.get("art") or scene.get("style")):
+        out = _edges(np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), tm.reshape(n, n), objs, float(KX.get("p3edge", "1")), trace).reshape(-1, 3)
     if camd is not None and KX.get("finish", "1") == "1":
         out = _camera.finish(np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), tm.reshape(n, n), camd, place, tod, hor, seed, trace).reshape(-1, 3)
     if world is not None:
@@ -1488,6 +1785,9 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         trace.append("3d: spectrum deficit %.2f log10 (mid/high band) -> spectral sharpening" % dfc)
     if _NAT.ON and KX.get("ncam", "1") == "1" and KX.get("jpeg", "1") == "1":
         out = _NAT.jpeg(out, n, int(KX.get("jq", 88)))
+    if float(KX.get("p3budget", "0")) > 0 and not (scene.get("art") or scene.get("style")) and not KX.get("preview"):
+        # (after the camera's sharpening, which would otherwise put the simplified texture back)
+        out = _budget(np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), tm.reshape(n, n), objs, float(KX.get("p3budget", "1")), trace).reshape(-1, 3)
     painted = None
     if KX.get("preview"):
         # rule (search): previews hand back the buffers the critic reads (colour before/after the colour check,

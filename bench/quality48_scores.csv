@@ -1,181 +1,253 @@
-rev,style,idx,form,light,comp,fig,mat,pal,keep,note
-decb488,pixel,0,3,3,3,2,2,3,2,"bust turned away, beard = dark mask over the face, bare yellow shoulders; no fisherman cues"
-decb488,pixel,1,2,3,2,2,3,3,2,"tiny centred figure on a meadow strip; hair brown not red"
-decb488,pixel,2,2,3,2,2,3,3,2,"tiny figure, city skyline behind a meadow, empty half frame"
-decb488,pixel,3,2,3,3,2,2,4,2,"boxy robot knight, sunset behind but body lit flat lavender, armour has no shine"
-decb488,pixel,4,2,2,3,2,2,2,2,"dim grey room, tiny figure, no warmth"
-decb488,pixel,5,2,3,2,2,3,3,2,"raincoat but sunny meadow strip, tiny centred figure"
-decb488,pixel,6,3,3,3,3,3,3,3,"decent wizard, plain autumn plain behind"
-decb488,pixel,7,3,4,3,-,3,4,3,"pretty sky + glitter path; no mountains to speak of"
-decb488,pixel,8,2,3,3,-,2,3,3,"waterfall = grey slab with a white stripe; framing pines good"
-decb488,pixel,9,2,3,3,-,3,3,3,"straight river strip to snowy peaks; not rolling hills"
-decb488,pixel,10,2,3,2,-,2,3,2,"not a pine forest: pines only at frame edges, empty brown field"
-decb488,pixel,11,3,4,3,-,3,4,3,"nice sunset beach, two palms mirror-symmetric"
-decb488,pixel,12,3,3,2,-,3,3,3,"log cabin fills frame and floats on snow (pink blob shadow); no valley"
-decb488,pixel,13,2,2,1,-,2,2,2,"'blue sky' rendered sunset; 5 identical flowers in a row"
-decb488,pixel,14,3,3,3,3,3,3,3,"cute fox, front-facing, reads as dog/cat"
-decb488,pixel,15,3,3,3,2,3,3,2,"wooden-toy horse, head up (not grazing), plank legs"
-decb488,pixel,16,3,3,3,3,3,4,3,"good night owl, moon"
-decb488,pixel,17,2,3,4,2,3,3,3,"best depth on the sheet (mist planes); stiff stick-leg deer"
-decb488,pixel,18,2,3,3,1,3,3,2,"grey cat standing on the sill, not ginger, not sleeping"
-decb488,pixel,19,3,3,3,3,3,3,3,"dynamic dog on a nice beach"
-decb488,pixel,20,3,3,2,3,3,3,3,"three ducks in a line; nice water"
-decb488,pixel,21,3,3,3,2,3,3,3,"bear standing, fish far away mid-air"
-decb488,pixel,22,3,2,2,-,3,3,2,"fireplace centred in an empty room; fire lights nothing"
-decb488,pixel,23,3,3,2,-,3,3,2,"table + 2 pots centred, tiles ok"
-decb488,pixel,24,3,3,3,-,3,3,3,"dense shelves, reads well"
-decb488,pixel,25,3,4,3,-,3,3,3,"lamp glow nice; no bed"
-decb488,pixel,26,2,2,1,-,2,2,1,"city street with a toaster and a floating loaf; no bakery"
-decb488,pixel,27,2,2,1,-,2,3,1,"easel in a blue circular void"
-decb488,pixel,28,2,3,2,-,2,3,1,"empty bowl + 3 empty plates; no fruit"
-decb488,pixel,29,2,3,2,-,2,3,2,"red vase, no roses, 3 plates"
-decb488,pixel,30,3,3,2,-,2,3,2,"tablecloth = stack of cushions; teapot ok"
-decb488,pixel,31,2,3,3,-,2,3,2,"book stack = white blocks, no covers"
-decb488,pixel,32,3,3,2,-,3,3,2,"huge empty basket"
-decb488,pixel,33,2,3,2,-,2,2,2,"bottle in a window, 2 windows, one lemon"
-decb488,pixel,34,2,3,2,2,3,3,2,"lollipop tree, tiny girl standing beside"
-decb488,pixel,35,3,3,3,3,3,3,2,"ok old man; purple pigeons; skyline behind fields"
-decb488,pixel,36,3,3,2,3,3,3,3,"kids symmetric around the castle"
-decb488,pixel,37,3,4,3,2,3,4,3,"nice glow; fisherman invisible"
-decb488,pixel,38,2,3,3,2,3,3,2,"cow + farmer side by side; ok"
-decb488,pixel,39,3,4,3,3,3,4,3,"couple on blanket, river is a path"
-decb488,pixel,40,2,3,3,2,3,3,3,"nice night castle, dark knight"
-decb488,pixel,41,2,3,2,2,3,3,2,"no hill; figure centred"
-decb488,pixel,42,3,4,3,-,3,3,3,"lit windows good; cottage floats on ice, no woods"
-decb488,pixel,43,3,4,3,-,3,4,3,"skyline + reflections; no street"
-decb488,pixel,44,2,2,2,-,2,2,2,"not stormy: pale sky, sand beach, light drizzle"
-decb488,pixel,45,2,3,2,-,2,3,3,"houses ok; green-grey blotchy moon halo"
-decb488,pixel,46,1,2,1,-,1,2,1,"near-empty grey frame, no farm"
-decb488,pixel,47,3,3,3,-,3,3,3,"rainbow over orange sunset peaks; not a green valley"
-decb488,3d,3,3,3,2,2,1,3,2,"white mannequin knight, centred, lollipop trees"
-decb488,3d,7,3,3,3,-,2,2,2,"brown mountain wall, murky"
-decb488,3d,12,3,3,2,-,2,3,2,"flat cabin front, no snow on the ground"
-decb488,3d,14,4,4,3,3,3,4,4,"cute fox in real snow, depth"
-decb488,3d,15,3,3,3,3,3,3,3,"horse grazes (head down), lollipop trees"
-decb488,3d,22,3,3,2,-,2,3,2,"blurry glowing fireplace, nothing else"
-decb488,3d,28,4,4,3,-,3,3,3,"close bowl of berries, nice"
-decb488,3d,30,3,3,2,-,2,3,2,"cushion stack again"
-decb488,3d,34,3,3,2,2,2,3,2,"girl beside tree, flat"
-decb488,3d,37,3,3,3,2,2,3,3,"misty lake, sailboat"
-decb488,3d,42,3,4,3,-,2,3,3,"lit cottage + moon; no snow visible"
-decb488,3d,44,3,3,3,-,2,3,3,"grey rainy mood ok, plain"
-c7f5660,pixel,0,3,3,3,3,2,3,3,"front face + grey beard, bald egg head, no fisherman cue"
-c7f5660,pixel,1,3,3,3,3,3,3,3,"American shot, owns the frame; face crude at this size"
-c7f5660,pixel,2,3,3,3,3,3,3,3,"big girl with sunflower; skyline still behind a meadow"
-c7f5660,pixel,3,2,2,3,2,2,3,2,"still the glowing lavender ghost knight (fl_shiny not in this master)"
-c7f5660,pixel,4,2,2,3,2,2,2,2,"room dressing, still dim grey"
-c7f5660,pixel,5,3,3,3,3,3,3,3,"big boy in yellow raincoat; sunny, no rain"
-c7f5660,pixel,6,3,3,3,3,3,3,3,"big wizard"
-c7f5660,pixel,7,3,3,3,-,3,3,3,"mountains mirrored now; lost the sunrise glitter, reflection murky"
-c7f5660,pixel,8,2,3,3,-,2,3,3,"waterfall slab unchanged (falls in the next batch)"
-c7f5660,pixel,9,2,3,3,-,3,3,3,"unchanged"
-c7f5660,pixel,10,3,3,3,-,3,3,3,"inside a forest now (trunks, shafts)"
-c7f5660,pixel,11,3,4,3,-,3,4,3,"palms no longer mirrored"
-c7f5660,pixel,12,3,3,3,-,3,3,3,"smaller cabin, sky round it"
-c7f5660,pixel,13,2,2,1,-,2,2,2,"unchanged: sunset not blue sky, 5 flowers in a row"
-c7f5660,pixel,14,3,3,3,3,3,3,3,"fox grounded"
-c7f5660,pixel,15,3,3,2,3,3,3,2,"grazes but hero crop cuts it at the right edge; slab neck (fixed in c4f1071)"
-c7f5660,pixel,16,3,3,3,3,3,4,3,""
-c7f5660,pixel,17,3,3,4,2,3,3,3,"forest trunks in the mist"
-c7f5660,pixel,18,2,3,3,1,3,3,2,"grey standing cat (unchanged)"
-c7f5660,pixel,19,3,3,3,3,3,3,3,""
-c7f5660,pixel,20,3,3,3,3,3,3,3,"ducks staggered"
-c7f5660,pixel,21,3,3,3,3,3,4,3,"bear big, fish in its mouth"
-c7f5660,pixel,22,3,3,3,-,3,3,3,"closer, dressed wall"
-c7f5660,pixel,23,3,3,2,-,3,3,2,""
-c7f5660,pixel,24,3,3,3,-,3,3,3,""
-c7f5660,pixel,25,3,4,3,-,3,3,3,""
-c7f5660,pixel,26,3,3,3,-,3,3,3,"real bakery interior"
-c7f5660,pixel,27,2,3,3,-,3,3,3,"real studio"
-c7f5660,pixel,28,2,3,2,-,3,3,1,"still an empty bowl + empty plates"
-c7f5660,pixel,29,2,3,2,-,3,3,2,"still no roses"
-c7f5660,pixel,30,3,3,2,-,2,3,2,"cushion stack"
-c7f5660,pixel,31,2,3,3,-,2,3,2,"white book blocks"
-c7f5660,pixel,32,3,3,2,-,3,3,2,"giant empty basket, cropped"
-c7f5660,pixel,33,2,3,2,-,2,2,2,""
-c7f5660,pixel,34,2,3,3,3,3,3,3,"framed on the girl, crown cropped"
-c7f5660,pixel,35,3,3,3,3,3,3,3,""
-c7f5660,pixel,36,3,3,2,3,3,3,3,"still symmetric"
-c7f5660,pixel,37,3,4,3,2,3,4,3,""
-c7f5660,pixel,38,3,3,3,3,3,3,3,"closer cast"
-c7f5660,pixel,39,3,4,3,3,3,4,3,""
-c7f5660,pixel,40,2,3,3,2,3,3,3,""
-c7f5660,pixel,41,3,3,3,3,3,3,3,"big boy + kite"
-c7f5660,pixel,42,3,4,3,-,3,3,3,""
-c7f5660,pixel,43,3,4,3,-,3,4,3,""
-c7f5660,pixel,44,2,2,2,-,2,2,2,"not stormy"
-c7f5660,pixel,45,2,3,3,-,2,3,3,"far village rows"
-c7f5660,pixel,46,1,2,1,-,1,2,1,"empty grey frame"
-c7f5660,pixel,47,3,3,3,-,3,3,3,""
-c7f5660,3d,3,3,3,2,2,1,3,2,"unchanged vs decb488 (only 7 moved, slightly)"
-c7f5660,3d,7,3,3,3,-,2,2,2,"unchanged vs decb488 (only 7 moved, slightly)"
-c7f5660,3d,12,3,3,2,-,2,3,2,"unchanged vs decb488 (only 7 moved, slightly)"
-c7f5660,3d,14,4,4,3,3,3,4,4,"unchanged vs decb488 (only 7 moved, slightly)"
-c7f5660,3d,15,3,3,3,3,3,3,3,"unchanged vs decb488 (only 7 moved, slightly)"
-c7f5660,3d,22,3,3,2,-,2,3,2,"unchanged vs decb488 (only 7 moved, slightly)"
-c7f5660,3d,28,4,4,3,-,3,3,3,"unchanged vs decb488 (only 7 moved, slightly)"
-c7f5660,3d,30,3,3,2,-,2,3,2,"unchanged vs decb488 (only 7 moved, slightly)"
-c7f5660,3d,34,3,3,2,2,2,3,2,"unchanged vs decb488 (only 7 moved, slightly)"
-c7f5660,3d,37,3,3,3,2,2,3,3,"unchanged vs decb488 (only 7 moved, slightly)"
-c7f5660,3d,42,3,4,3,-,2,3,3,"unchanged vs decb488 (only 7 moved, slightly)"
-c7f5660,3d,44,3,3,3,-,2,3,3,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,pixel,0,3,3,3,3,2,3,3,"red watch cap = reads as a fisherman; toothy grin"
-577aec8,pixel,1,3,3,3,3,3,3,3,"American shot, owns the frame; face crude at this size"
-577aec8,pixel,2,3,3,3,3,3,3,3,"big girl with sunflower; skyline still behind a meadow"
-577aec8,pixel,3,2.5,3,3,2,2,3,2.5,"backlit navy knight with warm rim; coherent, not shining"
-577aec8,pixel,4,2,2,3,2,2,2,2,"room dressing, still dim grey"
-577aec8,pixel,5,3,3,3,3,3,3,3,"big boy in yellow raincoat; sunny, no rain"
-577aec8,pixel,6,3,3,3,3,3,3,3,"big wizard"
-577aec8,pixel,7,3,3,3,-,3,3,3,"mountains mirrored now; lost the sunrise glitter, reflection murky"
-577aec8,pixel,8,3,3,3,-,3,3,3,"cliff + cascade + foam pool"
-577aec8,pixel,9,2,3,3,-,3,3,3,"unchanged"
-577aec8,pixel,10,3,3,3,-,3,3,3,"inside a forest now (trunks, shafts)"
-577aec8,pixel,11,3,4,3,-,3,4,3,"palms no longer mirrored"
-577aec8,pixel,12,3,3,3,-,3,3,3,"smaller cabin, sky round it"
-577aec8,pixel,13,2,2,1,-,2,2,2,"unchanged: sunset not blue sky, 5 flowers in a row"
-577aec8,pixel,14,3,3,3,3,3,3,3,"fox grounded"
-577aec8,pixel,15,3,3,2,3,3,3,2.5,"neck arc fixed; still cropped at the right edge"
-577aec8,pixel,16,3,3,3,3,3,4,3,""
-577aec8,pixel,17,3,3,4,2,3,3,3,"forest trunks in the mist"
-577aec8,pixel,18,2,3,3,1,3,3,2,"grey standing cat (unchanged)"
-577aec8,pixel,19,3,3,3,3,3,3,3,""
-577aec8,pixel,20,3,3,3,3,4,3,3,"far-shore trees mirrored in the pond"
-577aec8,pixel,21,3,3,3,3,3,4,3,"bear big, fish in its mouth"
-577aec8,pixel,22,3,3.5,3,-,3,3,3,"firebox glow lights the bricks"
-577aec8,pixel,23,3,3,2,-,3.5,3,2,"copper glints"
-577aec8,pixel,24,3,3,3,-,3,3,3,""
-577aec8,pixel,25,3,4,3,-,3,3,3,""
-577aec8,pixel,26,3,3,3,-,3,3,3,"real bakery interior"
-577aec8,pixel,27,2,3,3,-,3,3,3,"real studio"
-577aec8,pixel,28,2,3,2,-,3,3,1,"still an empty bowl + empty plates"
-577aec8,pixel,29,2,3,2,-,3,3,2,"still no roses"
-577aec8,pixel,30,3,3,2,-,2,3,2,"cushion stack"
-577aec8,pixel,31,2,3,3,-,2,3,2,"white book blocks"
-577aec8,pixel,32,3,3,2,-,3,3,2,"giant empty basket, cropped"
-577aec8,pixel,33,2,3,2,-,2,2,2,""
-577aec8,pixel,34,2,3,3,3,3,3,3,"framed on the girl, crown cropped"
-577aec8,pixel,35,3,3,3,3,3,3,3,""
-577aec8,pixel,36,3,3,2.5,3,3,3,3,"flank: one kid steps back a little"
-577aec8,pixel,37,3,4,3,2,3.5,4,3,"far-shore trees mirrored"
-577aec8,pixel,38,3,3,3,3,3,3,3,"closer cast"
-577aec8,pixel,39,3,4,3,3,3,4,3,""
-577aec8,pixel,40,2,3,3,2,3,3,3,""
-577aec8,pixel,41,3,3,3,3,3,3,3,"big boy + kite"
-577aec8,pixel,42,3,4,3,-,3,3,3,""
-577aec8,pixel,43,3,4,3,-,3,4,3,""
-577aec8,pixel,44,2,2,2,-,2,2,2,"not stormy"
-577aec8,pixel,45,2,3,3,-,2,3,3,"far village rows"
-577aec8,pixel,46,1,2,1,-,1,2,1,"empty grey frame"
-577aec8,pixel,47,3,3,3,-,3,3,3,""
-577aec8,3d,3,3,3,2,2,1,3,2,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,3d,7,3,3,3,-,2,2,2,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,3d,12,3,3,2,-,2,3,2,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,3d,14,4,4,3,3,3,4,4,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,3d,15,3,3,3,3,3,3,3,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,3d,22,3,3,2,-,2,3,2,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,3d,28,4,4,3,-,3,3,3,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,3d,30,3,3,2,-,2,3,2,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,3d,34,3,3,2,2,2,3,2,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,3d,37,3,3,3,2,2,3,3,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,3d,42,3,4,3,-,2,3,3,"unchanged vs decb488 (only 7 moved, slightly)"
-577aec8,3d,44,3,3,3,-,2,3,3,"unchanged vs decb488 (only 7 moved, slightly)"
+rev,style,idx,form,light,comp,fig,mat,pal,keep,craft,note
+decb488,pixel,0,3,3,3,2,2,3,2,,"bust turned away, beard = dark mask over the face, bare yellow shoulders; no fisherman cues"
+decb488,pixel,1,2,3,2,2,3,3,2,,tiny centred figure on a meadow strip; hair brown not red
+decb488,pixel,2,2,3,2,2,3,3,2,,"tiny figure, city skyline behind a meadow, empty half frame"
+decb488,pixel,3,2,3,3,2,2,4,2,,"boxy robot knight, sunset behind but body lit flat lavender, armour has no shine"
+decb488,pixel,4,2,2,3,2,2,2,2,,"dim grey room, tiny figure, no warmth"
+decb488,pixel,5,2,3,2,2,3,3,2,,"raincoat but sunny meadow strip, tiny centred figure"
+decb488,pixel,6,3,3,3,3,3,3,3,,"decent wizard, plain autumn plain behind"
+decb488,pixel,7,3,4,3,-,3,4,3,,pretty sky + glitter path; no mountains to speak of
+decb488,pixel,8,2,3,3,-,2,3,3,,waterfall = grey slab with a white stripe; framing pines good
+decb488,pixel,9,2,3,3,-,3,3,3,,straight river strip to snowy peaks; not rolling hills
+decb488,pixel,10,2,3,2,-,2,3,2,,"not a pine forest: pines only at frame edges, empty brown field"
+decb488,pixel,11,3,4,3,-,3,4,3,,"nice sunset beach, two palms mirror-symmetric"
+decb488,pixel,12,3,3,2,-,3,3,3,,log cabin fills frame and floats on snow (pink blob shadow); no valley
+decb488,pixel,13,2,2,1,-,2,2,2,,'blue sky' rendered sunset; 5 identical flowers in a row
+decb488,pixel,14,3,3,3,3,3,3,3,,"cute fox, front-facing, reads as dog/cat"
+decb488,pixel,15,3,3,3,2,3,3,2,,"wooden-toy horse, head up (not grazing), plank legs"
+decb488,pixel,16,3,3,3,3,3,4,3,,"good night owl, moon"
+decb488,pixel,17,2,3,4,2,3,3,3,,best depth on the sheet (mist planes); stiff stick-leg deer
+decb488,pixel,18,2,3,3,1,3,3,2,,"grey cat standing on the sill, not ginger, not sleeping"
+decb488,pixel,19,3,3,3,3,3,3,3,,dynamic dog on a nice beach
+decb488,pixel,20,3,3,2,3,3,3,3,,three ducks in a line; nice water
+decb488,pixel,21,3,3,3,2,3,3,3,,"bear standing, fish far away mid-air"
+decb488,pixel,22,3,2,2,-,3,3,2,,fireplace centred in an empty room; fire lights nothing
+decb488,pixel,23,3,3,2,-,3,3,2,,"table + 2 pots centred, tiles ok"
+decb488,pixel,24,3,3,3,-,3,3,3,,"dense shelves, reads well"
+decb488,pixel,25,3,4,3,-,3,3,3,,lamp glow nice; no bed
+decb488,pixel,26,2,2,1,-,2,2,1,,city street with a toaster and a floating loaf; no bakery
+decb488,pixel,27,2,2,1,-,2,3,1,,easel in a blue circular void
+decb488,pixel,28,2,3,2,-,2,3,1,,empty bowl + 3 empty plates; no fruit
+decb488,pixel,29,2,3,2,-,2,3,2,,"red vase, no roses, 3 plates"
+decb488,pixel,30,3,3,2,-,2,3,2,,tablecloth = stack of cushions; teapot ok
+decb488,pixel,31,2,3,3,-,2,3,2,,"book stack = white blocks, no covers"
+decb488,pixel,32,3,3,2,-,3,3,2,,huge empty basket
+decb488,pixel,33,2,3,2,-,2,2,2,,"bottle in a window, 2 windows, one lemon"
+decb488,pixel,34,2,3,2,2,3,3,2,,"lollipop tree, tiny girl standing beside"
+decb488,pixel,35,3,3,3,3,3,3,2,,ok old man; purple pigeons; skyline behind fields
+decb488,pixel,36,3,3,2,3,3,3,3,,kids symmetric around the castle
+decb488,pixel,37,3,4,3,2,3,4,3,,nice glow; fisherman invisible
+decb488,pixel,38,2,3,3,2,3,3,2,,cow + farmer side by side; ok
+decb488,pixel,39,3,4,3,3,3,4,3,,"couple on blanket, river is a path"
+decb488,pixel,40,2,3,3,2,3,3,3,,"nice night castle, dark knight"
+decb488,pixel,41,2,3,2,2,3,3,2,,no hill; figure centred
+decb488,pixel,42,3,4,3,-,3,3,3,,"lit windows good; cottage floats on ice, no woods"
+decb488,pixel,43,3,4,3,-,3,4,3,,skyline + reflections; no street
+decb488,pixel,44,2,2,2,-,2,2,2,,"not stormy: pale sky, sand beach, light drizzle"
+decb488,pixel,45,2,3,2,-,2,3,3,,houses ok; green-grey blotchy moon halo
+decb488,pixel,46,1,2,1,-,1,2,1,,"near-empty grey frame, no farm"
+decb488,pixel,47,3,3,3,-,3,3,3,,rainbow over orange sunset peaks; not a green valley
+decb488,3d,3,3,3,2,2,1,3,2,,"white mannequin knight, centred, lollipop trees"
+decb488,3d,7,3,3,3,-,2,2,2,,"brown mountain wall, murky"
+decb488,3d,12,3,3,2,-,2,3,2,,"flat cabin front, no snow on the ground"
+decb488,3d,14,4,4,3,3,3,4,4,,"cute fox in real snow, depth"
+decb488,3d,15,3,3,3,3,3,3,3,,"horse grazes (head down), lollipop trees"
+decb488,3d,22,3,3,2,-,2,3,2,,"blurry glowing fireplace, nothing else"
+decb488,3d,28,4,4,3,-,3,3,3,,"close bowl of berries, nice"
+decb488,3d,30,3,3,2,-,2,3,2,,cushion stack again
+decb488,3d,34,3,3,2,2,2,3,2,,"girl beside tree, flat"
+decb488,3d,37,3,3,3,2,2,3,3,,"misty lake, sailboat"
+decb488,3d,42,3,4,3,-,2,3,3,,lit cottage + moon; no snow visible
+decb488,3d,44,3,3,3,-,2,3,3,,"grey rainy mood ok, plain"
+c7f5660,pixel,0,3,3,3,3,2,3,3,,"front face + grey beard, bald egg head, no fisherman cue"
+c7f5660,pixel,1,3,3,3,3,3,3,3,,"American shot, owns the frame; face crude at this size"
+c7f5660,pixel,2,3,3,3,3,3,3,3,,big girl with sunflower; skyline still behind a meadow
+c7f5660,pixel,3,2,2,3,2,2,3,2,,still the glowing lavender ghost knight (fl_shiny not in this master)
+c7f5660,pixel,4,2,2,3,2,2,2,2,,"room dressing, still dim grey"
+c7f5660,pixel,5,3,3,3,3,3,3,3,,"big boy in yellow raincoat; sunny, no rain"
+c7f5660,pixel,6,3,3,3,3,3,3,3,,big wizard
+c7f5660,pixel,7,3,3,3,-,3,3,3,,"mountains mirrored now; lost the sunrise glitter, reflection murky"
+c7f5660,pixel,8,2,3,3,-,2,3,3,,waterfall slab unchanged (falls in the next batch)
+c7f5660,pixel,9,2,3,3,-,3,3,3,,unchanged
+c7f5660,pixel,10,3,3,3,-,3,3,3,,"inside a forest now (trunks, shafts)"
+c7f5660,pixel,11,3,4,3,-,3,4,3,,palms no longer mirrored
+c7f5660,pixel,12,3,3,3,-,3,3,3,,"smaller cabin, sky round it"
+c7f5660,pixel,13,2,2,1,-,2,2,2,,"unchanged: sunset not blue sky, 5 flowers in a row"
+c7f5660,pixel,14,3,3,3,3,3,3,3,,fox grounded
+c7f5660,pixel,15,3,3,2,3,3,3,2,,grazes but hero crop cuts it at the right edge; slab neck (fixed in c4f1071)
+c7f5660,pixel,16,3,3,3,3,3,4,3,,
+c7f5660,pixel,17,3,3,4,2,3,3,3,,forest trunks in the mist
+c7f5660,pixel,18,2,3,3,1,3,3,2,,grey standing cat (unchanged)
+c7f5660,pixel,19,3,3,3,3,3,3,3,,
+c7f5660,pixel,20,3,3,3,3,3,3,3,,ducks staggered
+c7f5660,pixel,21,3,3,3,3,3,4,3,,"bear big, fish in its mouth"
+c7f5660,pixel,22,3,3,3,-,3,3,3,,"closer, dressed wall"
+c7f5660,pixel,23,3,3,2,-,3,3,2,,
+c7f5660,pixel,24,3,3,3,-,3,3,3,,
+c7f5660,pixel,25,3,4,3,-,3,3,3,,
+c7f5660,pixel,26,3,3,3,-,3,3,3,,real bakery interior
+c7f5660,pixel,27,2,3,3,-,3,3,3,,real studio
+c7f5660,pixel,28,2,3,2,-,3,3,1,,still an empty bowl + empty plates
+c7f5660,pixel,29,2,3,2,-,3,3,2,,still no roses
+c7f5660,pixel,30,3,3,2,-,2,3,2,,cushion stack
+c7f5660,pixel,31,2,3,3,-,2,3,2,,white book blocks
+c7f5660,pixel,32,3,3,2,-,3,3,2,,"giant empty basket, cropped"
+c7f5660,pixel,33,2,3,2,-,2,2,2,,
+c7f5660,pixel,34,2,3,3,3,3,3,3,,"framed on the girl, crown cropped"
+c7f5660,pixel,35,3,3,3,3,3,3,3,,
+c7f5660,pixel,36,3,3,2,3,3,3,3,,still symmetric
+c7f5660,pixel,37,3,4,3,2,3,4,3,,
+c7f5660,pixel,38,3,3,3,3,3,3,3,,closer cast
+c7f5660,pixel,39,3,4,3,3,3,4,3,,
+c7f5660,pixel,40,2,3,3,2,3,3,3,,
+c7f5660,pixel,41,3,3,3,3,3,3,3,,big boy + kite
+c7f5660,pixel,42,3,4,3,-,3,3,3,,
+c7f5660,pixel,43,3,4,3,-,3,4,3,,
+c7f5660,pixel,44,2,2,2,-,2,2,2,,not stormy
+c7f5660,pixel,45,2,3,3,-,2,3,3,,far village rows
+c7f5660,pixel,46,1,2,1,-,1,2,1,,empty grey frame
+c7f5660,pixel,47,3,3,3,-,3,3,3,,
+c7f5660,3d,3,3,3,2,2,1,3,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+c7f5660,3d,7,3,3,3,-,2,2,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+c7f5660,3d,12,3,3,2,-,2,3,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+c7f5660,3d,14,4,4,3,3,3,4,4,,"unchanged vs decb488 (only 7 moved, slightly)"
+c7f5660,3d,15,3,3,3,3,3,3,3,,"unchanged vs decb488 (only 7 moved, slightly)"
+c7f5660,3d,22,3,3,2,-,2,3,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+c7f5660,3d,28,4,4,3,-,3,3,3,,"unchanged vs decb488 (only 7 moved, slightly)"
+c7f5660,3d,30,3,3,2,-,2,3,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+c7f5660,3d,34,3,3,2,2,2,3,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+c7f5660,3d,37,3,3,3,2,2,3,3,,"unchanged vs decb488 (only 7 moved, slightly)"
+c7f5660,3d,42,3,4,3,-,2,3,3,,"unchanged vs decb488 (only 7 moved, slightly)"
+c7f5660,3d,44,3,3,3,-,2,3,3,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,pixel,0,3,3,3,3,2,3,3,,red watch cap = reads as a fisherman; toothy grin
+577aec8,pixel,1,3,3,3,3,3,3,3,,"American shot, owns the frame; face crude at this size"
+577aec8,pixel,2,3,3,3,3,3,3,3,,big girl with sunflower; skyline still behind a meadow
+577aec8,pixel,3,2.5,3,3,2,2,3,2.5,,"backlit navy knight with warm rim; coherent, not shining"
+577aec8,pixel,4,2,2,3,2,2,2,2,,"room dressing, still dim grey"
+577aec8,pixel,5,3,3,3,3,3,3,3,,"big boy in yellow raincoat; sunny, no rain"
+577aec8,pixel,6,3,3,3,3,3,3,3,,big wizard
+577aec8,pixel,7,3,3,3,-,3,3,3,,"mountains mirrored now; lost the sunrise glitter, reflection murky"
+577aec8,pixel,8,3,3,3,-,3,3,3,,cliff + cascade + foam pool
+577aec8,pixel,9,2,3,3,-,3,3,3,,unchanged
+577aec8,pixel,10,3,3,3,-,3,3,3,,"inside a forest now (trunks, shafts)"
+577aec8,pixel,11,3,4,3,-,3,4,3,,palms no longer mirrored
+577aec8,pixel,12,3,3,3,-,3,3,3,,"smaller cabin, sky round it"
+577aec8,pixel,13,2,2,1,-,2,2,2,,"unchanged: sunset not blue sky, 5 flowers in a row"
+577aec8,pixel,14,3,3,3,3,3,3,3,,fox grounded
+577aec8,pixel,15,3,3,2,3,3,3,2.5,,neck arc fixed; still cropped at the right edge
+577aec8,pixel,16,3,3,3,3,3,4,3,,
+577aec8,pixel,17,3,3,4,2,3,3,3,,forest trunks in the mist
+577aec8,pixel,18,2,3,3,1,3,3,2,,grey standing cat (unchanged)
+577aec8,pixel,19,3,3,3,3,3,3,3,,
+577aec8,pixel,20,3,3,3,3,4,3,3,,far-shore trees mirrored in the pond
+577aec8,pixel,21,3,3,3,3,3,4,3,,"bear big, fish in its mouth"
+577aec8,pixel,22,3,3.5,3,-,3,3,3,,firebox glow lights the bricks
+577aec8,pixel,23,3,3,2,-,3.5,3,2,,copper glints
+577aec8,pixel,24,3,3,3,-,3,3,3,,
+577aec8,pixel,25,3,4,3,-,3,3,3,,
+577aec8,pixel,26,3,3,3,-,3,3,3,,real bakery interior
+577aec8,pixel,27,2,3,3,-,3,3,3,,real studio
+577aec8,pixel,28,2,3,2,-,3,3,1,,still an empty bowl + empty plates
+577aec8,pixel,29,2,3,2,-,3,3,2,,still no roses
+577aec8,pixel,30,3,3,2,-,2,3,2,,cushion stack
+577aec8,pixel,31,2,3,3,-,2,3,2,,white book blocks
+577aec8,pixel,32,3,3,2,-,3,3,2,,"giant empty basket, cropped"
+577aec8,pixel,33,2,3,2,-,2,2,2,,
+577aec8,pixel,34,2,3,3,3,3,3,3,,"framed on the girl, crown cropped"
+577aec8,pixel,35,3,3,3,3,3,3,3,,
+577aec8,pixel,36,3,3,2.5,3,3,3,3,,flank: one kid steps back a little
+577aec8,pixel,37,3,4,3,2,3.5,4,3,,far-shore trees mirrored
+577aec8,pixel,38,3,3,3,3,3,3,3,,closer cast
+577aec8,pixel,39,3,4,3,3,3,4,3,,
+577aec8,pixel,40,2,3,3,2,3,3,3,,
+577aec8,pixel,41,3,3,3,3,3,3,3,,big boy + kite
+577aec8,pixel,42,3,4,3,-,3,3,3,,
+577aec8,pixel,43,3,4,3,-,3,4,3,,
+577aec8,pixel,44,2,2,2,-,2,2,2,,not stormy
+577aec8,pixel,45,2,3,3,-,2,3,3,,far village rows
+577aec8,pixel,46,1,2,1,-,1,2,1,,empty grey frame
+577aec8,pixel,47,3,3,3,-,3,3,3,,
+577aec8,3d,3,3,3,2,2,1,3,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,3d,7,3,3,3,-,2,2,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,3d,12,3,3,2,-,2,3,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,3d,14,4,4,3,3,3,4,4,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,3d,15,3,3,3,3,3,3,3,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,3d,22,3,3,2,-,2,3,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,3d,28,4,4,3,-,3,3,3,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,3d,30,3,3,2,-,2,3,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,3d,34,3,3,2,2,2,3,2,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,3d,37,3,3,3,2,2,3,3,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,3d,42,3,4,3,-,2,3,3,,"unchanged vs decb488 (only 7 moved, slightly)"
+577aec8,3d,44,3,3,3,-,2,3,3,,"unchanged vs decb488 (only 7 moved, slightly)"
+2ab3a5b,pixel,0,3,3,3,3,2,3,3,3,"strong value + silhouette; toothy grin, flat halo"
+2ab3a5b,pixel,1,3,3,3,3,3,3,3,2.5,"American shot, owns the frame; face crude at this size"
+2ab3a5b,pixel,2,3,3,3,3,3,3,3,2.5,big girl with sunflower; skyline still behind a meadow
+2ab3a5b,pixel,3,2.5,3,3,2,2,3,2.5,2.5,"backlit navy knight with warm rim; coherent, not shining"
+2ab3a5b,pixel,4,2,2,3,2,2,2,2,2,"room dressing, still dim grey"
+2ab3a5b,pixel,5,3,3,3,3,3,3,3,2.5,"big boy in yellow raincoat; sunny, no rain"
+2ab3a5b,pixel,6,3,3,3,3,3,3,3,3,big wizard
+2ab3a5b,pixel,7,3,3,3,-,3,3,3,2.5,"mountains mirrored now; lost the sunrise glitter, reflection murky"
+2ab3a5b,pixel,8,3,3,3,-,3,3,3,2.5,cliff + cascade + foam pool
+2ab3a5b,pixel,9,2,3,3,-,3,3,3,2,unchanged
+2ab3a5b,pixel,10,3,3,3,-,3,3,3,3,"depth good; trunks not pine, autumn weak"
+2ab3a5b,pixel,11,3,4,3,-,3,4,3,3,"palms bend toward each other (bookend), flat sand"
+2ab3a5b,pixel,12,3,3,3,-,3,3,3,3,"smaller cabin, sky round it"
+2ab3a5b,pixel,13,2,2,1,-,2,2,2,1.5,sunset not blue sky; 5 stamped flowers in a row
+2ab3a5b,pixel,14,3,3,3,3,3,3,3,2.5,fox grounded
+2ab3a5b,pixel,15,3,3,2,3,3,3,2.5,2,neck arc fixed; still cropped at the right edge
+2ab3a5b,pixel,16,3,3,3,3,3,4,3,3,"owl = flat dark blob, no feather value; barn random"
+2ab3a5b,pixel,17,3,3,4,2,3,3,3,3,forest trunks in the mist
+2ab3a5b,pixel,18,2,3,3,1,3,3,2,2,grey standing cat (unchanged)
+2ab3a5b,pixel,19,3,3,3,3,3,3,3,2.5,
+2ab3a5b,pixel,20,3,3,3,3,4,3,3,3,lovely water; ducks small and flat
+2ab3a5b,pixel,21,3,3,3,3,3,4,3,2.5,"bear big, fish in its mouth"
+2ab3a5b,pixel,22,3,3.5,3,-,3,3,3,2.5,firebox glow lights the bricks
+2ab3a5b,pixel,23,3,3,2,-,3.5,3,2,2,copper glints
+2ab3a5b,pixel,24,3,3,3,-,3,3,3,3,"reads well; chair tiny, dark floor"
+2ab3a5b,pixel,25,3,4,3,-,3,3,3,2.5,
+2ab3a5b,pixel,26,3,3,3,-,3,3,3,2.5,real bakery interior
+2ab3a5b,pixel,27,2,3,3,-,3,3,3,2.5,real studio
+2ab3a5b,pixel,28,2,3,2,-,3,3,1,1.5,empty bowl + empty plates
+2ab3a5b,pixel,29,2,3,2,-,3,3,2,2,still no roses
+2ab3a5b,pixel,30,3,3,2,-,2,3,2,2,cushion stack
+2ab3a5b,pixel,31,2,3,3,-,2,3,2,2,white book blocks
+2ab3a5b,pixel,32,3,3,2,-,3,3,2,2.5,"giant empty basket, cropped"
+2ab3a5b,pixel,33,2,3,2,-,2,2,2,2,
+2ab3a5b,pixel,34,2,3,3,3,3,3,3,2.5,"framed on the girl, crown cropped"
+2ab3a5b,pixel,35,3,3,3,3,3,3,3,2.5,
+2ab3a5b,pixel,36,3,3,2.5,3,3,3,3,2.5,flank: one kid steps back a little
+2ab3a5b,pixel,37,3,4,3,2,3.5,4,3,3,"fisherman tiny inside the sail, hull flat pink"
+2ab3a5b,pixel,38,3,3,3,3,3,3,3,2.5,closer cast
+2ab3a5b,pixel,39,3,4,3,3,3,4,3,2.5,
+2ab3a5b,pixel,40,2,3,3,2,3,3,3,2.5,
+2ab3a5b,pixel,41,3,3,3,3,3,3,3,2.5,big boy + kite
+2ab3a5b,pixel,42,3,4,3,-,3,3,3,3,
+2ab3a5b,pixel,43,3,4,3,-,3,4,3,3,reflections good; no street plane
+2ab3a5b,pixel,44,2,2,2,-,2,2,2,2,not stormy
+2ab3a5b,pixel,45,2,3,3,-,2,3,3,2.5,far village rows
+2ab3a5b,pixel,46,1,2,1,-,1,2,1,1,empty grey frame
+2ab3a5b,pixel,47,3,3,3,-,3,3,3,2.5,
+2ab3a5b,3d,3,3,3,2,2,1,3,2,2,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,7,3,3,3,-,2,2,2,2,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,12,3,3,2,-,2,3,2,2,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,14,4,4,3,3,3,4,4,3,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,15,3,3,3,3,3,3,3,2.5,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,22,3,3,2,-,2,3,2,2,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,28,4,4,3,-,3,3,3,3,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,30,3,3,2,-,2,3,2,2,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,34,3,3,2,2,2,3,2,2.5,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,37,3,3,3,2,2,3,3,2.5,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,42,3,4,3,-,2,3,3,2.5,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,44,3,3,3,-,2,3,3,2.5,re-looked 2ab3a5b: same as wave 13
+2ab3a5b,3d,0,3,3,2,2,1,2,2,2,"mannequin torso, bowl-cut head, flat yellow void; no fisherman cue"
+2ab3a5b,3d,1,3,3,2,2,2,3,2,2,"tiny centred figure, lollipop trees, hair not red"
+2ab3a5b,3d,6,3,3,2,2,2,3,2,2,"tiny wizard, lollipop trees, centred"
+2ab3a5b,3d,8,2,3,2,-,1,3,1,1.5,no waterfall: two giant smeared green cones
+2ab3a5b,3d,11,3,3,3,-,3,3,3,2.5,"warm dusk, palm pair mirror-staged, no sea"
+2ab3a5b,3d,16,3,3,3,3,2,3,3,2.5,"soft owl, moon, but owl's value lost in the dark"
+2ab3a5b,3d,17,3,3,3,2,2,3,3,2.5,fog depth good; toy deer
+2ab3a5b,3d,19,3,3,3,2,2,3,2.5,2.5,retriever reads as a lioness toy
+2ab3a5b,3d,21,3,3,3,3,2,3,3,2.5,big bear with fish; plush toy
+2ab3a5b,3d,26,3,3,2,-,2,3,2,2,"table + one loaf, no shelves of bread"
+2ab3a5b,3d,29,3,3,3,-,2,3,2.5,2,"red vase, flat daisy-like 'roses' on sticks"
+2ab3a5b,3d,47,3,2,3,-,2,2,2,2,"still raining, no rainbow"

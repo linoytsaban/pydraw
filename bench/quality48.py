@@ -5,7 +5,7 @@ Render a tree (sequential by default, <= 2 workers, tiles 192 px):
 Contact sheets of 12 (4x3) from a tag:     python bench/quality48.py sheet TAG [--sel ...] [--prompts F]
 A|B pair sheets (changed-only with --diff): python bench/quality48.py pair A B OUT [--diff] [--sel ...] [--prompts F]
 Score table from bench/quality48_scores.csv: python bench/quality48.py score [--rev REV]
-Outputs go to /home/ubuntu/pydraw/out/wave13_critic5/<tag>/NN.png and .../sheet_<tag>_<k>.png.
+Outputs go to $Q48_OUT (default /home/ubuntu/pydraw/out/wave14_critic6)/<tag>/NN.png and .../sheet_<tag>_<k>.png.
 Pixel renders at size 384 (internal 192) and keeps the native pixel grid (nearest 2x down); 3D renders at res 192.
 """
 import os, sys, time, csv
@@ -13,11 +13,13 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.environ.get("Q48_OUT", "/home/ubuntu/pydraw/out/wave13_critic5")
+OUT = os.environ.get("Q48_OUT", "/home/ubuntu/pydraw/out/wave14_critic6")
 PROMPTS = os.path.join(HERE, "quality48.txt")
 SCORES = os.path.join(HERE, "quality48_scores.csv")
-SEL3D = [3, 7, 12, 14, 15, 22, 28, 30, 34, 37, 42, 44]   # the 12 prompts also scored in 3D
-DIMS = ["form", "light", "comp", "fig", "mat", "pal", "keep"]
+SEL3D = [3, 7, 12, 14, 15, 22, 28, 30, 34, 37, 42, 44]   # the 12 prompts also scored in 3D (wave 13)
+# critic6 (wave 14): 12 more 3D tiles so a 3D lane can see change; frozen at 2ab3a5b before anyone tuned. --sel 3d24 = both.
+SEL3D_EXT = [0, 1, 6, 8, 11, 16, 17, 19, 21, 26, 29, 47]
+DIMS = ["form", "light", "comp", "fig", "mat", "pal", "keep", "craft"]   # craft added wave 14 (critic6)
 T = 192
 
 
@@ -34,6 +36,10 @@ def _sel(n):
     s = _arg("--sel")
     if s == "3d":
         return SEL3D
+    if s == "3d24":
+        return sorted(SEL3D + SEL3D_EXT)
+    if s == "3dx":
+        return SEL3D_EXT
     return [int(x) for x in s.split(",")] if s else list(range(n))
 
 
@@ -110,14 +116,14 @@ def score():
     rev = _arg("--rev")
     rows = [r for r in csv.DictReader(open(SCORES)) if not rev or r["rev"] == rev]
     keys = sorted({(r["rev"], r["style"]) for r in rows}, key=lambda k: [r["rev"] for r in rows].index(k[0]))
-    print("rev       style  n   " + "  ".join(f"{d:>5}" for d in DIMS) + "   mean")
+    print("rev       style  n   " + "  ".join(f"{d:>5}" for d in DIMS) + "   mean7")   # mean7 = wave-13 dims, craft excluded so the trend stays comparable
     for rv, st in keys:
         rr = [r for r in rows if r["rev"] == rv and r["style"] == st]
         m = []
         for d in DIMS:
-            v = [float(r[d]) for r in rr if r[d] not in ("", "-")]
+            v = [float(r[d]) for r in rr if r.get(d) not in (None, "", "-")]
             m.append(sum(v) / len(v) if v else float("nan"))
-        print(f"{rv:9} {st:6} {len(rr):2}   " + "  ".join(f"{x:5.2f}" for x in m) + f"   {np.nanmean(m):.2f}")
+        print(f"{rv:9} {st:6} {len(rr):2}   " + "  ".join(f"{x:5.2f}" for x in m) + f"   {np.nanmean(m[:7]):.2f}")
 
 
 if __name__ == "__main__":

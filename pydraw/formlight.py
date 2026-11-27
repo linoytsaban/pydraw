@@ -503,7 +503,7 @@ def sun_rim(A, I, cv, trace):
         return o
     for dy, dx, w in ((0, sd, 1), (-1, sd, 1), (0, 2 * sd, 2), (0, 3 * sd, 3), (-1, 0, 1), (-2, sd, 2)):
         rim |= lit & (nb(dy, dx) < I)
-    warm = np.array([255, 196, 128.])
+    warm = np.array(getattr(getattr(cv, "light", None), "rim_col", (255, 196, 128.)), float)   # wave 14 (skies): dawn rim
     A = A.copy()
     A[rim] = A[rim] * (1 - knob("fl_rim", .6)) + warm * knob("fl_rim", .6)
     trace.append("formlight: warm sunset rim on %d px" % int(rim.sum()))

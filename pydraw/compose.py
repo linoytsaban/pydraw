@@ -117,6 +117,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     ctx.sun = (sx, sy)
     ctx.L = make_light(scene, sx, sy, W, H, trace)
     from .world import light_hook as _wl; _wl(scene, ctx.L, trace)   # wave 13 (world): blue hour twilight light
+    from .skies import light_hook as _skl; _skl(scene, ctx.L, trace)   # wave 14 (skies): dawn is its own light
     if EXP.get("light") == "drama":
         ctx.L.strength *= 1.25
         ctx.L.ambient *= .8
@@ -350,6 +351,7 @@ def finish(cv, ctx, scene, rng, insts, trace):
     if scene.get("mood"):
         from .mood import grade_px   # wave 12: mood palette, contrast, exposure, haze, vignette, dutch angle
         grade_px(cv, scene, skip=ctx.colored_ids, y0=y0)
+    from .skies import plan as _skplan; _skplan(cv, scene, insts, trace)   # wave 14 (skies): fog / storm value plans
     from .planes import separate as _separate   # wave 13 (director): subject value vs the background right behind it
     _separate(cv, scene, insts, trace)
     # vignette (rule: darken corners to focus the subject; pixel art skips it because it bands into rings)
