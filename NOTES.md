@@ -2236,3 +2236,34 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
   placed object (the branch) - it now takes entity 0 (the owl); at night the value steps are half strength (moonlight is weak).
   p3moon (world.sky): the night moon direction x .28 -> .19 - it was sliced by the side edge (critic6 tile 42). Bakery table: the place is
   "street" with a shop interior, outside p3room's room list - open.
+## wave 14 stilllife, round 2: other table things, "Y in a X", glasses of wine, several candles
+- stillbill (knob): a tabletop thing the painter cannot construct (cheese, skull, hourglass, croissant, pineapple, knife, clock ...)
+  no longer sends the whole prompt back to the general path: its concept draws it on a small canvas and it stands in the still life
+  as a card with dome normals from its silhouette (window light, cast shadows, contact occlusion as for the rest); knives / spoons /
+  pens / keys lie flat on the table (FLAT_THINGS).
+- "apples in a bowl", "pears in a basket" (relation in): the loose thing becomes the container's contents.
+- "two glasses of wine" (parser: sunglasses) -> wine glasses with wine; "a glass of milk / juice / water" -> a tumbler; a saucer is
+  the cup's own; a bottle of wine is dark green glass.
+- several candles: each pixel is lit by the candle that lights it most; every flame glows.
+- the cloth hem rises and falls with its folds; general-path sprites get form_kind keep (formlight keeps the values but lays the
+  footprint shadow).
+- sheets: out/wave14_stilllife/b2.png (cards), p3.png (in a / glasses / tumbler), r2a (candles, cloth).
+## wave 14 stilllife, round 3: critic6 20:31 acted on (cloth folds, settings, glass bottle, rims, highlights, bread)
+- cloth: the drape is a set of tube folds hanging from points on the table edge - narrow there, opening downward (V shapes),
+  widths big / medium / small in an irregular rhythm (2.6-7 cm), ridges hang lower so the hem zig-zags; the fold depth starts at
+  zero at the edge (no tear), cloth shadows are half-way between the key and the shadow tint, a narrower value range; with a cloth
+  the table edge comes up (group front at 72%) so the drape is in the picture. Was a row of rounded arches. Two-sided samples.
+- settings: a window named in the prompt is the light: the variation's random night loses to it (no dark window), the room is
+  mostly light; "on a windowsill": a narrow pale ledge with the wall right behind, a big bright window behind the group, the key
+  near contre-jour; "on a shelf / mantel": a ledge; "on a kitchen counter": pale / dark stone top + tiled splashback;
+  "a kitchen with copper pots" (a room as the subject) goes to the general path again.
+- "a glass / clear / empty bottle" is see-through glass; a bottle of wine stays dark green.
+- lemons bigger (r 3.4) with pointed tips; rims one step lighter than the body (a black cup keeps its ellipse).
+- highlights: smaller on skins (threshold .986) and tinted toward the skin colour, with a faint sheen band round them; glaze sharper.
+- contents: "a basket of bread" = bread rolls (crust, pale slashes), "a jar of olives" = olives.
+- sheets: out/wave14_stilllife/r3.png (L r2 | R r3), cl4.png (cloth).
+## wave 14 stilllife, round 4: packed heaps (critic6 20:31: apples read as cut wedges)
+- the heap in a bowl / basket is packed instead of interpenetrating: a ring of fruit against the wall with as many as fit ~1.9 r
+  apart, then one (or three in a wide bowl) in the hollow on top; small things (cherries, eggs, plums in a big bowl) fill
+  concentric rings in a low dome, only ~1/4 of the cherries show a stem. Each fruit keeps its round silhouette + own outline.
+- sheet: out/wave14_stilllife/h3.png pair (L r3 | R r4) as z-pairs in heap.txt; big0.png (basket of red apples on the grass).
