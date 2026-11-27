@@ -2033,3 +2033,17 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
 - sk_bandwave (atmos.sky_dither): sky band edges undulate in long 1-2 px waves instead of the one-row checker that read as
   dashed scanlines at 192 px (craft's routing note).
 - the fog value plan also gives the subject back the contrast the mood grade cut (con < 0), figures2's note on the knight.
+## wave 14 skies, round 3 (critic6 20:27 on 13fd7b4)
+- deck = lost and found edges: overcast / storm masses are the deck's own value except where a mass's slope turns to the light
+  (found lit top) or its thick belly turns away (one darker step); bigger, fewer masses (lower plane frequency). The cut-out
+  "camouflage" blotches are gone; skies sit quietly behind the subject. Storm shows a little more form than overcast.
+- dawn changes only the HUE of the light (key / fill / rim), not its strength / ambient: terrain keeps its lit / shadow split (Q7 kind).
+- a named day sky ("clear blue sky", "sunny day") also blocks the seed's autumn (the meadow went olive-khaki); flag scene["_sk_summer"].
+- fog planes: irregular jittered crowns (no lollipops); the near tree only where its crown clears the subject box (no tangent).
+- rain gear implies rain: "raincoat / rain boots / galoshes / wellies / sou'wester" outdoors with no weather and not sunny/dry =
+  light rain (weather_src implied). daybreak / sunup / first light = dawn.
+- a snowy place at dusk / dawn without snowfall words gets lit strata, not a grey deck.
+- sk_fogfence: an open foggy farm / field / meadow gets a fence line from the near corner (away from the subject) into the fog:
+  posts evenly spaced in depth (wide gaps near, bunched far), each a step lighter, two rails between them.
+- sk_rainval (atmos.rain2): a rain streak over a light sky / wall is drawn darker than what is behind it (pale streaks vanished on
+  pale grey), over dark things it stays light - rain reads in every value zone.

@@ -782,6 +782,9 @@ def rain2(A, I, cv, ctx, scene, trace, rng, water):
     if keep is None:
         keep = cv.tex_keep = set()
     slant = .28
+    from .skies import on as _sk_on
+    rv = _sk_on("sk_rainval")
+    dcol = np.array((96, 104, 124), float)
     # rule: far rain = short faint streaks, near rain = fewer, longer, brighter ones (two depth layers)
     for layer, (n, ln, a) in enumerate(((int(W * H / (110 * u * u)), 2.2, .3), (int(W * H / (420 * u * u)), 5.5, .55))):
         L = max(2, int(round(ln * u)))
@@ -790,7 +793,12 @@ def rain2(A, I, cv, ctx, scene, trace, rng, water):
             for s in range(L):
                 yy, xx = int(y + s), int(x - slant * s)
                 if 0 <= yy < H and 0 <= xx < W:
-                    A[yy, xx] = A[yy, xx] * (1 - a) + col * a
+                    if rv and A[yy, xx].mean() > 168:
+                        # wave 14 (skies, sk_rainval): against a light sky / wall a streak reads DARKER than what is
+                        # behind it (it vanished as a pale line on pale grey); against dark things it stays light
+                        A[yy, xx] = A[yy, xx] * (1 - a * .8) + dcol * a * .8
+                    else:
+                        A[yy, xx] = A[yy, xx] * (1 - a) + col * a
     # puddles: flat lenses on the ground holding the sky colour, with a darker lip
     if scene.get("place") not in ("water", "beach", "underwater", "space"):
         sky = A[max(0, int(y0 * .3)), :].mean(0)
