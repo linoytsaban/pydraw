@@ -59,3 +59,21 @@ pydraw/pixelart.py, pydraw/formlight.py, pydraw/director.py, pydraw3d/__init__.p
 `PYTHONPATH=. python bench/check_parse_regress.py` (611/613 known: book stack, village street; any other change must be intended
 and named). Judge by LOOKING at your PNGs (Read tool). Never tune on bench/creative_frozen.txt, held-out nouns, or the QUALITY48
 prompts verbatim (use your own prompts of the same kind; critic6 scores QUALITY48).
+
+## Addendum (user direction, 19:45 UTC): HOW we draw matters more than WHAT we cover
+Wave 14 is not about adding concepts. For every lane, the main question is: how can the things pydraw already draws be
+drawn far better? Treat each concept as a drawing problem an artist would solve: construction (simple volumes first, then
+form), shape language and silhouette design, value structure (a clear 3-5 value plan before colour), edge control (lost and
+found edges, sharp where the eye lands, soft elsewhere), line weight that varies, deliberate detail placement (detail
+budget near the focal point, simplification away from it), colour temperature shifts in light vs shadow, texture as
+direction-aware strokes rather than noise. Study how pixel artists, illustrators, painters and game artists get the effect
+and encode that METHOD as a reusable rule, so one change improves hundreds of concepts at once. Before/after sheets should
+show existing concepts drawn better, not new ones. Be ambitious: rewriting a drawing path from scratch is allowed if the
+result is clearly better, behind a knob, with the gates green.
+
+New lane - craft: the drawing method itself, across all concepts. Candidates (pick by evidence): a brush/stroke engine that
+paints forms with oriented strokes following the surface (pseudo-normals from formlight) instead of flat fills; a value-plan
+pass that groups the picture into 3-5 values and pushes subject vs background contrast; edge control (lost/found edges,
+selective outlines with varying weight); focal-point detail budgeting; per-concept silhouette refinement (shape design
+rules: big-medium-small, tangents, readable negative space). Works with every lane (they call its methods), CLAIMs
+hot files like everyone else.
