@@ -2070,3 +2070,7 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
 - qdeer: the pale belly is a thin band under the ribcage that follows the tucked underline (a broad pale fade under the
   new deep chest read as a hanging sack).
 - psmile: below portrait size (ry < 9.5) the closed smile is a dark, thicker curve that stays visible at 192 px.
+## wave 14 figures2, round 5: a pipe is smoked, not a canister
+- ppipe (characters._activity_props + people.py): "with a pipe" / "smoking a pipe" on a person = a tobacco pipe in the
+  mouth corner (stem dipping forward, dark bowl, a wisp of smoke); the pipe entity becomes worn (drawn by its wearer).
+  It was an open-vocab grey canister as big as the man (critic6 f1). r5_pipe.png.

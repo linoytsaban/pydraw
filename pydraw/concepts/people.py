@@ -2465,6 +2465,21 @@ def draw_person(cv, ctx, inst):
             exx = head_cx + f * rx * .2 + f * e * rx * k
             cv.ellipse(exx, gy, max(.8, rx * .26), max(.8, ry * .22), (40, 40, 50))
             cv.ellipse(exx, gy, max(.6, rx * .18), max(.6, ry * .15), (170, 220, 245))
+    if hand_item == "pipe":
+        # (ppipe) a tobacco pipe in the mouth corner: the stem dips forward, a dark bowl turned up, a wisp of smoke
+        hand_item = None
+        if role_name != "knight":
+            _pp(cv, "mark")
+            mx_, my_ = head_cx + f * rx * .45, head_cy + ry * .66
+            bx_, by_ = mx_ + f * rx * .75, my_ + ry * .22
+            cv.capsule(mx_, my_, bx_, by_, max(.5, ry * .045), (70, 46, 32))
+            cv.poly([(bx_ - f * rx * .05, by_ + ry * .12), (bx_ + f * rx * .3, by_ + ry * .12), (bx_ + f * rx * .32, by_ - ry * .22),
+                     (bx_ - f * rx * .06, by_ - ry * .22)], (96, 60, 38))
+            cv.capsule(bx_ - f * rx * .06, by_ - ry * .22, bx_ + f * rx * .32, by_ - ry * .22, max(.5, ry * .04), (40, 28, 22))
+            if ry >= 5:
+                for k_ in range(3):
+                    cv.ellipse(bx_ + f * rx * (.15 + .12 * k_), by_ - ry * (.45 + .3 * k_), max(.5, rx * .08), max(.5, ry * .06),
+                               (225, 225, 230), alpha=.5)
     if hat:
         _pp(cv, "hat")
         _draw_hat(cv, L, hat, head_cx, head_cy, rx, ry, f, shirt, rng)
