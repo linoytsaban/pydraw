@@ -2376,3 +2376,5 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
   Still lifes stay as painted (stilllife's own path, 300-900 colours; mr_still hook off).
 Sheets: pair_r3_fix.png (12 own analogues of the 9 regressions, L = master, R = now), pair_r3_a/b.png (56), pair_r3_wide.png,
 z_r3e.png, z_sk4.png (studio 3 values), pp_* pre/post diagnostics in the scratchpad only.
+- r6 (mr_cstep .02, mr_cw 2.5): glows get more chroma steps and chroma weighs more in the ramp clustering - the fire's warm pool on a
+  night floor reads again (pair_glow.png, L = r5, R = r6; small elsewhere).

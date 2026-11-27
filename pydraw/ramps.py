@@ -165,14 +165,14 @@ def _ramp(Zf, w, step, bgn=5, tex=0.0):
     if on("mr_chroma"):
         cc = np.hypot(Zf[:, 1], Zf[:, 2])
         cspan = float(np.percentile(cc, 97) - np.percentile(cc, 3)) if len(cc) > 8 else float(cc.max() - cc.min())
-        n_val += int(cspan / .035)
+        n_val += int(cspan / knob("mr_cstep", .02))
     sig = w >= max(4.0, knob("mr_sig", .04) * w.sum())
     n = int(np.clip(max(n_val, int(sig.sum())), 1, 12 if (textured and w.sum() > 4000) else 8))   # (r3) a big patterned mass may need more shades
     if is_bg and bgn <= 3:
         n = min(n, int(bgn))   # the studio spotlight stays 3 values
     if len(Zf) <= n:
         return Zf.copy(), np.arange(len(Zf))
-    GW = np.array([2.0, 1.5, 1.5]) if on("mr_chroma") else np.array([2.0, 1, 1])
+    GW = np.array([2.0, knob("mr_cw", 2.5), knob("mr_cw", 2.5)]) if on("mr_chroma") else np.array([2.0, 1, 1])
     G = Zf * GW
     if on("mr_dark"):
         G[:, 1:] = G[:, 1:] / np.clip(Zf[:, :1] / .5, .45, 1)
