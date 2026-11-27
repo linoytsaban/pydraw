@@ -878,8 +878,13 @@ def grade_px(cv, scene, skip=(), y0=None):
     near = getattr(cv, "near_bg", None)   # near scenery (framing pines) stays out of the haze like a subject
     if near is not None:
         near = near.tolist()
+    import os as _os
+    parts = getattr(cv, "part", None) if "pskingrade=0" not in _os.environ.get("PYDRAW_EXP", "") else None
+    hi_s, lo_s = tuple(1 + (v - 1) * .4 for v in hi), tuple(1 + (v - 1) * .4 for v in lo)
+    sat_s = 1 + (sat - 1) * .25
     for y in range(H):
         row, idr = cv.px[y], cv.ids[y]
+        prow = parts[y] if parts is not None else None
         fy = max(0.0, 1 - abs(y - yh) / (H * .45)) if fog else 0.0   # rule (pixel): mood fog thickens toward the horizon
         for x in range(W):
             p = row[x]
@@ -888,12 +893,17 @@ def grade_px(cv, scene, skip=(), y0=None):
             r, g, b = p[0] / 255, p[1] / 255, p[2] / 255
             l = .3 * r + .59 * g + .11 * b
             if not keep:
+                hi_, lo_, sat_ = hi, lo, sat
+                if prow is not None and prow[x] in (14, 100):
+                    # rule (wave 14 figures2, pskingrade): skin takes a quarter of the mood's saturation push and
+                    # less of its colour cast - a joyful grade turned pale faces yellow-orange, a sad one grey
+                    hi_, lo_, sat_ = hi_s, lo_s, sat_s
                 s = l * l * (3 - 2 * l)
-                r *= hi[0] * s + lo[0] * (1 - s)
-                g *= hi[1] * s + lo[1] * (1 - s)
-                b *= hi[2] * s + lo[2] * (1 - s)
+                r *= hi_[0] * s + lo_[0] * (1 - s)
+                g *= hi_[1] * s + lo_[1] * (1 - s)
+                b *= hi_[2] * s + lo_[2] * (1 - s)
                 l2 = .3 * r + .59 * g + .11 * b
-                r, g, b = l2 + (r - l2) * sat, l2 + (g - l2) * sat, l2 + (b - l2) * sat
+                r, g, b = l2 + (r - l2) * sat_, l2 + (g - l2) * sat_, l2 + (b - l2) * sat_
             r, g, b = (.5 + (r - .5) * con), (.5 + (g - .5) * con), (.5 + (b - .5) * con)
             r, g, b = max(0, r) ** gam, max(0, g) ** gam, max(0, b) ** gam
             if fog:

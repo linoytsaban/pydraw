@@ -10,6 +10,8 @@ class Canvas:
         self.px = [[list(bg) for _ in range(w)] for _ in range(h)]
         self.ids = [[0] * w for _ in range(h)]
         self.cur_id = None
+        self.part = None       # wave 14 figures2 (pparts): optional per-pixel material part inside an object (HxW ints)
+        self.cur_part = None
         self.clip_y = None   # when set, nothing is drawn below this line (used for lying/sitting poses)
         self.unit = 1.0   # pixels per "reference pixel" (minimum stroke width helper)
 
@@ -22,11 +24,14 @@ class Canvas:
         offs = [((sx + .5) * step, (sy + .5) * step) for sy in range(SS) for sx in range(SS)]
         n = len(offs)
         cid = self.cur_id
+        cpart = self.cur_part or 0
+        parts = self.part
         if self.clip_y is not None:
             y1 = min(y1, int(self.clip_y))
         for y in range(max(0, y0), min(self.h, y1 + 1)):
             row = self.px[y]
             idrow = self.ids[y]
+            prow = parts[y] if parts is not None else None
             for x in range(max(0, x0), min(self.w, x1 + 1)):
                 cov = 0
                 for ox, oy in offs:
@@ -36,11 +41,20 @@ class Canvas:
                     a = alpha * cov / n
                     if cid is not None and a >= .5:
                         idrow[x] = cid
+                        if prow is not None:
+                            prow[x] = cpart
                     c = color(x + .5, y + .5) if call else color
                     p = row[x]
                     p[0] += (c[0] - p[0]) * a
                     p[1] += (c[1] - p[1]) * a
                     p[2] += (c[2] - p[2]) * a
+
+    def set_part(self, k):
+        """wave 14 figures2 (pparts): pixels drawn from now on belong to material part k of the current object (None
+        = no part). The pixel finish bands each part with its own small ramp (a pixel artist's per-material ramp)."""
+        if k and self.part is None:
+            self.part = [[0] * self.w for _ in range(self.h)]
+        self.cur_part = k
 
     def ellipse(self, cx, cy, rx, ry, color, rot=0.0, alpha=1.0):
         if rx <= 0 or ry <= 0:

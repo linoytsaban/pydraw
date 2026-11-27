@@ -181,7 +181,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             # rule: a lying / sitting animal is drawn sunk into the ground with everything below the ground clipped,
             # so the legs fold out of sight
             sink = it.h * (.3 if it.pose != "sitting" else .2)
-            if it.pose == "sleeping" and EXP.get("doze2", "1") != "0":
+            if (it.pose == "sleeping" or (it.pose in ("lying", "resting") and EXP.get("qlie2", "1") != "0")) \
+                    and EXP.get("doze2", "1") != "0":   # wave 14 figures2 (qlie2): lying sinks to the belly too
                 # rule (night characters 2, doze2): long-legged sleepers sink until the belly rests on the ground
                 # (a sleeping deer / lion stood knee-deep in the grass)
                 sink = it.h * {"deer": .4, "horse": .42, "zebra": .42, "cow": .4, "lion": .4, "tiger": .4, "wolf": .38,

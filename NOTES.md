@@ -2009,3 +2009,33 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
 Wave 13 net (pixel): keep 2.38 -> 2.69, comp 2.48 -> 2.76, fig 2.30 -> 2.70; light and palette flat; 3D untouched. No tile reached keep 4.
 Weakest after wave 13: still lifes (containers drawn empty, tablecloth = cushions), prompt light/weather words ignored (blue sky, storm,
 rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour base colour, symmetric bookend staging.
+## wave 14 figures2, round 1: material parts, steel, the knight's kit, faces keep their light (agent figures2)
+- pparts (canvas.set_part + pixelart._celband): an object can be drawn in material PARTS (cv.part, HxW ints). The pixel
+  finish bands each part with its own small k-means ramp (<= 4 bands) instead of one k-means over the whole object; parts
+  >= 100 are marks kept as drawn (eyes, lips, the tabard cross). A hero knight had 6 colours in total and the grey steel's
+  shadow band was tinted tabard-blue by the ramp's local-colour rule. people.py tags hair, top, bottom, shoes, metal,
+  tabard, cape, coat, prop, hat, vest, skin, face marks (_pp). Any concept can use it (stilllife: fruit in a bowl).
+- pskin2: skin is a part of the person, not the fake id base-.5 (it truncated to 0 = BACKGROUND, so background passes -
+  moonlit grade, bg pop - recoloured faces: purple faces at night). formlight hook: it.form_keep_parts keeps the drawn
+  colour of those parts (the face keeps its frontal light, no half-face split). Skin part skips the hue ramp (pale skin
+  went yellow).
+- pskingrade (mood.grade_px): skin takes a quarter of the mood saturation push and 40% of its colour cast.
+- psteel (people._Steel): plate armour painted as a mirror with a hard value plan - near-white specular, lit plane mixed
+  with the sampled sky above the figure, dark core band, reflected ground on the shadow-side edge, sky on up-facing
+  plates. Base = mid steel (150,155,166) per form's 16:54 deal. Survives sunset / night / mist far better.
+- pknight2 (_knight_kit): barrel great helm (domed crown, brow band, eye slits either side of a lit ridge, breaths),
+  swept plume, arming sword (lit / dark bevels, fuller, crossguard, grip, pommel, gauntlet), curved heater shield with a
+  steel rim on the far arm; tabard = belted cloth with a skirt in 3 tubular folds and a wavy hem.
+- phair (_hair_strands, ry >= 7): hair as direction-aware strokes - lock separations radiating from the parting then
+  hanging, a broken sheen band on the lit crown; "curly" = rows of C-curls (lit arc up, dark arc down).
+- pneck: the neck sits in the head's shadow - warm darker skin, not a tube shaded grey-violet.
+- phand (_build_hand, ar >= 2.4): palm + finger mass + thumb + knuckle / thumb split lines instead of a ball.
+- qcoat: "ginger cat" (the parser makes ginger a hair colour) = orange coat; calico / tortoiseshell / tuxedo coats.
+- qlie2 (compose, 1 line): lying / resting long-legged animals sink to the belly like sleeping ones (a lying horse
+  stood on a raised hind leg).
+- pround (characters): a pair gathered round one thing is staged in depth - one in front (nearer, bigger), one behind
+  (smaller, higher), overlapping a tall thing, beside a low / hot one (campfire, bowl). Only n == 2.
+- sheets (L off | R on, 192 px): out/wave14_figures2/r1_all.png (12 fresh), r1_kn2.png (knights), r1_skin.png +
+  r1_hair512.png (portraits), r2_ani.png (coats), r2_lie.png, r2_round.png, r2_hand.png, r1_geng.png (12 general people).
+- weak: the misty-dawn knight is still washed by the mood grade (con -.32) + fog (skies owns subject-protected fog);
+  hair strokes are subtle at 192; lying dog is a sausage; 3+ gathered round a thing unchanged.
