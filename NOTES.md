@@ -2045,3 +2045,6 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
   in vertical folds - below the waist the cylinder normals get a sine across the run (one fold per ~5 px), deepening toward
   the hem, so formlight lights alternate fold planes: drapery instead of a flat slab. Sheet pair_p1_0.png (blue dress, bride,
   queen, monk, wizard). Crash check: 75 people prompts (15 roles x 5 outfits/verbs) at 96 px, 0 errors.
+- wool (knob wool): a fleece (sheep, lamb, alpaca, poodle) is a field of curls - every ~6 px on staggered rows (jittered), a
+  small bump with a dark crescent under it in the fleece's next darker band (lighter on the shadow band), only inside flat
+  runs, never on the face. Sheet pair_w1_0.png. A first 3-px hook on a 4-px grid read as stitching / a dashed grid.

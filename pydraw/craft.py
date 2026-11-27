@@ -779,6 +779,14 @@ def cloud_shadows(cv, A, I, trace):
             ry = max(H * .05, rx * .35)
             lit = ((np.arange(W)[None, :] - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 < 1
             shade &= ~lit
+            # a patch never touches the subject's silhouette (a dark patch hugging the back reads as an aura): any patch
+            # that comes within a few px of it is dropped whole
+            from scipy import ndimage
+            near = ndimage.binary_dilation(S, iterations=4)
+            lab, nl = ndimage.label(shade)
+            if nl:
+                bad = np.unique(lab[near & (lab > 0)])
+                shade &= ~np.isin(lab, bad)
     shade &= ground & (t > knob("dapple_far", .14))   # no thin dark slivers along the horizon (they read as stripes)
     if shade.sum() < 40 or shade.sum() > ground.sum() * .7:
         return A
