@@ -2054,3 +2054,13 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
 - knights: a held prompt object ("a soldier in steel armour holding a spear") replaces the sword (two weapons before).
 - pfocal: the hero person (h >= 30% of the frame) gets inst.focal = True for craft's focus (inst.head = hx, hy, rx, ry, f).
 - crash check: 47 renders at 96 px (owls x 6 species x 3 poses, deer x 5 x 4 poses, knights with props, smiles, pairs): 0 errors.
+## wave 14 figures2, round 3: sailors, black coats with a sheen, the inner line of the near arm
+- psailor (people ROLES): "sailor / seaman / mariner / sea captain / deckhand" is a person (navy pea coat, dark trousers,
+  knit cap, boots). "an old sailor with a white beard" drew one giant white blob, "with a pipe" a bin (the pipe is still
+  parsed as an object - known).
+- qsheen (animals.Frame light wrapper _DarkSheen): black / very dark coats keep their value range but the lit planes lift
+  toward a cool sky-grey sheen and turned-away edges catch a faint rim - a black horse / bear / cat reads as a form, not a
+  hole. Every Frame animal gets it (only dark near-neutral bases change). r3_a.png.
+- pinner (people._inner_contour): the near arm is its own part (arm = 15); its edge pixels next to the torso / coat /
+  trousers get a darker tone of the sleeve (a mark, kept by the bands) - the pixel artist's inner line, so the arm reads in
+  front of the same-coloured body (green sweater, red coat, grey shirt merged into one slab). h >= 56 px. r3_inner.png.

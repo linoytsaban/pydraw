@@ -68,7 +68,7 @@ def _named(col):
 
 
 # (wave 14 figures2, pparts) material parts of a person: the pixel finish bands each with its own ramp; >= 100 = marks
-PARTS = dict(hair=1, top=2, bottom=3, shoes=4, metal=5, tabard=6, cape=7, coat=8, prop=9, hat=11, vest=12, skin=14,
+PARTS = dict(hair=1, top=2, bottom=3, shoes=4, metal=5, tabard=6, cape=7, coat=8, prop=9, hat=11, vest=12, skin=14, arm=15,
              face=100, mark=101)
 
 
@@ -435,6 +435,13 @@ if _night_on("prole"):
                               hand="rod", main="top", hat="beanie")
     WORD_ROLE.update({"fisherman": "fisherman", "fisherwoman": "fisherman", "angler": "fisherman", "fisher": "fisherman"})
     WORD_AGE.update({"fisherman": ("adult", "m"), "fisherwoman": ("adult", "f")})
+if _night_on("psailor"):
+    # (wave 14 figures2, psailor; critic6 fresh): "an old sailor" was not a person word at all (a giant white blob for
+    # the beard, a bin for the pipe) - a sailor = navy pea coat, dark trousers, knit cap, boots
+    ROLES["sailor"] = dict(top=(38, 50, 90), bottom=(46, 50, 64), sleeves=True, boots=True, shoes=(40, 36, 38), hat="beanie",
+                           main="top", gender="m")
+    WORD_ROLE.update({"sailor": "sailor", "seaman": "sailor", "mariner": "sailor", "sea captain": "sailor", "deckhand": "sailor"})
+    WORD_AGE.update({"sailor": ("adult", "m"), "seaman": ("adult", "m"), "mariner": ("adult", "m")})
 ROLE_SYNONYMS = sorted((set(WORD_ROLE) | set(WORD_AGE)) - {"baby"})
 
 
@@ -1962,7 +1969,7 @@ def draw_person(cv, ctx, inst):
         elb = _seg(sho, ua, a1)
         wri = _seg(elb, fa, a2)
         wide = 1.3 if dress == "robe" else 1.0
-        _pp(cv, "metal" if role_name == "knight" else "coat" if coat else "top")
+        _pp(cv, "metal" if role_name == "knight" else "arm" if (front and _night_on("pinner")) else "coat" if coat else "top")
         if R.get("puff"):
             lit_ellipse(cv, L, sho[0], sho[1], ar * 1.7, ar * 1.55, col_sleeve)   # rule: princess puff sleeves
         if sleeves:
@@ -1979,7 +1986,7 @@ def draw_person(cv, ctx, inst):
             _taper(cv, L, elb[0], elb[1], wri[0], wri[1], ar * .9, ar * .72, col_skin)
             mid = (sho[0] + (elb[0] - sho[0]) * .45, sho[1] + (elb[1] - sho[1]) * .45)
             _taper(cv, L, mid[0], mid[1], elb[0], elb[1], ar * .98, ar * .9, col_skin)
-            _pp(cv, "metal" if role_name == "knight" else "coat" if coat else "top")
+            _pp(cv, "metal" if role_name == "knight" else "arm" if (front and _night_on("pinner")) else "coat" if coat else "top")
             _taper(cv, L, sho[0], sho[1], mid[0], mid[1], ar * 1.16, ar * 1.08, col_sleeve)
         if front and big and _night_on("pbust") and abs(a1) < .7 and abs(a2) < 1.0 and role_name != "knight":
             # rule (pbust): an arm hanging in front of the body gets an inner contour line toward the torso - the same
@@ -3018,8 +3025,38 @@ def draw_tennis_racket(cv, ctx, inst):
 
 
 # ---------------------------------------------------------------- registry
+def _inner_contour(cv, oid, h):
+    """(wave 14 figures2, pinner) the pixel artist's inner line: where the near sleeve crosses the body (same cloth on
+    both sides), its edge pixels next to the torso / coat / trousers get a darker tone of the sleeve, so the arm reads
+    as a form in front of the body instead of melting into one slab"""
+    P = getattr(cv, "part", None)
+    if P is None or oid is None or h < 56:
+        return
+    A = PARTS["arm"]
+    back = (PARTS["top"], PARTS["coat"], PARTS["bottom"], PARTS["vest"])
+    H, W = cv.h, cv.w
+    hits = []
+    for y in range(1, H - 1):
+        prow, irow = P[y], cv.ids[y]
+        if A not in prow:
+            continue
+        for x in range(1, W - 1):
+            if prow[x] != A or irow[x] != oid:
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                if cv.ids[y + dy][x + dx] == oid and P[y + dy][x + dx] in back:
+                    hits.append((x, y))
+                    break
+    for x, y in hits:
+        p = cv.px[y][x]
+        p[0], p[1], p[2] = p[0] * .62, p[1] * .6, p[2] * .66
+        P[y][x] = 101          # a mark: kept as drawn by the cel bands
+
+
 def _draw_person_then(cv, ctx, inst):
     draw_person(cv, ctx, inst)
+    if _night_on("pinner") and _night_on("pparts"):
+        _inner_contour(cv, getattr(inst, "_oid", None), inst.h)
     if getattr(cv, "set_part", None):
         cv.set_part(None)
     from ..character2d import run_after   # night: what a partner drawn earlier puts over this person (a hugging arm)
