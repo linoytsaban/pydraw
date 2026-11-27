@@ -2059,3 +2059,12 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
 - dapple after critic6 20:37 (q46 fog blotches, q9 boxy patches): default OFF (since r1c) and, when switched on, never in fog /
   mist / haze / overcast / rain / storm / snow / dawn / dusk / night / winter or a style (reads cv.scene, set in compose), a higher
   threshold (.6) and a dithered, broken patch edge instead of a hard rim. pair_dp_0.png: fog / rain identical on|off.
+## wave 14, craft lane, round 2 (critic6 20:37 follow-ups)
+- huefam (knob = max hue step, default 12): a creature's lit band stays in its own colour family. The drift (critic6 q15: a
+  brown horse's back went olive / khaki, the lion peach-green) happens in the palette snap - the generated palette's lighter
+  steps lean toward yellow, so a light chestnut lands on an olive entry. For each creature the pass predicts each lit band's
+  snap (pixelart.nearest) and, while the snapped hue is more than 12 deg from the body's mid tone, steps the band's hue back
+  toward it (4 deg at a time, <= 20). Chestnut horse now chestnut (z25), lion legs no longer olive. Sheet pair_h3_0.png.
+- motion poses (running, galloping, jumping, leaping, chasing ...): no fur strands or tufts on the legs (lower 45% of the
+  body) or the tail (rear 20%) - critic6 q19: the retriever's tail + hind legs dissolved into fuzz and broke the run gesture.
+  Sheet pair_rn_0.png. Crash: 48 renders (12 species x run / jump-at-night / pair / sleeping) at 96 px, 0 errors.
