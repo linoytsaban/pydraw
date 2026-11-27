@@ -2345,3 +2345,6 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
   face on a peach studio backdrop - the backdrop ramps step away (darker behind a light face). Indoor / studio backdrops are not
   "sky" (the horizon exclusion only applies outdoors). Only portraits moved on 14 people prompts (pair_vh.png, z_sk3.png).
 - mr_skin: skin parts (figures2 part 14) get no mid-tone chroma lift and half the hue turn (no orange faces). ~invisible.
+## wave 14, craft2 lane, round 4: studio spotlight
+- mr_studio (knob): a studio backdrop's ramp gets 3 values (disc, falloff, dark corners) instead of 5: the portrait reads as a
+  graphic spotlight behind the head again (the old chart did this by accident; z_bg3.png, L = 5 steps, R = 3).

@@ -140,7 +140,7 @@ def _families(Z, w, kmax):
     return r[lab]
 
 
-def _ramp(Zf, w, step):
+def _ramp(Zf, w, step, bgn=5):
     """value steps of one family: -> (centres (n,3) Lab, labels). The step count follows the family's value span (one
     step per ~`step` of OKLab L) but never drops a significant drawn colour (a wallpaper's second stripe, a plank's
     seam: >= 4% of the family) - those are features, not noise. Clustering is in (2L, a, b): value first, the
@@ -149,7 +149,7 @@ def _ramp(Zf, w, step):
     span = float(np.percentile(L, 97) - np.percentile(L, 3)) if len(L) > 8 else float(L.max() - L.min())
     n_val = int(np.ceil(span / step) + 1)
     if step > .06:
-        n_val = min(n_val, int(knob("mr_bgn", 5)))   # a backdrop mass: a few clear values
+        n_val = min(n_val, int(bgn))   # a backdrop mass: a few clear values
     sig = w >= max(4.0, .04 * w.sum())
     n = int(np.clip(max(n_val, int(sig.sum())), 1, 8))
     if len(Zf) <= n:
@@ -276,6 +276,10 @@ def snap(A, I, cv, trace, colors=48):
     Z = to_lab(X)
     step = knob("mr_step", .05)
     light = light_of(cv)
+    # (knob mr_studio) a studio backdrop is a graphic spotlight: 3 values (disc, falloff, dark corners), not a 5-step glow
+    bgn = int(knob("mr_bgn", 5))
+    if getattr(cv, "place", None) == "studio" and on("mr_studio"):
+        bgn = min(bgn, 3)
     steps = []          # [L, a, b, weight, family_uid]
     pix_step = np.full(len(X), -1, np.int64)
     fam_uid = 0
@@ -297,7 +301,7 @@ def snap(A, I, cv, trace, colors=48):
         ustep_all = np.full(len(ZU), -1, np.int64)
         for f in np.unique(fam):
             fm = fam == f
-            c, lab = _ramp(ZU[fm], wU[fm], knob("mr_bgstep", .065) if (g >= 0 and oid == 0) else step)
+            c, lab = _ramp(ZU[fm], wU[fm], knob("mr_bgstep", .065) if (g >= 0 and oid == 0) else step, bgn)
             base = len(steps)
             ids_f = np.nonzero(fm)[0]
             c = _shape(c, light, skin=(g >= 0 and int(gk[g] % 1000) == 14 and on("mr_skin")))
