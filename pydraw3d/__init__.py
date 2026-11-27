@@ -497,6 +497,8 @@ def _paint_light(dsh, ao, ids, zen, sunc, k, night=False):
     - contact AO: crevices and the places where things touch the ground get darker (AO squared on objects).
     Returns (direct term, ao, ambient tint per pixel)."""
     ob = ids >= 0
+    if night:
+        k = k * .5   # (moonlight is weak: a hard value step would sink the subject into the dark - critic6, owl at night)
     band = .42 * _ss(.03, .13, dsh) + .58 * _ss(.34, .48, dsh)
     d2 = dsh * (1 - .7 * k) + band * .7 * k
     # the ground gets the same crisp cast shadow edge, but keeps its flat direct light
@@ -615,7 +617,8 @@ def _fit_top(objs, v0, cam, trace):
     sight, feet on the ground) just enough, at most x1.6; if a side still overflows, the group slides inward."""
     from .camera import cloud
     pts = []
-    first = next((o for o in objs if o.inst is not None and not getattr(o.inst, "implicit", False)), None)
+    first = next((o for o in objs if o.inst is not None and not getattr(o.inst, "implicit", False) and o.ent == 0), None) or \
+        next((o for o in objs if o.inst is not None and not getattr(o.inst, "implicit", False)), None)   # (the prompt's subject = entity 0)
     for o in objs:
         if o.inst is None or getattr(o.inst, "implicit", False) or float(o.center[2]) <= 1e-3:
             continue
@@ -846,6 +849,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     _COMPILE[0] = KX.get("compile", "1") == "1"
     _HYBRID[0] = KX.get("hybrid", "1") == "1"
     _NEUTKEEP[0] = KX.get("neutkeep", "1") == "1"
+    from . import models_person as _mp
+    _mp.BODY[0] = KX.get("p3body", "1") == "1"
     _PAINT[0] = float(KX.get("p3paint", "1"))
     _PAINT_GND[0] = KX.get("p3cool", "1") == "1"
     AO_FIT[0] = KX.get("aofit", "1") == "1"
@@ -1114,6 +1119,7 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     if _cam_on and objs:
         # rule: a director of photography picks the shot, composes by search and places the key light (pydraw3d/camera.py)
         from . import camera as _camera
+        _camera.PORTRAIT_CROP[0] = float(KX.get("p3bustk", ".29")) if KX.get("p3bust", "1") == "1" else .42
         camd = _camera.direct(text, scene, objs, place, tod, upm, R, seed, trace)
     # night wave rule (indoor2=0 off): the named rooms the pixel renderer furnishes (throne room, library, classroom,
     # cafe, restaurant, supermarket, garage) are rooms in 3D too (they were an empty field with a sky)

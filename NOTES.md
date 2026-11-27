@@ -2067,3 +2067,14 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
   lighter break low on the horizon, sun x.3, ambient x.75 - so a lit sail / lamp / crest is the lightest note. Before: a pale
   grey rainy day. Sheet storm1.png (off | on). Not done: "a lighthouse in a storm at sea" picks a SUNSET time (pink sky) -
   time precedence is the skies lane's rule; 3D follows scene["time"].
+## wave 14, stage3d lane, round 3: portraits as busts, people less mannequin
+- p3bust (camera.PORTRAIT_CROP, set by plot3d; p3bustk = the fraction): a 3D portrait of a person frames head and shoulders
+  (top 29% of the figure) instead of head-to-waist (42%): the head is ~1/3 of the frame, not a small ball over a torso.
+  .22 tried: crowns cut by the top edge - kept .29. Sheet bust0.png (off | on).
+- p3body (models_person.BODY, set by plot3d): a relaxed hanging arm falls close to the thigh (hand target x .17 -> .142) from
+  a shoulder joint 6% inside the shoulder line, and a trapezius slope (neck to shoulder point) replaces the flat yoke + puffed
+  deltoid. Only the "down" arm changes; other poses untouched. Sheets body0.png, r3_people.png (12 people prompts off | on).
+- critic6 20:38 follow-ups: the owl on a branch was pulled back by p3fit because the "subject kept whole" rule took the first
+  placed object (the branch) - it now takes entity 0 (the owl); at night the value steps are half strength (moonlight is weak).
+  p3moon (world.sky): the night moon direction x .28 -> .19 - it was sliced by the side edge (critic6 tile 42). Bakery table: the place is
+  "street" with a shop interior, outside p3room's room list - open.
