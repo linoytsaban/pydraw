@@ -2049,3 +2049,21 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
   (20 mixed prompts seed 3, all knobs off | on; 0 errors).
 - weak: girl under the oak - head touches the crown; pink things in shadow lean violet; staging of 3-animal farms still
   close to a lineup; 3D interiors untouched by the director (shot "still").
+## wave 14, stage3d lane, round 2: the waterfall drawn, rooms read as rooms (after critic6 20:17)
+- p3falls (pydraw3d/falls.py): the scenery FEATURE "waterfall" (parser keeps it as a feature, no entity) was ignored by the
+  3D world - "a waterfall in a green forest" was a forest with no water (critic6 3D tile 8, keep 1). Now constructed big -
+  medium - small: a mossy rock mass (rounded, sloping broken ends, stepped skyline, ledge lines, a recess worn by the
+  water), the fall as a ribbon of vertical streaks pouring from a notch (direction-aware texture, blue-grey darks / near-white
+  lights), a foam lip and churned foam at the foot, a still pool that mirrors the sky, a few boulders. Alone it stands on a
+  third as the subject; with a subject it stands behind, on the other side. Sheets falls2.png (p3falls=0 | on).
+- p3room: in a room with no creature, the camera steps back just until no named furniture is cut by a side edge ("a kitchen
+  with a table": the table top was cut by both frame edges). A first version (span <= 70%) emptied multi-item rooms (a tiny
+  sofa in a dark box) - dropped; rooms that already fit keep their size. p3pool: rooms are lit as a pool - light gathers on the subject,
+  corners fall off ~30% (night 42%) and go a little cooler. Small. Sheets room2.png / room4.png.
+- p3fit: the primary subject is also kept whole, with a 3.5% margin from the side edges (no tangent with the frame).
+- critic6 20:17 "28 bowl / 26 table / 42 moon cut at the right edge": measured, none of them is cut (bowl 23..168 of 192 in
+  both master and r1; camera trace identical) - the lit rim is a lost edge against the pale table, so it reads as touching.
+- p3storm (world.light): "in a storm / thunderstorm / gale" by day is a dark value key - slate sky heaviest at the top with a
+  lighter break low on the horizon, sun x.3, ambient x.75 - so a lit sail / lamp / crest is the lightest note. Before: a pale
+  grey rainy day. Sheet storm1.png (off | on). Not done: "a lighthouse in a storm at sea" picks a SUNSET time (pink sky) -
+  time precedence is the skies lane's rule; 3D follows scene["time"].
