@@ -775,6 +775,14 @@ def cloud_shadows(cv, A, I, trace):
         return A
     if getattr(cv, "time", "day") != "day" or getattr(cv, "place", "") not in DAPPLE_PLACES:
         return A
+    sc = getattr(cv, "scene", None) or {}
+    words = " ".join(str(sc.get(k) or "") for k in ("weather", "mood", "text", "season")).lower()
+    if sc.get("weather") or sc.get("style") or any(w in words for w in (
+            "fog", "mist", "haze", "overcast", "cloudy", "grey", "gray", "rain", "storm", "snow", "drizzle", "dusk",
+            "dawn", "night", "gloom", "winter")):
+        return A   # critic6 20:37: cloud shadows need a sun to cast them - never in fog / overcast / rain / snow
+    if sc.get("season") == "winter" or getattr(cv, "place", "") == "snow":
+        return A
     H, W = I.shape
     y0 = int(getattr(cv, "y0", 0) or 0)
     if not (H * .2 < y0 < H * .75):
@@ -797,7 +805,7 @@ def cloud_shadows(cv, A, I, trace):
         ywarp = ywarp / ywarp[-1] * H
         n = _vnoise(H, W, sy, sx * (H / 192), seed + k * 17)
         v += w * n[np.clip(ywarp.astype(int), 0, H - 1)]
-    shade = (v > knob("dapple_thr", .56)) & ground & (t > knob("dapple_far", .14))
+    shade = (v > knob("dapple_thr", .6)) & ground & (t > knob("dapple_far", .14))
     if main is not None:
         S = np.isin(I, list(S_ids))
         ys, xs = np.nonzero(S)
@@ -820,6 +828,11 @@ def cloud_shadows(cv, A, I, trace):
         shade = np.isin(lab, keep)
     if shade.sum() < 40 or shade.sum() > ground.sum() * .7:
         return A
+    # the patch edge is a broken, dithered band (a drifting shadow has no hard rim; critic6: "boxy rectangles")
+    edge = shade & ~_nd.binary_erosion(shade, iterations=2)
+    yy_, xx_ = np.nonzero(edge)
+    drop = _h(yy_, xx_, 77) < .5
+    shade[yy_[drop], xx_[drop]] = False
     out = A.copy()
     X0 = A[shade]
     X = shade_ramp(X0, -knob("dapple", .26))

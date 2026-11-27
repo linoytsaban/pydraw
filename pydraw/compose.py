@@ -282,6 +282,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     trace.append("compose: drew %d objects far-to-near" % len(insts))
     cv.light_dx, cv.time, cv.place = ctx.L.d[0], ctx.time, ctx.place
     cv.light, cv.sun, cv.y0 = ctx.L, ctx.sun, y0   # wave 13 (form): the one key light, read by pydraw/formlight.py
+    cv.scene = scene   # wave 14 (craft): pixel passes read the weather / mood words (cloud shadows only in clear sun)
     cv.organic_ids = ctx.organic_ids   # read by pixelart.finish (rim pixels, bloom)
     finish(cv, ctx, scene, rng, insts, trace)
     return cv, outline_ids

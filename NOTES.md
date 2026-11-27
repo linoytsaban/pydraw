@@ -2056,3 +2056,6 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
 - teddy bears are plush: short strands + tufts (pair_y1_0.png).
 - compatibility: merged with figures2 198b2dd in a scratch tree - only NOTES.md conflicts; construct + folds read right with
   its parts / hair strands (out/wave14_craft/pair_mix_0.png, L = figures2 + craft off, R = both on).
+- dapple after critic6 20:37 (q46 fog blotches, q9 boxy patches): default OFF (since r1c) and, when switched on, never in fog /
+  mist / haze / overcast / rain / storm / snow / dawn / dusk / night / winter or a style (reads cv.scene, set in compose), a higher
+  threshold (.6) and a dithered, broken patch edge instead of a hard rim. pair_dp_0.png: fog / rain identical on|off.
