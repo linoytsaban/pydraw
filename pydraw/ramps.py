@@ -31,7 +31,7 @@ import numpy as np
 _EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
 
 
-OFF_BY_DEFAULT = {"gdither"}   # round 1: checker bands between neighbouring backdrop steps - too subtle to read at 192 px
+OFF_BY_DEFAULT = {"gdither", "mr_coatall"}   # round 1: checker bands between neighbouring backdrop steps - too subtle to read at 192 px
 
 
 def on(name="mramp"):
@@ -148,6 +148,8 @@ def _ramp(Zf, w, step):
     L = Zf[:, 0]
     span = float(np.percentile(L, 97) - np.percentile(L, 3)) if len(L) > 8 else float(L.max() - L.min())
     n_val = int(np.ceil(span / step) + 1)
+    if step > .06:
+        n_val = min(n_val, int(knob("mr_bgn", 5)))   # a backdrop mass: a few clear values
     sig = w >= max(4.0, .04 * w.sum())
     n = int(np.clip(max(n_val, int(sig.sum())), 1, 8))
     if len(Zf) <= n:
@@ -173,16 +175,64 @@ def _ramp(Zf, w, step):
     lab = ((G[:, None, :] - C[None]) ** 2).sum(-1).argmin(1)
     used, lab = np.unique(lab, return_inverse=True)
     C = C[used] / np.array([2.0, 1, 1])
-    return C, lab.ravel()
+    lab = lab.ravel()
+    if on("mr_gap"):
+        # (knob mr_gap) neighbouring steps closer than ~.6 of a step in value and of the same colour are one step: a
+        # smooth gradient split into thin rings of near-equal value is banding, not a ramp (a pixel artist gives a
+        # backdrop 2-4 clear values). Steps that differ in colour (a wallpaper's second stripe) stay.
+        Wc = np.bincount(lab, weights=w, minlength=len(C))
+        while len(C) > 1:
+            o = np.argsort(C[:, 0])
+            dl = np.diff(C[o, 0])
+            dab = np.hypot(*(np.diff(C[o, 1:], axis=0).T))
+            ok = (dl < step * knob("mr_gapk", .4)) & (dab < .03)
+            if not ok.any():
+                break
+            k = int(np.argmin(np.where(ok, dl, np.inf)))
+            i, j = o[k], o[k + 1]
+            C[i] = (C[i] * Wc[i] + C[j] * Wc[j]) / max(1e-9, Wc[i] + Wc[j])
+            Wc[i] += Wc[j]
+            lab = np.where(lab == j, i, lab)
+            keep = np.arange(len(C)) != j
+            remap = np.cumsum(keep) - 1
+            C, Wc, lab = C[keep], Wc[keep], remap[lab]
+    return C, lab
 
 
-def _shape(c):
+# light temperature by time / weather (OKLab hues): (warm target of the lit steps, cool target of the shadow steps,
+# max hue turn in degrees, mid-tone chroma lift)
+LIGHT = {"day": (95.0, 275.0, 6.0, .15), "sunset": (65.0, 305.0, 10.0, .18), "dawn": (75.0, 300.0, 8.0, .12),
+         "night": (235.0, 270.0, 6.0, .06), "dull": (95.0, 260.0, 3.0, .06)}
+
+
+def light_of(cv):
+    """(knob mr_light) which light the picture is in, for the ramps' temperature: day / sunset / dawn / night / dull
+    (fog, mist, rain, overcast, snowfall: soft light, small shifts). Explicit weather words beat the time of day."""
+    if cv is None or not on("mr_light"):
+        return "day"
+    sc = getattr(cv, "scene", None) or {}
+    words = " ".join(str(sc.get(k) or "") for k in ("weather", "text")).lower()
+    t = getattr(cv, "time", "day") or "day"
+    if t == "night" or "night" in words:
+        return "night"
+    if any(w in words for w in ("fog", "mist", "haze", "overcast", "rain", "storm", "drizzle", "snowing", "gloom")):
+        return "dull"
+    if "dawn" in words or "sunrise" in words:
+        return "dawn"
+    if t == "sunset" or any(w in words for w in ("sunset", "dusk", "golden hour")):
+        return "sunset"
+    return "day"
+
+
+def _shape(c, light="day"):
     """(knob mr_shape = strength, default 1) a ramp built like a pixel artist builds one: saturation peaks in the mid
-    tones (x1.15 at the middle step, none at the ends), the lighter steps lean a little warm (toward yellow) and the
-    darker ones a little cool (toward blue-violet), a few degrees - the material stays itself."""
+    tones (x1.15 at the middle step, none at the ends), the lighter steps lean a little toward the light's colour and the
+    darker ones toward the shadow's (day: yellow / blue-violet; sunset: orange / violet, stronger; night: both cool;
+    fog / rain: a whisper) - a few degrees, the material stays itself."""
     k = knob("mr_shape", 1.0)
     if k <= 0 or len(c) < 2:
         return c
+    warm, cool, deg, lift = LIGHT.get(light, LIGHT["day"])
     c = c.copy()
     L = c[:, 0]
     lo, hi = L.min(), L.max()
@@ -192,9 +242,9 @@ def _shape(c):
     ch = _chroma(c[:, 1:])
     hu = _hue(c[:, 1:])
     g = np.clip((ch - .02) / .04, 0, 1)            # near-neutrals stay neutral
-    ch2 = ch * (1 + .15 * k * g * (1 - np.abs(2 * t - 1)))
-    tgt = np.where(t > .5, 95.0, 275.0)            # OKLab hue of warm yellow / cool blue-violet
-    amt = np.abs(2 * t - 1) * 6 * k * g
+    ch2 = ch * (1 + lift * k * g * (1 - np.abs(2 * t - 1)))
+    tgt = np.where(t > .5, warm, cool)
+    amt = np.abs(2 * t - 1) * deg * k * g
     d = ((tgt - hu + 180) % 360) - 180
     hu2 = np.radians(hu + np.clip(d, -amt, amt))
     c[:, 1], c[:, 2] = ch2 * np.cos(hu2), ch2 * np.sin(hu2)
@@ -223,6 +273,7 @@ def snap(A, I, cv, trace, colors=48):
     gid = np.where(small[ginv], -1, ginv)          # small objects pooled into one group (-1)
     Z = to_lab(X)
     step = knob("mr_step", .05)
+    light = light_of(cv)
     steps = []          # [L, a, b, weight, family_uid]
     pix_step = np.full(len(X), -1, np.int64)
     fam_uid = 0
@@ -247,13 +298,13 @@ def snap(A, I, cv, trace, colors=48):
             c, lab = _ramp(ZU[fm], wU[fm], knob("mr_bgstep", .065) if (g >= 0 and oid == 0) else step)
             base = len(steps)
             ids_f = np.nonzero(fm)[0]
-            c = _shape(c)
+            c = _shape(c, light)
             for j in range(len(c)):
                 steps.append([c[j, 0], c[j, 1], c[j, 2], wU[fm][lab == j].sum(), fam_uid])
             ustep_all[ids_f] = base + lab
             fam_uid += 1
         pix_step[idx] = ustep_all[uinv]
-        if g >= 0 and oid > 0 and on("mr_coat") and _creature(cv, oid):
+        if g >= 0 and oid > 0 and on("mr_coat") and (_creature(cv, oid) or on("mr_coatall")):
             _coat(steps, gbase, len(steps))
     S = np.array(steps, float)
     n0 = len(S)
@@ -266,7 +317,7 @@ def snap(A, I, cv, trace, colors=48):
         pix_step = _gdither(pix_step, S0, Z[:, 0], Ii, cv, H, W, trace)
     out = to_rgb(S2[:, :3])[pix_step]
     out = np.round(np.clip(out, 0, 255))
-    trace.append("ramps: %d material ramps, %d steps -> %d palette colours" % (fam_uid, n0, len(np.unique(rep))))
+    trace.append("ramps: %d material ramps (%s light), %d steps -> %d palette colours" % (fam_uid, light, n0, len(np.unique(rep))))
     return out.reshape(H, W, 3)
 
 

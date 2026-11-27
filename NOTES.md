@@ -2324,3 +2324,14 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
   colours undoes the move); vkeep is its replacement. pair_v2.png.
 - gdither (OFF, hook): checker band between neighbouring steps on smooth backdrop gradients - too subtle at 192 px (z_gd.png).
 - spotted for others: savanna "tall grass" blades are drawn bright green at sunset (the old palette hid it by turning them orange).
+## wave 14, craft2 lane, round 2: backdrop values, light temperature
+- mr_gap (mr_gapk .4) + mr_bgn (5): a smooth backdrop gradient was split into thin rings .03 apart in value (studio portrait
+  backdrops read as banding); neighbouring steps of one ramp closer than .4 of a step and of the same colour merge, and a
+  backdrop ramp gets at most 5 value steps from its span (significant drawn colours are still kept). .6 erased desert dune
+  shapes (z_gd2.png) -> .4 (z_gd3.png).
+- mr_light: the ramps' temperature follows the scene light - day (lights to yellow, shadows to blue-violet, 6 deg), sunset
+  (orange / violet, 10 deg, more mid-tone chroma), dawn, night (both cool, little chroma), fog / rain / overcast (3 deg).
+  Explicit weather words beat the time. Subtle by design (pair_lt.png).
+- mr_coatall (OFF): the coat rule on every object pulled a treasure chest's gold interior to wood brown (pair_ob.png).
+- known gap: the old chart snap made a studio portrait's soft glow into a crisp flat disc behind the head (an accident that read
+  as a designed spotlight); the ramps keep the soft glow. A crisp spotlight disc is a backdrop drawing rule (figures2 / layout).
