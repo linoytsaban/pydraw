@@ -54,7 +54,13 @@ def enforce(cv, oid, word, trace, concept=""):
     if not target:
         return
     px, ids = cv.px, cv.ids
-    pts = [(x, y) for y in range(cv.h) for x in range(cv.w) if ids[y][x] == oid]
+    P = getattr(cv, "part", None)
+    if P is not None and __import__("os").environ.get("PYDRAW_EXP", "").find("pkeepskin=0") < 0:
+        # rule (wave 14 figures2, pkeepskin): a person's skin, hair and drawn marks (eyes, lips) never carry the prompt
+        # colour - "a woman in a yellow jacket" must not get a yellow face (skin is a part of the person since pskin2)
+        pts = [(x, y) for y in range(cv.h) for x in range(cv.w) if ids[y][x] == oid and P[y][x] not in (1, 14) and P[y][x] < 100]
+    else:
+        pts = [(x, y) for y in range(cv.h) for x in range(cv.w) if ids[y][x] == oid]
     if len(pts) < 12:
         return
     # rule: judge colours as they will look after grading/palette/outline (about 12% darker, shadows cooler),

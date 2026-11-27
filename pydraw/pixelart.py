@@ -55,7 +55,7 @@ def nearest(c):
 LOOK = _EXP.get("look", "clean")   # "clean": flat cel bands, tight palette, no dither noise; "classic": the old finish
 
 
-def _celband(px, ids, trace, k_obj=6, organic=None):
+def _celband(px, ids, trace, k_obj=6, organic=None, parts=None):
     """rule (clean pixel-art look): inside each object, colours collapse to a few flat clusters (k-means in RGB, k<=6):
     shading becomes 3-4 clean bands and texture noise disappears, while real markings (stripes, spots, a rug's
     pattern) survive as their own clusters"""
@@ -64,14 +64,12 @@ def _celband(px, ids, trace, k_obj=6, organic=None):
     I = np.asarray(ids)
     out = A.copy()
     n = 0
-    for k in np.unique(I):
-        if k == 0:
-            continue
-        m = I == k
-        if m.sum() < 30:
-            continue
+    P = None
+    if parts is not None and os.environ.get("PYDRAW_EXP", "").find("pparts=0") < 0:
+        P = np.asarray(parts, np.int64)
+
+    def band(m, kk, k, ramp_on=True):
         X = A[m]
-        kk = min(k_obj, max(2, int(m.sum() ** .5 / 4)))
         # deterministic init: spread over luminance
         lum = X @ np.array([.3, .59, .11])
         order = np.argsort(lum)
@@ -82,12 +80,33 @@ def _celband(px, ids, trace, k_obj=6, organic=None):
             for j in range(kk):
                 if (a == j).any():
                     C[j] = X[a == j].mean(0)
-        if _EXP.get("craft", "1") != "0":
+        if _EXP.get("craft", "1") != "0" and ramp_on:
             from .pixelcraft import ramp
             # rule: the object's bands become a hue-shifted ramp (pixelcraft.ramp); the shadow keeps the local
             # colour only on organic one-material bodies (a house's grey roof must not turn wall-brown)
             C = ramp(C, np.bincount(a, minlength=kk) if (organic is None or int(k) in organic) else None)   # rule: the object's bands become a hue-shifted ramp (pixelcraft.ramp)
         out[m] = C[a]
+
+    for k in np.unique(I):
+        if k == 0:
+            continue
+        m = I == k
+        if m.sum() < 30:
+            continue
+        if P is not None and P[m].any():
+            # rule (wave 14 figures2, pparts): an object drawn in material parts (a person's hair, coat, trousers,
+            # steel plate) bands EACH part with its own small ramp - the way a pixel artist gives every material its
+            # own 3-4 colour ramp. One k-means over the whole figure gave a hero-size knight 6 colours in total and
+            # tinted the grey steel's shadow bands with the tabard's blue (ramp localcol).
+            for pk in np.unique(P[m]):
+                mp = m & (P == pk)
+                c = int(mp.sum())
+                if c < 3 or pk >= 100:
+                    continue   # parts >= 100 are drawn marks (eyes, lips, a cross, buttons): kept as drawn
+                # skin (part 14) keeps its drawn warm light / cool shadow: the generic ramp pushed pale skin to yellow
+                band(mp, min(4 if pk else k_obj, max(1 if c < 12 else 2, int(c ** .5 / 3))), k, ramp_on=pk != 14)
+        else:
+            band(m, min(k_obj, max(2, int(m.sum() ** .5 / 4))), k)
         n += 1
     trace.append("pixelart: flat cel bands inside %d objects" % n)
     return out
@@ -155,12 +174,14 @@ def finish(cv, outline_ids, trace, dither=6.0):
         import numpy as np
         from . import formlight as _fl
         if _fl.on():   # wave 13 (form): one light model for every object (pydraw/formlight.py), replaces form_shadow
+            from .craft import construct as _construct   # wave 14 (craft): creatures built from cylinders / balls
+            _construct(cv, np.asarray(cv.ids, np.int64), trace)
             cv.px = _fl.apply(np.asarray(cv.px, float), np.asarray(cv.ids, np.int64), cv, trace).tolist()
         elif _EXP.get("craft", "1") != "0":
             from . import pixelcraft as _pc
             cv.px = _pc.form_shadow(np.asarray(cv.px, float), np.asarray(cv.ids), getattr(cv, "light_dx", 0), trace,
                                      only=getattr(cv, "organic_ids", None)).tolist()
-        cv.px = [[list(p) for p in row] for row in _celband(cv.px, cv.ids, trace, organic=getattr(cv, "organic_ids", None))]
+        cv.px = [[list(p) for p in row] for row in _celband(cv.px, cv.ids, trace, organic=getattr(cv, "organic_ids", None), parts=getattr(cv, "part", None))]
         if _fl.on():   # wave 13 (form): contact shadows / occlusion after the bands
             cv.px = _fl.contact(np.asarray(cv.px, float), np.asarray(cv.ids, np.int64), cv, trace).tolist()
         if getattr(cv, "moonlit_skip", None) is not None:
@@ -177,12 +198,18 @@ def finish(cv, outline_ids, trace, dither=6.0):
         A = pc.smooth_bands(A, I, trace)
         from .matpx import paint_all as _mat   # wave 13 (world): material marks in each object's own ramp
         A = _mat(cv, A, I, trace)
+        from .craft import pass_px as _craft   # wave 14 (craft): detail budget + value plan around the focus
+        A = _craft(cv, A, I, trace)
         A = pc.bgpop(A, I, trace)
         A, I = pc.silhouette(A, I, trace)
+        from .craft import fur_tufts as _tufts   # wave 14 (craft): furry silhouettes break into tufts
+        A, I = _tufts(cv, A, I, trace)
         O = pc.outline_mask(I, outline_ids)
         A, I, O = pc.thin_lines(A, I, O, trace)
         A = pc.selout_colors(A, I, O, getattr(cv, "light_dx", 0), getattr(cv, "time", "day") == "night")
         A = pc.dark_rim(A, I, O, getattr(cv, "light_dx", 0), getattr(cv, "time", "day") == "night", trace)
+        from .craft import edges as _edges   # wave 14 (craft): line weight by plane (lost / found edges)
+        A = _edges(cv, A, I, O, trace)
         cv.px = A.tolist()   # nested lists of [r, g, b] lists, as the canvas expects
         cv.ids = I.tolist()
         ys, xs = np.nonzero(O)

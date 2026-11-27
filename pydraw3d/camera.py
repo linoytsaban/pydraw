@@ -27,6 +27,7 @@ import numpy as np
 from pydraw.registry import CONCEPTS
 
 THIRDS = (1 / 3, 2 / 3)
+PORTRAIT_CROP = [.42]   # fraction of a person's height a portrait shows (set by plot3d: knob p3bust)
 GOLDEN = (.382, .618)
 
 # ---- framing words (read from the raw prompt so the parser is untouched) ----
@@ -223,7 +224,9 @@ def direct(text, scene, objs, place, tod, upm, R, seed, trace, base=None):
         # rule: a portrait frames head and shoulders; a close-up of a tall thing (a sunflower, a giraffe) frames its
         # top, where the interest is; the rest may leave the frame at the bottom
         y0_, y1_ = p0.P[:, 1].min(), p0.P[:, 1].max()
-        p0.crop = y1_ - (.42 if p0.o.name == "person" else .38) * (y1_ - y0_)
+        # (wave 14 stage3d, knob p3bust: a painter's portrait is head and shoulders - the head about a third of the frame
+        # height, the arms leaving the frame - not head-to-waist, where the head was a small ball over a mannequin torso)
+        p0.crop = y1_ - (PORTRAIT_CROP[0] if p0.o.name == "person" else .38) * (y1_ - y0_)
         size_t = .78
     allP = np.concatenate([s.P for s in main])
     lo, hi_ = allP.min(0), allP.max(0)

@@ -403,6 +403,10 @@ def apply(A, I, cv, trace, smooth=False):
         if low is not None:
             feat = np.abs(lum - low) > knob("fl_feat", 45)
             Y[feat] = X[feat]
+        kp = getattr(it, "form_keep_parts", None) if it is not None else None
+        if kp and getattr(cv, "part", None) is not None:   # wave 14 figures2: drawn parts that keep their own light (faces)
+            kpm = np.isin(np.asarray(cv.part)[y0:y1, x0:x1][sub], kp)
+            Y[kpm] = X[kpm]
         # specular: metal / glass / glazed things get one small sharp highlight where the surface mirrors the key
         if on("fl_gloss") and kind in ("round", "slab") and _glossy(it):
             hv = key_d + np.array([0, 0, 1.0])
