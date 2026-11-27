@@ -2175,3 +2175,53 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 - knights: a held prompt object ("a soldier in steel armour holding a spear") replaces the sword (two weapons before).
 - pfocal: the hero person (h >= 30% of the frame) gets inst.focal = True for craft's focus (inst.head = hx, hy, rx, ry, f).
 - crash check: 47 renders at 96 px (owls x 6 species x 3 poses, deer x 5 x 4 poses, knights with props, smiles, pairs): 0 errors.
+## wave 14, craft lane, round 1: fur strands, fur tufts, construction (pydraw/craft.py)
+- fur (knob fur; fur_dens, fur_len): a furry body's light / shadow borders are broken into strands - 1 px wide, 1-3 px long
+  runs of the lighter band pushed into the darker one (a third the other way), every 2-3 px, combed back toward the tail and
+  down; only the object's own two band colours, never across a third colour, never on the face (a head disc at the front-top
+  of a side view). Coat classes: SHAGGY (bear, wolf, husky, retriever, owl, hen ...) full; medium (fox, cat, most dogs, lion,
+  tiger, rabbit) shorter and sparser; SLEEK (horse, deer, cow, goat, camel, giraffe ...) and WOOL (sheep) none - strands on a
+  horse read as a shaggy pony. Sheets out/wave14_craft/pair_f1_0.png, pair_g1_0.png (birds), z7 zooms.
+- fur_tuft (knob): after the silhouette cleanup and before the outline, furry silhouettes break into small tufts pointing
+  out + back + down (back, belly, tail, legs; not the face, chest front or feet), so the outline wraps them.
+- construct (knob construct = tilt, default 1): creatures (animals + people) get normals from simple volumes - each pixel
+  reads its own body's horizontal / vertical run: a short vertical run in a long horizontal one = a horizontal cylinder
+  (lit back, belly shadow band), the reverse = a vertical cylinder (legs, neck, arms: lit key side, shadow far side),
+  similar = a ball - and hands them to formlight through cv.nbuf (formlight blends 60/40 with its silhouette normals).
+  The camel's hump lost its dark crater, horse / camel bellies get one clean shadow band. Tilt .75: full tilt merged a
+  mallard's green head and the owl's yellow eyes into the body bands (k-means on a wider value spread). pair_c1_0.png.
+- tried and OFF (kept as hooks): vplan (detail budget + value plan by mass): the speck simplification read flatter, not
+  calmer (erased the meadow texture, the rug's checker); the ground-mass value step helped a boat on water and a fox in a
+  forest but the palette snap turned darkened desert sand into a tan skin tone / sky pink (with and without snapping to
+  the picture's own colours) - pair_a1_*, z10. value_plan() / shade_ramp() stay for smooth / 3D buffers. edges (line
+  weight by plane): most pictures are one subject group, the rest is drawn as setting - changed ~nothing (e1).
+- spotted for others: "an old sailor with a white beard" draws one giant white blob (figures2); dashed 1-row sky dither
+  stripes on every day sky read as scanlines at 192 px (skies).
+- treeparts (knob, in matpx.paint_all): a tree's bark mark covers only its narrow trunk and its foliage clumps cover the wide
+  crown whatever its colour - every autumn crown (orange / red = the "brown" family) had bark furrows painted over it, a
+  vertical barcode canopy. Sheet pair_t1_0.png.
+- facets (knob): a rock / boulder is built from planes - a few Voronoi cells each with one firm normal into cv.nbuf, so the
+  light breaks into chipped planes instead of a pillow. Subtle (the rock concept already draws facets). pair_k1_0.png.
+- dapple (OFF by default after r1b: PYDRAW_EXP dapple=.26 turns it on; dapple_thr): on sunny days in open country, big cloud shadows drift
+  over the ground - organic patches (value noise flattened toward the horizon by a perspective row-warp) of the ground in
+  its own ramp's shadow step, a little greyer and cooler; the subject's patch of ground stays in the sun. A value plan the
+  landscape paints itself (a white horse now runs against a shadowed field) without a halo. Ground (background) pixels
+  only; objects are not darkened. Sheets pair_d1_0.png, pair_b1_0.png (5 horse, 1 woman, 7 elephant).
+- folds (knob folds = amplitude, default .9; inside construct): a person's wide garment (dress, robe, gown, coat skirt) hangs
+  in vertical folds - below the waist the cylinder normals get a sine across the run (one fold per ~5 px), deepening toward
+  the hem, so formlight lights alternate fold planes: drapery instead of a flat slab. Sheet pair_p1_0.png (blue dress, bride,
+  queen, monk, wizard). Crash check: 75 people prompts (15 roles x 5 outfits/verbs) at 96 px, 0 errors.
+- wool (knob wool): a fleece (sheep, lamb, alpaca, poodle) is a field of curls - every ~6 px on staggered rows (jittered), a
+  small bump with a dark crescent under it in the fleece's next darker band (lighter on the shadow band), only inside flat
+  runs, never on the face. Sheet pair_w1_0.png. A first 3-px hook on a 4-px grid read as stitching / a dashed grid.
+- dapple turned OFF (r1c): with shape design (round off, keep <= 3 big patches) it fired rarely, and the one patch that
+  made the white horse pop is the same kind that hugs a lion's back like an aura; inconsistent -> off, knob kept.
+- mane (knob mane): sleek horses / ponies / zebras / donkeys / unicorns / giraffes keep a clean coat, but the mane (top of
+  the neck) and tail (rear) - the body's darkest distinct cluster - get the tufted silhouette. Skipped when the whole animal
+  is dark (a black horse's mane can't be told from its leg shadows: it grew hairy legs). Sheet pair_n1_0.png.
+- teddy bears are plush: short strands + tufts (pair_y1_0.png).
+- compatibility: merged with figures2 198b2dd in a scratch tree - only NOTES.md conflicts; construct + folds read right with
+  its parts / hair strands (out/wave14_craft/pair_mix_0.png, L = figures2 + craft off, R = both on).
+- dapple after critic6 20:37 (q46 fog blotches, q9 boxy patches): default OFF (since r1c) and, when switched on, never in fog /
+  mist / haze / overcast / rain / storm / snow / dawn / dusk / night / winter or a style (reads cv.scene, set in compose), a higher
+  threshold (.6) and a dithered, broken patch edge instead of a hard rim. pair_dp_0.png: fog / rain identical on|off.
