@@ -1936,6 +1936,36 @@ def _group(scene, insts, W, H, trace):
             behind = grp[n // 2] if n >= 3 and n % 2 == 1 else None
             sides = [it for it in grp if it is not behind]
             gapc = host.w * .55 + wm * .45
+            if _night_on("pround") and n == 2:
+                # rule (wave 14 figures2, pround): gathered round a thing = staged in depth with overlap, the way an
+                # illustrator avoids "bookends" (one figure each side, a gap, mirror poses): the first stands IN FRONT of
+                # the thing's near corner (overlapping it, nearer = lower and a little bigger), the second stands BEHIND
+                # its far corner (partly hidden by it, smaller, higher), both turned in toward it
+                hx = min(max(host.x, W * .38), W * .62)
+                host.x = hx
+                hm_ = max(it.h for it in sides) if sides else 1
+                low_ = host.h < hm_ * .45 or host.concept in ("campfire", "fire", "bonfire", "fireplace", "bowl", "pond")
+                for j, it in enumerate(sides):
+                    sd = -1 if j % 2 == 0 else 1
+                    front = j % 2 == 0
+                    kz = 1.04 if front else .9
+                    it.h *= kz
+                    it.w *= kz
+                    rank = j // 2
+                    if low_:   # a low / hot thing (campfire, bowl): depth staging without standing in it
+                        it.x = hx + sd * (gapc * (.95 if front else .85) + rank * step)
+                    else:
+                        it.x = hx + sd * (host.w * (.32 if front else .3) + wm * (.25 if front else .2) + rank * step * .8)
+                    it.y = ga + (H * .035 if front else -H * .03) + rank * H * .02
+                    it.d = d * (.97 if front else 1.03)
+                    it.facing = "right" if sd < 0 else "left"
+                    it.turn_to = True
+                if behind is not None:
+                    behind.h *= .86
+                    behind.w *= .86
+                    behind.x, behind.y, behind.d = hx + host.w * .05, ga - H * .055, d * 1.05
+                trace.append("characters: %d %s gather round the %s in depth (front / behind)" % (n, e.get("word") or e["concept"], host.concept))
+                continue
             for j, it in enumerate(sides):
                 sd = -1 if j % 2 == 0 else 1
                 rank = j // 2

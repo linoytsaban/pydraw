@@ -182,7 +182,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             # rule: a lying / sitting animal is drawn sunk into the ground with everything below the ground clipped,
             # so the legs fold out of sight
             sink = it.h * (.3 if it.pose != "sitting" else .2)
-            if it.pose == "sleeping" and EXP.get("doze2", "1") != "0":
+            if (it.pose == "sleeping" or (it.pose in ("lying", "resting") and EXP.get("qlie2", "1") != "0")) \
+                    and EXP.get("doze2", "1") != "0":   # wave 14 figures2 (qlie2): lying sinks to the belly too
                 # rule (night characters 2, doze2): long-legged sleepers sink until the belly rests on the ground
                 # (a sleeping deer / lion stood knee-deep in the grass)
                 sink = it.h * {"deer": .4, "horse": .42, "zebra": .42, "cow": .4, "lion": .4, "tiger": .4, "wolf": .38,
@@ -285,6 +286,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     trace.append("compose: drew %d objects far-to-near" % len(insts))
     cv.light_dx, cv.time, cv.place = ctx.L.d[0], ctx.time, ctx.place
     cv.light, cv.sun, cv.y0 = ctx.L, ctx.sun, y0   # wave 13 (form): the one key light, read by pydraw/formlight.py
+    cv.scene = scene   # wave 14 (craft): pixel passes read the weather / mood words (cloud shadows only in clear sun)
     cv.organic_ids = ctx.organic_ids   # read by pixelart.finish (rim pixels, bloom)
     finish(cv, ctx, scene, rng, insts, trace)
     return cv, outline_ids

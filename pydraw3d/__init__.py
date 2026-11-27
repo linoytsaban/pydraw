@@ -497,6 +497,8 @@ def _paint_light(dsh, ao, ids, zen, sunc, k, night=False):
     - contact AO: crevices and the places where things touch the ground get darker (AO squared on objects).
     Returns (direct term, ao, ambient tint per pixel)."""
     ob = ids >= 0
+    if night:
+        k = k * .5   # (moonlight is weak: a hard value step would sink the subject into the dark - critic6, owl at night)
     band = .42 * _ss(.03, .13, dsh) + .58 * _ss(.34, .48, dsh)
     d2 = dsh * (1 - .7 * k) + band * .7 * k
     # the ground gets the same crisp cast shadow edge, but keeps its flat direct light
@@ -615,6 +617,8 @@ def _fit_top(objs, v0, cam, trace):
     sight, feet on the ground) just enough, at most x1.6; if a side still overflows, the group slides inward."""
     from .camera import cloud
     pts = []
+    first = next((o for o in objs if o.inst is not None and not getattr(o.inst, "implicit", False) and o.ent == 0), None) or \
+        next((o for o in objs if o.inst is not None and not getattr(o.inst, "implicit", False)), None)   # (the prompt's subject = entity 0)
     for o in objs:
         if o.inst is None or getattr(o.inst, "implicit", False) or float(o.center[2]) <= 1e-3:
             continue
@@ -625,7 +629,7 @@ def _fit_top(objs, v0, cam, trace):
         # a tree, a long fence may run out of the frame on purpose)
         whole = bool(ci.get("animal")) or o.name == "person" or getattr(o.inst, "held_by", None) is not None \
             or o.name in ("car", "bus", "truck", "tractor", "bicycle", "motorcycle", "boat", "sailboat", "train", "van",
-                          "canoe", "rowboat", "ship", "airplane")
+                          "canoe", "rowboat", "ship", "airplane") or (o is first and not scenery)   # (and the subject itself)
         if scenery and not whole:
             continue
         pts.append((P, scenery, o.name == "person", o.base.copy(), whole))
@@ -647,7 +651,7 @@ def _fit_top(objs, v0, cam, trace):
             v = v0 - (Py - cam) / Z
             m = Py > .02 * cam
             if whole:
-                worst = max(worst, .02 - u.min(), u.max() - .98)
+                worst = max(worst, .035 - u.min(), u.max() - .965)   # (no tangent with the frame edge either)
             if not scenery and m.any():
                 worst = max(worst, .03 - v[m].min())
             if whole and not person:
@@ -702,6 +706,63 @@ def _budget(img, idg, tg, objs, k, trace):
     out = mean + (img - mean) * w
     trace.append("3d: detail budget - focus at (%.2f, %.2f); texture simplified toward the edges and behind" % (fx, fy))
     return out
+
+
+def _room_shot(objs, trace):
+    """wave 14 (stage3d, knob p3room=0 off): "a kitchen with a table", "a cozy room with a fireplace" - the ROOM is the
+    picture, the furniture is what furnishes it. The layout (and the 2D director's lone-subject move-in) brought the
+    one named piece of furniture so close that it was cut by the frame edges (a table top cut by both sides). Rule:
+    with no creature in the picture, the camera steps back until no named thing is cut by a side edge (3% margin);
+    rooms whose furniture already fits keep their size (stepping back further only empties the room)."""
+    named = [o for o in objs if o.inst is not None and not getattr(o.inst, "implicit", False)]
+    if not named or any(CONCEPTS.get(o.name, {}).get("animal") or o.name == "person" for o in named):
+        return
+    from .camera import cloud
+    us = []
+    for o in named:
+        P = cloud(o, n=10, keep=200)
+        us.append((P, o.base.copy()))
+
+    def cut(k):
+        u = np.concatenate([.5 + (P[:, 0] + b[0] * (k - 1)) / np.maximum(P[:, 2] + b[2] * (k - 1), 1e-3) for P, b in us])
+        return float(u.min()) < .03 or float(u.max()) > .97
+    if not cut(1.0):
+        return   # (a room whose furniture already sits inside the frame keeps its size: stepping back only empties it)
+    k = 1.0
+    for kk in np.linspace(1.1, 1.9, 9):
+        k = float(kk)
+        if not cut(k):
+            break
+    for o in objs:
+        d_ = np.array([o.base[0] * (k - 1), 0.0, o.base[2] * (k - 1)])
+        o.base = o.base + d_
+        o.center = o.center + d_
+    trace.append("3d: room shot - camera steps back x%.2f so the room reads around the %s" % (k, named[0].name))
+
+
+def _light_pool(img, idg, objs, tod, trace):
+    """wave 14 (stage3d, knob p3pool=0 off): a room is painted as a pool of light, not an evenly lit stage set. The
+    light gathers where the subject stands (the eye goes to the brightest, warmest place) and falls off toward the
+    corners and the ceiling line, which also go a little cooler; named things keep most of their own value so they
+    stay readable. At night the falloff is deeper (the lamps carry the picture)."""
+    n = idg.shape[0]
+    named = [i for i, o in enumerate(objs) if o.inst is not None and not getattr(o.inst, "implicit", False)]
+    sm = np.isin(idg, named)
+    gy, gx = np.mgrid[0:n, 0:n] / n
+    if sm.sum() > 12:
+        ys, xs = np.nonzero(sm)
+        fx, fy = float(xs.mean()) / n, float(ys.mean()) / n
+    else:
+        fx, fy = .5, .55
+    r = np.sqrt(((gx - fx) / 1.15) ** 2 + (gy - fy) ** 2)
+    deep = .42 if tod == "night" else .3
+    fall = np.clip((r - .2) / .6, 0, 1) ** 1.4
+    w = deep * fall * np.where(sm, .35, 1.0)
+    cool = np.array([.92, .97, 1.08])
+    warm = np.array([1.05, 1.0, .93])
+    k_ = (1 - w)[..., None] * (warm * (1 - fall[..., None]) + cool * fall[..., None])
+    trace.append("3d: room light pool on the subject (falloff %.0f%% to the corners)" % (deep * 100))
+    return img * k_
 
 
 def _edges(img, idg, tg, objs, k, trace):
@@ -788,6 +849,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
     _COMPILE[0] = KX.get("compile", "1") == "1"
     _HYBRID[0] = KX.get("hybrid", "1") == "1"
     _NEUTKEEP[0] = KX.get("neutkeep", "1") == "1"
+    from . import models_person as _mp
+    _mp.BODY[0] = KX.get("p3body", "1") == "1"
     _PAINT[0] = float(KX.get("p3paint", "1"))
     _PAINT_GND[0] = KX.get("p3cool", "1") == "1"
     AO_FIT[0] = KX.get("aofit", "1") == "1"
@@ -1017,6 +1080,25 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
                         trace.append("3d: %s rests on the top of %s" % (it.concept, it.bound.concept))
         trace.append("3d: %s at x=%.2f y=%.2f z=%.2f h=%.2f" % (it.concept, X, Yb, Z, Hw))
     objs += interact.extras(objs, Obj, trace)   # night characters 2: leashes joining two placed objects
+    if "waterfall" in (scene.get("features") or []) and KX.get("p3falls", "1") == "1" and not any("waterfall" in e["concept"] for e in ents) \
+            and place not in ("studio", "table", "room", "kitchen", "bedroom", "bathroom", "office", "space", "underwater") + INDOOR2:
+        # wave 14 (stage3d, knob p3falls=0 off): the scenery feature "waterfall" is drawn (pydraw3d/falls.py) - a mossy
+        # cliff with the fall pouring from a notch into a foaming pool - behind the subjects, on the side away from them;
+        # alone, it is the subject, on a third. Before: the 3D world ignored the feature (a forest and no water).
+        from .falls import waterfall_parts
+        _nm = [o for o in objs if o.inst is not None and not getattr(o.inst, "implicit", False)]
+        if _nm:
+            Zf = max(float(o.base[2]) for o in _nm) * 2.4 + 2 * cam
+            sgn = -1.0 if float(np.mean([o.base[0] / max(o.base[2], 1e-3) for o in _nm])) > 0 else 1.0
+            Xf = sgn * .14 * Zf
+        else:
+            Zf = 5.5 * cam
+            Xf = (1 if seed % 2 else -1) * .09 * Zf
+        Hf = .5 * Zf
+        _wf = Obj(waterfall_parts(seed), (Xf, 0.0, Zf), Hf, 0.0, "waterfall", 1.6)
+        _wf.col, _wf.target, _wf.cname = (210, 232, 240), None, None
+        objs.append(_wf)
+        trace.append("3d: waterfall feature drawn (cliff + fall + pool) at x=%.2f z=%.2f h=%.2f" % (Xf, Zf, Hf))
     camd = None
     import re as _re
     _framing = bool(_re.search(r"close[- ]?up|portrait|macro|wide shot|establishing|aerial|from above|top view|bird'?s[- ]eye|from below|low angle|high angle|isometric|eye level", text.lower()))
@@ -1032,9 +1114,12 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         _lead_room(objs, scene, trace)
     if not _cam_on and objs and KX.get("p3fit", "1") == "1":
         _fit_top(objs, y0 / f, cam, trace)
+    if not _cam_on and objs and KX.get("p3room", "1") == "1" and place in ("room", "kitchen", "bedroom", "bathroom", "office") + INDOOR2:
+        _room_shot(objs, trace)
     if _cam_on and objs:
         # rule: a director of photography picks the shot, composes by search and places the key light (pydraw3d/camera.py)
         from . import camera as _camera
+        _camera.PORTRAIT_CROP[0] = float(KX.get("p3bustk", ".29")) if KX.get("p3bust", "1") == "1" else .42
         camd = _camera.direct(text, scene, objs, place, tod, upm, R, seed, trace)
     # night wave rule (indoor2=0 off): the named rooms the pixel renderer furnishes (throne room, library, classroom,
     # cafe, restaurant, supermarket, garage) are rooms in 3D too (they were an empty field with a sky)
@@ -1765,6 +1850,8 @@ def plot3d(text, seed=0, size=512, res=None, variation=1.0, ss=None, return_trac
         out = _mood.grade_np(out, n, tm.reshape(-1), idm.reshape(-1), scene, tod)   # wave 12: mood grade + depth haze
     if KX.get("colorfix", "1") == "1":
         out = color_fix(np.clip(out, 0, 1), idm, cmp_, objs, trace)
+    if wall_z is not None and place not in ("studio", "table") and KX.get("p3pool", "1") == "1" and not (scene.get("art") or scene.get("style")):
+        out = _light_pool(np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), objs, tod, trace).reshape(-1, 3)
     if float(KX.get("p3edge", "1")) > 0 and not (scene.get("art") or scene.get("style")):
         out = _edges(np.clip(out, 0, 1).reshape(n, n, 3), idm.reshape(n, n), tm.reshape(n, n), objs, float(KX.get("p3edge", "1")), trace).reshape(-1, 3)
     if camd is not None and KX.get("finish", "1") == "1":

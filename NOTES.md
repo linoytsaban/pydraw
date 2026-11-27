@@ -2112,6 +2112,130 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 - sheets: out/wave14_stilllife/r1_dev.png, r1_dev2.png (L master | R r1), x1.png (sprite off | on), s7.png (seeds 1 | 2).
 - known gaps: unknown table things (cheese, skull, knife, spoon...) fall back to the general path (whole prompt); grapes / flower
   heads small at 192; three candles light from the first only; the craft lane's value_plan / edges are not called on this path.
+## wave 14, stage3d lane, round 2: the waterfall drawn, rooms read as rooms (after critic6 20:17)
+- p3falls (pydraw3d/falls.py): the scenery FEATURE "waterfall" (parser keeps it as a feature, no entity) was ignored by the
+  3D world - "a waterfall in a green forest" was a forest with no water (critic6 3D tile 8, keep 1). Now constructed big -
+  medium - small: a mossy rock mass (rounded, sloping broken ends, stepped skyline, ledge lines, a recess worn by the
+  water), the fall as a ribbon of vertical streaks pouring from a notch (direction-aware texture, blue-grey darks / near-white
+  lights), a foam lip and churned foam at the foot, a still pool that mirrors the sky, a few boulders. Alone it stands on a
+  third as the subject; with a subject it stands behind, on the other side. Sheets falls2.png (p3falls=0 | on).
+- p3room: in a room with no creature, the camera steps back just until no named furniture is cut by a side edge ("a kitchen
+  with a table": the table top was cut by both frame edges). A first version (span <= 70%) emptied multi-item rooms (a tiny
+  sofa in a dark box) - dropped; rooms that already fit keep their size. p3pool: rooms are lit as a pool - light gathers on the subject,
+  corners fall off ~30% (night 42%) and go a little cooler. Small. Sheets room2.png / room4.png.
+- p3fit: the primary subject is also kept whole, with a 3.5% margin from the side edges (no tangent with the frame).
+- critic6 20:17 "28 bowl / 26 table / 42 moon cut at the right edge": measured, none of them is cut (bowl 23..168 of 192 in
+  both master and r1; camera trace identical) - the lit rim is a lost edge against the pale table, so it reads as touching.
+- p3storm (world.light): "in a storm / thunderstorm / gale" by day is a dark value key - slate sky heaviest at the top with a
+  lighter break low on the horizon, sun x.3, ambient x.75 - so a lit sail / lamp / crest is the lightest note. Before: a pale
+  grey rainy day. Sheet storm1.png (off | on). Not done: "a lighthouse in a storm at sea" picks a SUNSET time (pink sky) -
+  time precedence is the skies lane's rule; 3D follows scene["time"].
+## wave 14 figures2, round 1: material parts, steel, the knight's kit, faces keep their light (agent figures2)
+- pparts (canvas.set_part + pixelart._celband): an object can be drawn in material PARTS (cv.part, HxW ints). The pixel
+  finish bands each part with its own small k-means ramp (<= 4 bands) instead of one k-means over the whole object; parts
+  >= 100 are marks kept as drawn (eyes, lips, the tabard cross). A hero knight had 6 colours in total and the grey steel's
+  shadow band was tinted tabard-blue by the ramp's local-colour rule. people.py tags hair, top, bottom, shoes, metal,
+  tabard, cape, coat, prop, hat, vest, skin, face marks (_pp). Any concept can use it (stilllife: fruit in a bowl).
+- pskin2: skin is a part of the person, not the fake id base-.5 (it truncated to 0 = BACKGROUND, so background passes -
+  moonlit grade, bg pop - recoloured faces: purple faces at night). formlight hook: it.form_keep_parts keeps the drawn
+  colour of those parts (the face keeps its frontal light, no half-face split). Skin part skips the hue ramp (pale skin
+  went yellow).
+- pskingrade (mood.grade_px): skin takes a quarter of the mood saturation push and 40% of its colour cast.
+- psteel (people._Steel): plate armour painted as a mirror with a hard value plan - near-white specular, lit plane mixed
+  with the sampled sky above the figure, dark core band, reflected ground on the shadow-side edge, sky on up-facing
+  plates. Base = mid steel (150,155,166) per form's 16:54 deal. Survives sunset / night / mist far better.
+- pknight2 (_knight_kit): barrel great helm (domed crown, brow band, eye slits either side of a lit ridge, breaths),
+  swept plume, arming sword (lit / dark bevels, fuller, crossguard, grip, pommel, gauntlet), curved heater shield with a
+  steel rim on the far arm; tabard = belted cloth with a skirt in 3 tubular folds and a wavy hem.
+- phair (_hair_strands, ry >= 7): hair as direction-aware strokes - lock separations radiating from the parting then
+  hanging, a broken sheen band on the lit crown; "curly" = rows of C-curls (lit arc up, dark arc down).
+- pneck: the neck sits in the head's shadow - warm darker skin, not a tube shaded grey-violet.
+- phand (_build_hand, ar >= 2.4): palm + finger mass + thumb + knuckle / thumb split lines instead of a ball.
+- qcoat: "ginger cat" (the parser makes ginger a hair colour) = orange coat; calico / tortoiseshell / tuxedo coats.
+- qlie2 (compose, 1 line): lying / resting long-legged animals sink to the belly like sleeping ones (a lying horse
+  stood on a raised hind leg).
+- pround (characters): a pair gathered round one thing is staged in depth - one in front (nearer, bigger), one behind
+  (smaller, higher), overlapping a tall thing, beside a low / hot one (campfire, bowl). Only n == 2.
+- sheets (L off | R on, 192 px): out/wave14_figures2/r1_all.png (12 fresh), r1_kn2.png (knights), r1_skin.png +
+  r1_hair512.png (portraits), r2_ani.png (coats), r2_lie.png, r2_round.png, r2_hand.png, r1_geng.png (12 general people).
+- weak: the misty-dawn knight is still washed by the mood grade (con -.32) + fog (skies owns subject-protected fog);
+  hair strokes are subtle at 192; lying dog is a sausage; 3+ gathered round a thing unchanged.
+## wave 14 figures2, round 2: owl, deer anatomy, closed smile, held props on knights, skin keeps its colour
+- pkeepskin (colorcheck.enforce): the colour-fidelity pass skips a person's skin / hair / mark parts. Round 1's pskin2
+  made the face share the person id, and "a woman in a yellow jacket" got a yellow face + hair (r2_col.png).
+- qowl (animals2.draw_owl2): an owl built like a bird illustrator's - egg body with the head sunk in, folded wings
+  overlapping the body sides with covert scallop rows and long primaries crossing at the tail, a pale breast with feather
+  value steps (U-scallops; bars for snowy, dots for barn), facial disc with a dark ruff rim (barn = white heart with a
+  centre ridge), big eyes (their own mark part, so the bands don't merge iris and disc) under frowning brow feathers, a
+  small hooked beak low between them, feathered toes. Species by word: barn / snowy / tufted default. r2_z.png, r2_owl.png.
+- qdeer (draw_deer, standing / walking): deep ribcage oval, slim waist with the belly tucked up, round haunch, withers
+  above the croup, neck rising thick from the chest (was one horizontal capsule = a plank torso).
+- psmile (_expression): "smiling" / "happy" = a closed smile with lifted corners, under-lip shadow and lifted cheeks;
+  teeth only for "laughing" (critic: toothy grin).
+- knights: a held prompt object ("a soldier in steel armour holding a spear") replaces the sword (two weapons before).
+- pfocal: the hero person (h >= 30% of the frame) gets inst.focal = True for craft's focus (inst.head = hx, hy, rx, ry, f).
+- crash check: 47 renders at 96 px (owls x 6 species x 3 poses, deer x 5 x 4 poses, knights with props, smiles, pairs): 0 errors.
+## wave 14, craft lane, round 1: fur strands, fur tufts, construction (pydraw/craft.py)
+- fur (knob fur; fur_dens, fur_len): a furry body's light / shadow borders are broken into strands - 1 px wide, 1-3 px long
+  runs of the lighter band pushed into the darker one (a third the other way), every 2-3 px, combed back toward the tail and
+  down; only the object's own two band colours, never across a third colour, never on the face (a head disc at the front-top
+  of a side view). Coat classes: SHAGGY (bear, wolf, husky, retriever, owl, hen ...) full; medium (fox, cat, most dogs, lion,
+  tiger, rabbit) shorter and sparser; SLEEK (horse, deer, cow, goat, camel, giraffe ...) and WOOL (sheep) none - strands on a
+  horse read as a shaggy pony. Sheets out/wave14_craft/pair_f1_0.png, pair_g1_0.png (birds), z7 zooms.
+- fur_tuft (knob): after the silhouette cleanup and before the outline, furry silhouettes break into small tufts pointing
+  out + back + down (back, belly, tail, legs; not the face, chest front or feet), so the outline wraps them.
+- construct (knob construct = tilt, default 1): creatures (animals + people) get normals from simple volumes - each pixel
+  reads its own body's horizontal / vertical run: a short vertical run in a long horizontal one = a horizontal cylinder
+  (lit back, belly shadow band), the reverse = a vertical cylinder (legs, neck, arms: lit key side, shadow far side),
+  similar = a ball - and hands them to formlight through cv.nbuf (formlight blends 60/40 with its silhouette normals).
+  The camel's hump lost its dark crater, horse / camel bellies get one clean shadow band. Tilt .75: full tilt merged a
+  mallard's green head and the owl's yellow eyes into the body bands (k-means on a wider value spread). pair_c1_0.png.
+- tried and OFF (kept as hooks): vplan (detail budget + value plan by mass): the speck simplification read flatter, not
+  calmer (erased the meadow texture, the rug's checker); the ground-mass value step helped a boat on water and a fox in a
+  forest but the palette snap turned darkened desert sand into a tan skin tone / sky pink (with and without snapping to
+  the picture's own colours) - pair_a1_*, z10. value_plan() / shade_ramp() stay for smooth / 3D buffers. edges (line
+  weight by plane): most pictures are one subject group, the rest is drawn as setting - changed ~nothing (e1).
+- spotted for others: "an old sailor with a white beard" draws one giant white blob (figures2); dashed 1-row sky dither
+  stripes on every day sky read as scanlines at 192 px (skies).
+- treeparts (knob, in matpx.paint_all): a tree's bark mark covers only its narrow trunk and its foliage clumps cover the wide
+  crown whatever its colour - every autumn crown (orange / red = the "brown" family) had bark furrows painted over it, a
+  vertical barcode canopy. Sheet pair_t1_0.png.
+- facets (knob): a rock / boulder is built from planes - a few Voronoi cells each with one firm normal into cv.nbuf, so the
+  light breaks into chipped planes instead of a pillow. Subtle (the rock concept already draws facets). pair_k1_0.png.
+- dapple (OFF by default after r1b: PYDRAW_EXP dapple=.26 turns it on; dapple_thr): on sunny days in open country, big cloud shadows drift
+  over the ground - organic patches (value noise flattened toward the horizon by a perspective row-warp) of the ground in
+  its own ramp's shadow step, a little greyer and cooler; the subject's patch of ground stays in the sun. A value plan the
+  landscape paints itself (a white horse now runs against a shadowed field) without a halo. Ground (background) pixels
+  only; objects are not darkened. Sheets pair_d1_0.png, pair_b1_0.png (5 horse, 1 woman, 7 elephant).
+- folds (knob folds = amplitude, default .9; inside construct): a person's wide garment (dress, robe, gown, coat skirt) hangs
+  in vertical folds - below the waist the cylinder normals get a sine across the run (one fold per ~5 px), deepening toward
+  the hem, so formlight lights alternate fold planes: drapery instead of a flat slab. Sheet pair_p1_0.png (blue dress, bride,
+  queen, monk, wizard). Crash check: 75 people prompts (15 roles x 5 outfits/verbs) at 96 px, 0 errors.
+- wool (knob wool): a fleece (sheep, lamb, alpaca, poodle) is a field of curls - every ~6 px on staggered rows (jittered), a
+  small bump with a dark crescent under it in the fleece's next darker band (lighter on the shadow band), only inside flat
+  runs, never on the face. Sheet pair_w1_0.png. A first 3-px hook on a 4-px grid read as stitching / a dashed grid.
+- dapple turned OFF (r1c): with shape design (round off, keep <= 3 big patches) it fired rarely, and the one patch that
+  made the white horse pop is the same kind that hugs a lion's back like an aura; inconsistent -> off, knob kept.
+- mane (knob mane): sleek horses / ponies / zebras / donkeys / unicorns / giraffes keep a clean coat, but the mane (top of
+  the neck) and tail (rear) - the body's darkest distinct cluster - get the tufted silhouette. Skipped when the whole animal
+  is dark (a black horse's mane can't be told from its leg shadows: it grew hairy legs). Sheet pair_n1_0.png.
+- teddy bears are plush: short strands + tufts (pair_y1_0.png).
+- compatibility: merged with figures2 198b2dd in a scratch tree - only NOTES.md conflicts; construct + folds read right with
+  its parts / hair strands (out/wave14_craft/pair_mix_0.png, L = figures2 + craft off, R = both on).
+- dapple after critic6 20:37 (q46 fog blotches, q9 boxy patches): default OFF (since r1c) and, when switched on, never in fog /
+  mist / haze / overcast / rain / storm / snow / dawn / dusk / night / winter or a style (reads cv.scene, set in compose), a higher
+  threshold (.6) and a dithered, broken patch edge instead of a hard rim. pair_dp_0.png: fog / rain identical on|off.
+## wave 14, stage3d lane, round 3: portraits as busts, people less mannequin
+- p3bust (camera.PORTRAIT_CROP, set by plot3d; p3bustk = the fraction): a 3D portrait of a person frames head and shoulders
+  (top 29% of the figure) instead of head-to-waist (42%): the head is ~1/3 of the frame, not a small ball over a torso.
+  .22 tried: crowns cut by the top edge - kept .29. Sheet bust0.png (off | on).
+- p3body (models_person.BODY, set by plot3d): a relaxed hanging arm falls close to the thigh (hand target x .17 -> .142) from
+  a shoulder joint 6% inside the shoulder line, and a trapezius slope (neck to shoulder point) replaces the flat yoke + puffed
+  deltoid. Only the "down" arm changes; other poses untouched. Sheets body0.png, r3_people.png (12 people prompts off | on).
+- critic6 20:38 follow-ups: the owl on a branch was pulled back by p3fit because the "subject kept whole" rule took the first
+  placed object (the branch) - it now takes entity 0 (the owl); at night the value steps are half strength (moonlight is weak).
+  p3moon (world.sky): the night moon direction x .28 -> .19 - it was sliced by the side edge (critic6 tile 42). Bakery table: the place is
+  "street" with a shop interior, outside p3room's room list - open.
 ## wave 14 stilllife, round 2: other table things, "Y in a X", glasses of wine, several candles
 - stillbill (knob): a tabletop thing the painter cannot construct (cheese, skull, hourglass, croissant, pineapple, knife, clock ...)
   no longer sends the whole prompt back to the general path: its concept draws it on a small canvas and it stands in the still life

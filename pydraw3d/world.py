@@ -451,9 +451,12 @@ class World:
         self.fog_w = w == "fog" or any(k in t for k in ("fog", "mist", "haze"))
         self.overcast = self.rain or "overcast" in t or "cloudy" in t or self.snowing or bool(scene.get("overcast"))   # wave 12: mood
         self.aurora = "aurora" in t or "northern lights" in t or "southern lights" in t
+        # wave 14 (stage3d, knob p3storm=0 off): a storm is a dark value key, not a grey day
+        self.storm = w == "storm" or any(k in t for k in ("storm", "thunder", "tempest", "gale", "hurricane"))
+        self.storm = self.storm and KX.get("p3storm", "1") == "1" and "snowstorm" not in t
         self.uw = bool(self.b.get("underwater"))
         if self.uw:
-            self.rain = self.snowing = self.overcast = self.aurora = False
+            self.rain = self.snowing = self.overcast = self.aurora = self.storm = False
         if self.season == "autumn" and biome in ("meadow", "park"):
             pass
         # ---- the stage: where the subjects stand (metres behind the camera plane)
@@ -1395,6 +1398,13 @@ class World:
             zen, hor = lin((128, 134, 146)) * g, lin((178, 182, 190)) * g
             sunc = lin((235, 238, 245))
             sun_i, amb = sun_i * .3, amb * 1.35
+        if self.storm and self.tod != "night":
+            # the value plan of a storm painting: the sky is the darkest big mass (slate, heavier at the top), the land and
+            # sea under it fall into low values, the sun is nearly gone - so anything lit (a lighthouse lamp, a white
+            # wave crest, a window) becomes the lightest note in the picture
+            zen, hor = lin((50, 56, 68)), lin((132, 138, 148))   # (a lighter break low on the horizon)
+            sunc = lin((220, 226, 236))
+            sun_i, amb = sun_i * .3, amb * .75
         if self.fog_w and not self.uw:
             g = 1 if self.tod == "day" else .3 if self.tod == "night" else .7
             hor = lin((196, 200, 206)) * g
@@ -1440,7 +1450,8 @@ class World:
             nrm = np.array([.35, .75, .56])
             mw = np.exp(-(D @ nrm) ** 2 / .02) * fbm2(az * 6, el * 6, 4, sd + 142)
             sky = sky + (star[:, None] * .9 + mw[:, None] * .06 * lin((200, 200, 230))) * np.clip(up * 5, 0, 1)[:, None] * (0 if self.overcast else 1)
-            Mv = np.array([-.28 * (1 if L[0] > 0 else -1), .32, 1.0])
+            # (wave 14 stage3d, p3moon: the moon sits well inside the frame - at .28 it was sliced by the side edge)
+            Mv = np.array([-(.19 if self.KX.get("p3moon", "1") == "1" else .28) * (1 if L[0] > 0 else -1), .32, 1.0])
             Mv /= np.linalg.norm(Mv)
             md = D @ Mv
             ang = np.arccos(np.clip(md, -1, 1))
