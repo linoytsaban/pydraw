@@ -294,6 +294,7 @@ def value_plan(A, I, subj_ids, focal=None, sky=None, k=1.0, trace=None):
 # ------------------------------------------------------------------ the pass
 def pass_px(cv, A, I, trace):
     """called by pixelart.finish after the cel bands / materials, before the background pop and the palette snap"""
+    A = hue_family(cv, A, I, trace)
     if on("fur"):
         A = fur_strokes(cv, A, I, trace)
     A = wool_curls(cv, A, I, trace)
@@ -350,6 +351,7 @@ SLEEK = {"horse", "pony", "zebra", "deer", "cow", "bull", "ox", "calf", "goat", 
          "jaguar", "greyhound", "dalmatian", "dachshund", "chihuahua", "pug", "boxer", "doberman", "bat", "mouse", "rat"}
 WOOL = {"sheep", "lamb", "alpaca", "poodle"}
 PLUSH = {"teddy bear"}
+MOTION = {"running", "galloping", "jumping", "leaping", "chasing", "trotting", "racing", "sprinting", "pouncing"}
 MANED = {"horse", "pony", "zebra", "donkey", "mule", "unicorn", "giraffe"}
 SHAGGY = {"bear", "brown bear", "grizzly", "polar bear", "wolf", "husky", "yak", "bison", "buffalo", "llama",
           "mammoth", "gorilla", "orangutan", "monkey", "chimpanzee", "sloth", "koala", "panda", "raccoon", "badger",
@@ -424,6 +426,11 @@ def fur_strokes(cv, A, I, trace):
         # the face stays clean (eyes, muzzle): no strands within ~a head radius of the creature's centre of interest
         hx, hy, hr = _head(it)
         face = np.hypot(np.arange(y0, y1)[:, None] - hy, np.arange(x0, x1)[None, :] - hx) < hr
+        if (getattr(it, "pose", None) or "") in MOTION:
+            # a running body keeps clean legs and tail: strands only on the trunk
+            gy_, gx_ = np.mgrid[y0:y1, x0:x1]
+            rel = (gx_ - xs.min()) / max(1, xs.max() - xs.min())
+            face |= (gy_ > ys.min() + .55 * (ys.max() - ys.min())) | ((rel < .2) if facing > 0 else (rel > .8))
         h, w = m.shape
         cnt = 0
         for dy, dx in ((0, 1), (1, 0)):
@@ -518,9 +525,15 @@ def fur_tufts(cv, A, I, trace):
         hx, hy, hr = _head(it)
         L = 2 if clen >= 1 else 1
         cand = []
+        moving = (getattr(it, "pose", None) or "") in MOTION
+        ylegs = ys.min() + .55 * (ys.max() - ys.min())
+        xr0, xr1 = xs.min(), xs.max()
         for y, x in zip(ys.tolist(), xs.tolist()):
             if y >= yfoot or (hair_only is not None and not hair_only[y, x]):
                 continue
+            if moving and hair_only is None and (y > ylegs or ((x - xr0) / max(1, xr1 - xr0) < .2 if facing > 0
+                                                               else (x - xr0) / max(1, xr1 - xr0) > .8)):
+                continue   # critic6 q19: in a run the legs and tail keep a clean silhouette (tufts smeared the gesture)
             ny = nx = 0
             for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)):
                 yy, xx = y + dy, x + dx
@@ -704,6 +717,8 @@ def construct(cv, I, trace):
         if M.sum() < 60:
             continue
         ys, xs = np.nonzero(M)
+        if it.concept == "person" and ys.max() >= H - 2 and (ys.max() - ys.min()) > H * .45:
+            continue   # a bust / portrait crop: the figure's own face + clothing light rules (critic6 q0: jaggy blotches)
         y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
         m = M[y0:y1, x0:x1]
         m2 = ndimage.binary_opening(m, iterations=1) | (m & ~ndimage.binary_erosion(m))   # ignore 1px whiskers
@@ -904,4 +919,69 @@ def wool_curls(cv, A, I, trace):
                 n += 1
     if n:
         trace.append("craft: %d wool curls" % n)
+    return out
+
+
+def hue_family(cv, A, I, trace):
+    """rule (huefam, knob huefam = max hue step in degrees, default 12): a creature's lit band stays in its own colour
+    family. The ramp's warm shift plus a narrow constructed highlight turned a chestnut horse's back olive / mustard and a
+    lion peach (critic6 q15). For each creature, bands lighter than its main (most common) band may move at most
+    `huefam` degrees of hue away from it; the value and saturation of the band are kept."""
+    if not on("huefam"):
+        return A
+    inst = getattr(cv, "id_inst", None) or {}
+    lim = knob("huefam", 12.0)
+    out = A
+    n = 0
+    for oid, it in inst.items():
+        if it is None or not (it.info.get("animal") or it.concept in PLUSH):
+            continue
+        M = I == oid
+        if M.sum() < 60:
+            continue
+        X = A[M]
+        Xi = np.round(X).astype(np.int64)
+        key = (Xi[:, 0] << 16) | (Xi[:, 1] << 8) | Xi[:, 2]
+        u, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
+        inv = inv.ravel()
+        cols = np.stack([(u >> 16) & 255, (u >> 8) & 255, u & 255], -1).astype(float)
+        h, s, v = _rgb2hsv(cols)
+        big = cnt >= max(8, M.sum() * .05)
+        cand = np.nonzero(big & (s > .25))[0]
+        if not len(cand):
+            continue
+        # the body's local colour = the big saturated band nearest the body's median value (its mid tone), not the
+        # most common one (a lion's mane outnumbers its body band)
+        lum = cols @ LUM
+        med = float(np.median((X @ LUM)))
+        main = cand[np.argmin(np.abs(lum[cand] - med))]
+        dh = ((h - h[main] + 180) % 360) - 180
+        # the drift happens in the palette snap (pixelart.nearest): the generated palette's lighter steps lean toward
+        # yellow, so a light chestnut lands on an olive entry. Predict each lit band's snap; while the snapped hue sits
+        # more than `huefam` degrees from the body's local colour, step the band's hue back toward it (4 deg at a time,
+        # at most 20)
+        from .pixelart import nearest
+        h2 = h.copy()
+        fixed = np.zeros(len(h), bool)
+        for j in np.nonzero((v > v[main]) & (s > .2) & big)[0]:
+            for _ in range(5):
+                q = np.asarray(nearest(_hsv2rgb(h2[j:j + 1], s[j:j + 1], v[j:j + 1])[0]), float)[None]
+                hq = _rgb2hsv(q)[0][0]
+                d = ((hq - h[main] + 180) % 360) - 180
+                if abs(d) <= lim or abs(d) > 80:
+                    break
+                h2[j] -= np.sign(d) * 4
+                fixed[j] = True
+        fix = fixed
+        if not fix.any():
+            continue
+        new = _hsv2rgb(h2, s, v)
+        if out is A:
+            out = A.copy()
+        Y = out[M]
+        Y[fix[inv]] = new[inv][fix[inv]]
+        out[M] = Y
+        n += 1
+    if n:
+        trace.append("craft: lit bands kept in their colour family on %d creatures" % n)
     return out

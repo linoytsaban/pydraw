@@ -2291,3 +2291,16 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 - pinner (people._inner_contour): the near arm is its own part (arm = 15); its edge pixels next to the torso / coat /
   trousers get a darker tone of the sleeve (a mark, kept by the bands) - the pixel artist's inner line, so the arm reads in
   front of the same-coloured body (green sweater, red coat, grey shirt merged into one slab). h >= 56 px. r3_inner.png.
+## wave 14, craft lane, round 2 (critic6 20:37 follow-ups)
+- huefam (knob = max hue step, default 12): a creature's lit band stays in its own colour family. The drift (critic6 q15: a
+  brown horse's back went olive / khaki, the lion peach-green) happens in the palette snap - the generated palette's lighter
+  steps lean toward yellow, so a light chestnut lands on an olive entry. For each creature the pass predicts each lit band's
+  snap (pixelart.nearest) and, while the snapped hue is more than 12 deg from the body's mid tone, steps the band's hue back
+  toward it (4 deg at a time, <= 20). Chestnut horse now chestnut (z25), lion legs no longer olive. Sheet pair_h3_0.png.
+- motion poses (running, galloping, jumping, leaping, chasing ...): no fur strands or tufts on the legs (lower 45% of the
+  body) or the tail (rear 20%) - critic6 q19: the retriever's tail + hind legs dissolved into fuzz and broke the run gesture.
+  Sheet pair_rn_0.png. Crash: 48 renders (12 species x run / jump-at-night / pair / sleeping) at 96 px, 0 errors.
+- construct skips bust / portrait crops (a person whose silhouette runs off the bottom edge and fills > 45% of the height):
+  critic6 q0 saw jaggy dark blotches on a sweater shoulder, and the hem folds fired across close-up torsos as streaks
+  (pair_pt_0.png: 4 portraits now identical to construct=0). Full figures keep cylinders + folds. Routing: "a portrait of a
+  sailor in a dark sweater" draws only the sweater on a hanger (figures2 / parser).
