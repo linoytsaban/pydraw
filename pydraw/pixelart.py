@@ -326,6 +326,10 @@ def finish(cv, outline_ids, trace, dither=6.0):
             from .atmos import sky_dither, sky_ramp
             A = sky_ramp(A, cv, trace)
             A = sky_dither(A, np.asarray(ids, np.int64), cv.sky_y0, trace)
+        if _mr and not getattr(cv, "retro", None):
+            from . import ramps as _ramps
+            if _ramps.on("mr_cap"):
+                A = _ramps.cap(A, int(_EXP.get("ncol", 48)), trace)   # (craft2 r3) the 48-colour cap holds after the late passes
         if getattr(cv, "retro", None):
             from .retro import snap as _retro_snap
             A = _retro_snap(A, cv.retro, trace)   # night pixel round 3: console palettes (game boy, pico-8, nes...)
