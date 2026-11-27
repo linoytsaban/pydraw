@@ -224,7 +224,7 @@ def light_of(cv):
     return "day"
 
 
-def _shape(c, light="day"):
+def _shape(c, light="day", skin=False):
     """(knob mr_shape = strength, default 1) a ramp built like a pixel artist builds one: saturation peaks in the mid
     tones (x1.15 at the middle step, none at the ends), the lighter steps lean a little toward the light's colour and the
     darker ones toward the shadow's (day: yellow / blue-violet; sunset: orange / violet, stronger; night: both cool;
@@ -233,6 +233,8 @@ def _shape(c, light="day"):
     if k <= 0 or len(c) < 2:
         return c
     warm, cool, deg, lift = LIGHT.get(light, LIGHT["day"])
+    if skin:
+        lift, deg = 0.0, deg * .5   # (knob mr_skin) skin keeps its drawn warmth: a saturation lift turns faces orange
     c = c.copy()
     L = c[:, 0]
     lo, hi = L.min(), L.max()
@@ -298,7 +300,7 @@ def snap(A, I, cv, trace, colors=48):
             c, lab = _ramp(ZU[fm], wU[fm], knob("mr_bgstep", .065) if (g >= 0 and oid == 0) else step)
             base = len(steps)
             ids_f = np.nonzero(fm)[0]
-            c = _shape(c, light)
+            c = _shape(c, light, skin=(g >= 0 and int(gk[g] % 1000) == 14 and on("mr_skin")))
             for j in range(len(c)):
                 steps.append([c[j, 0], c[j, 1], c[j, 2], wU[fm][lab == j].sum(), fam_uid])
             ustep_all[ids_f] = base + lab
@@ -423,15 +425,47 @@ def _vsep(S, pix_step, L, Ii, subj, cv, H, W, trace):
     sky = getattr(cv, "sky_mask", None)
     sky = np.zeros((H, W), bool) if sky is None else np.asarray(sky, bool).copy()
     y0 = getattr(cv, "y0", None)
-    if isinstance(y0, (int, float)) and y0 > 0:
+    from .scenes import INDOOR
+    if isinstance(y0, (int, float)) and y0 > 0 and getattr(cv, "place", None) not in INDOOR:
         sky[:min(H, int(y0))] = True   # above the horizon is the skies lane's plane (a rain sky must not be bleached)
     dist = ndimage.distance_transform_edt(~Sm)
     ring = (dist > 1) & (dist < H * .06) & (Ii.reshape(H, W) == 0) & ~sky
     if ring.sum() < 40:
         return S
-    ls = float(np.median(L.reshape(H, W)[Sm]))
-    lr = float(np.median(L.reshape(H, W)[ring]))
+    Lg = L.reshape(H, W)
+    ls = float(np.median(Lg[Sm]))
+    lr = float(np.median(Lg[ring]))
     gap = knob("mr_vgap", .12)
+    if abs(ls - lr) >= gap and on("vk_head"):
+        # (knob vk_head) where the eye lands: a person's head (top half of the figure in frame) must read against what is
+        # right behind it, even when the figure as a whole (dark hair, a dark coat) already does - a peach face on a
+        # peach backdrop. Read the value step across the head's contour (2-4 px inside vs 1-3 px outside, past the
+        # outline); when over a third of it is weak (< .08), the backdrop ramps move as for the whole figure.
+        inst = getattr(cv, "id_inst", None) or {}
+        hm = np.zeros((H, W), bool)
+        for oid in subj:
+            it = inst.get(oid)
+            if it is not None and getattr(it, "concept", "") == "person":
+                M = Ii.reshape(H, W) == oid
+                if M.sum() > 200:
+                    ys = np.nonzero(M.any(1))[0]
+                    hm |= M & (np.arange(H)[:, None] < ys.min() + (ys.max() - ys.min()) * .5)
+        if hm.sum() > 120:
+            din, idx = ndimage.distance_transform_edt(hm, return_indices=True)
+            inner = hm & (din >= 2.5) & (din <= 4.5)
+            dout = ndimage.distance_transform_edt(~hm)
+            outer = ring & (dout >= 1) & (dout <= 3)
+            if inner.sum() > 30 and outer.sum() > 30:
+                # nearest inner pixel of each outer pixel
+                _, ii = ndimage.distance_transform_edt(~inner, return_indices=True)
+                oy, ox = np.nonzero(outer)
+                Lin = Lg[ii[0][oy, ox], ii[1][oy, ox]]
+                Lout = Lg[oy, ox]
+                weak = np.abs(Lin - Lout) < .08
+                if weak.mean() > knob("vk_weak", .25):
+                    ls, lr = float(np.median(Lin[weak])), float(np.median(Lout[weak]))
+                    ring = np.zeros((H, W), bool)
+                    ring[oy[weak], ox[weak]] = True
     if abs(ls - lr) >= gap:
         return S
     sgn = -1.0 if ls >= lr else 1.0

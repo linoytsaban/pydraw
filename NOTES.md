@@ -2339,3 +2339,9 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
   with an umbrella in the rain" bleached its rain sky white; now everything above the horizon (cv.y0) is the skies lane's, and a
   family that is mostly sky never moves (z_st.png: grey rain sky back; the old chart had turned the purple cap grey and the
   golden umbrella lime, the ramps keep both).
+## wave 14, craft2 lane, round 3: the head reads against its backdrop
+- vk_head (knob; vk_weak .25): vkeep also reads the value step ACROSS a person's head contour (2-4 px inside vs 1-3 px
+  outside, past the dark outline, top half of the figure in frame). When over a quarter of it is weak (< .08 OKLab L) - a peach
+  face on a peach studio backdrop - the backdrop ramps step away (darker behind a light face). Indoor / studio backdrops are not
+  "sky" (the horizon exclusion only applies outdoors). Only portraits moved on 14 people prompts (pair_vh.png, z_sk3.png).
+- mr_skin: skin parts (figures2 part 14) get no mid-tone chroma lift and half the hue turn (no orange faces). ~invisible.
