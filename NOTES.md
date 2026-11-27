@@ -2064,3 +2064,9 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
 - pinner (people._inner_contour): the near arm is its own part (arm = 15); its edge pixels next to the torso / coat /
   trousers get a darker tone of the sleeve (a mark, kept by the bands) - the pixel artist's inner line, so the arm reads in
   front of the same-coloured body (green sweater, red coat, grey shirt merged into one slab). h >= 56 px. r3_inner.png.
+## wave 14 figures2, round 4: acting on critic6 20:47
+- pround: the one standing behind the thing is never hidden by it (a counted dog vanished behind the kennel): it stands
+  just past the far corner, at most a quarter of its width overlapped. r4_a.png.
+- qdeer: the pale belly is a thin band under the ribcage that follows the tucked underline (a broad pale fade under the
+  new deep chest read as a hanging sack).
+- psmile: below portrait size (ry < 9.5) the closed smile is a dark, thicker curve that stays visible at 192 px.

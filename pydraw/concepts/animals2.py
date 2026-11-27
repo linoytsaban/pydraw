@@ -1000,7 +1000,10 @@ def draw_deer(cv, ctx, inst):
     base = coat(inst)
     belly = mix(base, (245, 236, 220), .6)
     far = scale(base, .72)
-    pat = chain(fur(F, .12, 6), body_belly(F, base, belly, .44, .5))
+    qd_ = _owl_on() and "qdeer=0" not in __import__("os").environ.get("PYDRAW_EXP", "")
+    # (qdeer) the pale belly follows the tucked-up underline: only a thin band under the ribcage (a broad pale fade
+    # under the new deep chest read as a hanging sack - critic6)
+    pat = chain(fur(F, .12, 6), body_belly(F, base, belly, .36, .41) if qd_ else body_belly(F, base, belly, .44, .5))
     if fawn:
         p0 = pat
 

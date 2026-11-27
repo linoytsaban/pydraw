@@ -909,9 +909,13 @@ def _expression(cv, hx, hy, rx, ry, f, skin, expr):
         lipc = (150, 66, 62)
         pts = [(mx - mw, my - ry * .07), (mx - mw * .55, my + ry * .02), (mx, my + ry * .045), (mx + mw * .55, my + ry * .02),
                (mx + mw, my - ry * .07)]
-        cv.ellipse(mx, my + ry * .02, mw * 1.05, ry * .09, skin)                        # clear the default mouth
+        small_ = ry < 9.5
+        if not small_:
+            cv.ellipse(mx, my + ry * .02, mw * 1.05, ry * .09, skin)                    # clear the default mouth
+        else:
+            lipc = (110, 40, 40)   # at 192 px a smile must stay a visible dark curve (critic6: q2 no longer read)
         for a, b in zip(pts, pts[1:]):
-            cv.capsule(a[0], a[1], b[0], b[1], max(.5, ry * .03), lipc)
+            cv.capsule(a[0], a[1], b[0], b[1], max(.6 if small_ else .5, ry * (.06 if small_ else .03)), lipc)
         cv.ellipse(mx, my + ry * .11, mw * .45, ry * .035, scale(skin, .86), alpha=.7)  # under-lip shadow
         for e in (-1, 1):
             cv.ellipse(fx + e * rx * .42, hy + ry * .44, rx * .16, ry * .07, mix(skin, (255, 255, 255), .25), alpha=.5)

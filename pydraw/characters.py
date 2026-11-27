@@ -1954,8 +1954,12 @@ def _group(scene, insts, W, H, trace):
                     rank = j // 2
                     if low_:   # a low / hot thing (campfire, bowl): depth staging without standing in it
                         it.x = hx + sd * (gapc * (.95 if front else .85) + rank * step)
+                    elif front:
+                        it.x = hx + sd * (host.w * .32 + wm * .25 + rank * step * .8)
                     else:
-                        it.x = hx + sd * (host.w * (.32 if front else .3) + wm * (.25 if front else .2) + rank * step * .8)
+                        # the one behind is never hidden by the thing (critic6: a counted dog vanished behind the kennel):
+                        # it stands just past the far corner, at most a quarter of its width overlapped
+                        it.x = hx + sd * (host.w * .5 + it.w * .3 + rank * step * .8)
                     it.y = ga + (H * .035 if front else -H * .03) + rank * H * .02
                     it.d = d * (.97 if front else 1.03)
                     it.facing = "right" if sd < 0 else "left"
