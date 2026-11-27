@@ -8,8 +8,12 @@ Question behind every number: is it a good picture to a person, not "did it pars
  fig    figure quality (people and animals; '-' when none): gesture, proportion, pose matches the verb, face/head reads.
  mat    materials / texture: wood, fur, water, stone, fabric, metal, glass look like themselves.
  pal    palette: harmonious, prompt colours honoured, values separate subject from background.
+ craft  drawing method (wave 14, critic6; addendum to WAVE14.md): clear 3-5 value plan with the subject separated, edge
+        control (found edges where the eye lands, lost elsewhere), silhouette / shape design (big-medium-small, no tangents,
+        readable negative space), detail budget at the focal point, strokes/texture that follow form (not noise, not stamps).
  keep   overall: would someone keep / share this picture. Not an average of the others.
  1 = broken or wrong subject, 2 = recognisable but clearly a rule system, 3 = pleasant, flaws visible,
  4 = good, a person would keep it, 5 = could pass for a hand-made pixel artwork / illustration.
-Score sheet: bench/quality48_scores.csv (rev, style, idx, 7 dims, note); table: python bench/quality48.py score.
+Score sheet: bench/quality48_scores.csv (rev, style, idx, 8 dims, note; craft empty before wave 14). mean7 excludes craft.
+3D: 24 tiles from wave 14 (SEL3D + SEL3D_EXT, --sel 3d24), frozen at 2ab3a5b; the old 12 stay comparable via --sel 3d; table: python bench/quality48.py score.
 Never tune on these prompts verbatim (WAVE13.md).
