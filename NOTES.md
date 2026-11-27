@@ -2009,3 +2009,13 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
 Wave 13 net (pixel): keep 2.38 -> 2.69, comp 2.48 -> 2.76, fig 2.30 -> 2.70; light and palette flat; 3D untouched. No tile reached keep 4.
 Weakest after wave 13: still lifes (containers drawn empty, tablecloth = cushions), prompt light/weather words ignored (blue sky, storm,
 rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour base colour, symmetric bookend staging.
+## wave 14 quality trend (critic6; QUALITY48 + craft dim; 3D set extended to 24 = SEL3D + SEL3D_EXT, frozen at 2ab3a5b)
+craft = value plan / subject separation, found-lost edges, silhouette design, focal detail, form-following strokes (bench/quality48_rubric.txt).
+mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets out/wave14_critic6/.
+| master | style | form | light | comp | fig | mat | pal | keep | craft | mean7 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2ab3a5b | pixel 48 | 2.68 | 3.05 | 2.76 | 2.70 | 2.81 | 3.02 | 2.69 | 2.45 | 2.82 |
+| 2ab3a5b | 3D old 12 | 3.17 | 3.25 | 2.58 | 2.40 | 2.17 | 3.00 | 2.58 | 2.38 | 2.74 |
+| 2ab3a5b | 3D 24 | 3.04 | 3.08 | 2.58 | 2.33 | 2.04 | 2.92 | 2.46 | 2.27 | 2.64 |
+- closest to keep 4 (pixel): 16 owl, 11 beach sunset, 37 fisherman lake, 43 city rain night, 20 ducks, 24 library, 0 fisherman, 10 pine forest.
+- reviewed: stage3d 7bfcdef = BETTER in 3D (hero framing for people, side key, ink silhouette); pixel untouched; small crops at frame edge (28, 26, 42).
