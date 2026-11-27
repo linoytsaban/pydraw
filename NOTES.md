@@ -2304,3 +2304,16 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
   critic6 q0 saw jaggy dark blotches on a sweater shoulder, and the hem folds fired across close-up torsos as streaks
   (pair_pt_0.png: 4 portraits now identical to construct=0). Full figures keep cylinders + folds. Routing: "a portrait of a
   sailor in a dark sweater" draws only the sweater on a hanger (figures2 / parser).
+## wave 14 stilllife, round 5: lead / critic6 21:12 must-fixes
+- kitchen as backdrop: "a kitchen with copper pots / pans", "a cozy kitchen with a teapot ...", "... in a kitchen" keep the still-life
+  drawing (was a fall-through to the general path since r3: brassy pots on a leg table, no light); the kitchen is behind it: counter
+  setting (tiled splashback scaled to the visible wall), a rail of hanging copper pans + a ladle lit like objects with their shadow
+  on the wall, a bright window as the light. Other rooms ("a bedroom with ...") still go to the general path. New painter kind:
+  frying pan (shallow copper pan with a wooden handle).
+- people: any person / role word (sailor, chef, grandmother ..., characters.ROLE_KIT) or animal word in the prompt sends it to the
+  general path even when the parser dropped the person ("an old sailor with a pipe" had become a grey card on a table).
+- stillbeam (knob): the window is visibly the light - a raking side light through a window in the side wall falls on the table and
+  the back wall as a bright, warm skewed patch with the cross bars in it; outside it the room is in shade (x.62). Not on sills.
+- cloth: inside each fold tube light / halftone / core / a lifted shadow (light bounced between folds) instead of dark wedges;
+  widths 2-9 cm, gaps 1.1-2.8 x, depths .25-.65 x the width (big-medium-small, no regular teeth).
+- sheets: out/wave14_stilllife/r5_kitchen.png (L master | R r5), r5_window.png (stillbeam=0 | on), r5_cloth.png (r4 | r5).

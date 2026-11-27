@@ -44,7 +44,7 @@ def on(name="still"):
 FRUIT = {"olive", "roll", "apple", "pear", "orange", "lemon", "lime", "peach", "plum", "cherry", "grapes", "strawberry", "egg", "onion",
          "tomato", "banana", "mango", "kiwi", "walnut", "garlic", "potato", "radish", "apricot", "fig", "pomegranate",
          "cookie", "sweet"}
-VESSELS = {"bowl", "vase", "basket", "jar", "plate", "cup", "mug", "wine glass", "glass", "bottle", "pitcher", "teapot",
+VESSELS = {"frying pan", "bowl", "vase", "basket", "jar", "plate", "cup", "mug", "wine glass", "glass", "bottle", "pitcher", "teapot",
            "cooking pot", "candle", "book", "bread", "tea", "coffee", "milk", "juice", "bouquet"}
 FLOWERS = {"rose", "tulip", "sunflower", "daisy", "flower", "lily", "peony", "poppy", "lavender", "carnation", "wildflower",
            "anemone", "iris", "marigold", "dahlia", "orchid"}
@@ -78,6 +78,30 @@ LIVING = r"\b(?:cat|dog|kitten|puppy|bird|man|woman|girl|boy|child|person|people
 
 
 _TXT = [""]
+
+
+PEOPLE = {"man", "woman", "men", "women", "girl", "boy", "child", "kid", "baby", "person", "people", "lady", "gentleman", "sailor",
+          "fisherman", "farmer", "chef", "cook", "baker", "king", "queen", "prince", "princess", "knight", "wizard", "witch", "pirate",
+          "soldier", "doctor", "nurse", "teacher", "student", "artist", "painter", "musician", "dancer", "grandmother", "grandfather",
+          "grandma", "grandpa", "mother", "father", "mom", "dad", "son", "daughter", "family", "couple", "friends", "monk", "nun",
+          "priest", "old", "elderly", "toddler", "teenager", "student", "cowboy", "astronaut", "robot", "clown", "detective",
+          "scientist", "worker", "waiter", "waitress", "shopkeeper", "merchant", "beggar", "hunter", "shepherd", "miner", "captain",
+          "viking", "samurai", "ninja", "monster", "ghost", "elf", "dwarf", "fairy", "mermaid", "zombie", "vampire"}
+_ANIMALS = []
+
+
+def _alive(t):
+    """rule: a person (any role word) or an animal anywhere in the prompt sends it to the general path - the parser can drop
+    them ("an old sailor with a pipe" parses to just the pipe)"""
+    from .characters import ROLE_KIT
+    words = set(re.findall(r"[a-z]+", t))
+    words |= {w[:-1] for w in words if w.endswith("s")} | {w[:-2] for w in words if w.endswith("es")}
+    if words & (PEOPLE - {"old"}) or words & set(ROLE_KIT):
+        return True
+    if not _ANIMALS:
+        from .registry import CONCEPTS
+        _ANIMALS.append({k for k, v in CONCEPTS.items() if v.get("animal") and " " not in k})
+    return bool(words & _ANIMALS[0])
 
 
 def _ent_kind(e):
@@ -119,11 +143,16 @@ def plan(scene, text):
     ents = scene.get("entities") or []
     if not ents or scene.get("style") in ("abstract", "silhouette", "neon"):
         return None
-    if scene.get("place") not in PLACE_OK or re.search(ROOM_WORDS, t) or re.search(LIVING, t):
+    if scene.get("place") not in PLACE_OK or re.search(LIVING, t) or _alive(t):
         return None
-    if re.match(r"(?:an?|the)\s+(?:\w+\s+){0,2}(?:kitchen|room|bedroom|bathroom|cafe|restaurant|office|library|studio|bakery|"
-                r"shop|market|pantry|cellar|dining room|living room)\b", t):
-        return None   # "a kitchen with copper pots": the ROOM is the subject, not a tabletop close-up
+    m_ = re.search(ROOM_WORDS, t)
+    if m_ and not re.search(r"\b(?:kitchen|pantry)\b", m_.group(0)):
+        return None
+    rm = re.match(r"(?:an?|the)\s+(?:\w+\s+){0,2}(kitchen|room|bedroom|bathroom|cafe|restaurant|office|library|studio|bakery|"
+                  r"shop|market|pantry|cellar|dining room|living room)\b", t)
+    kitchen = bool(re.search(r"\b(?:kitchen|pantry)\b", t))
+    if rm and rm.group(1) not in ("kitchen", "pantry"):
+        return None   # "a bedroom with a vase": the ROOM is the subject, not a tabletop close-up
     from .registry import CONCEPTS
     kinds = []
     for e in ents:
@@ -143,6 +172,11 @@ def plan(scene, text):
     P = {"objects": [], "cloth": None, "window": "window" in kinds or bool(re.search(r"\bwindow ?sill|\bby (?:a|the) window", t)),
          "sill": bool(re.search(r"\bwindow ?sill|\bsill\b", t)), "text": t,
          "table_mat": None, "time": scene.get("time", "day")}
+    if kitchen:
+        # rule (r5): "a kitchen with copper pots" keeps the still-life drawing; the kitchen is its backdrop (counter,
+        # tiled splashback, a rail of hanging pans, a bright window as the light)
+        P["kitchen"] = True
+        P["window"] = True
     for k, e in zip(kinds, ents):
         if k == "table":
             P["table_mat"] = e.get("material") or e.get("color")
@@ -1034,6 +1068,17 @@ def _make(k, o, col, cont, rng, nz, i):
             hp = np.stack([-.9 * W - np.sin(a) * W * .45, .85 * W + np.cos(a) * W * .45, np.zeros_like(a)], -1)
             tube(G, hp, .09 * W, xf, xs, glaze, GLAZE, oid)
         return Obj("teapot", W * 1.25, H, d, prio=4)
+    if k == "frying pan":
+        metal = col if col is not None else np.array((200, 110, 60) if o.get("material") in ("bronze", "copper", None) else (70, 70, 75), float)
+        W = 10.0 * sz
+        prof = [(0, 0), (0, .8 * W), (.08 * W, .86 * W), (.36 * W, 1.0 * W)]
+
+        def d(G, xs, oid, ob):
+            Rm = _rot_y(ob.yaw)
+            xf = (Rm, np.array([ob.X, 0, ob.Z]))
+            open_vessel(G, prof, .3, xf, xs, metal, metal * .55, METAL, oid)
+            tube(G, [(1.0 * W, .3 * W, 0), (1.5 * W, .45 * W, 0), (2.0 * W, .55 * W, 0)], .45, xf, xs, (60, 45, 35), WOOD, oid)
+        return Obj("frying pan", W * 1.5, .5 * W, d, prio=3)
     if k == "cooking pot":
         metal = col if col is not None else np.array((200, 110, 60) if o.get("material") in ("bronze", "copper", None) else (180, 185, 190), float)
         W = 9.0 * sz
@@ -1445,6 +1490,8 @@ def _paint(P, R, seed, renderer, trace):
         P["time"] = "day"   # rule: a window named in the prompt is the light: the variation's random night loses to it
     setting = "sill" if P.get("sill") else ("counter" if re.search(r"\b(?:counter|worktop|countertop)\b", t_) else
                                             ("shelf" if re.search(r"\b(?:shelf|mantel\w*)\b", t_) else None))
+    if setting is None and P.get("kitchen"):
+        setting = "counter"
     light_side = -1 if rng.random() < .6 else 1    # the window: left more often (the classic)
     if P.get("window"):
         light_side = light_side
@@ -1499,6 +1546,8 @@ def _paint(P, R, seed, renderer, trace):
     Ld = _nrm([light_side * .78, .62, .5])
     if setting == "sill":
         Ld = _nrm([light_side * .75, .55, .12])   # light through the window behind / beside: a near contre-jour
+    elif P.get("window"):
+        Ld = _nrm([light_side * .85, .55, .22])   # a window in the side wall: a raking side light
     key = np.array([1.0, .99, .97]) if not candle else np.array([1.0, .78, .5])
     shadow_tint = np.array([.84, .79, .8]) if not candle else np.array([.66, .58, .64])
     if P["time"] == "sunset" and not candle:
@@ -1549,10 +1598,28 @@ def _paint(P, R, seed, renderer, trace):
     GC[on_table] = (top * (tk * np.where(seam, .78, 1.0))[..., None])[on_table]
     plaster = .94 + .1 * nz(xc * .15, Yw * .15) + .04 * nz(xc * .9, Yw * .9)
     GC[on_wall] = (wall * plaster[..., None])[on_wall]
+    Ytop = (cy / s) / cphi + zb * sphi / cphi   # the wall height seen at the top of the frame
+    ysb = min(38.0, Ytop * .5)
     if setting == "counter":   # a kitchen counter: a pale stone top and a tiled splashback
-        tile = ((np.abs((xc + 100) % 7.5) < .35) | (np.abs(Yw % 7.5) < .35)) & (Yw < 38)
-        GC[on_wall & (Yw < 38)] = np.array((222, 226, 222), float) * plaster[..., None][on_wall & (Yw < 38)]
+        tile = ((np.abs((xc + 100) % 7.5) < .35) | (np.abs(Yw % 7.5) < .35)) & (Yw < ysb)
+        GC[on_wall & (Yw < ysb)] = np.array((222, 226, 222), float) * plaster[..., None][on_wall & (Yw < ysb)]
         GC[on_wall & tile] = np.array((175, 180, 178), float)
+    hang = None
+    if P.get("kitchen"):
+        # a rail of hanging copper pans / a ladle on the wall, away from the window side; they are lit like objects (id 5)
+        hang = []
+        ry = Ytop * .86
+        xl_, xr_ = (0 - cx) / s, (W - cx) / s
+        rail = on_wall & (np.abs(Yw - ry) < .5) & (xc > xl_ + (xr_ - xl_) * (.45 if light_side < 0 else .05)) & \
+            (xc < xl_ + (xr_ - xl_) * (.95 if light_side < 0 else .55))
+        GC[rail] = np.array((60, 50, 45), float)
+        x0_ = xl_ + (xr_ - xl_) * (.55 if light_side < 0 else .12)
+        for j in range(3):
+            r_ = (rng.uniform(.09, .13) if j != 1 else .05) * Ytop
+            px_ = x0_ + j * (xr_ - xl_) * .13
+            cy_ = ry - 3.5 - r_ - (6 if j == 1 else 0)
+            hang.append((px_, cy_, r_, j == 1, ry))
+
     lip = front & (Yf > -.8)
     GC[front] = (top * .78 * tk[..., None])[front]
     GC[lip] = top * 1.05
@@ -1594,6 +1661,26 @@ def _paint(P, R, seed, renderer, trace):
     GI[ii, jj] = Iw[sel]
     GD[ii, jj] = dd[sel]
     _fill_holes(GP, GN, GC, GM, GI, GD)
+    for (px_, cy_, r_, ladle, ry_) in (hang or ()):
+        # a copper pan / ladle hanging flat against the wall: a dome-shaded disc + its handle up to the rail, its shadow
+        dx_, dy_ = xc - px_, Yw - cy_
+        dd_ = np.hypot(dx_, dy_ / 1.0) / r_
+        disc = on_wall & (GI == 0) & (dd_ < 1)
+        hnd = on_wall & (GI == 0) & (np.abs(dx_) < (.5 if not ladle else .3)) & (dy_ > 0) & (Yw < ry_ - .5)
+        shd = on_wall & (GI == 0) & ((np.hypot(dx_ + light_side * 1.6, dy_ + 1.6) / r_) < 1) & ~disc & ~hnd
+        GC[shd] *= .62
+        copper = np.array((205, 115, 65), float)
+        nzv = np.sqrt(np.clip(1 - dd_ ** 2, 0, 1))
+        for m_, c_ in ((disc, copper), (hnd, copper * .8)):
+            GI[m_] = 5
+            GM[m_] = METAL
+            GC[m_] = c_
+            GN[m_] = np.stack([dx_ / r_ * .8, dy_ / r_ * .8, nzv + .2], -1)[m_] if m_ is disc else (0, 0, 1)
+            GN[m_] = _nrm(GN[m_])
+            GP[m_] = GP[m_] + np.array([0, 0, 1.0])
+            GD[m_] = GD[m_] + cphi
+        rim = disc & (dd_ > .82)
+        GC[rim] = copper * .75
     # --- shadow map from the light (directional; the candle: from the flame toward the group)
     Lsm = Ld if flame is None else _nrm(flame[0] - np.array([np.mean([o.X for o in objs]), 0, np.mean([o.Z for o in objs])]))
     if flame is not None:   # the candle does not shadow its own light (the directional stand-in for a point light)
@@ -1616,6 +1703,26 @@ def _paint(P, R, seed, renderer, trace):
     tf = np.where(on_wall, 1 - .3 * np.clip(Yw / 70, 0, 1), 1.0)
     bgm = (GI == 0) & (GM != FLAME)
     A[bgm] = A[bgm] * (lf * tf)[bgm][:, None]
+    # rule (window beam, knob stillbeam): a window is the light you can SEE - its light falls through a window in the side
+    # wall onto the table and the back wall as a bright skewed patch (Vermeer); outside the beam the room is in shade
+    if P.get("window") and not candle and on("stillbeam") and setting != "sill":
+        Xw = light_side * (W / s / 2 + 14)
+        t_ = (Xw - GP[..., 0]) / Ld[0]
+        Yh = GP[..., 1] + t_ * Ld[1]
+        Zh = GP[..., 2] + t_ * Ld[2]
+        zc = (zb + zf) / 2 + rng.uniform(-4, 4)
+        zr = (zf - zb) * .55 + 6
+        def _sm(v, lo, hi, e=3.0):
+            return np.clip((v - lo) / e, 0, 1) * np.clip((hi - v) / e, 0, 1)
+        beam = _sm(Yh, 10, 75) * _sm(Zh, zc - zr, zc + zr)
+        mull = (np.abs(Yh - 42) < 1.0) | (np.abs(Zh - zc) < .8)   # the window's cross bars in the patch
+        beam = np.where(mull, beam * .55, beam)
+        amb = .62
+        bm = beam if smooth else np.where(beam > .66, 1.0, np.where(beam > .2, .55, 0.0))
+        k_ = np.where(GM == FLAME, 1.0, amb + (1 - amb) * bm)
+        warmb = np.array([1.04, 1.0, .94]) if P["time"] != "sunset" else np.array([1.1, .96, .82])
+        A = A * k_[..., None] * np.where((bm > .5)[..., None], warmb, 1.0)
+        trace.append("still: the window's light falls as a patch on the table and wall")
     # contact occlusion on the table round the things that stand on it
     A = _contact(A, GP, GI, GD, Pw, Iw, s, (on_table & (GI == 0)) | (GI == 1))
     # --- glass over the opaque picture
@@ -1740,7 +1847,10 @@ def _shade(GP, GN, GC, GM, GI, sh, shg, Ld, key, shadow_tint, top, flame, V, smo
     v = np.where(flatbg & ~(shadowed > .5) & (gsh > .5), .8, v)
     # cloth is soft: a gentler core
     cl = GM == CLOTH
-    v = np.where(cl, .78 + (v - .78) * .55, v)   # cloth is soft: a narrower value range, no hard core
+    # cloth is soft: inside each fold tube light / halftone / core / a lifted shadow (light bounced between the folds)
+    vcl = np.interp(eff, [-1, -.12, .05, .3, .65, 1], [.86, .8, .86, .93, 1.0, 1.02]) if smooth else \
+        np.select([eff > .55, eff > .2, eff > -.08], [1.0, .93, .85], .88)
+    v = np.where(cl, vcl, v)
     lit_fam = eff > .02
     tint = np.where(lit_fam[..., None], key, shadow_tint)
     tint = np.where((cl & ~lit_fam)[..., None], (shadow_tint + key) / 2, tint)   # a cloth's folds: gentle shadow colour
@@ -1897,9 +2007,9 @@ def _cloth(G, cloth, objs, zf, zb, s, cx, W, xs, rng, nz, light_side):
     folds = []
     xk = xl + rng.uniform(0, 3)
     while xk < xr + 4:
-        wk = rng.choice([2.6, 3.4, 3.4, 5.0, 7.0])   # big - medium - small, not a regular rhythm
-        folds.append((xk + wk, wk, wk * rng.uniform(.4, .6)))
-        xk += wk * rng.uniform(1.3, 2.1)
+        wk = rng.choice([2.2, 3.0, 3.4, 5.0, 7.0, 9.0])   # big - medium - small, not a regular rhythm
+        folds.append((xk + wk, wk, wk * rng.uniform(.25, .65)))
+        xk += wk * rng.uniform(1.1, 2.8)
 
     def fn(U, Vv):
         x = xl + U * (xr - xl)
