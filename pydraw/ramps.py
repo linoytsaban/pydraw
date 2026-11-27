@@ -421,7 +421,10 @@ def _vsep(S, pix_step, L, Ii, subj, cv, H, W, trace):
     if Sm.sum() < H * W * .006:
         return S
     sky = getattr(cv, "sky_mask", None)
-    sky = np.zeros((H, W), bool) if sky is None else np.asarray(sky, bool)
+    sky = np.zeros((H, W), bool) if sky is None else np.asarray(sky, bool).copy()
+    y0 = getattr(cv, "y0", None)
+    if isinstance(y0, (int, float)) and y0 > 0:
+        sky[:min(H, int(y0))] = True   # above the horizon is the skies lane's plane (a rain sky must not be bleached)
     dist = ndimage.distance_transform_edt(~Sm)
     ring = (dist > 1) & (dist < H * .06) & (Ii.reshape(H, W) == 0) & ~sky
     if ring.sum() < 40:
@@ -441,6 +444,9 @@ def _vsep(S, pix_step, L, Ii, subj, cv, H, W, trace):
     for f, n in zip(u, c):
         if n < ring.sum() * .15:
             continue
+        pf = fam[pix_step] == f
+        if (pf.reshape(H, W) & sky).sum() > pf.sum() * .3:
+            continue   # a family that is mostly sky / far backdrop is not ground
         m = fam == f
         S[m, 0] = np.clip(S[m, 0] + sgn * need, .08, .97)
         moved.append(int(f))

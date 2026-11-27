@@ -2335,3 +2335,7 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 - mr_coatall (OFF): the coat rule on every object pulled a treasure chest's gold interior to wood brown (pair_ob.png).
 - known gap: the old chart snap made a studio portrait's soft glow into a crisp flat disc behind the head (an accident that read
   as a designed spotlight); the ramps keep the soft glow. A crisp spotlight disc is a backdrop drawing rule (figures2 / layout).
+- vkeep fix: the ring around the subject excluded the sky only via cv.sky_mask (absent on street / town canvases), so "a boy
+  with an umbrella in the rain" bleached its rain sky white; now everything above the horizon (cv.y0) is the skies lane's, and a
+  family that is mostly sky never moves (z_st.png: grey rain sky back; the old chart had turned the purple cap grey and the
+  golden umbrella lime, the ramps keep both).
