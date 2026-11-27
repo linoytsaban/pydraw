@@ -10,11 +10,40 @@ CREAM = (244, 230, 196)
 PINK = (225, 150, 150)
 
 
+class _DarkSheen:
+    """(wave 14 figures2, qsheen) a black / very dark coat is painted the way illustrators paint black fur: the value
+    range is kept, but the lit planes are lifted toward a cool sky-grey sheen and the turned-away edge catches a faint
+    rim - so a black cat or horse reads as a solid form, not a flat hole (it was a navy-black silhouette blob)"""
+
+    def __init__(self, L):
+        self.L = L
+
+    def __getattr__(self, k):
+        return getattr(self.L, k)
+
+    def shade(self, base, nx, ny, nz):
+        c = self.L.shade(base, nx, ny, nz)
+        lum = .3 * base[0] + .59 * base[1] + .11 * base[2]
+        if lum > 62 or max(base) - min(base) > 40:
+            return c
+        d = self.L.d
+        t = nx * d[0] + ny * d[1] + nz * d[2]
+        sky = getattr(self.L, "sky", (150, 170, 200))
+        sheen = mix((92, 98, 116), sky, .35)
+        if t > .55:
+            c = mix(c, sheen, .55 * min(1.0, (t - .55) / .3 + .4))
+        elif nz < .3 and t > -.1:
+            c = mix(c, sheen, .3)
+        return c
+
+
 class Frame:
     """Local frame: u forward (toward the head), v up; both in units of inst.h. Mirrors with facing."""
 
     def __init__(self, cv, ctx, inst):
         self.cv, self.L, self.ctx, self.inst = cv, ctx.L, ctx, inst
+        if _night_on("qsheen"):
+            self.L = _DarkSheen(ctx.L)
         self.f = -1 if inst.facing == "left" else 1
         self.x, self.y, self.s = inst.x, inst.y, inst.h
         self.px = getattr(cv, "unit", 1.0)
