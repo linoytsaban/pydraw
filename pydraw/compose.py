@@ -210,7 +210,9 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             from .typography.draw2d import draw as _text_draw
             _text_draw(cv, ctx, it, CONCEPTS[it.concept]["draw"], trace)
         else:
-            CONCEPTS[it.concept]["draw"](cv, ctx, it)
+            from .stilllife import sprite as _still_sprite   # wave 14 (stilllife): "a basket of apples in the grass"
+            if not _still_sprite(cv, ctx, it, scene, trace):
+                CONCEPTS[it.concept]["draw"](cv, ctx, it)
             if (getattr(it, "attrs", None) or {}).get("wear") and getattr(it, "head", None):
                 from .character2d import wear_person   # wave 12: hats / glasses / neckwear a person wears
                 wear_person(cv, ctx, it)

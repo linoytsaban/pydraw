@@ -2083,3 +2083,32 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 | 2ab3a5b | 3D 24 | 3.04 | 3.08 | 2.58 | 2.33 | 2.04 | 2.92 | 2.46 | 2.27 | 2.64 |
 - closest to keep 4 (pixel): 16 owl, 11 beach sunset, 37 fisherman lake, 43 city rain night, 20 ducks, 24 library, 0 fisherman, 10 pine forest.
 - reviewed: stage3d 7bfcdef = BETTER in 3D (hero framing for people, side key, ink silhouette); pixel untouched; small crops at frame edge (28, 26, 42).
+## wave 14 stilllife, round 1: still lifes painted the way a still-life painter builds them (pydraw/stilllife.py)
+- still (knob still=0 = master): a prompt whose entities are all tabletop things the painter knows (fruit, bowl, vase, basket,
+  jar, plate, cup / mug / coffee / tea, wine glass, bottle, pitcher / jug, teapot, copper pot, candle, books, bread, flowers;
+  plus table / tablecloth / napkin / window / windowsill), nothing alive, no outdoor place and no room we are IN, is painted by
+  a dedicated path (hook in pydraw/__init__.plot before layout). "X of Y" gives the container its contents (the parser drops Y).
+- construction: every thing is built in table coordinates (cm) from volumes with analytic normals - surfaces of revolution from
+  a profile (fruit, vessels, candle, flame), swept tubes (stems, handles, spouts, banana, basket handle), parametric surfaces
+  (petals, leaves, cloth, book faces) - point-splatted into one z-buffer, so a heap sits IN its bowl (back wall, heap, front
+  wall), grapes hang over the rim, flowers fan out of the neck, a cup stands on its saucer.
+- camera: eye ~19-25 deg above the table, the table back edge 40-50% down, the front edge (lit lip + dark face) as foreground;
+  wall with a light falloff, or a dark backdrop with a light pool (always under a candle / at night). Group = a triangle (main
+  container centre, tallest back + off-centre away from the window, small things in front overlapping it).
+- light: one window light from the side; a shadow map per visible id (things don't shadow themselves - that is the
+  terminator's job) gives cast shadows on the table, the wall, the cloth and between fruits; a candle is a warm point light.
+- value plan per pixel: light / halftone / core shadow (darkest, more saturated) / shadow / reflected light (table colour bounce on
+  the down-facing shadow side); shadows keep chroma (x1.3); a sharp highlight on skins / glaze / metal / glass + a broad sheen
+  on glaze and metal; contact occlusion round each footprint, cavity darkening between packed things.
+- glass: the picture behind seen through it (slightly refracted, tinted, darker at the edges), a window streak + a small second
+  highlight; dark wine bottles are painted opaque with strong highlights; liquids are their own surfaces inside.
+- cloth: flat on the top with low ridges, a rounded front edge, folds that open toward the hem; checks follow the folds.
+- edges (pixel look): found where a nearer thing meets a farther one / the backdrop (own darkest hue); lost where the thing is
+  already lighter than what is behind it; none on glass / flames / cloth.
+- still_sprite (knob): the general path (compose.draw) paints a bowl / basket / vase / jar / plate / jug / bottle / cup whose
+  prompt names its contents with the same painter at the instance's box, lit by ctx.L (key tint at 45% so milk stays white) and
+  formlight's shadow tints; pasted with its own ids, it.form_skip. "a basket of pears in the grass", "a dog by a bowl of
+  oranges", "a girl holding a basket of flowers". still_sprite_all=1 also paints containers with no contents (off).
+- sheets: out/wave14_stilllife/r1_dev.png, r1_dev2.png (L master | R r1), x1.png (sprite off | on), s7.png (seeds 1 | 2).
+- known gaps: unknown table things (cheese, skull, knife, spoon...) fall back to the general path (whole prompt); grapes / flower
+  heads small at 192; three candles light from the first only; the craft lane's value_plan / edges are not called on this path.
