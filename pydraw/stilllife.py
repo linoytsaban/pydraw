@@ -41,7 +41,7 @@ def on(name="still"):
 
 
 # ------------------------------------------------------------------------------------------------ vocabulary
-FRUIT = {"apple", "pear", "orange", "lemon", "lime", "peach", "plum", "cherry", "grapes", "strawberry", "egg", "onion",
+FRUIT = {"olive", "roll", "apple", "pear", "orange", "lemon", "lime", "peach", "plum", "cherry", "grapes", "strawberry", "egg", "onion",
          "tomato", "banana", "mango", "kiwi", "walnut", "garlic", "potato", "radish", "apricot", "fig", "pomegranate",
          "cookie", "sweet"}
 VESSELS = {"bowl", "vase", "basket", "jar", "plate", "cup", "mug", "wine glass", "glass", "bottle", "pitcher", "teapot",
@@ -69,7 +69,8 @@ CONTENT = {"fruit": "fruit", "fruits": "fruit", "apple": "apple", "apples": "app
            "wildflowers": "wildflower", "anemones": "anemone", "dahlias": "dahlia", "marigolds": "marigold",
            "water": "water", "wine": "wine", "milk": "milk", "tea": "tea", "coffee": "coffee", "juice": "juice",
            "honey": "honey", "jam": "jam", "olive oil": "oil", "oil": "oil", "soup": "soup", "walnuts": "walnut",
-           "nuts": "walnut", "potatoes": "potato", "garlic": "garlic"}
+           "nuts": "walnut", "potatoes": "potato", "garlic": "garlic", "bread": "roll", "rolls": "roll", "loaves": "roll",
+           "buns": "roll", "olives": "olive", "olive": "olive", "pickles": "olive", "beans": "olive", "coffee beans": "walnut"}
 PLACE_OK = {None, "table", "room", "studio", "kitchen"}
 ROOM_WORDS = r"\b(?:in|inside|at)\s+(?:a|an|the)\s+(?:\w+\s+){0,2}(?:kitchen|room|bedroom|bathroom|cafe|restaurant|office|" \
              r"library|studio|bakery|shop|market|garden|park|field|meadow|forest|beach|grass|street|picnic)\b"
@@ -120,6 +121,9 @@ def plan(scene, text):
         return None
     if scene.get("place") not in PLACE_OK or re.search(ROOM_WORDS, t) or re.search(LIVING, t):
         return None
+    if re.match(r"(?:an?|the)\s+(?:\w+\s+){0,2}(?:kitchen|room|bedroom|bathroom|cafe|restaurant|office|library|studio|bakery|"
+                r"shop|market|pantry|cellar|dining room|living room)\b", t):
+        return None   # "a kitchen with copper pots": the ROOM is the subject, not a tabletop close-up
     from .registry import CONCEPTS
     kinds = []
     for e in ents:
@@ -290,7 +294,7 @@ def _rot_x(a):
 # material codes
 MATTE, SKIN, GLAZE, GLASS, METAL, CLOTH, PAPER, FLAME, LIQUID, DARKGLASS, WAX, STRAW, WOOD = range(13)
 #              spec threshold, spec mix, shadow lift (bounce), gloss2
-MAT = {MATTE: (2, 0, 1.0), SKIN: (.965, .65, 1.0), GLAZE: (.975, .95, 1.1), GLASS: (.97, 1, 1), METAL: (.95, 1, 1.25),
+MAT = {MATTE: (2, 0, 1.0), SKIN: (.986, .6, 1.0), GLAZE: (.983, .95, 1.1), GLASS: (.97, 1, 1), METAL: (.95, 1, 1.25),
        CLOTH: (2, 0, 1.15), PAPER: (2, 0, 1.0), FLAME: (2, 0, 0), LIQUID: (.975, .9, 1), DARKGLASS: (.96, 1, 1.2),
        WAX: (2, 0, 1.3), STRAW: (2, 0, 1.0), WOOD: (.995, .3, 1.0)}
 
@@ -387,7 +391,9 @@ def open_vessel(G, pts, thick, xf, s_px, colour, inner_colour, mat, oid, rmod=No
     rim = [(yt - .01, ri), (yt + thick * .3, ri + (ro - ri) * .3), (yt + thick * .3, ri + (ro - ri) * .7), (yt - .01, ro)]
     # the lip is a revolve whose "profile" runs outward over the top
     Pr = np.array(rim)
-    revolve(G, Pr[::-1].tolist(), xf, s_px, colour, mat, oid, rmod=rmod, smooth=1, theta=theta)
+    # rule: the rim lip catches the light - one step lighter than the body, so a dark cup keeps its ellipse
+    lip = (lambda *a: _mix(colour(*a), (250, 246, 238), .22)) if callable(colour) else _mix(colour, (250, 246, 238), .22)
+    revolve(G, Pr[::-1].tolist(), xf, s_px, lip, mat, oid, rmod=rmod, smooth=1, theta=theta)
     return P
 
 
@@ -476,11 +482,11 @@ FRUIT_COL = {"apple": [(196, 38, 36), (210, 60, 40), (150, 190, 60), (225, 190, 
              "garlic": [(235, 225, 210)], "banana": [(240, 205, 70)], "sweet": [(220, 60, 70), (60, 140, 220), (250, 200, 60),
                                                                              (90, 190, 90), (240, 140, 200)],
              "cookie": [(200, 140, 70)], "mango": [(240, 180, 60)], "kiwi": [(140, 110, 70)], "radish": [(200, 40, 70)],
-             "pomegranate": [(170, 40, 40)]}
-FRUIT_R = {"apple": 4.0, "pear": 3.6, "orange": 4.2, "lemon": 3.0, "lime": 2.6, "peach": 3.9, "apricot": 2.9, "plum": 2.8,
-           "cherry": 1.15, "grapes": .95, "strawberry": 1.9, "egg": 2.4, "onion": 3.0, "tomato": 3.4, "fig": 2.4,
+             "pomegranate": [(170, 40, 40)], "roll": [(205, 145, 75), (190, 125, 60)], "olive": [(110, 125, 45), (60, 55, 50)]}
+FRUIT_R = {"apple": 4.0, "pear": 3.6, "orange": 4.2, "lemon": 3.4, "lime": 2.6, "peach": 3.9, "apricot": 2.9, "plum": 2.8,
+           "cherry": 1.15, "grapes": 1.1, "strawberry": 1.9, "egg": 2.4, "onion": 3.0, "tomato": 3.4, "fig": 2.4,
            "walnut": 1.5, "potato": 3.0, "garlic": 2.4, "banana": 1.7, "sweet": .9, "cookie": 3.2, "mango": 4.0,
-           "kiwi": 2.6, "radish": 1.6, "pomegranate": 4.2}
+           "kiwi": 2.6, "radish": 1.6, "pomegranate": 4.2, "roll": 3.2, "olive": .9}
 
 
 def _fruit_colour(kind, base, rng, nz):
@@ -515,6 +521,9 @@ def _fruit_colour(kind, base, rng, nz):
             c = c * (1 - .1 * (nz(u * 5, V * 30) > .75))[..., None]
         elif kind == "onion":
             c = c * (1 + .1 * np.sin(TH * 14))[..., None]
+        elif kind == "roll":   # a bread roll: crust darker on top, pale slashes across
+            c = _mix(c, (240, 210, 160), ((np.sin(V * 19) > .8) & (np.cos(TH) > .35)) * .85)
+            c = _mix(c, (150, 90, 40), np.clip(np.cos(TH), 0, 1) * .35)
         elif kind in ("plum", "grapes", "fig"):
             c = _mix(c, (170, 160, 200), .18 * nz(u * 2, V * 6))   # bloom: a dusty pale film
         return np.clip(c, 0, 255)
@@ -526,7 +535,7 @@ def fruit(G, kind, pos, yaw, tilt, size, colour, xs, oid, rng, nz):
     r = FRUIT_R.get(kind, 3.0) * size
     base = colour if colour is not None else FRUIT_COL.get(kind, [(200, 80, 60)])[rng.randrange(len(FRUIT_COL.get(kind, [0])))]
     col = _fruit_colour(kind, base, rng, nz)
-    mat = SKIN if kind not in ("onion", "walnut", "potato", "peach", "apricot", "cookie", "garlic", "kiwi") else MATTE
+    mat = SKIN if kind not in ("onion", "walnut", "potato", "peach", "apricot", "cookie", "garlic", "kiwi", "roll") else MATTE
     Rm = _rot_y(yaw) @ _rot_x(tilt)
     T = np.array(pos, float)
     green, brown = (90, 120, 40), (90, 60, 30)
@@ -542,11 +551,14 @@ def fruit(G, kind, pos, yaw, tilt, size, colour, xs, oid, rng, nz):
         revolve(G, [(y * r, q * r) for y, q in pts], (Rm, T), xs, col, mat, oid)
         tube(G, [(0, 2.05 * r, 0), (.1 * r, 2.4 * r, 0), (.28 * r, 2.6 * r, 0)], .07 * r + .12, (Rm, T), xs, brown, MATTE, oid)
         return r, 2.2 * r
-    if kind in ("lemon", "lime", "egg", "strawberry", "fig", "potato", "mango"):
+    if kind in ("lemon", "lime", "egg", "strawberry", "fig", "potato", "mango", "roll"):
         if kind in ("lemon", "lime"):
-            pts = [(0, 0), (.12, .16), (.3, .62), (.65, .93), (1.05, 1.0), (1.45, .93), (1.8, .62), (1.98, .16), (2.1, 0)]
+            pts = [(0, 0), (.02, .1), (.16, .22), (.34, .64), (.68, .94), (1.08, 1.0), (1.48, .94), (1.84, .64), (2.02, .22),
+                   (2.16, .1), (2.2, 0)]
         elif kind == "egg":
             pts = [(0, 0), (.05, .45), (.3, .85), (.7, 1.0), (1.2, .9), (1.55, .55), (1.72, 0)]
+        elif kind == "roll":
+            pts = [(0, 0), (.15, .6), (.6, .95), (1.4, 1.0), (2.1, .95), (2.55, .6), (2.7, 0)]
         elif kind == "strawberry":
             pts = [(0, 0), (.3, .32), (.8, .72), (1.3, .98), (1.55, .95), (1.66, .5), (1.68, 0)]
         elif kind == "fig":
@@ -944,7 +956,8 @@ def _make(k, o, col, cont, rng, nz, i):
         ob.glassy = True
         return ob
     if k == "bottle":
-        dark = o.get("material") != "glass" and (col is None or col.mean() < 120) and rng.random() < .75 and "glass bottle" not in o.get("word", "")
+        dark = o.get("material") != "glass" and (col is None or col.mean() < 120) and rng.random() < .75 and \
+            not re.search(r"\b(?:glass|clear|empty) bottle", P_TEXT[0])
         dark = dark or ((cont or {}).get("kind") == "wine" and col is None)   # a bottle of wine: dark green glass
         gcol = col if col is not None else np.array((40, 75, 45) if dark else (170, 205, 180), float)
         W = 3.8 * sz
@@ -988,7 +1001,7 @@ def _make(k, o, col, cont, rng, nz, i):
             revolve(tgt, prof, xf, xs, (215, 228, 225), GLASS if GL is not None else GLAZE, oid)
             revolve(G, [(H, .9 * W), (H + .9, .92 * W), (H + 1.2, .8 * W), (H + 1.25, 0)], xf, xs, lidc, METAL, oid, smooth=1)
             if ck in ("sweet", "cookie", "cherry", "walnut", "egg") or ck in FRUIT:
-                rr = .85 * (1.6 if ck not in ("sweet",) else 1)
+                rr = .85 * (1.6 if ck not in ("sweet", "olive") else 1)
                 for yy in np.arange(rr, H * .85, rr * 1.7):
                     for a in np.arange(0, 2 * math.pi, rr * 1.8 / (W * .7)):
                         p = np.array([W * .68 * math.sin(a + yy), yy, W * .68 * math.cos(a + yy)])
@@ -1278,8 +1291,8 @@ def bouquet(G, kind, color, ob, top_y, neck_r, W, xs, oid, rng, nz):
     Rh = {"sunflower": 3.6, "rose": 2.1, "tulip": 1.7, "peony": 2.8, "daisy": 2.0, "lavender": .8, "lily": 2.6, "poppy": 2.3}.get(kind, 2.0)
     Rh *= W / 5.5 * 1.3
     neck = T + np.array([0, top_y, 0])
-    spread = max(W * 1.5, Rh * 2.8)
-    hdome = W * 2.4 + Rh * 1.4
+    spread = max(W * 1.9, Rh * 3.0)
+    hdome = W * 2.2 + Rh * 1.4
     heads = []
     for i in range(n):
         if i == 0:
@@ -1357,6 +1370,10 @@ def arrange(objs, rng, light_side):
 def _bg_colours(P, rng, candle):
     """wall + table colours: a light warm wall under window light, or a dark backdrop (chiaroscuro); candle = dark"""
     dark = candle or P.get("time") == "night" or rng.random() < .45
+    if P.get("window") and not candle and P.get("time") != "night":
+        dark = dark and rng.random() < .4   # a window in the wall: mostly a light room
+    if re.search(r"\b(?:counter|worktop|countertop|kitchen)\b", P["text"]) and not candle:
+        dark = False
     if dark:
         wall = np.array(rng.choice([(70, 58, 45), (52, 56, 50), (60, 50, 52), (45, 50, 62)]), float)
     else:
@@ -1370,6 +1387,8 @@ def _bg_colours(P, rng, candle):
         top = np.array(rng.choice([(140, 92, 55), (120, 78, 48), (160, 115, 70), (100, 70, 50)]), float)
     if P.get("sill"):
         top = np.array((228, 224, 214), float)
+    if re.search(r"\b(?:counter|worktop|countertop)\b", P["text"]):
+        top = np.array(rng.choice([(205, 200, 192), (120, 118, 115), (215, 205, 185)]), float)
     return wall, top, dark
 
 
@@ -1398,6 +1417,11 @@ def _paint(P, R, seed, renderer, trace):
     SS = 2 if smooth else 1
     W = H = R * SS
     candle = bool(P.get("candle"))
+    t_ = P["text"]
+    if P.get("window") and P["time"] == "night" and not re.search(r"\b(?:night|evening|dark|moon\w*|candle\w*)\b", t_):
+        P["time"] = "day"   # rule: a window named in the prompt is the light: the variation's random night loses to it
+    setting = "sill" if P.get("sill") else ("counter" if re.search(r"\b(?:counter|worktop|countertop)\b", t_) else
+                                            ("shelf" if re.search(r"\b(?:shelf|mantel\w*)\b", t_) else None))
     light_side = -1 if rng.random() < .6 else 1    # the window: left more often (the classic)
     if P.get("window"):
         light_side = light_side
@@ -1415,16 +1439,22 @@ def _paint(P, R, seed, renderer, trace):
     ybot = min(-(o.Z + o.r) * sphi for o in objs)
     gw = max(xs_) - min(xs_)
     gh = ytop - ybot
-    s = min(W * .74 / max(gw, 1), H * .6 / max(gh, 1))
+    s = min(W * .74 / max(gw, 1), H * .66 / max(gh, 1))
     cx = W / 2 - s * (max(xs_) + min(xs_)) / 2
-    cy = H * .80 + s * ybot          # the front of the group sits at 80% down
-    zf = max(o.Z + o.r for o in objs) + 2.5 + 4.0 * rng.random()   # front edge of the table
-    if cy + s * zf * sphi > H * .93:
-        zf = (H * .93 - cy) / (s * sphi)
+    drape = bool(P.get("cloth"))
+    # rule: with a cloth the table edge comes up so the drape shows (its folds are half the picture's interest)
+    cy = H * (.72 if drape else .80) + s * ybot          # the front of the group
+    zf = max(o.Z + o.r for o in objs) + 2.5 + 4.0 * rng.random() * (not drape)   # front edge of the table
+    lim = .8 if drape else .93
+    if cy + s * zf * sphi > H * lim:
+        zf = (H * lim - cy) / (s * sphi)
     zf = max(zf, max(o.Z + o.r * .6 for o in objs))
     yb_target = H * rng.uniform(.4, .5)
     zb = (yb_target - cy) / (s * sphi)   # wall
     zb = min(zb, min(o.Z - o.r for o in objs) - 1.5)
+    if setting in ("sill", "shelf"):   # a ledge: the wall (and the window) stand right behind the things
+        zb = min(o.Z - o.r for o in objs) - 1.2
+        zf = min(zf, max(o.Z + o.r for o in objs) + 1.5)
     trace.append("still: still-life painter: %d things, window %s, elevation %.0f deg" % (len(objs), "left" if light_side < 0 else "right", math.degrees(phi)))
     xs = s   # pixels per cm
     # --- build geometry
@@ -1444,6 +1474,8 @@ def _paint(P, R, seed, renderer, trace):
     Pw, Nw, Cw, Mw, Iw = G.arrays()
     # --- light
     Ld = _nrm([light_side * .78, .62, .5])
+    if setting == "sill":
+        Ld = _nrm([light_side * .75, .55, .12])   # light through the window behind / beside: a near contre-jour
     key = np.array([1.0, .99, .97]) if not candle else np.array([1.0, .78, .5])
     shadow_tint = np.array([.84, .79, .8]) if not candle else np.array([.66, .58, .64])
     if P["time"] == "sunset" and not candle:
@@ -1488,12 +1520,16 @@ def _paint(P, R, seed, renderer, trace):
     board = np.floor((zf - Zt) / 9.0)
     seam = ((zf - Zt) % 9.0) < .35
     tk = .9 + .14 * gr + .05 * ((board * 7) % 3) / 2
-    if P.get("sill") or (P.get("table_mat") or "") in ("marble", "stone"):
+    if P.get("sill") or (P.get("table_mat") or "") in ("marble", "stone") or setting == "counter":
         tk = .97 + .03 * gr
         seam = np.zeros_like(seam)
     GC[on_table] = (top * (tk * np.where(seam, .78, 1.0))[..., None])[on_table]
     plaster = .94 + .1 * nz(xc * .15, Yw * .15) + .04 * nz(xc * .9, Yw * .9)
     GC[on_wall] = (wall * plaster[..., None])[on_wall]
+    if setting == "counter":   # a kitchen counter: a pale stone top and a tiled splashback
+        tile = ((np.abs((xc + 100) % 7.5) < .35) | (np.abs(Yw % 7.5) < .35)) & (Yw < 38)
+        GC[on_wall & (Yw < 38)] = np.array((222, 226, 222), float) * plaster[..., None][on_wall & (Yw < 38)]
+        GC[on_wall & tile] = np.array((175, 180, 178), float)
     lip = front & (Yf > -.8)
     GC[front] = (top * .78 * tk[..., None])[front]
     GC[lip] = top * 1.05
@@ -1506,6 +1542,9 @@ def _paint(P, R, seed, renderer, trace):
         wx0 = (W * (.0 if light_side < 0 else .62) - cx) / s
         wx1 = wx0 + W * .38 / s
         wy0, wy1 = (8 if not P.get("sill") else 2), 60
+        if setting == "sill":
+            wx0, wx1 = (W * .06 - cx) / s, (W * .94 - cx) / s
+            wy0, wy1 = 1.5, 90
         win = on_wall & (xc > wx0) & (xc < wx1) & (Yw > wy0) & (Yw < wy1)
         frame = win & ((np.abs(xc - (wx0 + wx1) / 2) < .9) | (np.abs(Yw - (wy0 + wy1) / 2) < .9) |
                        (xc < wx0 + 1.4) | (xc > wx1 - 1.4) | (Yw < wy0 + 1.4) | (Yw > wy1 - 1.4))
@@ -1678,9 +1717,10 @@ def _shade(GP, GN, GC, GM, GI, sh, shg, Ld, key, shadow_tint, top, flame, V, smo
     v = np.where(flatbg & ~(shadowed > .5) & (gsh > .5), .8, v)
     # cloth is soft: a gentler core
     cl = GM == CLOTH
-    v = np.where(cl, .74 + (v - .74) * .7, v)   # cloth is soft: a narrower value range, no hard core
+    v = np.where(cl, .78 + (v - .78) * .55, v)   # cloth is soft: a narrower value range, no hard core
     lit_fam = eff > .02
     tint = np.where(lit_fam[..., None], key, shadow_tint)
+    tint = np.where((cl & ~lit_fam)[..., None], (shadow_tint + key) / 2, tint)   # a cloth's folds: gentle shadow colour
     A = GC * v[..., None] * tint
     # rule (painters): shadows keep their chroma - a shadowed orange is a deep red-orange, not brown
     shf = obj & ~lit_fam & ~cl
@@ -1715,10 +1755,11 @@ def _shade(GP, GN, GC, GM, GI, sh, shg, Ld, key, shadow_tint, top, flame, V, smo
         w = np.clip((sp - thr) / (1 - thr + 1e-6) * 3, 0, 1) * mix * (shadowed < .5)
         A = A + (hc - A) * w[..., None]
     else:
-        A[hl] = A[hl] + (hc - A[hl]) * mix[hl][:, None]
+        tgt = np.where((GM[hl] == SKIN)[:, None], hc * .72 + np.clip(GC[hl] * 1.15, 0, 255) * .28, hc)   # skins: tinted, softer
+        A[hl] = A[hl] + (tgt - A[hl]) * mix[hl][:, None]
     # a broad soft sheen on glaze / metal (the window's reflection), one band below the highlight
-    sheen = obj & np.isin(GM, (GLAZE, METAL, DARKGLASS, LIQUID)) & (sp > .9) & ~hl & (shadowed < .5)
-    A[sheen] = A[sheen] * 1.0 + (hc - A[sheen]) * .22
+    sheen = obj & np.isin(GM, (GLAZE, METAL, DARKGLASS, LIQUID, SKIN)) & (sp > .93) & ~hl & (shadowed < .5)
+    A[sheen] = A[sheen] + (hc - A[sheen]) * np.where(GM[sheen] == SKIN, .14, .22)[:, None]
     # metal: dark reflections next to the light (polished surfaces mirror the dark room)
     met = obj & (GM == METAL) & (sp < .55) & (sp > .3)
     A[met] *= .7
@@ -1827,9 +1868,15 @@ def _cloth(G, cloth, objs, zf, zb, s, cx, W, xs, rng, nz, light_side):
     Ltop = zf - zback
     Lall = Ltop + 1.2 + drop
     nu = int((xr - xl) * xs * 2.2)
-    nv = int(Lall * xs * 2.4)
+    nv = int(Lall * xs * 3.6)
     ph = [rng.uniform(0, 6.3) for _ in range(4)]
     fw = rng.uniform(8, 12)
+    folds = []
+    xk = xl + rng.uniform(0, 3)
+    while xk < xr + 4:
+        wk = rng.choice([2.6, 3.4, 3.4, 5.0, 7.0])   # big - medium - small, not a regular rhythm
+        folds.append((xk + wk, wk, wk * rng.uniform(.4, .6)))
+        xk += wk * rng.uniform(1.3, 2.1)
 
     def fn(U, Vv):
         x = xl + U * (xr - xl)
@@ -1847,13 +1894,18 @@ def _cloth(G, cloth, objs, zf, zb, s, cx, W, xs, rng, nz, light_side):
         ang = np.clip(e, 0, 1) * math.pi / 2
         y = np.where(oe, .15 + .6 * (np.cos(ang) - 1) , y)
         z = np.where(oe, zf + .6 * np.sin(ang), z)
-        # hanging: folds deepen with depth below the edge
+        # hanging: folds are tubes hanging from points on the edge, narrow there and opening downward (V shapes), widths
+        # big-medium-small in an irregular rhythm; ridges hang a little lower, so the hem zig-zags
         dn = sarc - Ltop - 1.2
         hang = dn >= 0
-        depth = .35 + .65 * np.clip(dn / 6, 0, 1)   # folds start at the edge and open toward the hem
-        fold = (np.sin(x / fw * 2 * math.pi + ph[1] + 1.3 * np.sin(x / 17 + ph[3])) * .6 + np.sin(x / fw * 3.1 * math.pi + ph[2]) * .4)
-        y = np.where(hang, -.45 - dn * (1 + .07 * fold), y)   # the hem rises and falls with the folds
-        z = np.where(hang, zf + .6 + (fold + 1) * .9 * depth, z)
+        taper = .22 + .78 * np.clip(dn / 9, 0, 1)
+        f = np.zeros_like(x)
+        for (xk, wk, ak) in folds:
+            t = (x - xk) / (wk * taper)
+            f = f + ak * np.where(np.abs(t) < 1, np.cos(t * math.pi / 2) ** 2, 0) * np.clip(dn / 5, 0, 1) ** .6
+        fmax = max(ak for _, _, ak in folds) if folds else 1
+        y = np.where(hang, -.45 - dn * (1 + .09 * f / fmax), y)
+        z = np.where(hang, zf + .6 + f, z)
         return np.stack([x, y, z], -1)
 
     def cf(U, Vv, Pp):
@@ -1869,7 +1921,7 @@ def _cloth(G, cloth, objs, zf, zb, s, cx, W, xs, rng, nz, light_side):
         c = c * (1 + .03 * (nz(x * .8, sarc * .8) - .5))[..., None]
         return c
     # the hem is wavy: cut the surface where the drop passes the hem line
-    surface(G, fn, nu, nv, (np.eye(3), np.zeros(3)), cf, CLOTH, 1, two_sided=False, flip=True)
+    surface(G, fn, nu, nv, (np.eye(3), np.zeros(3)), cf, CLOTH, 1, two_sided=True, flip=True)
 
 
 def _outlines(A, GI, GD, GM, light_side):

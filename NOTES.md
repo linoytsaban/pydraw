@@ -2050,3 +2050,17 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
 - the cloth hem rises and falls with its folds; general-path sprites get form_kind keep (formlight keeps the values but lays the
   footprint shadow).
 - sheets: out/wave14_stilllife/b2.png (cards), p3.png (in a / glasses / tumbler), r2a (candles, cloth).
+## wave 14 stilllife, round 3: critic6 20:31 acted on (cloth folds, settings, glass bottle, rims, highlights, bread)
+- cloth: the drape is a set of tube folds hanging from points on the table edge - narrow there, opening downward (V shapes),
+  widths big / medium / small in an irregular rhythm (2.6-7 cm), ridges hang lower so the hem zig-zags; the fold depth starts at
+  zero at the edge (no tear), cloth shadows are half-way between the key and the shadow tint, a narrower value range; with a cloth
+  the table edge comes up (group front at 72%) so the drape is in the picture. Was a row of rounded arches. Two-sided samples.
+- settings: a window named in the prompt is the light: the variation's random night loses to it (no dark window), the room is
+  mostly light; "on a windowsill": a narrow pale ledge with the wall right behind, a big bright window behind the group, the key
+  near contre-jour; "on a shelf / mantel": a ledge; "on a kitchen counter": pale / dark stone top + tiled splashback;
+  "a kitchen with copper pots" (a room as the subject) goes to the general path again.
+- "a glass / clear / empty bottle" is see-through glass; a bottle of wine stays dark green.
+- lemons bigger (r 3.4) with pointed tips; rims one step lighter than the body (a black cup keeps its ellipse).
+- highlights: smaller on skins (threshold .986) and tinted toward the skin colour, with a faint sheen band round them; glaze sharper.
+- contents: "a basket of bread" = bread rolls (crust, pale slashes), "a jar of olives" = olives.
+- sheets: out/wave14_stilllife/r3.png (L r2 | R r3), cl4.png (cloth).
