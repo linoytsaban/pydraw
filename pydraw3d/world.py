@@ -1450,7 +1450,8 @@ class World:
             nrm = np.array([.35, .75, .56])
             mw = np.exp(-(D @ nrm) ** 2 / .02) * fbm2(az * 6, el * 6, 4, sd + 142)
             sky = sky + (star[:, None] * .9 + mw[:, None] * .06 * lin((200, 200, 230))) * np.clip(up * 5, 0, 1)[:, None] * (0 if self.overcast else 1)
-            Mv = np.array([-.28 * (1 if L[0] > 0 else -1), .32, 1.0])
+            # (wave 14 stage3d, p3moon: the moon sits well inside the frame - at .28 it was sliced by the side edge)
+            Mv = np.array([-(.19 if self.KX.get("p3moon", "1") == "1" else .28) * (1 if L[0] > 0 else -1), .32, 1.0])
             Mv /= np.linalg.norm(Mv)
             md = D @ Mv
             ang = np.arccos(np.clip(md, -1, 1))

@@ -15,6 +15,9 @@ import os
 import numpy as np
 
 
+BODY = [False]   # wave 14 (stage3d, knob p3body, set by plot3d): relaxed arms + sloping shoulders (see m_person)
+
+
 def _night_on(name):
     ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
     return ev.get(name, "1") != "0"
@@ -368,10 +371,14 @@ def m_person(col, inst=None):
     # torso transform: lean about the pelvis (forward = -z: rotate +y toward -z = negative x-rotation)
     Tt = about(pel, rot_axis("x", -lean))
     Th = Tt @ about(neck0, rot_axis("x", hpitch))
-    sh = {s: Tt.pt((s * sw, shy, 0)) for s in (-1, 1)}
+    # wave 14 (stage3d, p3body): the arm hangs from a shoulder joint set a little inside the shoulder line, and a relaxed
+    # hanging arm falls close to the thigh - the old A-pose (hands far out from the hips) read as a shop mannequin
+    sh = {s: Tt.pt((s * sw * (.94 if BODY[0] else 1.0), shy, 0)) for s in (-1, 1)}
     arms = {}
     for s, nm in ((-1, ra), (1, la)):
         tgt, pole = ARM[nm]
+        if BODY[0] and nm == "down":
+            tgt = (.142, .47, -.02)
         t = Tt.pt((tgt[0] * s * (sw / .118), sv(tgt[1]) if tgt[1] < 1.0 else tgt[1] * vs, tgt[2]))
         el, hd = ik3(sh[s], t, la1, la2, Tt.vec((pole[0] * s, pole[1], pole[2])))
         arms[s] = (sh[s], el, hd)
@@ -397,6 +404,11 @@ def m_person(col, inst=None):
         d = S.smin(d, S.ellipsoid(p, V(0, sv(.735), 0), V(sw + .012, sv(.055), .066 if not female else .07)), .045)
         if female and not child:
             d = S.smin(d, S.ellipsoid(p, V(0, sv(.68), -.03), V(tw * .8, .045, .055)), .03)
+        if BODY[0]:
+            # trapezius: the shoulder line slopes down from the neck to the shoulder point (not a flat yoke), and the
+            # deltoid is a rounded cap that flows into the upper arm instead of a puffed ball
+            for s_ in (-1, 1):
+                d = S.smin(d, S.capsule(p, np.array([0, sv(.795), .005]), np.array([s_ * sw * .82, sv(.75), .0]), .028), .035)
         return d
     torso = posed(torso_l, Tt)
 
