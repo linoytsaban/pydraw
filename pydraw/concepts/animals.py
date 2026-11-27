@@ -286,11 +286,38 @@ class Frame:
         if len(out_p) >= 2:
             self.limb(out_p, out_r, col, pattern)
 
+    def _tuck(self, parts):
+        """(wave 14 figures2, qtuck) silhouette design for every side-view quadruped built as haunch + barrel capsule +
+        chest: the underline tucks UP toward the flank and the chest hangs deeper than the belly (a capsule of one
+        radius drew the same depth from chest to haunch: a plank / a hanging sack). The top line stays where it was:
+        the barrel's top edge is kept, only its bottom rises; the chest ball gets a little deeper."""
+        if not _night_on("qtuck") or getattr(self.inst, "pose", None) in ("lying", "sleeping", "resting", "sitting") \
+                or len(parts) < 3 or getattr(self, "_tucked", False) \
+                or getattr(self.inst, "concept", "") in ("cow", "bull", "ox", "bison", "buffalo", "yak", "pig", "hippo",
+                                                         "rhino", "elephant", "sheep", "bear", "polar bear", "camel"):
+            return parts   # barrel-bellied species keep a full underline
+        cap = [i for i, p in enumerate(parts) if p[0] == "c" and abs(p[4] - p[2]) < .07 and abs(p[3] - p[1]) > .3]
+        if not cap:
+            return parts
+        i = cap[0]
+        _, u1, v1, u2, v2, r = parts[i]
+        front = max(u1, u2)
+        ch = [j for j, p in enumerate(parts) if p[0] == "e" and p[1] >= front - .08 and abs(p[2] - (v1 + v2) / 2) < .12]
+        out = list(parts)
+        out[i] = ("c", u1, v1 + r * .2, u2, v2 + r * .2, r * .8)
+        if ch:
+            j = ch[0]
+            _, u, v, ru, rv = parts[j][:5]
+            out[j] = ("e", u, v - rv * .06, ru, rv * 1.08) + tuple(parts[j][5:])
+        self._tucked = True
+        return out
+
     def blob(self, parts, col, pattern=None):
         """One seamless soft body from several ellipses ("e", u, v, ru, rv) and capsules ("c", u1, v1, u2, v2, r).
         rule: a body built from overlapping primitives is shaded from ONE smooth height field (soft max of
         the parts' domes), so the torso, hump and neck read as a single mass instead of stacked balloons."""
         K = 45.0
+        parts = self._tuck(parts)
 
         def heights(u, v):
             acc, hit = 0.0, False

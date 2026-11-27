@@ -149,6 +149,9 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
             kind = "mail"
         elif t in MAIL_ROLES:
             kind = "mail"
+        elif t in ("pipe", "pipes") and _night_on("ppipe") and i > 0 and toks[i - 1] in ("a", "his", "her", "the", "smoking", "smokes") \
+                and any(w in ("with", "smoking", "smokes") for w in toks[max(0, i - 3):i]):
+            kind = "pipe"
         if kind is None:
             continue
         prv = [k for k in crea if pos[k] is not None and pos[k] <= i]
@@ -161,6 +164,18 @@ def _activity_props(scene, ents, toks, pos, crea, trace):
         e = ents[k]
         at = e.setdefault("attrs", {})
         person = e["concept"] == "person"
+        if kind == "pipe":
+            # rule (wave 14 figures2, ppipe): "an old sailor with a pipe" / "a man smoking a pipe" = a tobacco pipe in his
+            # mouth (the word made a giant grey canister beside him); the pipe entity is worn = drawn by its wearer
+            if not person:
+                continue
+            at["prop"] = "pipe"
+            for j, e2 in enumerate(ents):
+                if j != k and (e2.get("word") == "pipe" or e2["concept"] == "pipe" or "host=pipe" in str(e2["concept"])) and e2.get("worn_on") is None:
+                    e2["worn_on"] = k
+                    scene["relations"] = [(a_, r_, b_) for a_, r_, b_ in scene["relations"] if j not in (a_, b_)]
+            trace.append("characters: %s smokes a pipe" % e.get("word", "person"))
+            continue
         if kind == "pillow":
             # rule (night): a pillow fight = everyone swings a pillow overhead, face to face, feathers flying
             ppl = [j for j in crea if ents[j]["concept"] == "person"]
