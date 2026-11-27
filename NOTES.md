@@ -2009,6 +2009,46 @@ Pixel = all 48 at 192 px native grid, seed 0; 3D = the 12 in quality48.SEL3D at 
 Wave 13 net (pixel): keep 2.38 -> 2.69, comp 2.48 -> 2.76, fig 2.30 -> 2.70; light and palette flat; 3D untouched. No tile reached keep 4.
 Weakest after wave 13: still lifes (containers drawn empty, tablecloth = cushions), prompt light/weather words ignored (blue sky, storm,
 rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour base colour, symmetric bookend staging.
+## wave 14, stage3d lane, round 1: the 2D director stages 3D; an illustrator's light + inked silhouettes (agent stage3d)
+- p3dir (plot3d sets scene["_director"] = {seed, pad .06}): pydraw/director.py now runs on the 3D layout too, so hero
+  framing (lone person = American / big full shot, lone animal / thing fills ~65%), stagger in depth for lineups, subject
+  on a third and the horizon on a third flow through the back-projection. Before: every outdoor 3D subject stood small
+  and centred on a meadow strip (critic6: 3D comp 2.58). director.py hook: `pad` (3D headroom) in _hero only.
+- p3lead: a lone side-view creature / vehicle on the layout camera slides so its body sits ~10% behind the middle and
+  the open side is in front of it (the 2D director sees the wide 2D box and cannot move it; the turned 3D model is narrower).
+- p3fit: 3D models overhang their 2D boxes (a kite flies a model-height above the hand, a boat hull / umbrella is wider
+  than its box): after the hero move nothing named is cut by the top or sides (a tree crown may leave the top; a person's
+  shins the bottom) - measured on surface samples of the models (camera.cloud), the camera dollies back just enough
+  (max x1.6; if a side still overflows the group is centred).
+- neutkeep: a neutral colour word (white / grey / black) whose coloured parts cover >= 25% of the object recolours only
+  those parts (a white cottage seen from the side had its red roof and door bleached white).
+- p3paint (_paint_light, numpy shading path, so gcc kernel and numpy fallback both get it): key light as a value plan -
+  shadow / half-tone / light steps with a narrow soft terminator (cast and form shadow share the shadow step); the shadow
+  step's sky fill is cooled toward the zenith hue and lowered 30% (not at night); contact AO squared on objects.
+- p3cool (part of p3paint): cast shadows on the ground get an additive sky fill (zenith colour) - snow shadows turn
+  the classic blue instead of grey; on grass the green albedo keeps them green-dark (as it should). Not at night.
+- p3air (world.fog, world.py): aerial perspective as a value plan - extra haze optical depth (x1.6*0.6 of the base, capped
+  at +0.6 so a far range keeps ~55% of its contrast): mountains a few hundred metres off step back toward the sky colour
+  instead of a murky dark wall level with the foreground (sheets land1.png .. land3.png, off | on). Not in fog / rain / snow.
+- numpy fallback: compile=0 vs kernel differ by 0.1-0.15 / 255 mean on wolf / boat / portrait; timing unchanged.
+- p3key: by day (not on streets: facades face the camera and went dark) the sun comes from ~55 degrees to the side instead of 3/4 front, so the subject shows a lit side, a
+  terminator and a shadow side; for a profile subject it comes from its head side so the flank the camera sees is lit.
+- p3edge (_edges, post pass on id + depth buffers): coloured ink lines (the object's own colour x.38) only on silhouettes
+  in front of farther things; found on named subjects / shadow side / ground contact, lost on lit edges against a light
+  background and on far things (falls with depth / subject depth). 2 px under named subjects at >= 320 px.
+- p3studio: a portrait / close-up of a creature in the studio is lit like a painter's sitter: key high on one side
+  (~45 degrees round, ~40 up), backdrop muted (half chroma, x.62 value) so the subject owns the colour, and counterchange -
+  the backdrop's light pool sits behind the shadow side. Before: a frontal-lit mannequin on saturated yellow / teal paper.
+  Sheets portrait1.png / portrait2.png (off | on).
+- p3budget (OFF by default, p3budget=1 to try): a screen-space detail budget (texture pulled to its local mean away from
+  the subject's head and behind it, after the camera's sharpening). At 192 px the gain was too small to see; kept as a knob.
+- p3fit only checks sides / bottom for what must be seen whole (creatures, held things, vehicles, boats); a branch or a
+  tree crown may run out of the frame (the owl had been pulled back x1.36 for its branch).
+- sheets: out/wave14_stage3d/r1_q24.png (critic6's 3D-24 kinds, base | round 1), out/wave14_stage3d/r1_fresh.png (12 fresh prompts, base | r1), q_r2.png (critic6's 3D-24 kinds, base | r1),
+  zoom_key.png / zoom_edge2.png (off | paint | paint+key+edge), night.png (off | on | on compile=0), r1_crash.png
+  (20 mixed prompts seed 3, all knobs off | on; 0 errors).
+- weak: girl under the oak - head touches the crown; pink things in shadow lean violet; staging of 3-animal farms still
+  close to a lineup; 3D interiors untouched by the director (shot "still").
 ## wave 14 skies, round 1-2: skies painted, weather as a value plan (pydraw/skies.py)
 - sk_cloud: the stamped flat-bottomed cumulus sprite is replaced by constructed clouds. Fair weather / night: sphere clusters
   (big mass, shoulder puffs, small base puffs), each pixel lit by its front-most sphere's normal against the scene key (sun /
@@ -2047,3 +2087,42 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
   posts evenly spaced in depth (wide gaps near, bunched far), each a step lighter, two rails between them.
 - sk_rainval (atmos.rain2): a rain streak over a light sky / wall is drawn darker than what is behind it (pale streaks vanished on
   pale grey), over dark things it stays light - rain reads in every value zone.
+## wave 14 quality trend (critic6; QUALITY48 + craft dim; 3D set extended to 24 = SEL3D + SEL3D_EXT, frozen at 2ab3a5b)
+craft = value plan / subject separation, found-lost edges, silhouette design, focal detail, form-following strokes (bench/quality48_rubric.txt).
+mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets out/wave14_critic6/.
+| master | style | form | light | comp | fig | mat | pal | keep | craft | mean7 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2ab3a5b | pixel 48 | 2.68 | 3.05 | 2.76 | 2.70 | 2.81 | 3.02 | 2.69 | 2.45 | 2.82 |
+| 2ab3a5b | 3D old 12 | 3.17 | 3.25 | 2.58 | 2.40 | 2.17 | 3.00 | 2.58 | 2.38 | 2.74 |
+| 2ab3a5b | 3D 24 | 3.04 | 3.08 | 2.58 | 2.33 | 2.04 | 2.92 | 2.46 | 2.27 | 2.64 |
+- closest to keep 4 (pixel): 16 owl, 11 beach sunset, 37 fisherman lake, 43 city rain night, 20 ducks, 24 library, 0 fisherman, 10 pine forest.
+- reviewed: stage3d 7bfcdef = BETTER in 3D (hero framing for people, side key, ink silhouette); pixel untouched; small crops at frame edge (28, 26, 42).
+## wave 14 stilllife, round 1: still lifes painted the way a still-life painter builds them (pydraw/stilllife.py)
+- still (knob still=0 = master): a prompt whose entities are all tabletop things the painter knows (fruit, bowl, vase, basket,
+  jar, plate, cup / mug / coffee / tea, wine glass, bottle, pitcher / jug, teapot, copper pot, candle, books, bread, flowers;
+  plus table / tablecloth / napkin / window / windowsill), nothing alive, no outdoor place and no room we are IN, is painted by
+  a dedicated path (hook in pydraw/__init__.plot before layout). "X of Y" gives the container its contents (the parser drops Y).
+- construction: every thing is built in table coordinates (cm) from volumes with analytic normals - surfaces of revolution from
+  a profile (fruit, vessels, candle, flame), swept tubes (stems, handles, spouts, banana, basket handle), parametric surfaces
+  (petals, leaves, cloth, book faces) - point-splatted into one z-buffer, so a heap sits IN its bowl (back wall, heap, front
+  wall), grapes hang over the rim, flowers fan out of the neck, a cup stands on its saucer.
+- camera: eye ~19-25 deg above the table, the table back edge 40-50% down, the front edge (lit lip + dark face) as foreground;
+  wall with a light falloff, or a dark backdrop with a light pool (always under a candle / at night). Group = a triangle (main
+  container centre, tallest back + off-centre away from the window, small things in front overlapping it).
+- light: one window light from the side; a shadow map per visible id (things don't shadow themselves - that is the
+  terminator's job) gives cast shadows on the table, the wall, the cloth and between fruits; a candle is a warm point light.
+- value plan per pixel: light / halftone / core shadow (darkest, more saturated) / shadow / reflected light (table colour bounce on
+  the down-facing shadow side); shadows keep chroma (x1.3); a sharp highlight on skins / glaze / metal / glass + a broad sheen
+  on glaze and metal; contact occlusion round each footprint, cavity darkening between packed things.
+- glass: the picture behind seen through it (slightly refracted, tinted, darker at the edges), a window streak + a small second
+  highlight; dark wine bottles are painted opaque with strong highlights; liquids are their own surfaces inside.
+- cloth: flat on the top with low ridges, a rounded front edge, folds that open toward the hem; checks follow the folds.
+- edges (pixel look): found where a nearer thing meets a farther one / the backdrop (own darkest hue); lost where the thing is
+  already lighter than what is behind it; none on glass / flames / cloth.
+- still_sprite (knob): the general path (compose.draw) paints a bowl / basket / vase / jar / plate / jug / bottle / cup whose
+  prompt names its contents with the same painter at the instance's box, lit by ctx.L (key tint at 45% so milk stays white) and
+  formlight's shadow tints; pasted with its own ids, it.form_skip. "a basket of pears in the grass", "a dog by a bowl of
+  oranges", "a girl holding a basket of flowers". still_sprite_all=1 also paints containers with no contents (off).
+- sheets: out/wave14_stilllife/r1_dev.png, r1_dev2.png (L master | R r1), x1.png (sprite off | on), s7.png (seeds 1 | 2).
+- known gaps: unknown table things (cheese, skull, knife, spoon...) fall back to the general path (whole prompt); grapes / flower
+  heads small at 192; three candles light from the first only; the craft lane's value_plan / edges are not called on this path.

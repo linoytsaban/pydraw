@@ -73,6 +73,19 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
         renderer = "pixel"
     import os
     EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)   # dev-only A/B knobs
+    # wave 14 (stilllife): a still life is painted the way a still-life painter builds it (pydraw/stilllife.py, knob still=0)
+    _R = res or (int(EXP.get("res", size // 2 if size >= 256 else size)) if renderer == "pixel" else max(128, size // 2))
+    from .stilllife import paint as _still_paint
+    _A = _still_paint(scene, text, _R, seed, renderer, trace)
+    if _A is not None:
+        px = [[[float(v) for v in p] for p in row] for row in _A]
+        styles.apply(pstyle, px, seed, trace)
+        frames.apply_px(scene, px, trace)
+        if renderer == "pixel":
+            pixels = pixelart.upscale(px, max(1, size // _R))
+        else:
+            pixels = styles.upscale_bilinear(px, size) if _R != size else px
+        return Image(pixels, scene, trace)
     if renderer == "pixel":
         # rule: draw at half the output size (512 -> 256): more detail scored better on every benchmark than 128
         R = res or int(EXP.get("res", size // 2 if size >= 256 else size))

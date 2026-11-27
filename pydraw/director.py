@@ -422,6 +422,9 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
     gx0, gy0 = min(it.x - it.w / 2 for it in g), min(it.y - it.h for it in g)
     gx1, gy1 = max(it.x + it.w / 2 for it in g), max(it.y for it in g)
     gw, gh = gx1 - gx0, gy1 - gy0
+    # (wave 14 stage3d) the 3D renderer's models overhang their 2D boxes (a held kite flies above its box, turned
+    # models are deeper): it asks for a little extra headroom
+    pad = float((scene.get("_director") or {}).get("pad", 0.0)) if isinstance(scene.get("_director"), dict) else 0.0
     standing_person = r is subj and subj.concept == "person" and subj.pose in (None, "standing", "walking") \
         and not (subj.attrs or {}).get("chibi") and all(it is subj or getattr(it, "held_by", None) is not None
                                                         or getattr(it, "worn_by", None) is not None for it in g)
@@ -436,11 +439,11 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
         import zlib
         seed = scene["_director"].get("seed", 0) if isinstance(scene.get("_director"), dict) else 0
         full = (zlib.crc32(scene.get("text", "").encode()) + seed) % 3 == 2
-        k = H * (.84 if full else 1.0) / gh
-        top_at = H * (.07 if full else .08)
+        k = H * ((.84 if full else 1.0) - pad) / gh
+        top_at = H * ((.07 if full else .08) + pad)
     else:
         side_view = (subj.info.get("animal") or subj.concept in VEHICLES) and float(subj.info.get("aspect", 1) or 1) > 1.05
-        k = min(H * .68 / gh, W * (.66 if side_view else .8) / gw)   # (a side view needs lead room in front of it)
+        k = min(H * (.68 - pad) / gh, W * (.66 if side_view else .8) / gw)   # (a side view needs lead room in front of it)
         top_at = None
     if k <= 1.05:
         return

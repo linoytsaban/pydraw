@@ -1516,6 +1516,15 @@ class World:
             wc = self.hor * depthk * 1.1
             return c * tr + wc * (1 - tr)
         vis = self.b.get("haze", 2600)
+        air = float(self.KX.get("p3air", ".6"))
+        if air > 0 and not (self.fog_w or self.rain or self.snowing):
+            # wave 14 (stage3d, knob p3air=0 off): aerial perspective as a painter's value plan - the land behind the
+            # subject steps back in planes: hills a few hundred metres off already lose a third of their contrast to
+            # the sky colour, far ranges keep only their silhouette (the haze was so thin that a range 500 m away
+            # was as dark and saturated as the foreground: a murky brown wall)
+            air_k = 1.6 * air
+        else:
+            air_k = 0.0
         if self.fog_w:
             vis = 90
         elif self.rain or self.snowing:
@@ -1523,6 +1532,9 @@ class World:
         k = np.clip(D[:, 1] * tm / 400, -30, 30)
         avg = np.where(np.abs(k) > 1e-4, (1 - np.exp(-k)) / np.where(np.abs(k) > 1e-4, k, 1), 1)
         od = tm / vis * np.clip(avg, 0, 5)
+        if air_k:
+            # (capped: a far range keeps at least ~55% of its contrast - the silhouette stays, it never dissolves)
+            od = od + np.minimum(od * air_k, .6)
         if self.b.get("mist") or self.b.get("humid") or self.fog_w:
             # low mist: dense near the ground level of the far land (valley floor) and thin above
             my = getattr(self, "mist_y", 0.0)
