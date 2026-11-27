@@ -688,6 +688,21 @@ def _facets(nb, M, oid):
     return 1
 
 
+def _bust(cv, it, H):
+    """(craft2, knob bustgate) a head-and-shoulders / bust framing, not a full figure cut at the shins: the director's
+    close-up framing (scene['framing'] == 'close'), or the figure's box shows less than ~60% of its height (a close-up
+    person is 2.1x the frame tall; the American shot shows ~85%). Without the knob: every bottom-cut person (old rule)."""
+    if not on("bustgate"):
+        return True
+    sc = getattr(cv, "scene", None) or {}
+    if sc.get("framing") == "close":
+        return True
+    h, y = float(getattr(it, "h", 0) or 0), getattr(it, "y", None)
+    if h > 0 and isinstance(y, (int, float)):
+        return (H - (y - h)) / h < .6
+    return False
+
+
 def construct(cv, I, trace):
     """rule (construct, knob construct): an illustrator builds a creature from simple volumes before shading it - the
     body a horizontal cylinder (lit back, shadowed belly band), legs / neck / arms vertical cylinders (lit on the key
@@ -717,7 +732,7 @@ def construct(cv, I, trace):
         if M.sum() < 60:
             continue
         ys, xs = np.nonzero(M)
-        if it.concept == "person" and ys.max() >= H - 2 and (ys.max() - ys.min()) > H * .45:
+        if it.concept == "person" and ys.max() >= H - 2 and (ys.max() - ys.min()) > H * .45 and _bust(cv, it, H):
             continue   # a bust / portrait crop: the figure's own face + clothing light rules (critic6 q0: jaggy blotches)
         y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
         m = M[y0:y1, x0:x1]
@@ -929,6 +944,9 @@ def hue_family(cv, A, I, trace):
     `huefam` degrees of hue away from it; the value and saturation of the band are kept."""
     if not on("huefam"):
         return A
+    from . import ramps as _ramps
+    if _ramps.on() and _ramps.LOOK_CLEAN():
+        return A   # (craft2) material ramps snap each band inside its own hue family: nothing to predict / undo
     inst = getattr(cv, "id_inst", None) or {}
     lim = knob("huefam", 12.0)
     out = A

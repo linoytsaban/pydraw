@@ -275,7 +275,17 @@ def finish(cv, outline_ids, trace, dither=6.0):
     # rule: ordered dithering before palette snap, so gradients become pixel patterns instead of bands
     dbg = float(_EXP.get("dsky", dither))   # background dither strength
     dob = float(_EXP.get("dobj", dither * .5))   # rule: objects get half-strength dither so they read clean against a dithered backdrop
-    for y in range(H):
+    _mr = LOOK == "clean" and craft and _EXP.get("mramp", "1") != "0"
+    if _mr:
+        # wave 14 (craft2, knob mramp): each material snaps to its own ramp by value (pydraw/ramps.py), not to the
+        # nearest entry of the generated chart - hue families and the value plan survive the snap
+        import numpy as np
+        from . import ramps as _ramps
+        A = _ramps.snap(np.asarray(px, float), np.asarray(ids, np.int64), cv, trace, int(_EXP.get("ncol", 48)))
+        for y in range(H):
+            for x in range(W):
+                px[y][x][0], px[y][x][1], px[y][x][2] = A[y, x]
+    for y in (() if _mr else range(H)):
         row = px[y]
         idr = ids[y]
         brow = BAYER4[y & 3]
@@ -284,7 +294,8 @@ def finish(cv, outline_ids, trace, dither=6.0):
             p = row[x]
             q = nearest((p[0] + t, p[1] + t, p[2] + t))
             p[0], p[1], p[2] = q
-    trace.append("pixelart: snapped to %d-colour palette with 4x4 ordered dither" % len(PALETTE))
+    if not _mr:
+        trace.append("pixelart: snapped to %d-colour palette with 4x4 ordered dither" % len(PALETTE))
     if LOOK == "clean":
         import numpy as np
         A = np.asarray(px, float)
@@ -295,7 +306,9 @@ def finish(cv, outline_ids, trace, dither=6.0):
         if keep:
             ky, kx = np.array(list(keep)).T
             A[ky, kx] = A0[ky, kx]   # drawn texture marks (pydraw/pixeltex.py) are not noise
-        if craft and _EXP.get("split", "1") != "0":
+        if _mr:
+            pass   # the ramps already are the picture's limited palette
+        elif craft and _EXP.get("split", "1") != "0":
             A = pc.split_palette(A, np.asarray(ids, np.int64), int(_EXP.get("ncol", 48)), float(_EXP.get("pmerge", 13.0)), trace)
         else:
             A = _tight_palette(A, int(_EXP.get("ncol", 48)))

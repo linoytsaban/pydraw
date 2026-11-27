@@ -1,0 +1,463 @@
+"""Material ramps (wave 14, craft2): the finishing palette chosen like a pixel artist chooses one.
+
+A pixel artist does not pick the picture's colours by nearest RGB from a fixed chart. Each material (a horse's coat, a
+dress, the meadow, the sand, the far hills) gets its own RAMP - a short ladder of shades of its own colour, darker
+steps drifting cool, lighter steps drifting warm - and every pixel of that material is painted with a step of its own
+ramp, chosen by VALUE. The picture's palette is the union of the ramps, with near-identical steps shared between ramps
+so the whole picture stays one limited palette.
+
+The old snap (pixelart.nearest onto a generated 15-hue chart, then one median cut per backdrop / subject group) chose
+each pixel's colour with no idea which material it belonged to, so a lit chestnut coat landed on an olive chart entry,
+darkened sand on a skin tan, and a value plan (a darker ground mass behind a light subject) came back as a foreign hue.
+
+  groups    where a colour comes from: each object (each material part of a figure), the backdrop, and all small
+            objects pooled. Inside a group, colours are split into hue FAMILIES (k-means in OKLab with value down-weighted,
+            farthest-point seeds so a few red flowers in a meadow keep their own family).
+  ramps     each family is quantized along VALUE only (1D k-means on OKLab L, step >= ~.05): a pixel keeps its family's hue
+            and moves at most half a step in value - the band order and the value plan survive by construction. A family
+            that already is a few flat cel bands keeps them exactly.
+  budget    all ramp steps are pooled and the closest pair merges (into the heavier colour) until the picture fits the
+            colour budget (ncol, default 48). A merge across families is only allowed between near-identical colours or
+            within one hue family; two steps of one ramp never merge (that would erase a value step). Subject steps
+            weigh more, so the backdrop gives up its shades first.
+
+Knob (PYDRAW_EXP): mramp=0 restores the old chart snap + split median cut. mr_step (OKLab L step, .05), mr_hue (max hue
+difference in degrees for a cross-family merge, 22).
+Pure numpy; no learned anything.
+"""
+import os
+import numpy as np
+
+_EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+
+
+OFF_BY_DEFAULT = {"gdither"}   # round 1: checker bands between neighbouring backdrop steps - too subtle to read at 192 px
+
+
+def on(name="mramp"):
+    if _EXP.get("craft", "1") == "0":
+        return False
+    return _EXP.get(name, "0" if name in OFF_BY_DEFAULT else "1") != "0"
+
+
+def LOOK_CLEAN():
+    return _EXP.get("look", "clean") == "clean"
+
+
+def knob(name, default):
+    try:
+        return float(_EXP.get(name, default))
+    except ValueError:
+        return default
+
+
+# ------------------------------------------------------------------ OKLab
+def _lin(c):
+    c = c / 255.0
+    return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+
+
+def _gam(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055) * 255
+
+
+def to_lab(X):
+    r, g, b = _lin(np.asarray(X, float)).T
+    l = .4122214708 * r + .5363325363 * g + .0514459929 * b
+    m = .2119034982 * r + .6806995451 * g + .1073969566 * b
+    s = .0883024619 * r + .2817188376 * g + .6299787005 * b
+    l, m, s = np.cbrt(l), np.cbrt(m), np.cbrt(s)
+    return np.stack([.2104542553 * l + .7936177850 * m - .0040720468 * s,
+                     1.9779984951 * l - 2.4285922050 * m + .4505937099 * s,
+                     .0259040371 * l + .7827717662 * m - .8086757660 * s], -1)
+
+
+def to_rgb(Y):
+    L, a, b = np.asarray(Y, float).T
+    l = (L + .3963377774 * a + .2158037573 * b) ** 3
+    m = (L - .1055613458 * a - .0638541728 * b) ** 3
+    s = (L - .0894841775 * a - 1.2914855480 * b) ** 3
+    r = 4.0767416621 * l - 3.3077085059 * m + .2309699292 * s
+    g = -1.2684380046 * l + 2.6097574011 * m - .3413193965 * s
+    bb = -.0041960863 * l - .7034186147 * m + 1.7076147010 * s
+    return np.stack([_gam(r), _gam(g), _gam(bb)], -1)
+
+
+def _hue(ab):
+    return np.degrees(np.arctan2(ab[..., 1], ab[..., 0])) % 360
+
+
+def _chroma(ab):
+    return np.hypot(ab[..., 0], ab[..., 1])
+
+
+# ------------------------------------------------------------------ families inside a group
+def _families(Z, w, kmax):
+    """hue families: k-means on (L * .35, a, b), farthest-point seeds (weighted), then families whose hue / chroma
+    agree are joined. -> labels (N,)"""
+    F = Z * np.array([.35, 1, 1])
+    n = len(F)
+    if n == 0:
+        return np.zeros(0, int)
+    k = int(max(1, min(kmax, n)))
+    mu = (F * w[:, None]).sum(0) / w.sum()
+    C = [F[np.argmin(((F - mu) ** 2).sum(1))]]
+    d = ((F - C[0]) ** 2).sum(1)
+    for _ in range(k - 1):
+        j = int(np.argmax(d * np.sqrt(w)))
+        if d[j] < .0012:   # nothing left that is clearly another colour
+            break
+        C.append(F[j])
+        d = np.minimum(d, ((F - F[j]) ** 2).sum(1))
+    C = np.array(C)
+    for _ in range(10):
+        lab = ((F[:, None, :] - C[None]) ** 2).sum(-1).argmin(1)
+        for j in range(len(C)):
+            m = lab == j
+            if m.any():
+                C[j] = (F[m] * w[m, None]).sum(0) / w[m].sum()
+    lab = ((F[:, None, :] - C[None]) ** 2).sum(-1).argmin(1)
+    # join families of one material: same hue (or both near-neutral) and similar chroma
+    hue_lim = knob("mr_fam", 18.0)
+    par = list(range(len(C)))
+
+    def root(i):
+        while par[i] != i:
+            i = par[i]
+        return i
+    ab = C[:, 1:]
+    ch, hu = _chroma(ab), _hue(ab)
+    for i in range(len(C)):
+        for j in range(i + 1, len(C)):
+            neutral = ch[i] < .025 and ch[j] < .025
+            dh = abs(((hu[i] - hu[j] + 180) % 360) - 180)
+            same = neutral or (ch[i] >= .025 and ch[j] >= .025 and dh < hue_lim and
+                               max(ch[i], ch[j]) / max(1e-4, min(ch[i], ch[j])) < 2.2)
+            if same:
+                par[root(j)] = root(i)
+    r = np.array([root(i) for i in range(len(C))])
+    return r[lab]
+
+
+def _ramp(Zf, w, step):
+    """value steps of one family: -> (centres (n,3) Lab, labels). The step count follows the family's value span (one
+    step per ~`step` of OKLab L) but never drops a significant drawn colour (a wallpaper's second stripe, a plank's
+    seam: >= 4% of the family) - those are features, not noise. Clustering is in (2L, a, b): value first, the
+    family's own small hue / chroma differences second. Few distinct colours -> kept exactly."""
+    L = Zf[:, 0]
+    span = float(np.percentile(L, 97) - np.percentile(L, 3)) if len(L) > 8 else float(L.max() - L.min())
+    n_val = int(np.ceil(span / step) + 1)
+    sig = w >= max(4.0, .04 * w.sum())
+    n = int(np.clip(max(n_val, int(sig.sum())), 1, 8))
+    if len(Zf) <= n:
+        return Zf.copy(), np.arange(len(Zf))
+    G = Zf * np.array([2.0, 1, 1])
+    # seeds: the significant colours by weight, then farthest points
+    order = np.argsort(-w)
+    C = [G[order[0]]]
+    d = ((G - C[0]) ** 2).sum(1)
+    for _ in range(n - 1):
+        j = int(np.argmax(d * np.sqrt(w)))
+        if d[j] < 1e-6:
+            break
+        C.append(G[j])
+        d = np.minimum(d, ((G - G[j]) ** 2).sum(1))
+    C = np.array(C)
+    for _ in range(12):
+        lab = ((G[:, None, :] - C[None]) ** 2).sum(-1).argmin(1)
+        for j in range(len(C)):
+            m = lab == j
+            if m.any():
+                C[j] = (G[m] * w[m, None]).sum(0) / w[m].sum()
+    lab = ((G[:, None, :] - C[None]) ** 2).sum(-1).argmin(1)
+    used, lab = np.unique(lab, return_inverse=True)
+    C = C[used] / np.array([2.0, 1, 1])
+    return C, lab.ravel()
+
+
+def _shape(c):
+    """(knob mr_shape = strength, default 1) a ramp built like a pixel artist builds one: saturation peaks in the mid
+    tones (x1.15 at the middle step, none at the ends), the lighter steps lean a little warm (toward yellow) and the
+    darker ones a little cool (toward blue-violet), a few degrees - the material stays itself."""
+    k = knob("mr_shape", 1.0)
+    if k <= 0 or len(c) < 2:
+        return c
+    c = c.copy()
+    L = c[:, 0]
+    lo, hi = L.min(), L.max()
+    if hi - lo < .04:
+        return c
+    t = (L - lo) / (hi - lo)                      # 0 darkest .. 1 lightest
+    ch = _chroma(c[:, 1:])
+    hu = _hue(c[:, 1:])
+    g = np.clip((ch - .02) / .04, 0, 1)            # near-neutrals stay neutral
+    ch2 = ch * (1 + .15 * k * g * (1 - np.abs(2 * t - 1)))
+    tgt = np.where(t > .5, 95.0, 275.0)            # OKLab hue of warm yellow / cool blue-violet
+    amt = np.abs(2 * t - 1) * 6 * k * g
+    d = ((tgt - hu + 180) % 360) - 180
+    hu2 = np.radians(hu + np.clip(d, -amt, amt))
+    c[:, 1], c[:, 2] = ch2 * np.cos(hu2), ch2 * np.sin(hu2)
+    return c
+
+
+# ------------------------------------------------------------------ the snap
+def snap(A, I, cv, trace, colors=48):
+    """A: (H,W,3) float pre-snap picture, I: object ids. -> A snapped to material ramps (one limited palette)."""
+    H, W, _ = A.shape
+    X = np.clip(A.reshape(-1, 3), 0, 255)
+    Ii = I.reshape(-1)
+    P = getattr(cv, "part", None)
+    Pi = np.asarray(P, np.int64).reshape(-1) if P is not None else np.zeros(len(Ii), np.int64)
+    Pi = np.where(Pi >= 100, 100, Pi)   # drawn marks of a figure (eyes, buttons): one small group per object
+    # unique colours with counts per (group) -> work on colour histograms (fast, deterministic)
+    try:
+        from .craft import _subject_ids
+        subj, _ = _subject_ids(cv)
+    except Exception:
+        subj = set()
+    gkey = Ii * 1000 + Pi
+    gk, ginv, gcnt = np.unique(gkey, return_inverse=True, return_counts=True)
+    ginv = ginv.ravel()
+    small = gcnt < max(24, H * W * .0015)
+    gid = np.where(small[ginv], -1, ginv)          # small objects pooled into one group (-1)
+    Z = to_lab(X)
+    step = knob("mr_step", .05)
+    steps = []          # [L, a, b, weight, family_uid]
+    pix_step = np.full(len(X), -1, np.int64)
+    fam_uid = 0
+    for g in np.unique(gid):
+        m = gid == g
+        idx = np.nonzero(m)[0]
+        Xi = np.round(X[idx]).astype(np.int64)
+        key = (Xi[:, 0] << 16) | (Xi[:, 1] << 8) | Xi[:, 2]
+        uk, uinv, ucnt = np.unique(key, return_inverse=True, return_counts=True)
+        uinv = uinv.ravel()
+        ZU = Z[idx[np.unique(uinv, return_index=True)[1]]]
+        wU = ucnt.astype(float)
+        oid = int(gk[g] // 1000) if g >= 0 else -1
+        if g >= 0 and oid in subj and oid != 0:
+            wU = wU * 3.0
+        kmax = 12 if (g >= 0 and oid == 0) else (8 if g < 0 else 5)
+        fam = _families(ZU, wU, kmax)
+        gbase = len(steps)
+        ustep_all = np.full(len(ZU), -1, np.int64)
+        for f in np.unique(fam):
+            fm = fam == f
+            c, lab = _ramp(ZU[fm], wU[fm], knob("mr_bgstep", .065) if (g >= 0 and oid == 0) else step)
+            base = len(steps)
+            ids_f = np.nonzero(fm)[0]
+            c = _shape(c)
+            for j in range(len(c)):
+                steps.append([c[j, 0], c[j, 1], c[j, 2], wU[fm][lab == j].sum(), fam_uid])
+            ustep_all[ids_f] = base + lab
+            fam_uid += 1
+        pix_step[idx] = ustep_all[uinv]
+        if g >= 0 and oid > 0 and on("mr_coat") and _creature(cv, oid):
+            _coat(steps, gbase, len(steps))
+    S = np.array(steps, float)
+    n0 = len(S)
+    S0 = S.copy()
+    if on("vkeep") and subj:
+        S = _vsep(S, pix_step, Z[:, 0], Ii, subj, cv, H, W, trace)
+    rep = _budget(S, colors)
+    S2 = S[rep]
+    if on("gdither"):
+        pix_step = _gdither(pix_step, S0, Z[:, 0], Ii, cv, H, W, trace)
+    out = to_rgb(S2[:, :3])[pix_step]
+    out = np.round(np.clip(out, 0, 255))
+    trace.append("ramps: %d material ramps, %d steps -> %d palette colours" % (fam_uid, n0, len(np.unique(rep))))
+    return out.reshape(H, W, 3)
+
+
+def _gdither(pix_step, S, L, Ii, cv, H, W, trace):
+    """(knob gdither; gd_w = half width of the dither zone as a fraction of the step, .16) dither only where it helps:
+    on a SMOOTH backdrop gradient (a studio backdrop's falloff, a lawn darkening toward the front, still water) the
+    border between two neighbouring steps of one ramp becomes a 1-px checker band instead of a hard contour line - the
+    way a pixel artist blends two shades of a gradient. Flat forms, textured ground, objects and the sky (skies lane:
+    sky_dither) are never dithered."""
+    from scipy import ndimage
+    Lg = L.reshape(H, W)
+    bg = (Ii.reshape(H, W) == 0)
+    sky = getattr(cv, "sky_mask", None)
+    if sky is not None:
+        bg &= ~np.asarray(sky, bool)
+    # smooth = little local variation (no texture marks, no edges) over 5x5
+    mu = ndimage.uniform_filter(Lg, 5)
+    var = ndimage.uniform_filter(Lg * Lg, 5) - mu * mu
+    smooth = bg & (var < knob("gd_var", .00012)) & ndimage.binary_erosion(bg, iterations=2)
+    if smooth.sum() < 50:
+        return pix_step
+    fam = S[:, 4].astype(int)
+    ps = pix_step.reshape(H, W).copy()
+    w = knob("gd_w", .16)
+    ys, xs = np.nonzero(smooth)
+    st = ps[ys, xs]
+    f = fam[st]
+    lp = Lg[ys, xs]
+    n = 0
+    order = {}
+    for ff in np.unique(f):
+        idx = np.nonzero(fam == ff)[0]
+        order[ff] = idx[np.argsort(S[idx, 0])]
+    for k in range(len(ys)):
+        o = order[f[k]]
+        if len(o) < 2:
+            continue
+        Ls = S[o, 0]
+        j = int(np.searchsorted(Ls, lp[k]))
+        if j <= 0 or j >= len(o):
+            continue
+        lo, hi = o[j - 1], o[j]
+        if Ls[j] - Ls[j - 1] > .11:
+            continue   # not neighbouring shades of a gradient
+        t = (lp[k] - Ls[j - 1]) / max(1e-6, Ls[j] - Ls[j - 1])
+        if abs(t - .5) < w:
+            want = hi if (ys[k] + xs[k]) % 2 else lo
+            if ps[ys[k], xs[k]] != want:
+                ps[ys[k], xs[k]] = want
+                n += 1
+    if n:
+        trace.append("ramps: %d px of checker dither between neighbouring gradient steps" % n)
+    return ps.reshape(-1)
+
+
+def _creature(cv, oid):
+    it = (getattr(cv, "id_inst", None) or {}).get(oid)
+    if it is None:
+        return False
+    from .craft import PLUSH
+    return bool(it.info.get("animal")) or it.concept in PLUSH
+
+
+def _coat(steps, a, b):
+    """(knob mr_coat; mr_coatdeg = 12) a creature's coat is ONE material: its lighter steps stay in the coat's colour
+    family - hue within `mr_coatdeg` of the coat's main colour (its heaviest coloured step near the middle value) and
+    chroma at least 3/4 of it, so a chestnut's lit back is a lighter chestnut, not khaki / olive, and a lion stays
+    tawny instead of going peach. Shadows keep their (cool) drawn hue; markings far from the coat's hue (a mallard's
+    green head, a tiger's black stripes) are other materials and are left alone."""
+    if b - a < 2:
+        return
+    St = np.array([s[:4] for s in steps[a:b]], float)
+    L, ab, w = St[:, 0], St[:, 1:3], St[:, 3]
+    ch, hu = _chroma(ab), _hue(ab)
+    col = ch > .035
+    if not col.any():
+        return
+    Lm = np.average(L, weights=w)
+    score = w * col * np.exp(-((L - Lm) / .15) ** 2)
+    m = int(np.argmax(score))
+    lim = knob("mr_coatdeg", 12.0)
+    for j in range(len(St)):
+        if j == m or not col[j] or L[j] <= L[m]:
+            continue
+        d = ((hu[j] - hu[m] + 180) % 360) - 180
+        if abs(d) > 45:
+            continue   # another material (marking)
+        h2 = hu[m] + np.clip(d, -lim, lim)
+        c2 = max(ch[j], ch[m] * .75)
+        r = np.radians(h2)
+        steps[a + j][1], steps[a + j][2] = c2 * np.cos(r), c2 * np.sin(r)
+
+
+def _vsep(S, pix_step, L, Ii, subj, cv, H, W, trace):
+    """(knob vkeep; mr_vgap = the wanted OKLab value gap, .12) the value plan, done where it survives: on the ramps.
+    When the subject's middle value sits within `mr_vgap` of the ground right around it, the ground RAMPS that fill that
+    ring (whole families - the mass moves everywhere, no halo) step away in value: darker behind a light subject,
+    lighter behind a dark one, by at most .08. Hue and chroma of the ramp are kept, so sand stays sand."""
+    from scipy import ndimage
+    Sm = np.isin(Ii, list(subj)).reshape(H, W)
+    if Sm.sum() < H * W * .006:
+        return S
+    sky = getattr(cv, "sky_mask", None)
+    sky = np.zeros((H, W), bool) if sky is None else np.asarray(sky, bool)
+    dist = ndimage.distance_transform_edt(~Sm)
+    ring = (dist > 1) & (dist < H * .06) & (Ii.reshape(H, W) == 0) & ~sky
+    if ring.sum() < 40:
+        return S
+    ls = float(np.median(L.reshape(H, W)[Sm]))
+    lr = float(np.median(L.reshape(H, W)[ring]))
+    gap = knob("mr_vgap", .12)
+    if abs(ls - lr) >= gap:
+        return S
+    sgn = -1.0 if ls >= lr else 1.0
+    need = min(.08, gap - abs(ls - lr))
+    fam = S[:, 4].astype(int)
+    rf = fam[pix_step.reshape(H, W)[ring]]
+    u, c = np.unique(rf, return_counts=True)
+    moved = []
+    S = S.copy()
+    for f, n in zip(u, c):
+        if n < ring.sum() * .15:
+            continue
+        m = fam == f
+        S[m, 0] = np.clip(S[m, 0] + sgn * need, .08, .97)
+        moved.append(int(f))
+    if moved:
+        trace.append("ramps: value plan - subject %.2f vs ground %.2f -> %d ground ramps %s by %.2f" % (
+            ls, lr, len(moved), "darker" if sgn < 0 else "lighter", need))
+    return S
+
+
+def _budget(S, colors):
+    """merge the closest pair of ramp steps until <= colors remain. -> rep (n,) index of each step's representative"""
+    n = len(S)
+    rep = np.arange(n)
+    alive = np.ones(n, bool)
+    L, a, b, w, fam = S[:, 0], S[:, 1].copy(), S[:, 2].copy(), S[:, 3].copy(), S[:, 4].astype(int)
+    Lc = L.copy()
+    hue_lim = knob("mr_hue", 22.0)
+    # cost matrix
+    dL = Lc[:, None] - Lc[None]
+    da = a[:, None] - a[None]
+    db = b[:, None] - b[None]
+    D = np.sqrt((dL * 1.6) ** 2 + da ** 2 + db ** 2)
+    ch = np.hypot(a, b)
+    hu = np.degrees(np.arctan2(b, a)) % 360
+    dh = np.abs(((hu[:, None] - hu[None] + 180) % 360) - 180)
+    chrom = (ch[:, None] > .03) & (ch[None] > .03)
+    # a cross-hue merge between coloured steps only when practically identical
+    D = np.where(chrom & (dh > hue_lim) & (D > .03), np.inf, D)
+    # a clearly coloured step (a pale yellow sun, a pink blossom) never greys out into a neutral one (a white cloud)
+    cn = ((ch[:, None] > .045) & (ch[None] < .025)) | ((ch[None] > .045) & (ch[:, None] < .025))
+    D = np.where(cn & (D > .025), np.inf, D)
+    # two steps of one ramp never merge unless their values are nearly the same
+    samef = fam[:, None] == fam[None]
+    D = np.where(samef & (np.abs(dL) > .025), np.inf, D)
+    np.fill_diagonal(D, np.inf)
+    groups = {i: [i] for i in range(n)}
+    famset = {i: {fam[i]} for i in range(n)}
+    while alive.sum() > colors:
+        Dw = D * np.minimum(w[:, None], w[None]) ** .25   # light steps (a few pixels) give way first
+        j = int(np.argmin(Dw))
+        p, q = divmod(j, n)
+        if not np.isfinite(D[p, q]):
+            break
+        if w[q] > w[p]:
+            p, q = q, p
+        # q merges into p (keeps the heavier colour exactly)
+        for t in groups[q]:
+            rep[t] = p
+        groups[p] += groups.pop(q)
+        famset[p] |= famset.pop(q)
+        w[p] += w[q]
+        alive[q] = False
+        # complete linkage: the merged colour must stay close to EVERY step it stands for (no drift by chains)
+        D[p, :] = np.maximum(D[p, :], D[q, :])
+        D[:, p] = D[p, :]
+        D[p, p] = np.inf
+        D[q, :] = np.inf
+        D[:, q] = np.inf
+        # p now also carries q's families: forbid merges with any step of those families that differ in value
+        for f in famset[p]:
+            sf = (fam == f) & alive
+            bad = sf & (np.abs(Lc - Lc[p]) > .025)
+            D[p, bad] = np.inf
+            D[bad, p] = np.inf
+    # representatives may themselves have been merged: resolve chains
+    for i in range(n):
+        r = rep[i]
+        while rep[r] != r:
+            r = rep[r]
+        rep[i] = r
+    return rep

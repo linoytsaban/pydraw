@@ -2304,3 +2304,23 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
   critic6 q0 saw jaggy dark blotches on a sweater shoulder, and the hem folds fired across close-up torsos as streaks
   (pair_pt_0.png: 4 portraits now identical to construct=0). Full figures keep cylinders + folds. Routing: "a portrait of a
   sailor in a dark sweater" draws only the sweater on a hanger (figures2 / parser).
+## wave 14, craft2 lane, round 1: the finishing palette chosen like a pixel artist (pydraw/ramps.py)
+- bustgate (knob, craft.construct): construct skips only a true bust (scene framing=close or < 60% of the figure inside the
+  frame); the American shot cut at the shins gets its cylinders / dress folds back (critic6 21:16 q1 / f21). pair_b1.png.
+- mramp (knob, replaces the chart snap + split median cut in pixelart.finish): every material snaps to its OWN ramp by value.
+  Groups = each object (each figure part), the backdrop, small objects pooled; inside a group colours split into hue families
+  (OKLab k-means, value down-weighted, farthest-point seeds); each family is quantized along value (step .05, backdrop .065)
+  without dropping significant drawn colours (>= 4% of the family: wallpaper stripes, plank seams). The steps are pooled and
+  merged (complete linkage, heavier colour kept) to ncol=48; cross-hue merges only for near-identical colours, a coloured step
+  never greys into a neutral one, two steps of one ramp never merge. Diagnosis: the old snap moved colours by nearest RGB onto a
+  15-hue chart (lights pulled yellow) and then a median cut merged foreign families (a horse's tail went lavender, sunflower
+  fields olive, a campfire dull, savanna grass blades orange). Sheets pair_m1 / pair_p2 / pair_r1_a / pair_r1_b (L = old, R = new).
+- mr_shape: each ramp is shaped (chroma peak x1.15 in the mid steps, lights 6 deg warmer, darks 6 deg cooler, neutrals untouched).
+- mr_coat (mr_coatdeg 12): a creature's lighter steps stay within 12 deg of the coat's main hue with >= .75 of its chroma: the
+  chestnut lit back stays chestnut, not khaki (pair_br2). craft.huefam is skipped under mramp (it predicted the old chart).
+- vkeep (mr_vgap .12): the value plan done where it survives - if the subject's median value is within .12 (OKLab L) of the ground
+  ring around it, the ground RAMPS filling that ring move away in value (max .08), hue / chroma kept (grey elephant on a dry plain,
+  sandcastle, retriever on a floor). craft.vplan stays OFF: re-enabled on top of mramp it barely moves (its own snap-to-existing
+  colours undoes the move); vkeep is its replacement. pair_v2.png.
+- gdither (OFF, hook): checker band between neighbouring steps on smooth backdrop gradients - too subtle at 192 px (z_gd.png).
+- spotted for others: savanna "tall grass" blades are drawn bright green at sunset (the old palette hid it by turning them orange).
