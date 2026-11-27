@@ -323,3 +323,75 @@ c7f5660,3d,44,3,3,3,-,2,3,3,,"unchanged vs decb488 (only 7 moved, slightly)"
 4044f04,3d,42,3,4,3,-,2,3,3,2.5,"cottage off-centre, moon; same feel"
 4044f04,3d,44,3,3,3,-,2,3,3,2.5,darker storm sky
 4044f04,3d,47,3,2,3,-,2,2,2,2,same; still no rainbow
+e9f12ac,pixel,0,3,3,3,3,3,3,3,3,"halo rings flattened to a plain pink backdrop, beard lighter; same read"
+e9f12ac,pixel,1,3,3,3,3,3,3,3,2.5,same
+e9f12ac,pixel,2,3,3,3,3,3,3,3,2.5,same
+e9f12ac,pixel,3,3,3,3,2.5,3,3,3,3,same
+e9f12ac,pixel,4,2,2,3,2,2,2,2,2,same
+e9f12ac,pixel,5,3,3,3,3,3,3,3,2.5,"rain + overcast gone again (integ11): clean sunny sky + farm, raincoat without rain"
+e9f12ac,pixel,6,3,3,3,3,3,3,3,3,same
+e9f12ac,pixel,7,3,3,3,-,3,3,3,2.5,same
+e9f12ac,pixel,8,3,3,3,-,3,3,3,2.5,same
+e9f12ac,pixel,9,2,3,3,-,3,3,3,2,same
+e9f12ac,pixel,10,3,3,3,-,3,3,3,3,same
+e9f12ac,pixel,11,3,4,3,-,3,4,3.5,3,same
+e9f12ac,pixel,12,3,3,3,-,3,3.5,3,3,"pink snow patch gone, logs wood-brown"
+e9f12ac,pixel,13,2,3,2.5,-,2.5,3,2.5,2,same
+e9f12ac,pixel,14,3,3,3,3,3,3,3,2.5,same
+e9f12ac,pixel,15,3,3,2,3,3,3,2.5,2,same
+e9f12ac,pixel,16,3,3,3,3,3,4,3,3,"owl feather marks weaker after the ramps, foreground flat green; still the best night creature"
+e9f12ac,pixel,17,3,3,4,2,3,3,3,3,same
+e9f12ac,pixel,18,2,3,3,1.5,2.5,3,2,2,"left sky blue-violet, right window sunset in hard stripes, floor planks lost, rug checker faint; cat still standing"
+e9f12ac,pixel,19,3,3,3,3,3.5,3,3,3,same
+e9f12ac,pixel,20,3,3,3,3,4,3,3,3,same
+e9f12ac,pixel,21,3,3.5,3,3,3.5,4,3,3,same
+e9f12ac,pixel,22,3,3,3,-,3,3,3,2.5,"fire core orange (better), the warm halo on the wall weaker than mid-wave"
+e9f12ac,pixel,23,4,4,3.5,-,4,3.5,3.5,3.5,"now the still-life painter: two copper pots + hanging pans, tiled wall, side window light; window only implied"
+e9f12ac,pixel,24,3,3,3,-,3,3,3,3,same
+e9f12ac,pixel,25,3,4,3,-,3,3,3,2.5,same
+e9f12ac,pixel,26,3,3,3,-,3,3,3,2.5,same
+e9f12ac,pixel,27,2,3,3,-,3,3,3,2.5,same
+e9f12ac,pixel,28,4,4,3.5,-,3.5,4,4,3.5,pixel-identical
+e9f12ac,pixel,29,3.5,3.5,3,-,3,3.5,3.5,3,pixel-identical
+e9f12ac,pixel,30,3.5,3.5,3,-,3,3,3,3,minor palette change; tablecloth hem still stamped zigzag triangles
+e9f12ac,pixel,31,3.5,4,3,-,3,3.5,3.5,3.5,pixel-identical
+e9f12ac,pixel,32,3.5,3,3,-,3.5,3.5,3,3,apples vivid red + yellow (were khaki blobs); sky still busy
+e9f12ac,pixel,33,3.5,3,3,-,3,3,3,3,pixel-identical
+e9f12ac,pixel,34,2,3,3,3,3,3,3,2.5,same
+e9f12ac,pixel,35,3,3,3,3,3,3,3,2.5,same
+e9f12ac,pixel,36,3,3,2.5,3,3,3,3,2.5,same
+e9f12ac,pixel,37,3,4,3,2,3.5,4,3,3,same
+e9f12ac,pixel,38,3,3,3,3,3,3.5,3,2.5,farmer red shirt + blue jeans read against the field
+e9f12ac,pixel,39,3,4,3,3,3,4,3,2.5,same
+e9f12ac,pixel,40,2,3,3,2,3,3,3,2.5,same
+e9f12ac,pixel,41,3,3,3,3,3,3,3,2.5,same
+e9f12ac,pixel,42,3,4,3,-,3,3,3,3,same
+e9f12ac,pixel,43,3,3.5,3,-,3,4,3,3,"grey rain sky vs blue facades separate, windows bright; wet-street window reflections lost, a few orange specks"
+e9f12ac,pixel,44,2.5,3,2.5,-,2.5,3.5,2.5,2.5,"sand brown not khaki, teal sea band; dither rectangle in the sky, still no sea drama"
+e9f12ac,pixel,45,2,3,3,-,2,3,3,2.5,same
+e9f12ac,pixel,46,2,2,2,-,2,2,2,2,red barn + crop rows faintly through the fog; still mostly an empty grey frame
+e9f12ac,pixel,47,3,3,3,-,3,3.5,3,2.5,same
+e9f12ac,3d,0,3,3,2.5,2,1,2,2,2,identical to 4044f04
+e9f12ac,3d,1,3,3,3,2,2,3,2.5,2,identical to 4044f04
+e9f12ac,3d,3,3,3,2,2,1,3,2,2,identical to 4044f04
+e9f12ac,3d,6,3,3,3,2,2,3,2.5,2,identical to 4044f04
+e9f12ac,3d,7,3,3,3,-,2,2,2,2,identical to 4044f04
+e9f12ac,3d,8,3,3,3,-,2.5,3,3,2.5,identical to 4044f04
+e9f12ac,3d,11,3,3,3,-,3,3,3,2.5,identical to 4044f04
+e9f12ac,3d,12,3,3,2,-,2,3,2,2,identical to 4044f04
+e9f12ac,3d,14,4,4,3,3,3,4,4,3,identical to 4044f04
+e9f12ac,3d,15,3,3,3,3,3,3,3,2.5,identical to 4044f04
+e9f12ac,3d,16,3,3,3,3,2,3,3,2.5,identical to 4044f04
+e9f12ac,3d,17,3,3,3,2,2,3,3,2.5,identical to 4044f04
+e9f12ac,3d,19,3,3,3,2,2,3,2.5,2.5,identical to 4044f04
+e9f12ac,3d,21,3,3,3,3,2,3,3,2.5,identical to 4044f04
+e9f12ac,3d,22,3,3,2,-,2,3,2,2,identical to 4044f04
+e9f12ac,3d,26,3,3,2,-,2,3,2,2,identical to 4044f04
+e9f12ac,3d,28,4,4,3,-,3,3,3,3,identical to 4044f04
+e9f12ac,3d,29,3,3,3,-,2,3,2.5,2,identical to 4044f04
+e9f12ac,3d,30,3,3,2,-,2,3,2,2,identical to 4044f04
+e9f12ac,3d,34,3,3,2.5,2,2,3,2.5,2.5,identical to 4044f04
+e9f12ac,3d,37,3,3,3,2,2,3,3,2.5,identical to 4044f04
+e9f12ac,3d,42,3,4,3,-,2,3,3,2.5,identical to 4044f04
+e9f12ac,3d,44,3,3,3,-,2,3,3,2.5,identical to 4044f04
+e9f12ac,3d,47,3,2,3,-,2,2,2,2,identical to 4044f04

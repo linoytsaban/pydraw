@@ -2098,6 +2098,9 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 | 4044f04 | pixel 48 | 2.86 | 3.17 | 2.93 | 2.74 | 2.99 | 3.14 | 2.94 | 2.66 | 2.97 |
 | 4044f04 | 3D old 12 | 3.17 | 3.25 | 2.62 | 2.40 | 2.17 | 3.00 | 2.62 | 2.38 | 2.75 |
 | 4044f04 | 3D 24 | 3.08 | 3.08 | 2.75 | 2.33 | 2.10 | 2.92 | 2.60 | 2.31 | 2.70 |
+| e9f12ac | pixel 48 | 2.90 | 3.17 | 2.97 | 2.74 | 3.00 | 3.19 | 2.97 | 2.70 | 2.99 |
+| e9f12ac | 3D old 12 | 3.17 | 3.25 | 2.62 | 2.40 | 2.17 | 3.00 | 2.62 | 2.38 | 2.75 |
+| e9f12ac | 3D 24 | 3.08 | 3.08 | 2.75 | 2.33 | 2.10 | 2.92 | 2.60 | 2.31 | 2.70 |
 - closest to keep 4 (pixel): 16 owl, 11 beach sunset, 37 fisherman lake, 43 city rain night, 20 ducks, 24 library, 0 fisherman, 10 pine forest.
 - reviewed: stage3d 7bfcdef = BETTER in 3D (hero framing for people, side key, ink silhouette); pixel untouched; small crops at frame edge (28, 26, 42).
 ## wave 14 stilllife, round 1: still lifes painted the way a still-life painter builds them (pydraw/stilllife.py)
@@ -2418,6 +2421,11 @@ z_r3e.png, z_sk4.png (studio 3 values), pp_* pre/post diagnostics in the scratch
   29 roses, 31 books + candle. Gains: still lifes 28-33 (keep 1-2 -> 3-4), 3D 8 waterfall (1 -> 3), steel knight 3, fur 19/21,
   rain on 5, blue sky on 13, rainbow valley 47. Weakest: 46 foggy farm (1.5), 18 cat not sleeping (2), 4 knitting room (2),
   23 kitchen (2), 13 stamped flowers, 44 lighthouse flat sand; 3D materials 2.10 and figures 2.33 unchanged; rooms 22-27 untouched.
+- e9f12ac = wave-14 end point (critic6 final, = master ecdc6a4 + craft2 FINAL; sheets out/wave14_critic6/c2e9, pair_qm_c2e9_* vs 4044f04):
+  pixel mean7 2.97->2.99 (2.82 at wave start), keep 2.94->2.97, craft 2.66->2.70; 3D renders pixel-identical to 4044f04 (2.70).
+  Keep 4: 28 bowl of fruit. Keep 3.5: 23 kitchen (now the still-life painter, copper pots), 29, 31, 11. Gains since mid-wave: 23 (2 -> 3.5),
+  46 barn through fog (1.5 -> 2), material ramps (apples 32, farmer 38, lighthouse sand 44, city rain facades 43), 48-colour cap holds.
+  Losses: 16 owl feather texture (3.5 -> 3), 18 floor planks + striped window, 22 wall glow, 5 rain/overcast gone again (integ11).
 ## wave 14 figures2, round 5: a pipe is smoked, not a canister
 - ppipe (characters._activity_props + people.py): "with a pipe" / "smoking a pipe" on a person = a tobacco pipe in the
   mouth corner (stem dipping forward, dark bowl, a wisp of smoke); the pipe entity becomes worn (drawn by its wearer).
