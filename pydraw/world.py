@@ -326,7 +326,7 @@ def light_hook(scene, L, trace):
     """rule (lightwords): blue hour is twilight, not night - a brighter cool key and much less ground darkening"""
     if scene.get("bluehour") and scene.get("time") == "night" and on("lightwords") and scene.get("place") not in (
             "studio", "table", "room", "kitchen", "bathroom", "bedroom", "office"):
-        L.key, L.strength, L.ambient = (150, 172, 255), .55, .42
+        L.key, L.strength, L.ambient = (150 / 255, 172 / 255, 1.0), .55, .42   # Light.key is 0..1
         L.ground_tint = (.62, .7, .95)
         L.sky, L.sky_amount = (90, 116, 200), .22
         trace.append("world: blue hour light (cool twilight key, ground less dark)")

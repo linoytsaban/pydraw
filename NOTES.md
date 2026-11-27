@@ -2095,6 +2095,9 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 | 2ab3a5b | pixel 48 | 2.68 | 3.05 | 2.76 | 2.70 | 2.81 | 3.02 | 2.69 | 2.45 | 2.82 |
 | 2ab3a5b | 3D old 12 | 3.17 | 3.25 | 2.58 | 2.40 | 2.17 | 3.00 | 2.58 | 2.38 | 2.74 |
 | 2ab3a5b | 3D 24 | 3.04 | 3.08 | 2.58 | 2.33 | 2.04 | 2.92 | 2.46 | 2.27 | 2.64 |
+| 4044f04 | pixel 48 | 2.86 | 3.17 | 2.93 | 2.74 | 2.99 | 3.14 | 2.94 | 2.66 | 2.97 |
+| 4044f04 | 3D old 12 | 3.17 | 3.25 | 2.62 | 2.40 | 2.17 | 3.00 | 2.62 | 2.38 | 2.75 |
+| 4044f04 | 3D 24 | 3.08 | 3.08 | 2.75 | 2.33 | 2.10 | 2.92 | 2.60 | 2.31 | 2.70 |
 - closest to keep 4 (pixel): 16 owl, 11 beach sunset, 37 fisherman lake, 43 city rain night, 20 ducks, 24 library, 0 fisherman, 10 pine forest.
 - reviewed: stage3d 7bfcdef = BETTER in 3D (hero framing for people, side key, ink silhouette); pixel untouched; small crops at frame edge (28, 26, 42).
 ## wave 14 stilllife, round 1: still lifes painted the way a still-life painter builds them (pydraw/stilllife.py)
@@ -2126,6 +2129,19 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 - sheets: out/wave14_stilllife/r1_dev.png, r1_dev2.png (L master | R r1), x1.png (sprite off | on), s7.png (seeds 1 | 2).
 - known gaps: unknown table things (cheese, skull, knife, spoon...) fall back to the general path (whole prompt); grapes / flower
   heads small at 192; three candles light from the first only; the craft lane's value_plan / edges are not called on this path.
+## wave 14 skies, round 4
+- storm decks lie as long horizontal shelves (plane noise stretched in x) and the darkest belly step only on slopes turned away
+  from the light (a thick-area fill hung a smooth dark arch over the sea).
+- "storm / dark / grey / black / rain clouds": cloud entities take a grey colour (darker for storm / black), and dark / grey / heavy /
+  rain clouds make the sky an overcast deck (dark / heavy / black = a lower, darker deck) - they were white puffs in a blue sky.
+- lead 21:2x round: (1) rain gear no longer implies rain (knob sk_rainwear=1 brings it back) - the yellow-raincoat boy keeps his
+  blue sky. (2) dawn key is a low peach-gold with a cool lilac fill and ambient capped at .32 (lit vs shadow differ in temperature
+  and value); the sunrise lake moved only a little - its flat look is mostly the pink water / reflection band, still open.
+  (3) sk_quiet: behind the subject (its box + ~20% of the frame, Bayer-dithered falloff) a deck shows only its body value;
+  sk_softedge: where two deck values meet a one-pixel checker interlocks them (ctx.insts set in compose for this).
+  (4) sk_fogkeep: the subject keeps 3/4 of its pre-fog colour (snapshot before fog2), the found edge is ~42 levels under the local
+  fog; skin drawn with the fractional id 0.5 (which int-casts to background) counts as the subject - the knight's head had been
+  fogged as background (figures2's pskin2 also fixes the id upstream).
 ## wave 14, stage3d lane, round 2: the waterfall drawn, rooms read as rooms (after critic6 20:17)
 - p3falls (pydraw3d/falls.py): the scenery FEATURE "waterfall" (parser keeps it as a feature, no entity) was ignored by the
   3D world - "a waterfall in a green forest" was a forest with no water (critic6 3D tile 8, keep 1). Now constructed big -
@@ -2378,3 +2394,46 @@ Sheets: pair_r3_fix.png (12 own analogues of the 9 regressions, L = master, R = 
 z_r3e.png, z_sk4.png (studio 3 values), pp_* pre/post diagnostics in the scratchpad only.
 - r6 (mr_cstep .02, mr_cw 2.5): glows get more chroma steps and chroma weighs more in the ramp clustering - the fire's warm pool on a
   night floor reads again (pair_glow.png, L = r5, R = r6; small elsewhere).
+## wave 14 stilllife, round 5: lead / critic6 21:12 must-fixes
+- kitchen as backdrop: "a kitchen with copper pots / pans", "a cozy kitchen with a teapot ...", "... in a kitchen" keep the still-life
+  drawing (was a fall-through to the general path since r3: brassy pots on a leg table, no light); the kitchen is behind it: counter
+  setting (tiled splashback scaled to the visible wall), a rail of hanging copper pans + a ladle lit like objects with their shadow
+  on the wall, a bright window as the light. Other rooms ("a bedroom with ...") still go to the general path. New painter kind:
+  frying pan (shallow copper pan with a wooden handle).
+- people: any person / role word (sailor, chef, grandmother ..., characters.ROLE_KIT) or animal word in the prompt sends it to the
+  general path even when the parser dropped the person ("an old sailor with a pipe" had become a grey card on a table).
+- stillbeam (knob): the window is visibly the light - a raking side light through a window in the side wall falls on the table and
+  the back wall as a bright, warm skewed patch with the cross bars in it; outside it the room is in shade (x.62). Not on sills.
+- cloth: inside each fold tube light / halftone / core / a lifted shadow (light bounced between folds) instead of dark wedges;
+  widths 2-9 cm, gaps 1.1-2.8 x, depths .25-.65 x the width (big-medium-small, no regular teeth).
+- sheets: out/wave14_stilllife/r5_kitchen.png (L master | R r5), r5_window.png (stillbeam=0 | on), r5_cloth.png (r4 | r5).
+## wave 14 figures2, round 4: acting on critic6 20:47
+- pround: the one standing behind the thing is never hidden by it (a counted dog vanished behind the kennel): it stands
+  just past the far corner, at most a quarter of its width overlapped. r4_a.png.
+- qdeer: the pale belly is a thin band under the ribcage that follows the tucked underline (a broad pale fade under the
+  new deep chest read as a hanging sack).
+- psmile: below portrait size (ry < 9.5) the closed smile is a dark, thicker curve that stays visible at 192 px.
+- 4044f04 (critic6 21:40 UTC; sheets out/wave14_critic6/m4044/): pixel mean7 2.82->2.97, keep 2.69->2.94, craft 2.45->2.66;
+  3D24 mean7 2.64->2.70, keep 2.46->2.60. Keep 4: 28 bowl of fruit (the only one). Closest (3.5): 11 beach sunset, 16 owl,
+  29 roses, 31 books + candle. Gains: still lifes 28-33 (keep 1-2 -> 3-4), 3D 8 waterfall (1 -> 3), steel knight 3, fur 19/21,
+  rain on 5, blue sky on 13, rainbow valley 47. Weakest: 46 foggy farm (1.5), 18 cat not sleeping (2), 4 knitting room (2),
+  23 kitchen (2), 13 stamped flowers, 44 lighthouse flat sand; 3D materials 2.10 and figures 2.33 unchanged; rooms 22-27 untouched.
+## wave 14 figures2, round 5: a pipe is smoked, not a canister
+- ppipe (characters._activity_props + people.py): "with a pipe" / "smoking a pipe" on a person = a tobacco pipe in the
+  mouth corner (stem dipping forward, dark bowl, a wisp of smoke); the pipe entity becomes worn (drawn by its wearer).
+  It was an open-vocab grey canister as big as the man (critic6 f1). r5_pipe.png.
+## wave 14 figures2, round 6: systemic - every quadruped's underline, every sleeping dog, every small face (lead's steer)
+- qtuck (animals.Frame._tuck, called by Frame.blob): silhouette design for EVERY side-view quadruped built as haunch +
+  horizontal barrel capsule + chest ball (horse, zebra, donkey, deer, antelope, big cats, wolves ... wherever the body is
+  that triple): the barrel's bottom rises toward the flank (top line kept), the chest ball hangs a little deeper - chest
+  deeper than belly, the underline tucked up. Barrel-bellied species (cow, pig, sheep, bear, hippo, elephant, camel) skip.
+  Standing / walking / running only. r6_a.png.
+- qcurl2 (core.quad): sleeping DOGS curl like the cats (loaf, muzzle along the paws, pricked or floppy ears by breed, tail
+  wrapped round, shut eye, z's) - the curled resting pose is now the pose for "sleeping" on every dog and cat ("lying"
+  stays the sphinx lie).
+- pmouth (people._face, small heads ry 2.4-4.6 = most figures at 192 px): one 1-2 px mouth mark - upturned for happy,
+  downturned for sad, an open dot for surprised / shouting / scared, a soft line otherwise. Small faces had two eye dots
+  and no mouth, so no expression code ever ran on them (critic6 q2).
+- held props: the general rule already exists (layout: "with a X" = holding, sized to the hand); the pipe failed it
+  because the parser gives "with a pipe" no relation at all (pipe is an open-vocab lookalike). r5's ppipe is the
+  mouth-held special case.

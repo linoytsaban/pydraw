@@ -909,9 +909,13 @@ def _expression(cv, hx, hy, rx, ry, f, skin, expr):
         lipc = (150, 66, 62)
         pts = [(mx - mw, my - ry * .07), (mx - mw * .55, my + ry * .02), (mx, my + ry * .045), (mx + mw * .55, my + ry * .02),
                (mx + mw, my - ry * .07)]
-        cv.ellipse(mx, my + ry * .02, mw * 1.05, ry * .09, skin)                        # clear the default mouth
+        small_ = ry < 9.5
+        if not small_:
+            cv.ellipse(mx, my + ry * .02, mw * 1.05, ry * .09, skin)                    # clear the default mouth
+        else:
+            lipc = (110, 40, 40)   # at 192 px a smile must stay a visible dark curve (critic6: q2 no longer read)
         for a, b in zip(pts, pts[1:]):
-            cv.capsule(a[0], a[1], b[0], b[1], max(.5, ry * .03), lipc)
+            cv.capsule(a[0], a[1], b[0], b[1], max(.6 if small_ else .5, ry * (.06 if small_ else .03)), lipc)
         cv.ellipse(mx, my + ry * .11, mw * .45, ry * .035, scale(skin, .86), alpha=.7)  # under-lip shadow
         for e in (-1, 1):
             cv.ellipse(fx + e * rx * .42, hy + ry * .44, rx * .16, ry * .07, mix(skin, (255, 255, 255), .25), alpha=.5)
@@ -937,7 +941,7 @@ def _expression(cv, hx, hy, rx, ry, f, skin, expr):
             cv.capsule(ex - rx * .12, hy - ry * .24, ex + rx * .12, hy - ry * .28, max(.5, ry * .045), dark)
 
 
-def _face(cv, L, hx, hy, rx, ry, f, skin, hair, eye_c, old, fem, smile=True):
+def _face(cv, L, hx, hy, rx, ry, f, skin, hair, eye_c, old, fem, smile=True, expr=None):
     """Eyes, brows, nose, mouth on a 3/4 head facing f.  Detail scales with the head size in pixels.
     rule: three detail levels so faces read at every size: dots (tiny), ovals + brows + smile (mid),
     sclera/iris/glint/lids/nose/lips (portrait)."""
@@ -951,6 +955,23 @@ def _face(cv, L, hx, hy, rx, ry, f, skin, hair, eye_c, old, fem, smile=True):
                 # rule: on dark skin a pale eye-white pixel beside the pupil keeps tiny eyes readable
                 cv.ellipse(fx + f * e * rx * k - f * .7, ey, .55, .6, (225, 220, 214))
             cv.ellipse(fx + f * e * rx * k, ey, .55, .7, dark)
+        if ry >= 2.4 and _night_on("pmouth"):
+            # rule (wave 14 figures2, pmouth): a face reads at EVERY head size - small heads (most figures at 192 px) had
+            # two eye dots and no mouth, so "smiling" / "sad" / "surprised" never showed. One 1-2 px mark: an upturned
+            # curve for happy, a downturned one for sad, a dark dot for surprised / shouting, a soft line otherwise.
+            my, mx = hy + ry * .62, fx + f * rx * .05
+            mc = (112, 44, 42)
+            w_ = max(.9, rx * .28)
+            if expr in ("happy", "laughing"):
+                cv.capsule(mx - w_, my - .5, mx, my + .1, .5, mc)
+                cv.capsule(mx, my + .1, mx + w_, my - .5, .5, mc)
+            elif expr in ("sad", "crying"):
+                cv.capsule(mx - w_, my + .4, mx, my - .2, .5, mc)
+                cv.capsule(mx, my - .2, mx + w_, my + .4, .5, mc)
+            elif expr in ("surprised", "shouting", "scared"):
+                cv.ellipse(mx, my, .6, .75, (60, 24, 24))
+            elif ry >= 3.2:
+                cv.capsule(mx - w_ * .7, my, mx + w_ * .7, my, .5, scale(skin, .7), alpha=.85)
         return
     browc = scale(hair, .62) if sum(hair) < 560 else (150, 145, 145)
     if ry < 9.5:
@@ -2375,7 +2396,7 @@ def draw_person(cv, ctx, inst):
         face = R.get("face")
         _pp(cv, "face")
         _face(cv, L, head_cx, head_cy, rx, ry, f, skin, hair, eye_c, age == "old", fem,
-              smile=face not in ("beard", "beard_long"))
+              smile=face not in ("beard", "beard_long"), expr=getattr(inst, "expression", None))
         if getattr(inst, "expression", None) in ("surprised", "scared") and ry >= 6 and _night_on("pexpr"):
             from ..character2d import person_expr   # night: eyes-first surprised / scared faces
             person_expr(cv, head_cx, head_cy, rx, ry, f, skin, hair, inst.expression)
@@ -2461,6 +2482,21 @@ def draw_person(cv, ctx, inst):
             exx = head_cx + f * rx * .2 + f * e * rx * k
             cv.ellipse(exx, gy, max(.8, rx * .26), max(.8, ry * .22), (40, 40, 50))
             cv.ellipse(exx, gy, max(.6, rx * .18), max(.6, ry * .15), (170, 220, 245))
+    if hand_item == "pipe":
+        # (ppipe) a tobacco pipe in the mouth corner: the stem dips forward, a dark bowl turned up, a wisp of smoke
+        hand_item = None
+        if role_name != "knight":
+            _pp(cv, "mark")
+            mx_, my_ = head_cx + f * rx * .45, head_cy + ry * .66
+            bx_, by_ = mx_ + f * rx * .75, my_ + ry * .22
+            cv.capsule(mx_, my_, bx_, by_, max(.5, ry * .045), (70, 46, 32))
+            cv.poly([(bx_ - f * rx * .05, by_ + ry * .12), (bx_ + f * rx * .3, by_ + ry * .12), (bx_ + f * rx * .32, by_ - ry * .22),
+                     (bx_ - f * rx * .06, by_ - ry * .22)], (96, 60, 38))
+            cv.capsule(bx_ - f * rx * .06, by_ - ry * .22, bx_ + f * rx * .32, by_ - ry * .22, max(.5, ry * .04), (40, 28, 22))
+            if ry >= 5:
+                for k_ in range(3):
+                    cv.ellipse(bx_ + f * rx * (.15 + .12 * k_), by_ - ry * (.45 + .3 * k_), max(.5, rx * .08), max(.5, ry * .06),
+                               (225, 225, 230), alpha=.5)
     if hat:
         _pp(cv, "hat")
         _draw_hat(cv, L, hat, head_cx, head_cy, rx, ry, f, shirt, rng)

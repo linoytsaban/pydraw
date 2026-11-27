@@ -271,7 +271,8 @@ def quad(cv, ctx, inst, P):
     if marks == "points":
         ear_c = (70, 50, 40) if not inst.color else scale(base, .45)
 
-    if asleep and cat and _night_on("qcurl") and getattr(cv, "clip_y", None) is not None:
+    if asleep and (cat or _night_on("qcurl2")) and _night_on("qcurl") and getattr(cv, "clip_y", None) is not None \
+            and inst.pose == "sleeping":
         # rule (wave 13 figures, qcurl): a sleeping cat curls into a round loaf - back rounded up, head tucked down at
         # the front resting on its paws, the tail wrapped round the front; ears still up. (It lay stretched out flat
         # like a log.) The compose pass sank it into the ground: find the ground line in local units.
@@ -279,6 +280,22 @@ def quad(cv, ctx, inst, P):
         F.x = inst.x - F.f * .02 * F.s
         F.blob([("e", -.04, g + .14, .3, .16), ("e", -.16, g + .17, .17, .15)], base, pattern)
         ec = ear_c if marks == "points" else base
+        if not cat:
+            # (wave 14 figures2, qcurl2) dogs sleep curled too: the same loaf, the muzzle laid along the front paws,
+            # ears by type (pricked ears stay up, floppy ears hang over the cheek), tail wrapped round the front
+            F.ell(.3, g + .14, .11, .1, base, pattern=pattern)
+            F.ell(.42, g + .1, .1, .055, base if marks not in ("blaze", "corgi", "beagle", "bull", "tabby") else mix(base, cream, .7))
+            F.ell(.39, g + .045, .07, .035, scale(base, .95))
+            if P["ears"] == "up":
+                F.poly([(.22, g + .2), (.3, g + .23), (.24, g + .33)], scale(base, .9), (0, .3, .9))
+            else:
+                F.ell(.24, g + .15, .05, .08, scale(base, .72), rot=.35)
+            tc = scale(base, .9)
+            F.taper([(-.33, g + .1), (-.24, g + .025), (-.02, g + .02), (.2, g + .025), (.33, g + .05)], .03, .034, tc)
+            F.cap(.3, g + .16, .34, g + .15, .008, EYE, lit=False)
+            F.dot(.515, g + .11, .02, (30, 24, 24))
+            zzz(F, .2, g + .38, night=ctx.time == "night")
+            return
         for du, sh in ((-.07, .78), (0, 1.0)):
             F.poly([(.23 + du, g + .19), (.33 + du, g + .22), (.26 + du, g + .32)], scale(ec, sh), (0, .3, .9))
             if du == 0:
