@@ -2348,3 +2348,8 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 ## wave 14, craft2 lane, round 4: studio spotlight
 - mr_studio (knob): a studio backdrop's ramp gets 3 values (disc, falloff, dark corners) instead of 5: the portrait reads as a
   graphic spotlight behind the head again (the old chart did this by accident; z_bg3.png, L = 5 steps, R = 3).
+- mr_still (OFF hook, one line in stilllife.paint's pixel branch -> ramps.snap_plain): the still-life painter's pixel picture
+  (500+ colours, no palette) on material ramps. Whole picture: the fruit / teapot get clean pixel ramps but the painted plaster
+  wall's soft noise breaks into camouflage blotches (pair_sl.png); smoothing the backdrop first (mr_stillsmooth) erased the table's
+  plank lines (pair_sl2.png). Objects only (mr_stillobj, default inside mr_still): crisper fruit bands, backdrop as painted
+  (z_slobj.png) - left OFF for critic6 to judge (still lifes hold the only keep-4 tile): PYDRAW_EXP=mr_still=1.

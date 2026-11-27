@@ -31,7 +31,7 @@ import numpy as np
 _EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
 
 
-OFF_BY_DEFAULT = {"gdither", "mr_coatall"}   # round 1: checker bands between neighbouring backdrop steps - too subtle to read at 192 px
+OFF_BY_DEFAULT = {"gdither", "mr_coatall", "mr_still", "mr_stillsmooth"}   # round 1: checker bands between neighbouring backdrop steps - too subtle to read at 192 px
 
 
 def on(name="mramp"):
@@ -415,6 +415,36 @@ def _coat(steps, a, b):
         c2 = max(ch[j], ch[m] * .75)
         r = np.radians(h2)
         steps[a + j][1], steps[a + j][2] = c2 * np.cos(r), c2 * np.sin(r)
+
+
+class _Plain:
+    """a stand-in canvas for buffers that are not a pydraw Canvas (the still-life painter): no parts, no instances."""
+    part = None
+    id_inst = {}
+    sky_mask = None
+    scene = {}
+    time = "day"
+    place = "table"
+
+
+def snap_plain(A, I, trace, light_dx=0):
+    """material ramps for a plain (H,W,3) picture + (H,W) ids (0 = backdrop): the still-life painter's pixel finish."""
+    A = np.asarray(A, float).copy()
+    I = np.asarray(I, np.int64)
+    if on("mr_stillsmooth"):
+        # the painter's backdrop carries soft low-frequency noise (a plaster wall); quantized as is, it breaks into
+        # camouflage blotches. A pixel artist paints a backdrop as a few clean bands along its light falloff: the
+        # backdrop is smoothed (inside the backdrop only) before it is put on its ramp
+        from scipy import ndimage
+        bg = (I == 0).astype(float)
+        sg = knob("mr_stillsg", 3.0)
+        wsum = ndimage.gaussian_filter(bg, sg)
+        for c in range(3):
+            A[..., c] = np.where(bg > 0, ndimage.gaussian_filter(A[..., c] * bg, sg) / np.maximum(wsum, 1e-6), A[..., c])
+    out = snap(A, I, _Plain(), trace, int(_EXP.get("ncol", 48)))
+    if on("mr_stillobj"):
+        out[I == 0] = A[I == 0]   # (knob mr_stillobj) only the things get ramps; the painted backdrop stays as painted
+    return out
 
 
 def _vsep(S, pix_step, L, Ii, subj, cv, H, W, trace):

@@ -1632,6 +1632,9 @@ def _paint(P, R, seed, renderer, trace):
     A = np.clip(A, 0, 255)
     if not smooth:
         A = _outlines(A, GI, GD, GM, light_side)
+        from . import ramps as _ramps   # wave 14 (craft2, knob mr_still): the pixel still life gets material ramps
+        if _ramps.on("mr_still"):
+            A = _ramps.snap_plain(A, np.asarray(GI, np.int64), trace, light_side)
     else:
         A = A.reshape(R, 2, R, 2, 3).mean((1, 3))
     trace.append("still: %s" % ", ".join(sorted({o.kind for o in objs})) + (" + cloth" if cloth else "") + (" + candle light" if candle else ""))
