@@ -101,6 +101,10 @@ CAT_DEFAULT = dict(base=(132, 126, 122), belly=(225, 218, 205), ears="cat", tail
 CAT_BREEDS = [
     (("kitten",), dict(base=(150, 140, 132), lg=.25, bt=.13, bl=.18, hr=.17, sc=.74, puppy=True)),
     (("siamese",), dict(base=(236, 222, 196), marks="points", eye=(90, 160, 235))),
+    # (wave 14 figures2, qcoat) coat patterns named by the breed word
+    (("tuxedo",), dict(base=(36, 34, 40), belly=(244, 242, 236), marks="blaze")),
+    (("calico",), dict(base=(244, 240, 232), marks="calico")),
+    (("tortoiseshell", "tortie"), dict(base=(48, 38, 34), marks="tortie")),
 ]
 
 
@@ -135,6 +139,11 @@ def quad(cv, ctx, inst, P):
     qhead = not cat and not P.get("puppy") and sn > .1 and _night_on("qhead")
     if qhead:
         sn += hr * .3
+    if not inst.color and getattr(inst, "hair", None) and _night_on("qcoat"):
+        # rule (wave 14 figures2, qcoat): the parser reads "ginger" / "blonde" as a hair colour; on a dog or cat it is
+        # the coat ("a ginger cat" was a grey tabby)
+        inst.color = {"red": "orange", "blonde": "golden", "brown": "brown", "black": "black", "white": "white",
+                      "gray": "gray", "orange": "orange"}.get(inst.hair)
     F = Frame(cv, ctx, inst)
     marks = P["marks"]
     base = coat(inst.color, P["base"]) if inst.color else P["base"]
@@ -212,6 +221,15 @@ def quad(cv, ctx, inst, P):
             dm = math.hypot((u - hu - hr * .7) / (hr * 1.1), (v - hv + hr * .3) / (hr * 1.05))
             if dm < 1:
                 b = mix(pt, b, dm ** 3)
+        elif marks in ("calico", "tortie"):
+            # rule (qcoat): calico = white with big orange and black patches; tortoiseshell = black mottled with ginger
+            n_ = fbm(u * 4.5 + 3.1, v * 4.5, 7)
+            if marks == "calico":
+                b = (226, 128, 48) if n_ > .58 else (40, 36, 38) if n_ < .36 else b
+                if not on_head and v < vb - bt * .2:
+                    b = belly
+            else:
+                b = (200, 110, 50) if n_ > .55 else b
         elif marks in ("saddle", "beagle"):
             if v > vb + bt * .2 and -bl - .08 < u < bl - .02:
                 b = mix(b, BLACK if marks == "beagle" else scale(base, .55), .85)
@@ -1540,7 +1558,14 @@ concept("dog", height=.62, aspect=1.3, row="front", setting="field", animal=True
                         "labrador retriever": "golden"},
         plurals={"puppy": "puppies"})(draw_dog)
 concept("cat", height=.36, aspect=1.35, row="front", setting="room", animal=True, on_top=.7,
-        synonyms=["kitten", "kitty", "kittycat", "siamese", "siamese cat"], implied_colors={"tabby": "orange"}, plurals={"kitty": "kitties"})(draw_cat)
+        synonyms=["kitten", "kitty", "kittycat", "siamese", "siamese cat"] + (
+            ["tuxedo cat", "tuxedo kitten", "calico", "calico cat", "calico kitten", "tortoiseshell cat",
+             "tortoiseshell kitten", "tortie", "tortie cat"] if _night_on("qcoat") else []),
+        implied_colors=dict({"tabby": "orange"}, **({
+            # (wave 14 figures2, qcoat): coat words name a colour ("a ginger cat" drew a grey tabby)
+            "ginger cat": "orange", "ginger kitten": "orange", "ginger tom": "orange", "ginger tabby": "orange",
+            "marmalade cat": "orange", "orange tabby": "orange", "red tabby": "orange", "ginger tomcat": "orange"}
+            if _night_on("qcoat") else {})), plurals={"kitty": "kitties"})(draw_cat)
 concept("bird", height=.16, aspect=1.6, row="sky", setting="field", animal=True, on_top=.6, flying=True,
         synonyms=["sparrow", "robin", "seagull", "gull", "pigeon", "dove"],
         implied_colors={"parrot": "green", "bluebird": "blue", "canary": "yellow", "crow": "black", "raven": "black", "cardinal": "red"})(draw_bird)

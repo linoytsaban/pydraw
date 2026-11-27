@@ -67,6 +67,240 @@ def _named(col):
     return _C.get(col)
 
 
+# (wave 14 figures2, pparts) material parts of a person: the pixel finish bands each with its own ramp; >= 100 = marks
+PARTS = dict(hair=1, top=2, bottom=3, shoes=4, metal=5, tabard=6, cape=7, coat=8, prop=9, hat=11, vest=12, skin=14,
+             face=100, mark=101)
+
+
+def _pp(cv, name):
+    if _night_on("pparts"):
+        cv.set_part(PARTS.get(name) if name else None)
+
+
+class _Steel:
+    """(wave 14 figures2, psteel) polished plate armour painted the way illustrators paint steel: not a grey fill but a
+    mirror of its surroundings with a hard value plan - a near-white specular, a lit plane that takes the sky colour,
+    a dark core band (the reflected dark of the horizon / the viewer), and reflected ground light on the shadow-side
+    edge. Metal-coloured bases go through this; everything else (tabard, plume, cross) uses the scene light."""
+
+    def __init__(self, L, metal, sky, ground):
+        self.L, self.metal, self.sky, self.ground = L, metal, sky, ground
+        self.d = L.d
+        s_ = sum(metal) or 1
+        self.chroma = tuple(c / s_ for c in metal)
+        self.mlum = .3 * metal[0] + .59 * metal[1] + .11 * metal[2]
+
+    def __getattr__(self, k):
+        return getattr(self.L, k)
+
+    def _metallic(self, base):
+        s_ = sum(base) or 1
+        return sum(abs(b / s_ - c) for b, c in zip(base, self.chroma)) < .05
+
+    def shade(self, base, nx, ny, nz):
+        if not self._metallic(base):
+            return self.L.shade(base, nx, ny, nz)
+        n_ = math.sqrt(nx * nx + ny * ny + nz * nz) or 1
+        nx, ny, nz = nx / n_, ny / n_, nz / n_
+        d = self.L.d
+        t = nx * d[0] + ny * d[1] + nz * d[2]
+        rx_, ry_, rz_ = 2 * nz * nx, 2 * nz * ny, 2 * nz * nz - 1
+        spec = rx_ * d[0] + ry_ * d[1] + rz_ * d[2]
+        k = (.3 * base[0] + .59 * base[1] + .11 * base[2]) / max(1.0, self.mlum)
+        m = self.metal
+        if spec > .9 and t > .3:
+            c = mix(m, (255, 255, 255), .82)                       # the specular: one hard near-white mark
+        elif t > .62:
+            c = mix(scale(m, 1.18), self.sky, .38)                 # lit plane mirrors the sky
+        elif t > .3:
+            c = mix(m, self.sky, .16)
+        elif nz < .5:
+            c = mix(scale(m, .62), self.ground, .4)                # reflected ground light on the shadow-side edge
+        else:
+            c = mix(scale(m, .4), self.sky, .12)                   # the dark core band
+        if ny < -.55 and spec <= .9:
+            c = mix(c, self.sky, .25)                              # up-facing plates catch the sky
+        return clamp(tuple(v * min(1.15, k) for v in c))
+
+
+def _knight_kit(cv, L, R, kx, ky, rx, ry, f, h, y, metal, tabard, hand, ar, torso_x, sh_y, hip_y, big, sword=True):
+    """(wave 14 figures2, pknight2) the knight's head, sword and shield drawn as an armourer's shapes, not boxes:
+    a barrel great helm (cylinder lit as steel, domed crown, brow band, narrow eye slits either side of a centre ridge,
+    breaths on the face side), an arming sword (two-bevel blade - one lit, one dark - with a fuller, crossguard, leather
+    grip, pommel) and a curved heater shield (steel rim, heraldic field shaded across its curve, the cross as a mark)."""
+    hw, hh = rx * 1.08, ry * 1.12
+    D = (20, 20, 26)
+    plume = tabard if tabard else (200, 40, 40)
+    # crest / plume first (behind the crown): a swept tuft trailing back
+    _pp(cv, "tabard")
+    if hh >= 4:
+        _taper(cv, L, kx + f * hw * .15, ky - hh * 1.15, kx - f * hw * 1.4, ky - hh * .45, hw * .45, hw * .16, plume)
+        lit_ellipse(cv, L, kx + f * hw * .1, ky - hh * 1.18, hw * .42, hh * .26, plume)
+    else:
+        lit_ellipse(cv, L, kx - f * hw * .25, ky - hh * 1.2, hw * .5, hh * .42, plume)
+    _pp(cv, "metal")
+    top, bot = ky - hh * .78, ky + hh * 1.02
+    pts = []
+    for k in range(13):   # domed crown, from the back temple over the top to the front temple
+        a = math.pi + math.pi * k / 12
+        pts.append((kx + math.cos(a) * hw * .98, top + math.sin(a) * hh * .32))
+    pts += [(kx + hw, top + hh * .05), (kx + hw * 1.0, bot - hh * .1), (kx + hw * 1.06, bot), (kx - hw * 1.06, bot),
+            (kx - hw * 1.0, bot - hh * .1), (kx - hw, top + hh * .05)]
+    ridge = kx + f * hw * .32                  # 3/4 view: the front ridge sits toward the facing side
+
+    def helm(px, py):
+        u = (px - kx) / hw
+        u = -1 if u < -1 else 1 if u > 1 else u
+        nz = math.sqrt(max(0.0, 1 - u * u))
+        ny = -.75 if py < top else -.1
+        if py >= top and (px - ridge) * f > 0:
+            u, nz = u * .6 + f * .35, nz * .9     # the face plate beyond the ridge is a flatter plane turned forward
+        return L.shade(metal, u, ny, nz)
+    cv.poly(pts, helm)
+    if hh >= 4:
+        # brow band riveted round the helm, a dark slit under it either side of the ridge, the ridge itself lit
+        by = ky - hh * .32
+        cv.capsule(kx - hw * .98, by, kx + hw * .98, by, max(.5, hh * .07), L.shade(metal, 0, -.6, .8))
+        sy_ = by + hh * .17
+        _pp(cv, "face")
+        cv.capsule(kx - f * hw * .55, sy_, ridge - f * hw * .08, sy_, max(.5, hh * .055), D)
+        cv.capsule(ridge + f * hw * .08, sy_, kx + f * hw * .95, sy_, max(.5, hh * .055), D)
+        if hh >= 7:
+            cv.capsule(ridge, top + hh * .05, ridge, bot - hh * .05, max(.45, hh * .03), mix(metal, (255, 255, 255), .55))
+        for k in range(3 if hh >= 7 else 2):   # breaths on the face plate
+            for j in range(2):
+                cv.ellipse(ridge + f * hw * (.2 + k * .17), ky + hh * (.25 + j * .2), max(.45, hh * .035), max(.45, hh * .035), D)
+        _pp(cv, "metal")
+        cv.capsule(kx - hw * 1.02, bot - hh * .04, kx + hw * 1.02, bot - hh * .04, max(.5, hh * .06), L.shade(metal, 0, .5, .7))
+    else:
+        _pp(cv, "face")
+        cv.capsule(kx - hw * .6 + f * hw * .2, ky - hh * .1, kx + f * hw * .95, ky - hh * .1, max(.6, hh * .1), D)
+    # arming sword (a held prompt object - "holding a spear" - replaces it; the gauntlet still closes on the grip)
+    hx, hy = hand
+    if not sword:
+        _pp(cv, "metal")
+        lit_ellipse(cv, L, hx, hy, ar * 1.05, ar * 1.12, scale(metal, .8))
+        hx = None
+    if hx is None:
+        pass
+    else:
+        _knight_sword(cv, L, hx, hy, f, h, ar, metal)
+    _knight_shield(cv, L, R, f, h, metal, plume, torso_x, sh_y)
+
+
+def _knight_sword(cv, L, hx, hy, f, h, ar, metal):
+    tip = (hx + f * h * .14, hy - h * .42)
+    ln = math.hypot(tip[0] - hx, tip[1] - hy) or 1
+    ux, uy = (tip[0] - hx) / ln, (tip[1] - hy) / ln
+    px_, py_ = -uy, ux
+    bw = max(.8, h * .017)
+    g0 = (hx + ux * ar * 1.0, hy + uy * ar * 1.0)                    # guard just above the fist
+    _pp(cv, "prop")
+    tipc = (tip[0], tip[1])
+    for side, lit in ((1, None), (-1, None)):
+        half = [g0, (g0[0] + side * px_ * bw, g0[1] + side * py_ * bw),
+                (tipc[0] - ux * bw * 3 + side * px_ * bw * .8, tipc[1] - uy * bw * 3 + side * py_ * bw * .8), tipc]
+        nn = side * (px_ * L.d[0] + py_ * L.d[1])
+        # a blade is a mirror: the bevel facing the key is near white, the other the sky's mid tone
+        c = mix((222, 226, 234), (255, 255, 255), .5) if nn > 0 else mix(scale(metal, .8), getattr(L, "sky", metal), .3)
+        cv.poly(half, c)
+    if h > 60:   # the fuller: a darker groove down the first two thirds of the blade
+        cv.capsule(g0[0] + ux * bw * 2, g0[1] + uy * bw * 2, g0[0] + ux * ln * .6, g0[1] + uy * ln * .6, max(.45, bw * .22),
+                   scale(metal, .55))
+    gl = max(1.5, h * .05)
+    gc = (200, 160, 60)
+    cv.capsule(g0[0] - px_ * gl, g0[1] - py_ * gl, g0[0] + px_ * gl, g0[1] + py_ * gl, max(.6, h * .011), gc)
+    pm = (hx - ux * ar * 1.25, hy - uy * ar * 1.25)
+    cv.capsule(g0[0], g0[1], pm[0], pm[1], max(.6, h * .01), (80, 50, 32))
+    lit_ellipse(cv, L, pm[0], pm[1], max(.7, h * .014), max(.7, h * .014), gc)
+    _pp(cv, "metal")
+    lit_ellipse(cv, L, hx, hy, ar * 1.05, ar * 1.12, scale(metal, .8))   # gauntlet round the grip
+    if h > 70:
+        cv.capsule(hx - px_ * ar * .7, hy - py_ * ar * .7 + ar * .3, hx + px_ * ar * .7, hy + py_ * ar * .7 + ar * .3,
+                   max(.45, ar * .12), scale(metal, .45))    # finger plates
+
+
+def _knight_shield(cv, L, R, f, h, metal, plume, torso_x, sh_y):
+    if R.get("shield"):
+        # heater shield on the far arm, turned a little away (narrower), curved: lit edge, darker far edge, steel rim
+        sx, sy = torso_x - f * h * .135, sh_y + h * .23
+        sw_, sh_ = h * .085, h * .13
+        outline = [(sx - sw_, sy - sh_ * .95), (sx + sw_, sy - sh_ * .95)]
+        for k in range(1, 9):
+            t = k / 8
+            outline.append((sx + sw_ * (1 - t ** 1.6), sy - sh_ * .95 + sh_ * 2.05 * t))
+        for k in range(1, 8):
+            t = 1 - k / 8
+            outline.append((sx - sw_ * (1 - t ** 1.6), sy - sh_ * .95 + sh_ * 2.05 * t))
+        _pp(cv, "metal")
+        cv.poly(outline, lambda px, py: L.shade(metal, (px - sx) / sw_ * .8, -.1, .6))
+        inner = [(sx + (qx - sx) * .84, sy + (qy - sy) * .86 - sh_ * .02) for qx, qy in outline]
+        _pp(cv, "tabard")
+        cv.poly(inner, lambda px, py: L.shade(plume, (px - sx) / sw_ * .75, -.1, math.sqrt(max(.05, 1 - ((px - sx) / sw_) ** 2 * .5))))
+        _pp(cv, "mark")
+        cr = max(.6, h * .013)
+        cv.capsule(sx, sy - sh_ * .78, sx, sy + sh_ * .85, cr, (240, 230, 200))
+        cv.capsule(sx - sw_ * .7, sy - sh_ * .35, sx + sw_ * .7, sy - sh_ * .35, cr, (240, 230, 200))
+
+
+def _warm_shadow(skin, k=1.0):
+    """skin in shadow stays skin: darker and redder (blood under the skin), never grey / sky-violet"""
+    return (skin[0] * .8 * k, skin[1] * .64 * k, skin[2] * .6 * k)
+
+
+class _WarmShade:
+    """(wave 14 figures2, pneck) the neck sits in the head's shadow: a warm shadow tone of the skin with only a thin
+    lit edge on the key side (it was shaded like any tube and came out grey-mauve under the palette snap)"""
+
+    def __init__(self, L, skin):
+        self.L, self.ws, self.skin = L, _warm_shadow(skin), skin
+
+    def __getattr__(self, k):
+        return getattr(self.L, k)
+
+    def shade(self, base, nx, ny, nz):
+        t = nx * self.L.d[0] + ny * self.L.d[1] + nz * self.L.d[2]
+        return self.ws if t < .55 else mix(self.ws, self.skin, .45)
+
+
+def _build_hand(cv, L, wri, ang, ar, col, side, front):
+    """(wave 14 figures2, phand) a hand built like an illustrator's construction: a palm block hanging from the wrist,
+    one finger mass beyond it (slightly curled), a thumb on the front edge, and a darker knuckle / finger-split line
+    once the hand is big enough. Was a ball (reads as a fist or a stump at hero size)."""
+    dx, dy = math.sin(ang), math.cos(ang)           # along the forearm, out of the wrist
+    px, py = dy, -dx                                # across the hand
+    def at(u, v):
+        return wri[0] + dx * u + px * v, wri[1] + dy * u + py * v
+    rot = math.atan2(dy, dx)
+    pc = at(ar * .62, 0)
+    lit_ellipse(cv, L, pc[0], pc[1], ar * .78, ar * .74, col, rot=rot)                      # palm
+    fa, fb = at(ar * .95, -side * ar * .05), at(ar * 1.55, -side * ar * .18)              # fingers curl in a little
+    lit_capsule(cv, L, fa[0], fa[1], fb[0], fb[1], ar * .52, col)
+    ta, tb = at(ar * .35, side * ar * .62), at(ar * 1.0, side * ar * .7)                  # thumb on the front edge
+    lit_capsule(cv, L, ta[0], ta[1], tb[0], tb[1], max(.5, ar * .26), col)
+    if ar >= 3.2:
+        dk = scale(col, .74)
+        k0, k1 = at(ar * .98, -ar * .45), at(ar * .98, ar * .35)
+        cv.capsule(k0[0], k0[1], k1[0], k1[1], max(.45, ar * .07), dk, alpha=.7)          # knuckle line
+        t0, t1 = at(ar * .45, side * ar * .38), at(ar * .9, side * ar * .45)
+        cv.capsule(t0[0], t0[1], t1[0], t1[1], max(.45, ar * .07), dk, alpha=.7)          # thumb split
+    if ar >= 4.5:
+        for v_ in (-.18, .12):
+            a_, b_ = at(ar * 1.25, v_ * ar - side * ar * .1), at(ar * 1.62, v_ * ar - side * ar * .2)
+            cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.45, ar * .05), scale(col, .78), alpha=.6)
+
+
+def _env(cv, ctx, x, y, w):
+    """(psteel) the colours a polished surface at x would mirror: the sky / wall above and the ground at its feet"""
+    def avg(row, xs):
+        row = max(0, min(cv.h - 1, int(row)))
+        ps = [cv.px[row][max(0, min(cv.w - 1, int(xx)))] for xx in xs]
+        return tuple(sum(p[i] for p in ps) / len(ps) for i in range(3))
+    xs = [x + w * k for k in (-1.2, -.6, .6, 1.2)]
+    y0 = getattr(ctx, "y0", cv.h * .5) or cv.h * .5
+    return avg(max(1, y0 * .4), xs), avg(min(cv.h - 2, y + 2), xs)
+
+
 def _ground_shadow(cv, x, y, rx, ry):
     cv.ellipse(x, y, rx, ry, (0, 0, 0), alpha=.18)
 
@@ -661,7 +895,20 @@ def _expression(cv, hx, hy, rx, ry, f, skin, expr):
     fx = hx + f * rx * .2
     my, mx = hy + ry * .64, fx + f * rx * .08
     dark = (40, 22, 22)
-    if expr in ("happy", "laughing"):
+    if expr == "happy" and _night_on("psmile"):
+        # rule (wave 14 figures2, psmile): "smiling" / "happy" = a CLOSED smile - a curve with lifted corners, a soft
+        # lower-lip shadow and lifted cheeks; teeth are kept for "laughing" (a white tooth bar read as a grimace)
+        mw = rx * .27
+        lipc = (150, 66, 62)
+        pts = [(mx - mw, my - ry * .07), (mx - mw * .55, my + ry * .02), (mx, my + ry * .045), (mx + mw * .55, my + ry * .02),
+               (mx + mw, my - ry * .07)]
+        cv.ellipse(mx, my + ry * .02, mw * 1.05, ry * .09, skin)                        # clear the default mouth
+        for a, b in zip(pts, pts[1:]):
+            cv.capsule(a[0], a[1], b[0], b[1], max(.5, ry * .03), lipc)
+        cv.ellipse(mx, my + ry * .11, mw * .45, ry * .035, scale(skin, .86), alpha=.7)  # under-lip shadow
+        for e in (-1, 1):
+            cv.ellipse(fx + e * rx * .42, hy + ry * .44, rx * .16, ry * .07, mix(skin, (255, 255, 255), .25), alpha=.5)
+    elif expr in ("happy", "laughing"):
         cv.ellipse(mx, my + ry * .02, rx * .24, ry * .12, dark)                    # open laughing mouth
         cv.ellipse(mx, my - ry * .04, rx * .2, ry * .04, (250, 248, 240))           # teeth
     elif expr in ("angry",):
@@ -833,6 +1080,59 @@ def _hair_front(cv, L, style, hx, hy, rx, ry, f, hair, age, fem):
     elif style == "cap_hair":
         cv.poly(_cap(hx, hy, rx, ry, f) + [(hx + f * rx * .9, hy - ry * .3), (hx - f * rx * .4, hy - ry * .25),
                                            (hx - f * rx * .5, hy + ry * .2), (hx - f * rx * 1.02, hy + ry * .1)], hc)
+
+
+def _hair_strands(cv, L, oid, hx, hy, rx, ry, f, hair, curly, y_end):
+    """(wave 14 figures2, phair) hair painted as an illustrator does: not one flat cap but locks that follow the growth
+    - from the parting over the crown, then hanging - drawn as a direction-aware stroke texture on the hair part:
+    1-px dark separations between locks, a broken highlight band of short strokes on the lit side of the crown, darker
+    roots where the hair meets the parting. Curly hair = C-shaped curls (lit arc on the light side, dark arc under)."""
+    part = getattr(cv, "part", None)
+    if part is None or oid is None:
+        return
+    hp = PARTS["hair"]
+    px0, py0 = hx - f * rx * .15, hy - ry * .9          # the parting
+    lx = 1 if L.d[0] >= 0 else -1
+    x0, x1 = int(max(0, hx - rx * 3)), int(min(cv.w - 1, hx + rx * 3))
+    y0_, y1_ = int(max(0, hy - ry * 1.8)), int(min(cv.h - 1, y_end))
+    hy_turn = hy + ry * .15
+    k = (rx * 1.15) / 4.2                                # locks about 4 px apart round the crown
+    dark = scale(hair, .62) if sum(hair) > 180 else mix(hair, (0, 0, 0), .5)
+    lite = mix(hair, (255, 248, 235), .38 if sum(hair) < 400 else .22)
+    cell = max(2.6, ry * .3)
+    for y in range(y0_, y1_ + 1):
+        prow, irow, row = part[y], cv.ids[y], cv.px[y]
+        for x in range(x0, x1 + 1):
+            if irow[x] != oid or prow[x] != hp:
+                continue
+            dx, dy = x + .5 - px0, y + .5 - py0
+            if curly:
+                # curls: a grid of little rings, offset every other row; lit arc toward the key, dark arc below
+                gy = (y + .5) / cell
+                gx = (x + .5) / cell + (.5 if int(gy) % 2 else 0)
+                cx_, cy_ = gx - int(gx) - .5, gy - int(gy) - .5
+                rr = math.hypot(cx_, cy_)
+                if .26 < rr < .48:
+                    if cy_ > .1 or cx_ * lx < -.15:
+                        row[x] = list(mix(row[x], dark, .75))
+                    elif cy_ < -.05 and cx_ * lx > -.1:
+                        row[x] = list(mix(row[x], lite, .7))
+                continue
+            if y + .5 < hy_turn:
+                th = math.atan2(dx, dy)
+                rho = math.hypot(dx, dy)
+            else:                                        # below the ears the locks hang: angle frozen, length grows
+                th = math.atan2(dx, hy_turn - py0)
+                rho = hy_turn - py0 + (y + .5 - hy_turn)
+            t = th * k + .12 * math.sin(rho * .35)
+            st = t - math.floor(t)
+            if rho < ry * .3:
+                row[x] = list(mix(row[x], dark, .35))    # roots at the parting
+                continue
+            if st < .16 and (rho / 3.1) % 1 < .8:
+                row[x] = list(mix(row[x], dark, .7))     # the separation between two locks (broken, not ruled)
+            elif .45 < st < .8 and ry * .5 < rho < ry * .85 and (dx * lx > -rx * .3) and (rho / 2.2) % 1 < .72:
+                row[x] = list(mix(row[x], lite, .85))    # the broken sheen band on the lit crown
 
 
 def _cap(hx, hy, rx, ry, f):
@@ -1039,6 +1339,11 @@ def draw_person(cv, ctx, inst):
     vest = R.get("vest")
     main = R.get("main", "top")
     metal = METAL
+    steel = role_name == "knight" and _night_on("psteel")
+    if steel:
+        metal = (150, 155, 166)   # agreed with form 16:54: mid steel; the value range comes from _Steel, not the base
+        if pcol is None:
+            shirt = pants = shoes = metal
     stripes = R.get("stripes")
     if pcol is not None:
         # rule: the prompt colour goes on the role's biggest signature mass, and must cover ~half the figure
@@ -1163,6 +1468,11 @@ def draw_person(cv, ctx, inst):
     # (which pulls skin-like browns toward red/orange) can never repaint the face; the outfit alone carries the colour
     base_id = cv.cur_id
     skin_id = (base_id - .5) if (big and (pcol is not None or _night_on("pskin")) and base_id is not None) else base_id
+    if _night_on("pparts") and _night_on("pskin2"):
+        # (wave 14 figures2, pskin2): skin is a material PART of the person (own ramp in the cel bands) instead of a
+        # fake id that truncated to 0 = background - background passes (moonlit grade, bg pop) recoloured faces
+        skin_id = base_id
+        inst.form_keep_parts = (PARTS["skin"], PARTS["face"], PARTS["mark"])
     # (wave 13 figures, pskin): close-ups ALWAYS give skin its own pixel id - the per-object cel-band pass otherwise
     # clusters face, hands and a red / orange / brown shirt into the same few bands (red faces on red shirts)
 
@@ -1251,8 +1561,12 @@ def draw_person(cv, ctx, inst):
         t = 0 if t < 0 else 1 if t > 1 else t
         return scx + (torso_x - scx) * t
 
+    if steel:
+        sky_, gnd_ = _env(cv, ctx, x, y, max(4.0, inst.w))
+        L = _Steel(L, metal, sky_, gnd_)
     # ---- cape behind everything
     if cape:
+        _pp(cv, "cape")
         cb = (hip_y + h * .02) if pose == "sitting" else y - h * (.02 if dress else .12)
         cw0, cw1 = sw * 1.0, h * (.2 if dress else .16)
         cx0 = scx - f * h * .02
@@ -1293,9 +1607,11 @@ def draw_person(cv, ctx, inst):
         bpc = R["backpack"] if R["backpack"] is not True else (pcol if pcol and main != "top" else (60, 110, 190))
         if bpc == shirt:
             bpc = (230, 120, 40)
+        _pp(cv, "prop")
         lit_ellipse(cv, L, scx - f * sw * 1.05, sh_y + h * .13, h * .085, h * .14, bpc)
 
     # ---- hair that hangs behind the shoulders
+    _pp(cv, "hair")
     if hat not in ("ninja", "helm") and role_name != "knight":
         _hair_back(cv, L, style, head_cx, head_cy, rx, ry, f, hair, sh_y, h)
 
@@ -1380,9 +1696,12 @@ def draw_person(cv, ctx, inst):
             else:
                 foot = (x + s * h * .05 + (f * h * .012 if front else 0), y - h * .035)
                 knee = _knee(hip, foot, l1, l2, f)
+        _pp(cv, "metal" if role_name == "knight" else "bottom")
         if shorts:
+            _pp(cv, "skin")
             _taper(cv, L, knee[0], knee[1], foot[0], foot[1], lr * .8, lr * .62, skc)
             _taper(cv, L, hip[0], hip[1], knee[0], knee[1], lr * 1.12, lr * .85, skc)
+            _pp(cv, "bottom")
             mk = (hip[0] + (knee[0] - hip[0]) * .6, hip[1] + (knee[1] - hip[1]) * .6)
             _taper(cv, L, hip[0], hip[1], mk[0], mk[1], lr * 1.2, lr * 1.08, col)
         else:
@@ -1395,8 +1714,10 @@ def draw_person(cv, ctx, inst):
                            scale(col, .8), alpha=.6)
         if R.get("boots"):
             # rule: boots = the shoe colour runs up the shin, a clear "costume" cue (cowboy, pirate, firefighter)
+            _pp(cv, "shoes" if role_name != "knight" else "metal")
             bk = (knee[0] + (foot[0] - knee[0]) * .4, knee[1] + (foot[1] - knee[1]) * .4)
             _taper(cv, L, bk[0], bk[1], foot[0], foot[1], lr * 1.0, lr * .85, sc)
+        _pp(cv, "shoes" if role_name != "knight" else "metal")
         _shoe(cv, L, foot[0], foot[1], foot_u, f, sc, bs)
         if role_name == "knight" and _night_on("pknight"):
             # rule (wave 13 figures, pknight): plate legs = a round knee cop (poleyn) on each knee
@@ -1436,6 +1757,7 @@ def draw_person(cv, ctx, inst):
         _ground_shadow(cv, x, y, h * .15, h * .024)
     leg(-f, False)
     # pelvis joins the legs (same cloth as the trousers)
+    _pp(cv, "metal" if role_name == "knight" else "bottom")
     if not (dress and pose != "sitting"):
         pc = pants
         pel = [(torso_x - hw * .98, hip_y - h * .04), (torso_x + hw * .98, hip_y - h * .04), (torso_x + hw, hip_y + h * .04),
@@ -1444,6 +1766,7 @@ def draw_person(cv, ctx, inst):
             pel = [(px_, py_ + h * .018 * f * (px_ - torso_x) / hw) for px_, py_ in pel]   # weight hip up, free hip down
         cv.poly(pel, lambda px, py: L.shade(pc, (px - torso_x) / (hw * 1.6), .15, .95))
     knee_n, foot_n = leg(f, True)
+    _pp(cv, "metal" if role_name == "knight" else "top" if dress else "bottom")
     if pose == "sitting" and not astride and (skirt or dress in ("gown", "robe")):
         # rule: a seated skirt/robe drapes over the thighs to the knees
         sc_ = pants if not dress else shirt
@@ -1639,6 +1962,7 @@ def draw_person(cv, ctx, inst):
         elb = _seg(sho, ua, a1)
         wri = _seg(elb, fa, a2)
         wide = 1.3 if dress == "robe" else 1.0
+        _pp(cv, "metal" if role_name == "knight" else "coat" if coat else "top")
         if R.get("puff"):
             lit_ellipse(cv, L, sho[0], sho[1], ar * 1.7, ar * 1.55, col_sleeve)   # rule: princess puff sleeves
         if sleeves:
@@ -1651,9 +1975,11 @@ def draw_person(cv, ctx, inst):
                 cv.capsule(wri[0] - (wri[0] - elb[0]) * .12, wri[1] - (wri[1] - elb[1]) * .12, wri[0], wri[1], ar * .85 * wide,
                            L.shade(scale(col_sleeve, .9), 0, 0, .8))
         else:
+            _pp(cv, "metal" if role_name == "knight" else "skin")
             _taper(cv, L, elb[0], elb[1], wri[0], wri[1], ar * .9, ar * .72, col_skin)
             mid = (sho[0] + (elb[0] - sho[0]) * .45, sho[1] + (elb[1] - sho[1]) * .45)
             _taper(cv, L, mid[0], mid[1], elb[0], elb[1], ar * .98, ar * .9, col_skin)
+            _pp(cv, "metal" if role_name == "knight" else "coat" if coat else "top")
             _taper(cv, L, sho[0], sho[1], mid[0], mid[1], ar * 1.16, ar * 1.08, col_sleeve)
         if front and big and _night_on("pbust") and abs(a1) < .7 and abs(a2) < 1.0 and role_name != "knight":
             # rule (pbust): an arm hanging in front of the body gets an inner contour line toward the torso - the same
@@ -1675,7 +2001,12 @@ def draw_person(cv, ctx, inst):
             hand_c = R["mittens"] if front else far(R["mittens"])
         hx2, hy2 = _seg(wri, ar * .75, a2)
         skin_ids(True)
-        if idle_ != "pockets":
+        _pp(cv, "metal" if role_name == "knight" else "prop" if R.get("mittens") else "skin")
+        built_ = ar >= 2.4 and _night_on("phand") and idle_ != "pockets" and not (front and act_ == "wave") \
+            and not R.get("mittens") and role_name != "knight"
+        if built_:
+            _build_hand(cv, L, wri, a2, ar, hand_c, f if front else -f, front)
+        elif idle_ != "pockets":
             lit_ellipse(cv, L, hx2, hy2, ar * 1.0, ar * 1.12, hand_c, rot=a2 * -.3)
         if front and act_ == "wave":
             # rule (pact): a waving hand is an OPEN hand - fingers fanned up, thumb out (a ball reads as a fist)
@@ -1683,11 +2014,12 @@ def draw_person(cv, ctx, inst):
                 ang = math.pi + k_ * .38
                 cv.capsule(hx2, hy2, hx2 + math.sin(ang) * ar * 1.9, hy2 + math.cos(ang) * ar * 1.9, max(.5, ar * .3), hand_c)
             cv.capsule(hx2, hy2, hx2 - f * ar * 1.4, hy2 - ar * .3, max(.5, ar * .3), hand_c)
-        if big:
+        if big and not built_:
             # rule: close up, the hand gets a thumb on the front edge
             tx_, ty_ = hx2 + f * ar * .75, hy2 - ar * .3
             lit_ellipse(cv, L, tx_, ty_, ar * .38, ar * .5, hand_c, rot=f * .5)
         skin_ids(False)
+        _pp(cv, None)
         return hx2, hy2
 
     arm(-f, False)
@@ -1749,6 +2081,7 @@ def draw_person(cv, ctx, inst):
         u = -1 if u < -1 else 1 if u > 1 else u
         v = -.35 + .5 * (py - sh_y) / max(1, hip_y - sh_y)
         return L.shade(base, u, v, math.sqrt(max(.05, 1 - u * u)))
+    _pp(cv, "metal" if role_name == "knight" else "top")
     cv.poly(t_pts, torso_col)
     if big and not R.get("armour") and role_name not in ("knight",):
         # rule: cloth folds = soft darker creases from the near armpit toward the waist and pull lines at the belt
@@ -1761,8 +2094,10 @@ def draw_person(cv, ctx, inst):
         if pose != "sitting":
             # waistband where shirt meets trousers
             wt_ = h * .017 * cp * f       # contrapposto: the belt follows the hip tilt
+            _pp(cv, "metal" if role_name == "knight" else "bottom")
             cv.capsule(torso_x - hw * .95, hip_y - h * .035 - wt_, torso_x + hw * .95, hip_y - h * .035 + wt_, h * .014,
                        L.shade(pants, 0, -.2, .9))
+    _pp(cv, "top")
     if R.get("suit"):
         # rule: suit = dark jacket with a white shirt V and lapels
         vx = tx0 + f * h * .005
@@ -1774,41 +2109,79 @@ def draw_person(cv, ctx, inst):
         # rule: lab/doctor coat = long white coat to the knees, open down the front over a coloured shirt
         cb = (hip_y + h * .02) if pose == "sitting" else y - h * .26
         cw = hw * 1.45
+        _pp(cv, "coat")
         cv.poly([(tx0 - sw * 1.02, sh_y + h * .02), (tx0 + sw * 1.02, sh_y + h * .02), (tx0 + cw, cb), (tx0 - cw, cb)],
                 lambda px, py: L.shade(coat, (px - tx0) / (cw * 1.8), 0, .9))
         ox = tx0 + f * h * .025
+        _pp(cv, "top")
         cv.poly([(ox - h * .03, sh_y + h * .0), (ox + h * .03, sh_y + h * .0), (ox + h * .012, hip_y - h * .02),
                  (ox - h * .012, hip_y - h * .02)], L.shade(shirt, 0, 0, .95))
+        _pp(cv, "coat")
         cv.capsule(ox, hip_y - h * .02, ox, cb, max(.5, h * .006), scale(coat, .75))
         if big:   # lapels
             for s_ in (-1, 1):
                 cv.poly([(ox + s_ * h * .03, sh_y), (ox + s_ * h * .055, sh_y + h * .04), (ox + s_ * h * .014, sh_y + h * .11)],
                         scale(coat, .86))
     elif vest:
+        _pp(cv, "vest")
         for s in (-1, 1):
             cv.poly([(tx0 + s * sw * .95, sh_y + h * .03), (tx0 + s * h * .025, sh_y + h * .05),
                      (tx0 + s * h * .03, hip_y - h * .02), (torso_x + s * hw, hip_y - h * .02)], L.shade(vest, s * .4, 0, .9))
     elif tabard:
         # rule: knight's tabard = a coloured tunic over the armour, with a light cross
-        cv.poly([(tx0 - sw * .78, sh_y + h * .04), (tx0 + sw * .78, sh_y + h * .04), (torso_x + tw * 1.1, y - h * .33),
-                 (torso_x - tw * 1.1, y - h * .33)], lambda px, py: L.shade(tabard, (px - tx0) / (sw * 1.6), 0, .9))
-        cv.capsule(tx0, sh_y + h * .07, torso_x, y - h * .37, max(.6, h * .016), (240, 230, 200))
+        _pp(cv, "tabard")
+        if _night_on("pknight2"):
+            # (wave 14 figures2, pknight2) the tabard is cloth on a body: narrow at the shoulders, cinched by a sword
+            # belt, flaring below it into a skirt that hangs in 3 tubular folds with a wavy hem (each fold lit as a
+            # cylinder), a split at the front showing the steel between the legs
+            hem_y = y - h * .3
+            bx0, bx1 = tw * .98, hw * 1.35
+            top_pts = [(tx0 - sw * .7, sh_y + h * .035), (tx0 + sw * .7, sh_y + h * .035), (tcx(waist_y) + tw * .92, waist_y),
+                       (tcx(waist_y) - tw * .92, waist_y)]
+            cv.poly(top_pts, lambda px, py: L.shade(tabard, (px - tcx(py)) / (sw * 1.3), -.1, .9))
+            nf = 3
+            skirt_ = [(torso_x - tw * .92, waist_y), (torso_x + tw * .92, waist_y)]
+            for k in range(nf * 4 + 1):
+                t = k / (nf * 4)
+                skirt_.append((torso_x + bx1 - t * 2 * bx1, hem_y + math.sin(t * nf * 2 * math.pi) * h * .008 + abs(t - .5) * h * .02))
+
+            def skirt_col(px, py):
+                u = (px - torso_x) / bx1
+                ph = (u + 1) / 2 * nf * 2 * math.pi    # folds: the normal swings round each tube
+                return L.shade(tabard, max(-1, min(1, u * .6 + math.sin(ph) * .45)), .05, .85)
+            cv.poly(skirt_, skirt_col)
+            sp_ = torso_x + f * tw * .12      # the front split
+            cv.poly([(sp_ - h * .008, hem_y - h * .07), (sp_ + h * .008, hem_y - h * .07), (sp_ + h * .02, hem_y + h * .01),
+                     (sp_ - h * .02, hem_y + h * .01)], L.shade(metal, 0, .2, .8))
+            _pp(cv, "mark")
+            cv.capsule(tcx(waist_y) - tw * 1.0, waist_y, tcx(waist_y) + tw * 1.0, waist_y, max(.6, h * .013), (70, 45, 30))
+            cv.ellipse(tcx(waist_y) + f * tw * .2, waist_y, max(.6, h * .012), max(.6, h * .011), (200, 160, 60))
+        else:
+            cv.poly([(tx0 - sw * .78, sh_y + h * .04), (tx0 + sw * .78, sh_y + h * .04), (torso_x + tw * 1.1, y - h * .33),
+                     (torso_x - tw * 1.1, y - h * .33)], lambda px, py: L.shade(tabard, (px - tx0) / (sw * 1.6), 0, .9))
+        _pp(cv, "mark")
+        cv.capsule(tx0, sh_y + h * .07, (tx0 + tcx(waist_y)) / 2 if _night_on("pknight2") else torso_x,
+                   (waist_y - h * .015) if _night_on("pknight2") else y - h * .37, max(.6, h * .016), (240, 230, 200))
         cv.capsule(tx0 - tw * .8, sh_y + h * .14, tx0 + tw * .8, sh_y + h * .14, max(.6, h * .016), (240, 230, 200))
     elif R.get("overalls"):
         # rule: overalls = denim bib on the chest with two straps over the shoulders
+        _pp(cv, "bottom")
         cv.poly([(tx0 - h * .06, sh_y + h * .1), (tx0 + h * .06, sh_y + h * .1), (torso_x + hw, hip_y + h * .03),
                  (torso_x - hw, hip_y + h * .03)], L.shade(pants, 0, 0, .95))
         for s in (-1, 1):
             cv.capsule(tx0 + s * h * .05, sh_y + h * .11, tx0 + s * h * .07, sh_y + h * .02, max(.6, h * .016), pants)
     elif dress != "robe" and role_name not in ("knight", "ninja", "clown"):
         # rule: a small V neckline in skin tone reads as "shirt" rather than a coloured block
+        _pp(cv, "skin")
         cv.poly([(tx0 - rx * .5, sh_y - h * .006), (tx0 + rx * .5, sh_y - h * .006), (tx0 + f * h * .005, sh_y + h * .045)], skin)
+        _pp(cv, "top")
         if big:   # collar edge
             for s_ in (-1, 1):
                 cv.capsule(tx0 + s_ * rx * .5, sh_y - h * .004, tx0 + f * h * .005, sh_y + h * .045, max(.5, h * .004), scale(shirt, .78))
     if R.get("apron") and pose != "sitting":
         # rule (night): an apron = a bib from mid chest to the knees over the clothes, neck strap, waist tie, a pocket
         ac = R["apron"]
+        _pp(cv, "vest")
         if R.get("apron_default") and sum(shirt) > 600:
             ac = (205, 90, 75)   # a white apron vanishes on a white top: default to a red one there
         at_, ab_ = sh_y + h * .07, y - h * .25
@@ -1820,6 +2193,7 @@ def draw_person(cv, ctx, inst):
         cv.capsule(torso_x - hw * 1.05, waist_y, torso_x + hw * 1.05, waist_y, max(.5, h * .008), scale(ac, .8))
         cv.poly([(torso_x - aw1 * .45, waist_y + h * .05), (torso_x + aw1 * .45, waist_y + h * .05),
                  (torso_x + aw1 * .43, waist_y + h * .1), (torso_x - aw1 * .43, waist_y + h * .1)], scale(ac, .9))
+    _pp(cv, "mark")
     if R.get("buttons"):
         for k in range(3):                         # chef's double-breasted buttons
             for s in (-1, 1):
@@ -1868,12 +2242,16 @@ def draw_person(cv, ctx, inst):
 
     # ---- neck and head
     skin_ids(True)
+    _pp(cv, "metal" if role_name == "knight" else "skin")
     neck_c = skin if role_name not in ("knight", "ninja") else (metal if role_name == "knight" else BLACK)
     nr = rx * (.36 if not fem else .3) * (1.2 if role_name == "knight" else 1)
-    _taper(cv, L, head_cx - f * rx * .05, head_cy + ry * .5, tx0, sh_y + h * .005, nr, nr * 1.08, neck_c)
+    warm_neck = role_name not in ("knight", "ninja") and _night_on("pneck")
+    _taper(cv, _WarmShade(L, skin) if warm_neck else L, head_cx - f * rx * .05, head_cy + ry * .5, tx0, sh_y + h * .005,
+           nr, nr * 1.08, neck_c)
     if role_name not in ("knight", "ninja"):
         # rule: the chin casts a soft shadow on the neck: separates head from body at every size
-        cv.ellipse(head_cx + f * rx * .05, head_cy + ry * .98, nr * 1.05, ry * .2, scale(skin, .78), alpha=.75)
+        cv.ellipse(head_cx + f * rx * .05, head_cy + ry * .98, nr * 1.05, ry * .2,
+                   _warm_shadow(skin, .8) if warm_neck else scale(skin, .78), alpha=.75)
     # arm in front after the neck so a raised prop arm overlaps the chest
     skin_ids(False)
     rl = getattr(getattr(inst, "_rider", None), "_ride_leg", None)
@@ -1895,6 +2273,7 @@ def draw_person(cv, ctx, inst):
         _draw_guitar(cv, L, gtr_, h, f)
         cv.cur_id = id0_
     near_hand = arm(f, True)
+    _pp(cv, "metal" if role_name == "knight" else "skin")
     if gtr_ is not None:
         # the fretting hand wraps over the neck (it was drawn before the torso and the guitar)
         fx_, fy_ = gtr_["fret"]
@@ -1923,33 +2302,45 @@ def draw_person(cv, ctx, inst):
         hp[0].__dict__.setdefault("after_draw", []).append(_hand)
 
     if role_name == "knight":
-        # rule: knight = closed steel great-helm (rounded box) with a dark visor slit and a coloured plume
-        kx_, ky_ = head_cx, head_cy
-        hw_, hh_ = rx * 1.12, ry * 1.08
-        cv.poly([(kx_ - hw_, ky_ - hh_ * .6), (kx_ + hw_, ky_ - hh_ * .6), (kx_ + hw_ * .95, ky_ + hh_), (kx_ - hw_ * .95, ky_ + hh_)],
-                lambda px, py: L.shade(metal, (px - kx_) / (hw_ * 2), 0, .9))
-        lit_ellipse(cv, L, kx_, ky_ - hh_ * .55, hw_, hh_ * .5, metal)
-        cv.capsule(kx_ - hw_ * .75 + f * hw_ * .2, ky_ - hh_ * .05, kx_ + hw_ * .9 * f + f * hw_ * .05, ky_ - hh_ * .05,
-                   max(.6, hh_ * .12), (25, 25, 30))
-        if big:   # rule: close-up helm gets breathing holes and a centre ridge
-            cv.capsule(kx_ + f * hw_ * .15, ky_ - hh_ * .9, kx_ + f * hw_ * .15, ky_ + hh_ * .95, max(.5, hh_ * .04), scale(metal, .8))
-            for k in range(3):
-                cv.ellipse(kx_ + f * hw_ * (.45 + k * .15), ky_ + hh_ * .35, max(.5, hh_ * .04), max(.5, hh_ * .04), (25, 25, 30))
-        plume = tabard if tabard else (200, 40, 40)
-        lit_ellipse(cv, L, kx_ - f * hw_ * .25, ky_ - hh_ * 1.25, hw_ * .5, hh_ * .45, plume)
-        hand_x, hand_y = near_hand
-        _draw_hand_item(cv, L, "sword", hand_x, hand_y, h, f, y, None)
-        lit_ellipse(cv, L, hand_x, hand_y, ar * 1.05, ar * 1.15, scale(metal, .8))
-        if R.get("shield"):
-            # rule: shield on the far side, kite-shaped, in the tabard colour with a light cross
-            sx, sy = torso_x - f * h * .1, sh_y + h * .2
-            pts = [(sx - h * .08, sy - h * .11), (sx + h * .08, sy - h * .11), (sx + h * .075, sy + h * .03), (sx, sy + h * .13),
-                   (sx - h * .075, sy + h * .03)]
-            cv.poly(pts, L.shade(plume, -f * .3, 0, .9))
-            cv.capsule(sx, sy - h * .09, sx, sy + h * .1, max(.6, h * .014), (240, 230, 200))
-            cv.capsule(sx - h * .06, sy - h * .03, sx + h * .06, sy - h * .03, max(.6, h * .014), (240, 230, 200))
+        if _night_on("pknight2"):
+            _knight_kit(cv, L, R, head_cx, head_cy, rx, ry, f, h, y, metal, tabard, near_hand, ar, torso_x, sh_y, hip_y, big,
+                        sword=not holding)
+        else:
+            # rule: knight = closed steel great-helm (rounded box) with a dark visor slit and a coloured plume
+            kx_, ky_ = head_cx, head_cy
+            hw_, hh_ = rx * 1.12, ry * 1.08
+            _pp(cv, "metal")
+            cv.poly([(kx_ - hw_, ky_ - hh_ * .6), (kx_ + hw_, ky_ - hh_ * .6), (kx_ + hw_ * .95, ky_ + hh_), (kx_ - hw_ * .95, ky_ + hh_)],
+                    lambda px, py: L.shade(metal, (px - kx_) / (hw_ * 2), 0, .9))
+            lit_ellipse(cv, L, kx_, ky_ - hh_ * .55, hw_, hh_ * .5, metal)
+            cv.capsule(kx_ - hw_ * .75 + f * hw_ * .2, ky_ - hh_ * .05, kx_ + hw_ * .9 * f + f * hw_ * .05, ky_ - hh_ * .05,
+                       max(.6, hh_ * .12), (25, 25, 30))
+            if big:   # rule: close-up helm gets breathing holes and a centre ridge
+                cv.capsule(kx_ + f * hw_ * .15, ky_ - hh_ * .9, kx_ + f * hw_ * .15, ky_ + hh_ * .95, max(.5, hh_ * .04), scale(metal, .8))
+                for k in range(3):
+                    cv.ellipse(kx_ + f * hw_ * (.45 + k * .15), ky_ + hh_ * .35, max(.5, hh_ * .04), max(.5, hh_ * .04), (25, 25, 30))
+            plume = tabard if tabard else (200, 40, 40)
+            _pp(cv, "tabard")
+            lit_ellipse(cv, L, kx_ - f * hw_ * .25, ky_ - hh_ * 1.25, hw_ * .5, hh_ * .45, plume)
+            hand_x, hand_y = near_hand
+            _pp(cv, "prop")
+            _draw_hand_item(cv, L, "sword", hand_x, hand_y, h, f, y, None)
+            _pp(cv, "metal")
+            lit_ellipse(cv, L, hand_x, hand_y, ar * 1.05, ar * 1.15, scale(metal, .8))
+            if R.get("shield"):
+                # rule: shield on the far side, kite-shaped, in the tabard colour with a light cross
+                sx, sy = torso_x - f * h * .1, sh_y + h * .2
+                pts = [(sx - h * .08, sy - h * .11), (sx + h * .08, sy - h * .11), (sx + h * .075, sy + h * .03), (sx, sy + h * .13),
+                       (sx - h * .075, sy + h * .03)]
+                _pp(cv, "tabard")
+                cv.poly(pts, L.shade(plume, -f * .3, 0, .9))
+                _pp(cv, "mark")
+                cv.capsule(sx, sy - h * .09, sx, sy + h * .1, max(.6, h * .014), (240, 230, 200))
+                cv.capsule(sx - h * .06, sy - h * .03, sx + h * .06, sy - h * .03, max(.6, h * .014), (240, 230, 200))
+        _pp(cv, None)
         return
 
+    _pp(cv, "hair")
     bald = style == "bald" or hat in ("clown", "ninja")
     face_c = skin if hat != "clown" else (250, 245, 240)     # rule: clown face paint = white face
     if hat == "ninja":
@@ -1968,11 +2359,14 @@ def draw_person(cv, ctx, inst):
             cv.ellipse(head_cx - f * rx * .2, head_cy - ry * .1, rx * .92, ry * .88, _hair_shade(L, hair, head_cx, head_cy, rx, ry))
         elif not bald:
             cv.ellipse(head_cx - f * rx * .08, head_cy - ry * .03, rx * 1.06, ry * 1.02, _hair_shade(L, hair, head_cx, head_cy, rx, ry))
+        _pp(cv, "skin")
         _head(cv, L, head_cx, head_cy, rx, ry, f, skin, face_c)
+        _pp(cv, "hair")
         if style == "bald" and age == "old":
             # rule: bald old man keeps grey tufts above the ears
             lit_ellipse(cv, L, head_cx - f * rx * .7, head_cy + ry * .02, rx * .36, ry * .32, hair)
         face = R.get("face")
+        _pp(cv, "face")
         _face(cv, L, head_cx, head_cy, rx, ry, f, skin, hair, eye_c, age == "old", fem,
               smile=face not in ("beard", "beard_long"))
         if getattr(inst, "expression", None) in ("surprised", "scared") and ry >= 6 and _night_on("pexpr"):
@@ -1984,16 +2378,24 @@ def draw_person(cv, ctx, inst):
                 from ..character2d import expression_extra   # wave 12
                 expression_extra(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
         inst.head = (head_cx, head_cy, rx, ry, f)   # wave 12: anchor for worn hats / glasses / neckwear
+        if h >= cv.h * .3 and _night_on("pfocal"):
+            inst.focal = True   # (wave 14 figures2) the hero person: craft's focus / detail budget centres on inst.head
+        _pp(cv, "hair")
         if not bald:
             hs = style if style != "cap" else "cap_hair"
             _hair_front(cv, L, hs, head_cx, head_cy, rx, ry, f, hair, age, fem)
+            if ry >= 7 and _night_on("phair") and _night_on("pparts") and style != "cap":
+                _hair_strands(cv, L, base_id, head_cx, head_cy, rx, ry, f, hair, A.get("hair_len") == "curly",
+                              sh_y + h * .12 if style == "long" else head_cy + ry * 1.1)
         if style == "cap" and not hat:
+            _pp(cv, "hat")
             capc = scale(shirt, .8) if inst.color else rng.choice(SHIRTS)
             cv.poly(_arc(head_cx - f * rx * .02, head_cy - ry * .2, rx * 1.08, ry * .9, math.pi, 2 * math.pi, 10),
                     lambda px, py: L.shade(capc, (px - head_cx) / (rx * 1.3), -.6, .8))
             cv.capsule(head_cx + f * rx * .2, head_cy - ry * .22, head_cx + f * rx * 1.45, head_cy - ry * .15, max(.6, ry * .14),
                        scale(capc, .7))
     face = R.get("face")
+    _pp(cv, "hair" if face in ("beard", "beard_long", "beard_short") else "face")
     if face in ("beard", "beard_long", "beard_short"):
         # rule: beard = a hair-coloured mass under the face along the jaw; wizards get a long white one down the chest
         bcl = hair if face != "beard_long" else (238, 238, 240)
@@ -2053,12 +2455,15 @@ def draw_person(cv, ctx, inst):
             cv.ellipse(exx, gy, max(.8, rx * .26), max(.8, ry * .22), (40, 40, 50))
             cv.ellipse(exx, gy, max(.6, rx * .18), max(.6, ry * .15), (170, 220, 245))
     if hat:
+        _pp(cv, "hat")
         _draw_hat(cv, L, hat, head_cx, head_cy, rx, ry, f, shirt, rng)
     skin_ids(False)
+    _pp(cv, "prop")
     if hand_item:
         hand_x, hand_y = near_hand
         _draw_hand_item(cv, L, hand_item, hand_x, hand_y, h, f, y, shirt)
         # rule: the hand is redrawn over the prop handle so it reads as "holding"
+        _pp(cv, "skin")
         lit_ellipse(cv, L, hand_x, hand_y, ar * 1.0, ar * 1.12, skin if role_name != "ninja" else BLACK)
 
 
@@ -2615,6 +3020,8 @@ def draw_tennis_racket(cv, ctx, inst):
 # ---------------------------------------------------------------- registry
 def _draw_person_then(cv, ctx, inst):
     draw_person(cv, ctx, inst)
+    if getattr(cv, "set_part", None):
+        cv.set_part(None)
     from ..character2d import run_after   # night: what a partner drawn earlier puts over this person (a hugging arm)
     run_after(inst)
 
