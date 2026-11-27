@@ -2163,6 +2163,7 @@ def post(cv, ctx, scene, rng, trace, st, kinds):
     if "blizzard" in kinds:
         blizzard(A, I, cv, ctx, scene, trace, rng)
     if "fog" in kinds:
+        cv._sk_prefog = A.copy()   # wave 14 (skies): the subject's colours before the fog, read by skies.fog_plan
         fog2(A, I, cv, ctx, scene, trace, rng)
         from .skies import fog_planes as _fogplanes
         _fogplanes(A, I, cv, ctx, scene, rng, trace)   # wave 14 (skies): planes of trees stepping out of the fog

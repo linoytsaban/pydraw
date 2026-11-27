@@ -2126,3 +2126,16 @@ mean7 = the wave-13 dims (craft excluded) so the trend stays comparable. Sheets 
 - sheets: out/wave14_stilllife/r1_dev.png, r1_dev2.png (L master | R r1), x1.png (sprite off | on), s7.png (seeds 1 | 2).
 - known gaps: unknown table things (cheese, skull, knife, spoon...) fall back to the general path (whole prompt); grapes / flower
   heads small at 192; three candles light from the first only; the craft lane's value_plan / edges are not called on this path.
+## wave 14 skies, round 4
+- storm decks lie as long horizontal shelves (plane noise stretched in x) and the darkest belly step only on slopes turned away
+  from the light (a thick-area fill hung a smooth dark arch over the sea).
+- "storm / dark / grey / black / rain clouds": cloud entities take a grey colour (darker for storm / black), and dark / grey / heavy /
+  rain clouds make the sky an overcast deck (dark / heavy / black = a lower, darker deck) - they were white puffs in a blue sky.
+- lead 21:2x round: (1) rain gear no longer implies rain (knob sk_rainwear=1 brings it back) - the yellow-raincoat boy keeps his
+  blue sky. (2) dawn key is a low peach-gold with a cool lilac fill and ambient capped at .32 (lit vs shadow differ in temperature
+  and value); the sunrise lake moved only a little - its flat look is mostly the pink water / reflection band, still open.
+  (3) sk_quiet: behind the subject (its box + ~20% of the frame, Bayer-dithered falloff) a deck shows only its body value;
+  sk_softedge: where two deck values meet a one-pixel checker interlocks them (ctx.insts set in compose for this).
+  (4) sk_fogkeep: the subject keeps 3/4 of its pre-fog colour (snapshot before fog2), the found edge is ~42 levels under the local
+  fog; skin drawn with the fractional id 0.5 (which int-casts to background) counts as the subject - the knight's head had been
+  fogged as background (figures2's pskin2 also fixes the id upstream).

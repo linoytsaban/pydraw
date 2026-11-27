@@ -129,6 +129,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     cv.id_concept = {}
     cv.id_inst = {}
     cv.unit = H / 128.0
+    ctx.insts = insts   # wave 14 (skies): the sky keeps a quiet zone behind the subject
     bg = SCENES.get(scene["place"], SCENES["field"])
     if scene["place"] in ("beach", "water"):
         bg(cv, ctx, scene, rng, trace, insts)

@@ -65,7 +65,8 @@ def cloud_kind(scene, overcast):
         if scene.get("weather") == "rain" or (tk & {"cloudy", "overcast"}):
             return "overcast"   # rule: a rainy / cloudy night has no stars: a dark deck hides them and the moon
         return "night"
-    if overcast or (tk & {"cloudy", "overcast"}):
+    if overcast or (tk & {"cloudy", "overcast"}) or re.search(r"\b(dark|grey|gray|heavy|black|rain)\s+clouds?\b",
+                                                                 (scene.get("text") or "").lower()):
         return "overcast"
     if t == "sunset":
         return "strata"
@@ -104,6 +105,8 @@ def tones(scene, kind, top, hor):
         core = tuple(_mix(sh, top, .25) * .9)
     lit = tuple(_mix(hi, sh, .32))
     T = np.array([hi, lit, sh, core], float)
+    if kind == "overcast" and re.search(r"\b(dark|heavy|black)\s+clouds?\b", (scene.get("text") or "").lower()):
+        T = T * np.array([.72, .74, .8])   # "dark clouds": a low, heavy deck
     if t == "night" and kind in ("storm", "overcast"):
         T = T * (np.array([.42, .44, .55]) if kind == "storm" else np.array([.3, .32, .42]))   # a night deck: dim, cool, the tops barely catching town / moon light
     return T
@@ -174,6 +177,27 @@ def _fbm(u, v, seed, oct=4):
     return t / tot
 
 
+def _quiet(ctx, ys, xs, W, H):
+    """0..1 quiet weight around the subject's box (1 inside / near it, 0 beyond ~a quarter frame)"""
+    if not on("sk_quiet"):
+        return None
+    its = [it for it in (getattr(ctx, "insts", None) or []) if getattr(it, "ent", None) == 0 and hasattr(it, "x")]
+    if not its:
+        return None
+    q = np.zeros(xs.shape)
+    for it in its:
+        w, h = float(getattr(it, "w", 0) or 0), float(getattr(it, "h", 0) or 0)
+        if w <= 0 or h <= 0:
+            continue
+        x0, x1, y1 = it.x - w * .5, it.x + w * .5, float(getattr(it, "y", 0))
+        y0_ = y1 - h
+        dx = np.maximum(0, np.maximum(x0 - xs, xs - x1))
+        dy = np.maximum(0, np.maximum(y0_ - ys, ys - y1))
+        d = np.hypot(dx, dy) / W
+        q = np.maximum(q, np.clip(1 - (d - .03) / .2, 0, 1) * .85)
+    return q
+
+
 def deck(cv, ctx, scene, rng, A, ok, T, kind, light):
     """rule: a cloud layer is a plane above the viewer seen in perspective: each sky row maps to a depth
     z = 1 / (distance to the horizon), the noise is sampled on that plane, so masses are big overhead and squash into
@@ -189,7 +213,7 @@ def deck(cv, ctx, scene, rng, A, ok, T, kind, light):
     d = np.clip((y0 - ys) / y0, .02, 1)   # 1 at the top, 0 at the horizon
     z = 1.0 / (d + .12)
     cover = {"overcast": .36, "storm": .28, "strata": .5}[kind]
-    sx_, sy_ = {"overcast": (1.3, .6), "storm": (1.2, .55), "strata": (.7, 1.1)}[kind]   # 2-4 big masses overhead
+    sx_, sy_ = {"overcast": (1.3, .6), "storm": (.75, .8), "strata": (.7, 1.1)}[kind]   # storm masses lie as long shelves   # 2-4 big masses overhead
     u = (xs - W / 2) / W * z * sx_ + seed % 97
     v = z * sy_ + seed % 89
     dw = {"overcast": .25, "storm": .08, "strata": .25}[kind]   # a storm is a few heavy masses, not lace
@@ -225,7 +249,20 @@ def deck(cv, ctx, scene, rng, A, ok, T, kind, light):
         fl = -(gx_ * Lv[0] + gy_ * Lv[1])   # slope toward the light: + = the mass's lit top, - = its turned-away belly
         lo = 1 if kind == "overcast" else 2
         t1, t2 = (.1, -.06) if kind == "overcast" else (.05, -.03)   # a storm shows more of its forms
-        band = np.where(fl > t1, lo - 1, np.where(((fl < t2) & (th > .2)) | (th > .72), lo + 1, lo))
+        band = np.where(fl > t1, lo - 1, np.where(((fl < t2) & (th > .2)) | (th > (.72 if kind == "overcast" else .9)), lo + 1, lo))
+        # rule (sk_quiet): behind the subject the deck goes quiet - its lit tops and bellies fade into the body value
+        # through an ordered dither, so the busiest sky is never right behind the head
+        q = _quiet(ctx, ys, xs, W, H)
+        if q is not None:
+            bay = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) + .5) / 16
+            thr = bay[ys.astype(int) % 4, xs.astype(int) % 4]
+            band = np.where(q > thr, lo, band)
+        # rule (sk_softedge): where two deck values meet, a one-pixel checker interlocks them (soft pixel-art edge,
+        # not a hard cut-out line)
+        if on("sk_softedge"):
+            dn = np.roll(band, -1, 0); rt = np.roll(band, -1, 1)
+            chk = ((ys.astype(int) + xs.astype(int)) % 2 == 0)
+            band = np.where(chk & (dn != band), dn, np.where(~chk & (rt != band), rt, band))
     C = T[band]
     hz = np.array([sky_at(scene, y, y0) for y in range(yb)], float)[:, None, :]
     k = (.65 * (1 - d) ** 2.4)[..., None]
@@ -359,11 +396,18 @@ def fog_plan(cv, scene, insts, trace):
             ids.append(k)
     if not ids:
         return
-    M = np.isin(I, ids)
+    If = np.asarray(cv.ids, float)
+    M = np.isin(I, ids) | ((If > 0) & (If < 1))   # skin drawn with a fractional id (0.5) truncates to 0 = background
+    I = np.where((If > 0) & (If < 1), ids[0], I)
     H, W = I.shape
     if M.sum() < H * W * .01:
         return
     A = np.asarray(cv.px, float)
+    pre = getattr(cv, "_sk_prefog", None)
+    if pre is not None and pre.shape == A.shape and on("sk_fogkeep"):
+        # rule: the subject stands IN FRONT of the fog: it keeps ~3/4 of its own (pre-fog, pre-haze-grade) colour,
+        # so its value range and hue survive; the distance behind it keeps all of the fog
+        A[M] = pre[M] * .75 + A[M] * .25
     lum = A @ np.array([.3, .59, .11])
     dist = ndimage.distance_transform_edt(~M)
     ring = (dist > 0) & (dist < H * .05) & ~M
@@ -392,12 +436,12 @@ def fog_plan(cv, scene, insts, trace):
     S = S * f
     Ls = S @ np.array([.3, .59, .11])
     edge = (ndimage.distance_transform_edt(I != 0) <= max(1.5, H / 160))[M]   # the silhouette band against the fog, 1-2 px
-    cap = np.where(edge, lb[M] - 28, lr - 28)   # local fog value only along the silhouette (no patchy interior)
+    cap = np.where(edge, lb[M] - 42, lr - 28)   # local fog value only along the silhouette (no patchy interior): a found edge
     light_subj = ls >= lr - 5
     over = (Ls > cap) & (cap > 40) & (edge | (not light_subj))
-    k = np.clip(cap[over] / np.maximum(Ls[over], 1), .7, 1)
+    k = np.clip(cap[over] / np.maximum(Ls[over], 1), np.where(edge[over], .55, .7), 1)
     S[over] *= k[:, None]
-    if f >= 1 and not over.any():
+    if f >= 1 and not over.any() and pre is None:
         return
     A[M] = np.clip(S, 0, 255)
     cv.px = A.tolist()
@@ -413,11 +457,12 @@ def light_hook(scene, L, trace):
     from .scenes import _dawn
     if not _dawn(scene):
         return
-    L.key = (1.0, 206 / 255, 196 / 255)   # Light keeps key in 0..1; strength / ambient stay the sunset's (value plan kept)
-    L.sky = (176, 170, 214)
+    L.key = (1.0, 214 / 255, 172 / 255)   # Light keeps key in 0..1: a low peach-gold key (warm lit planes)
+    L.sky = (150, 150, 210)                # cool lilac fill: lit vs shadow differ in temperature AND value
+    L.ambient = min(L.ambient, .32)        # crisp early light: shadows a step deeper than the sunset's
     L.ground_tint = (.9, .84, .86)
-    L.rim_col = (255, 214, 206)   # read by formlight.sun_rim: a blush rim, not an amber one
-    trace.append("skies: dawn light (cool pink key, lilac fill)")
+    L.rim_col = (255, 222, 190)   # read by formlight.sun_rim: a pale gold rim, not the sunset's amber
+    trace.append("skies: dawn light (peach key, lilac fill, deeper shadows)")
 
 
 def storm_plan(cv, scene, insts, trace):
@@ -478,10 +523,17 @@ def words(scene, trace):
     if not text:
         return
     said = " ".join(trace)
+    m_c = re.search(r"\b(storm|stormy|thunder|thunderstorm|rain|dark|grey|gray|heavy|black)\s+clouds?\b", text)
+    if m_c:
+        # rule: "storm clouds" / "dark clouds" drawn as things are the storm's colour, not white cartoon puffs
+        for e in scene.get("entities", []):
+            if e.get("concept") == "cloud" and not e.get("color_explicit") and not e.get("color"):
+                e["color"], e["shade"] = "gray", (.5 if m_c.group(1) in ("storm", "stormy", "thunder", "thunderstorm", "black") else .7)
+                trace.append("skies: '%s' -> the clouds are dark grey" % m_c.group(0))
     from .scenes import INDOOR
-    if not scene.get("weather") and _RAINWEAR.search(text) and scene.get("place") not in INDOOR \
+    if _EXP.get("sk_rainwear", "0") == "1" and not scene.get("weather") and _RAINWEAR.search(text) and scene.get("place") not in INDOOR \
             and not re.search(r"\b(sunny|sunshine|clear|dry|indoors|inside)\b", text):
-        # rule: rain gear is a weather word - a raincoat / rain boots outdoors means it is raining (a light rain)
+        # (off by default, lead 21:2x: a raincoat with no weather word stays a clear day - the yellow coat needs the sky)
         scene["weather"], scene["weather_src"] = "rain", "implied"
         trace.append("skies: '%s' -> setting weather=rain (rain gear implies rain)" % _RAINWEAR.search(text).group(0))
     m_ = re.search(r"\b(daybreak|sunup|first light|crack of dawn|break of day)\b", text)
