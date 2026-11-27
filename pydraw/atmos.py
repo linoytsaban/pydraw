@@ -2156,6 +2156,8 @@ def post(cv, ctx, scene, rng, trace, st, kinds):
         blizzard(A, I, cv, ctx, scene, trace, rng)
     if "fog" in kinds:
         fog2(A, I, cv, ctx, scene, trace, rng)
+        from .skies import fog_planes as _fogplanes
+        _fogplanes(A, I, cv, ctx, scene, rng, trace)   # wave 14 (skies): planes of trees stepping out of the fog
         from .scenes import INDOOR
         if on("mistfg") and scene.get("weather_src") != "mood" and scene["place"] not in INDOOR | PAVED | {"space", "underwater", "sky", "water", "city", "street"}:
             fog_fringe(A, I, cv, ctx, scene, trace, rng)
@@ -2333,6 +2335,23 @@ def sky_dither(A, I, y0, trace):
         if m.sum() < W * .25:
             continue   # not a band edge across the sky
         xs = np.nonzero(m)[0]
+        from .skies import on as _sk_on
+        if _sk_on("sk_bandwave"):
+            # wave 14 (skies): the band edge undulates in long soft waves (1-2 px up / down, like thin strata) instead
+            # of a one-row checker, which read as dashed scanlines at 192 px
+            ph = (y * 2.39) % 6.28
+            sh = np.round(1.4 * np.sin(xs * .11 + ph) + .8 * np.sin(xs * .037 + 2 * ph)).astype(int)
+            for x, s_ in zip(xs.tolist(), sh.tolist()):
+                if s_ > 0:   # band above reaches down
+                    for k in range(1, s_ + 1):
+                        if y + k < H and bg[y + k, x] and K[y + k, x] == b[x]:
+                            out[y + k, x] = A[y, x]
+                elif s_ < 0:
+                    for k in range(0, -s_):
+                        if y - k >= 0 and bg[y - k, x] and K[y - k, x] == a[x]:
+                            out[y - k, x] = A[y + 1, x]
+            n += 1
+            continue
         ev, od = xs[xs % 2 == 0], xs[xs % 2 == 1]
         out[y, ev] = A[y + 1, ev]
         out[y + 1, od] = A[y, od]

@@ -291,6 +291,10 @@ def draw_sky(cv, ctx, scene, rng, trace):
                 cv.poly([(sx - H * .07, yy), (sx + H * .07, yy), (sx + H * .07, yy + max(1, H * .007 * (k + 1))), (sx - H * .07, yy + max(1, H * .007 * (k + 1)))],
                         sky_at(scene, yy, y0), alpha=.75)
     pal = cloud_palette(scene)
+    from . import skies as _sk
+    if cv.ss == 1 and _sk.on("sk_cloud"):
+        _sk.paint_clouds(cv, ctx, scene, rng, trace, overcast)   # wave 14 (skies): constructed, lit, per-weather clouds
+        return
     # rule: thin stratus streaks low on the horizon give the sky depth without adding shapes
     if scene["place"] not in ("desert",):
         for _ in range(rng.randint(2, 4)):

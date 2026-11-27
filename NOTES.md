@@ -2049,3 +2049,27 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
   (20 mixed prompts seed 3, all knobs off | on; 0 errors).
 - weak: girl under the oak - head touches the crown; pink things in shadow lean violet; staging of 3-animal farms still
   close to a lineup; 3D interiors untouched by the director (shot "still").
+## wave 14 skies, round 1-2: skies painted, weather as a value plan (pydraw/skies.py)
+- sk_cloud: the stamped flat-bottomed cumulus sprite is replaced by constructed clouds. Fair weather / night: sphere clusters
+  (big mass, shoulder puffs, small base puffs), each pixel lit by its front-most sphere's normal against the scene key (sun /
+  moon position), 4 values (warm lit top, lit body, sky-hued shadow, dark core along the flat base); lower = further = smaller,
+  flatter and sunk into the horizon colour. Overcast / storm / dawn-dusk strata: a cloud LAYER sampled on a plane in perspective
+  (z = 1 / distance to horizon), coverage by weather (quantile threshold: overcast 72%, storm 88%, strata 30%), shading = light .
+  screen-gradient normal minus thickness (thick = dark belly); storm gets low ragged scud and a pale light break at the horizon;
+  strata are lit from below and glow near the low sun. Rainy / cloudy nights get a dark deck (no stars or moon through rain).
+  Fog hides the sky (no cloud shapes). Sheets out/wave14_skies/r2_dev*.png (L master | R skies).
+- sk_prec: "clear blue sky / sunny day / midday" pin time=day before variation; a named weather blocks variation's random
+  sunset (storms were sunsets one in four); "a meadow under a blue sky" keeps the meadow (the parser had made place=sky).
+- sk_dawn: dawn = pale cool-pink key (0..1 like Light expects), lilac fill, blush rim (formlight.sun_rim reads L.rim_col).
+- sk_fogsub: fog value plan after the mood grade: a mid-value subject is pushed ~55 levels under the fog around it (colour
+  partly restored), and along its silhouette any part as light as the local fog drops under it (the knight's pale helm in a
+  pale canopy). A light subject (white horse) stays light and only gets the darker found edge.
+- sk_fogplanes: an open foggy view (field / farm / park / mountains / none) gets a far tree line, a few mid trees and one near
+  tree at the edge away from the subject, each one flat value stepping out of the fog colour (empty grey frame -> depth).
+- sk_storm: storms keyed low: ground x0.74 and desaturated, objects x0.88; lightning / foam stay the lightest. sk_rain: the
+  same, milder, for rain (ground x0.86, objects x0.95). Deck noise is seeded by the prompt too (every rainy sky was the same).
+- fog planes skip a tree whose foot is hidden behind an object (it floated as a grey puff over a bridge / behind a horse).
+- Note: world.light_hook (blue hour) sets L.key = (150, 172, 255) but Light keeps key in 0..1 - probably a blown-out key; not mine.
+- sk_bandwave (atmos.sky_dither): sky band edges undulate in long 1-2 px waves instead of the one-row checker that read as
+  dashed scanlines at 192 px (craft's routing note).
+- the fog value plan also gives the subject back the contrast the mood grade cut (con < 0), figures2's note on the knight.
