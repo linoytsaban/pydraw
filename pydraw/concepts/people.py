@@ -941,7 +941,7 @@ def _expression(cv, hx, hy, rx, ry, f, skin, expr):
             cv.capsule(ex - rx * .12, hy - ry * .24, ex + rx * .12, hy - ry * .28, max(.5, ry * .045), dark)
 
 
-def _face(cv, L, hx, hy, rx, ry, f, skin, hair, eye_c, old, fem, smile=True):
+def _face(cv, L, hx, hy, rx, ry, f, skin, hair, eye_c, old, fem, smile=True, expr=None):
     """Eyes, brows, nose, mouth on a 3/4 head facing f.  Detail scales with the head size in pixels.
     rule: three detail levels so faces read at every size: dots (tiny), ovals + brows + smile (mid),
     sclera/iris/glint/lids/nose/lips (portrait)."""
@@ -955,6 +955,23 @@ def _face(cv, L, hx, hy, rx, ry, f, skin, hair, eye_c, old, fem, smile=True):
                 # rule: on dark skin a pale eye-white pixel beside the pupil keeps tiny eyes readable
                 cv.ellipse(fx + f * e * rx * k - f * .7, ey, .55, .6, (225, 220, 214))
             cv.ellipse(fx + f * e * rx * k, ey, .55, .7, dark)
+        if ry >= 2.4 and _night_on("pmouth"):
+            # rule (wave 14 figures2, pmouth): a face reads at EVERY head size - small heads (most figures at 192 px) had
+            # two eye dots and no mouth, so "smiling" / "sad" / "surprised" never showed. One 1-2 px mark: an upturned
+            # curve for happy, a downturned one for sad, a dark dot for surprised / shouting, a soft line otherwise.
+            my, mx = hy + ry * .62, fx + f * rx * .05
+            mc = (112, 44, 42)
+            w_ = max(.9, rx * .28)
+            if expr in ("happy", "laughing"):
+                cv.capsule(mx - w_, my - .5, mx, my + .1, .5, mc)
+                cv.capsule(mx, my + .1, mx + w_, my - .5, .5, mc)
+            elif expr in ("sad", "crying"):
+                cv.capsule(mx - w_, my + .4, mx, my - .2, .5, mc)
+                cv.capsule(mx, my - .2, mx + w_, my + .4, .5, mc)
+            elif expr in ("surprised", "shouting", "scared"):
+                cv.ellipse(mx, my, .6, .75, (60, 24, 24))
+            elif ry >= 3.2:
+                cv.capsule(mx - w_ * .7, my, mx + w_ * .7, my, .5, scale(skin, .7), alpha=.85)
         return
     browc = scale(hair, .62) if sum(hair) < 560 else (150, 145, 145)
     if ry < 9.5:
@@ -2379,7 +2396,7 @@ def draw_person(cv, ctx, inst):
         face = R.get("face")
         _pp(cv, "face")
         _face(cv, L, head_cx, head_cy, rx, ry, f, skin, hair, eye_c, age == "old", fem,
-              smile=face not in ("beard", "beard_long"))
+              smile=face not in ("beard", "beard_long"), expr=getattr(inst, "expression", None))
         if getattr(inst, "expression", None) in ("surprised", "scared") and ry >= 6 and _night_on("pexpr"):
             from ..character2d import person_expr   # night: eyes-first surprised / scared faces
             person_expr(cv, head_cx, head_cy, rx, ry, f, skin, hair, inst.expression)

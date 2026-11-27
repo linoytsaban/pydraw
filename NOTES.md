@@ -2074,3 +2074,18 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
 - ppipe (characters._activity_props + people.py): "with a pipe" / "smoking a pipe" on a person = a tobacco pipe in the
   mouth corner (stem dipping forward, dark bowl, a wisp of smoke); the pipe entity becomes worn (drawn by its wearer).
   It was an open-vocab grey canister as big as the man (critic6 f1). r5_pipe.png.
+## wave 14 figures2, round 6: systemic - every quadruped's underline, every sleeping dog, every small face (lead's steer)
+- qtuck (animals.Frame._tuck, called by Frame.blob): silhouette design for EVERY side-view quadruped built as haunch +
+  horizontal barrel capsule + chest ball (horse, zebra, donkey, deer, antelope, big cats, wolves ... wherever the body is
+  that triple): the barrel's bottom rises toward the flank (top line kept), the chest ball hangs a little deeper - chest
+  deeper than belly, the underline tucked up. Barrel-bellied species (cow, pig, sheep, bear, hippo, elephant, camel) skip.
+  Standing / walking / running only. r6_a.png.
+- qcurl2 (core.quad): sleeping DOGS curl like the cats (loaf, muzzle along the paws, pricked or floppy ears by breed, tail
+  wrapped round, shut eye, z's) - the curled resting pose is now the pose for "sleeping" on every dog and cat ("lying"
+  stays the sphinx lie).
+- pmouth (people._face, small heads ry 2.4-4.6 = most figures at 192 px): one 1-2 px mouth mark - upturned for happy,
+  downturned for sad, an open dot for surprised / shouting / scared, a soft line otherwise. Small faces had two eye dots
+  and no mouth, so no expression code ever ran on them (critic6 q2).
+- held props: the general rule already exists (layout: "with a X" = holding, sized to the hand); the pipe failed it
+  because the parser gives "with a pipe" no relation at all (pipe is an open-vocab lookalike). r5's ppipe is the
+  mouth-held special case.
