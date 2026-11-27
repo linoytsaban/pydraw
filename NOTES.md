@@ -2039,3 +2039,18 @@ rain, fog), 3D (no lane), people faces at the new bigger sizes, steel/armour bas
   r1_hair512.png (portraits), r2_ani.png (coats), r2_lie.png, r2_round.png, r2_hand.png, r1_geng.png (12 general people).
 - weak: the misty-dawn knight is still washed by the mood grade (con -.32) + fog (skies owns subject-protected fog);
   hair strokes are subtle at 192; lying dog is a sausage; 3+ gathered round a thing unchanged.
+## wave 14 figures2, round 2: owl, deer anatomy, closed smile, held props on knights, skin keeps its colour
+- pkeepskin (colorcheck.enforce): the colour-fidelity pass skips a person's skin / hair / mark parts. Round 1's pskin2
+  made the face share the person id, and "a woman in a yellow jacket" got a yellow face + hair (r2_col.png).
+- qowl (animals2.draw_owl2): an owl built like a bird illustrator's - egg body with the head sunk in, folded wings
+  overlapping the body sides with covert scallop rows and long primaries crossing at the tail, a pale breast with feather
+  value steps (U-scallops; bars for snowy, dots for barn), facial disc with a dark ruff rim (barn = white heart with a
+  centre ridge), big eyes (their own mark part, so the bands don't merge iris and disc) under frowning brow feathers, a
+  small hooked beak low between them, feathered toes. Species by word: barn / snowy / tufted default. r2_z.png, r2_owl.png.
+- qdeer (draw_deer, standing / walking): deep ribcage oval, slim waist with the belly tucked up, round haunch, withers
+  above the croup, neck rising thick from the chest (was one horizontal capsule = a plank torso).
+- psmile (_expression): "smiling" / "happy" = a closed smile with lifted corners, under-lip shadow and lifted cheeks;
+  teeth only for "laughing" (critic: toothy grin).
+- knights: a held prompt object ("a soldier in steel armour holding a spear") replaces the sword (two weapons before).
+- pfocal: the hero person (h >= 30% of the frame) gets inst.focal = True for craft's focus (inst.head = hx, hy, rx, ry, f).
+- crash check: 47 renders at 96 px (owls x 6 species x 3 poses, deer x 5 x 4 poses, knights with props, smiles, pairs): 0 errors.

@@ -123,7 +123,7 @@ class _Steel:
         return clamp(tuple(v * min(1.15, k) for v in c))
 
 
-def _knight_kit(cv, L, R, kx, ky, rx, ry, f, h, y, metal, tabard, hand, ar, torso_x, sh_y, hip_y, big):
+def _knight_kit(cv, L, R, kx, ky, rx, ry, f, h, y, metal, tabard, hand, ar, torso_x, sh_y, hip_y, big, sword=True):
     """(wave 14 figures2, pknight2) the knight's head, sword and shield drawn as an armourer's shapes, not boxes:
     a barrel great helm (cylinder lit as steel, domed crown, brow band, narrow eye slits either side of a centre ridge,
     breaths on the face side), an arming sword (two-bevel blade - one lit, one dark - with a fuller, crossguard, leather
@@ -175,8 +175,20 @@ def _knight_kit(cv, L, R, kx, ky, rx, ry, f, h, y, metal, tabard, hand, ar, tors
     else:
         _pp(cv, "face")
         cv.capsule(kx - hw * .6 + f * hw * .2, ky - hh * .1, kx + f * hw * .95, ky - hh * .1, max(.6, hh * .1), D)
-    # arming sword
+    # arming sword (a held prompt object - "holding a spear" - replaces it; the gauntlet still closes on the grip)
     hx, hy = hand
+    if not sword:
+        _pp(cv, "metal")
+        lit_ellipse(cv, L, hx, hy, ar * 1.05, ar * 1.12, scale(metal, .8))
+        hx = None
+    if hx is None:
+        pass
+    else:
+        _knight_sword(cv, L, hx, hy, f, h, ar, metal)
+    _knight_shield(cv, L, R, f, h, metal, plume, torso_x, sh_y)
+
+
+def _knight_sword(cv, L, hx, hy, f, h, ar, metal):
     tip = (hx + f * h * .14, hy - h * .42)
     ln = math.hypot(tip[0] - hx, tip[1] - hy) or 1
     ux, uy = (tip[0] - hx) / ln, (tip[1] - hy) / ln
@@ -206,6 +218,9 @@ def _knight_kit(cv, L, R, kx, ky, rx, ry, f, h, y, metal, tabard, hand, ar, tors
     if h > 70:
         cv.capsule(hx - px_ * ar * .7, hy - py_ * ar * .7 + ar * .3, hx + px_ * ar * .7, hy + py_ * ar * .7 + ar * .3,
                    max(.45, ar * .12), scale(metal, .45))    # finger plates
+
+
+def _knight_shield(cv, L, R, f, h, metal, plume, torso_x, sh_y):
     if R.get("shield"):
         # heater shield on the far arm, turned a little away (narrower), curved: lit edge, darker far edge, steel rim
         sx, sy = torso_x - f * h * .135, sh_y + h * .23
@@ -880,7 +895,20 @@ def _expression(cv, hx, hy, rx, ry, f, skin, expr):
     fx = hx + f * rx * .2
     my, mx = hy + ry * .64, fx + f * rx * .08
     dark = (40, 22, 22)
-    if expr in ("happy", "laughing"):
+    if expr == "happy" and _night_on("psmile"):
+        # rule (wave 14 figures2, psmile): "smiling" / "happy" = a CLOSED smile - a curve with lifted corners, a soft
+        # lower-lip shadow and lifted cheeks; teeth are kept for "laughing" (a white tooth bar read as a grimace)
+        mw = rx * .27
+        lipc = (150, 66, 62)
+        pts = [(mx - mw, my - ry * .07), (mx - mw * .55, my + ry * .02), (mx, my + ry * .045), (mx + mw * .55, my + ry * .02),
+               (mx + mw, my - ry * .07)]
+        cv.ellipse(mx, my + ry * .02, mw * 1.05, ry * .09, skin)                        # clear the default mouth
+        for a, b in zip(pts, pts[1:]):
+            cv.capsule(a[0], a[1], b[0], b[1], max(.5, ry * .03), lipc)
+        cv.ellipse(mx, my + ry * .11, mw * .45, ry * .035, scale(skin, .86), alpha=.7)  # under-lip shadow
+        for e in (-1, 1):
+            cv.ellipse(fx + e * rx * .42, hy + ry * .44, rx * .16, ry * .07, mix(skin, (255, 255, 255), .25), alpha=.5)
+    elif expr in ("happy", "laughing"):
         cv.ellipse(mx, my + ry * .02, rx * .24, ry * .12, dark)                    # open laughing mouth
         cv.ellipse(mx, my - ry * .04, rx * .2, ry * .04, (250, 248, 240))           # teeth
     elif expr in ("angry",):
@@ -2275,7 +2303,8 @@ def draw_person(cv, ctx, inst):
 
     if role_name == "knight":
         if _night_on("pknight2"):
-            _knight_kit(cv, L, R, head_cx, head_cy, rx, ry, f, h, y, metal, tabard, near_hand, ar, torso_x, sh_y, hip_y, big)
+            _knight_kit(cv, L, R, head_cx, head_cy, rx, ry, f, h, y, metal, tabard, near_hand, ar, torso_x, sh_y, hip_y, big,
+                        sword=not holding)
         else:
             # rule: knight = closed steel great-helm (rounded box) with a dark visor slit and a coloured plume
             kx_, ky_ = head_cx, head_cy
@@ -2349,6 +2378,8 @@ def draw_person(cv, ctx, inst):
                 from ..character2d import expression_extra   # wave 12
                 expression_extra(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
         inst.head = (head_cx, head_cy, rx, ry, f)   # wave 12: anchor for worn hats / glasses / neckwear
+        if h >= cv.h * .3 and _night_on("pfocal"):
+            inst.focal = True   # (wave 14 figures2) the hero person: craft's focus / detail budget centres on inst.head
         _pp(cv, "hair")
         if not bald:
             hs = style if style != "cap" else "cap_hair"

@@ -511,7 +511,105 @@ def draw_penguin(cv, ctx, inst):
 
 
 # ---------------------------------------------------------------- owl (front view, perched upright)
+def _owl_on():
+    import os
+    return "qowl=0" not in os.environ.get("PYDRAW_EXP", "")
+
+
+def draw_owl2(cv, ctx, inst):
+    """(wave 14 figures2, qowl) an owl built the way a bird illustrator builds one: an egg-shaped body with the head
+    sunk into it, folded wings OVERLAPPING the body sides with rows of covert scallops and long primary feathers whose
+    tips cross under the tail, a pale breast with feather value steps (rows of U-scallops / bars / flecks), a facial
+    disc with a dark ruff rim (barn owl = white heart face with a centre ridge), big eyes under frowning brow
+    feathers, a small hooked beak low between them, feathered toes gripping the perch. Species by word: barn, snowy,
+    tufted (eagle / horned / tawny default)."""
+    F = Frame(cv, ctx, inst)
+    w = (getattr(inst, "word", "") or "").lower()
+    barn, snowy = "barn" in w, "snow" in w or inst.color == "white"
+    base = coat(inst) if inst.color else ((205, 160, 95) if barn else (238, 236, 230) if snowy else (140, 100, 64))
+    dk = scale(base, .55) if not snowy else (60, 56, 60)
+    breast = (246, 238, 222) if barn else mix(base, (250, 242, 225), .5 if not snowy else .3)
+    disc = (250, 246, 238) if barn or snowy else mix(base, (245, 232, 205), .6)
+    iris = (20, 16, 18) if barn else (250, 206, 40)
+    tufts = not barn and not snowy and "owlet" not in w
+    asleep = inst.pose == "sleeping"
+
+    def scallops(row_h, col_w, ink, thick=.14, start=0.0, mode="u"):
+        def pat(px, py, b):
+            u, v = F.uv(px, py)
+            fv = v / row_h + start
+            row = math.floor(fv)
+            uu = (u / col_w + (.5 if row % 2 else 0)) % 1.0
+            fv -= row
+            if mode == "bar":                 # snowy: short dark bars
+                return ink if abs(fv - .5) < thick and .2 < uu < .7 else b
+            if mode == "dot":                 # barn: a few fine dots
+                return ink if (fv - .5) ** 2 + (uu - .5) ** 2 < thick * thick * .4 else b
+            arc = .2 + .55 * (2 * uu - 1) ** 2   # a U: low in the middle of the cell, up at the sides
+            return ink if abs(fv - arc) < thick else b
+        return pat
+    # tail behind, primaries crossing over it later
+    F.poly([(-.07, .14), (.07, .14), (.05, -.02), (-.05, -.02)], dk, (0, .2, .9))
+    # body: one egg with the head sunk in (no neck)
+    F.blob([("e", 0, .38, .29, .35), ("e", 0, .72, .27, .23)], base, fur(F, .1, 5))
+    # breast with feather value steps
+    mode = "bar" if snowy else "dot" if barn else "u"
+    F.ell(.01 * F.f * 0, .33, .19, .27, breast,
+          pattern=scallops(.06, .075, scale(base, .62) if not snowy else (70, 66, 70), .13 if mode == "u" else .1, mode=mode))
+    # folded wings over the body sides: coverts (scallop rows) above, long primaries below, tips crossing at the tail
+    for e in (-1, 1):
+        F.ell(e * .21, .42, .12, .3, scale(base, .86), rot=e * .12,
+              pattern=scallops(.07, .09, scale(base, .58) if not snowy else (70, 66, 70), .12,
+                               mode="bar" if snowy else "u"))
+        for k in range(3):
+            uu = e * (.17 + k * .035)
+            F.cap(uu, .3 - k * .02, e * (.06 + k * .02), .03 + k * .02, .022, scale(base, .74 - k * .06),
+                  lit=True)
+            F.cap(uu + e * .012, .29 - k * .02, e * (.072 + k * .02), .035 + k * .02, .006, dk, lit=False)
+    # facial disc: dark ruff rim, then the pale disc(s)
+    if barn:
+        F.ell(0, .72, .235, .205, scale(base, .62))
+        F.poly([(-.215, .79), (0, .86), (.215, .79), (.17, .6), (0, .53), (-.17, .6)], disc, (0, .1, 1))
+        F.ell(-.1, .74, .11, .12, disc)
+        F.ell(.1, .74, .11, .12, disc)
+        F.cap(0, .86, 0, .7, .012, mix(disc, base, .45), lit=False)      # the heart's centre ridge
+    else:
+        for e in (-1, 1):
+            F.ell(e * .115, .735, .145, .145, scale(base, .58) if not snowy else (200, 198, 196))
+        for e in (-1, 1):
+            F.ell(e * .115, .735, .125, .125, disc)
+    # eyes under frowning brow feathers
+    for e in (-1, 1):
+        ex, ey = e * .1, .75
+        if asleep:
+            F.cap(ex - .05, ey, ex + .05, ey - .01, .012, (40, 30, 30), lit=False)
+            continue
+        F.ell(ex, ey, .08, .08, (30, 24, 24), lit=False)
+        _pp_ = getattr(cv, "set_part", None)
+        if _pp_:
+            cv.set_part(100)          # the eye is a mark: its own colours, not banded with the disc
+        F.ell(ex, ey, .068, .068, iris, lit=False)
+        F.dot(ex, ey, .034 if not barn else .06, EYE)
+        F.dot(ex + .02, ey + .022, .013, (255, 255, 255))
+        if _pp_:
+            cv.set_part(None)
+        F.cap(ex - e * .075, ey + .075, ex + e * .055, ey + .055, .014, scale(base, .5) if not snowy else (150, 148, 150), lit=False)
+    # beak: small hook low between the eyes
+    F.poly([(-.028, .69), (.028, .69), (0, .6)], (120, 100, 80) if not snowy else (60, 56, 60), (0, .2, .9))
+    if tufts:
+        for e in (-1, 1):
+            F.poly([(e * .1, .9), (e * .22, .9), (e * .25, 1.0)], base, (0, .4, .8))
+            F.cap(e * .17, .91, e * .24, .99, .008, dk, lit=False)
+    # feathered toes gripping the perch, dark talons
+    for e in (-1, 1):
+        for k in (-1, 0, 1):
+            F.cap(e * .08 + k * .025, .06, e * .08 + k * .03, .015, .018, breast if not barn else (230, 215, 190))
+            F.dot(e * .08 + k * .03, .005, .01, (40, 34, 30))
+
+
 def draw_owl(cv, ctx, inst):
+    if _owl_on():
+        return draw_owl2(cv, ctx, inst)
     F = Frame(cv, ctx, inst)
     base = coat(inst)
     light = mix(base, (250, 240, 220), .55)
@@ -931,6 +1029,13 @@ def draw_deer(cv, ctx, inst):
         F.taper([(.2, .55), (.27, .625), (.34, .7)], .085, .055, base, pat)   # thick at the shoulders, thin at the head
         F.bend(.35, .71, -.75, 1 / 2.0, add=True)
         F.ell(.36, .72, .065, .055, base, pattern=pat)
+    elif _owl_on() and "qdeer=0" not in __import__("os").environ.get("PYDRAW_EXP", ""):
+        # rule (wave 14 figures2, qdeer): a deer is built from its anatomy, not a capsule plank - a deep ribcage
+        # (oval, lowest behind the forelegs), a slim waist whose belly line tucks UP toward the flank, a round haunch,
+        # the withers a little higher than the croup, and a neck that rises from the chest thick at the base and
+        # tapers to a wedge head
+        F.blob([("e", .1, .5, .17, .145), ("e", -.27, .53, .12, .12), ("c", -.24, .56, .08, .56, .088),
+                ("e", .17, .6, .08, .07), ("c", .2, .58, .33, .71, .065), ("e", .36, .72, .062, .052)], base, pat)
     else:
         F.blob([("e", -.27, .5, .13, .12), ("c", -.27, .5, .2, .5, .11), ("e", .2, .52, .12, .13),
                 ("c", .22, .55, .34, .7, .06), ("e", .36, .72, .065, .055)], base, pat)
