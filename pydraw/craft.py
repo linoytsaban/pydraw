@@ -717,6 +717,8 @@ def construct(cv, I, trace):
         if M.sum() < 60:
             continue
         ys, xs = np.nonzero(M)
+        if it.concept == "person" and ys.max() >= H - 2 and (ys.max() - ys.min()) > H * .45:
+            continue   # a bust / portrait crop: the figure's own face + clothing light rules (critic6 q0: jaggy blotches)
         y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
         m = M[y0:y1, x0:x1]
         m2 = ndimage.binary_opening(m, iterations=1) | (m & ~ndimage.binary_erosion(m))   # ignore 1px whiskers
