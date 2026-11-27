@@ -329,7 +329,9 @@ def finish(cv, outline_ids, trace, dither=6.0):
         if _mr and not getattr(cv, "retro", None):
             from . import ramps as _ramps
             if _ramps.on("mr_cap"):
-                A = _ramps.cap(A, int(_EXP.get("ncol", 48)), trace)   # (craft2 r3) the 48-colour cap holds after the late passes
+                _st = {tuple(int(v) for v in c) for _x, _y, c, _cid in (getattr(cv, "text_stamps", None) or ())}
+                # (craft2 r3) the 48-colour cap holds after the late passes; writing re-stamped later keeps its own colours
+                A = _ramps.cap(A, max(32, int(_EXP.get("ncol", 48)) - len(_st)), trace)
         if getattr(cv, "retro", None):
             from .retro import snap as _retro_snap
             A = _retro_snap(A, cv.retro, trace)   # night pixel round 3: console palettes (game boy, pico-8, nes...)

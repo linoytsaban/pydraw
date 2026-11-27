@@ -2437,3 +2437,16 @@ z_r3e.png, z_sk4.png (studio 3 values), pp_* pre/post diagnostics in the scratch
 - held props: the general rule already exists (layout: "with a X" = holding, sized to the hand); the pipe failed it
   because the parser gives "with a pipe" no relation at all (pipe is an open-vocab lookalike). r5's ppipe is the
   mouth-held special case.
+## wave 14, craft2 lane, round 7: critic6 22:56 blockers
+- the cap hook (ramps.cap in pixelart.finish) was left uncommitted in r5 - committed (2a9d364); now it also reserves the colours of
+  writing re-stamped after the finish (typography.restamp), and when the soft budget cannot get under the cap the rarest colours go
+  to their nearest kept colour. Every pixel tile <= 48 (QUALITY48 pixel tiles checked for count only; the still-life painter's tiles
+  and the kitchen it paints are its own unpalettized path).
+- q43-type rain night (mr_skyfill, mr_nightsky, mr_speck): the drawn rain sky and the skyline facades are the SAME navy (L .34, C .08,
+  same hue) - the old chart split them by accident. In low light (night / fog / rain) the sky is found by a flood from the top edge
+  through smooth steps (< .02 OKLab; it stops at a facade's edge), gets ramps of its own, and when its colour is close to the
+  things standing against it it gives way (half chroma, a little darker): grey rain sky, blue lit facades. Lone saturated mid-dark
+  specks (<= 4 px, L < .5) in the backdrop at low light take their surround's colour (the orange dots in the rain); bright specks
+  (windows, stars, their reflections) stay.
+- sunset light temperature softened (7 deg, chroma lift .12; was 10 / .18): less orange cast over golden-hour tiles.
+Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7 rules, R = r7), pp_q43* diagnostics.

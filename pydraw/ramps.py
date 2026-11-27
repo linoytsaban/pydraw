@@ -223,7 +223,7 @@ def _ramp(Zf, w, step, bgn=5, tex=0.0):
 
 # light temperature by time / weather (OKLab hues): (warm target of the lit steps, cool target of the shadow steps,
 # max hue turn in degrees, mid-tone chroma lift)
-LIGHT = {"day": (95.0, 275.0, 6.0, .15), "sunset": (65.0, 305.0, 10.0, .18), "dawn": (75.0, 300.0, 8.0, .12),
+LIGHT = {"day": (95.0, 275.0, 6.0, .15), "sunset": (65.0, 305.0, 7.0, .12), "dawn": (75.0, 300.0, 8.0, .12),
          "night": (235.0, 270.0, 6.0, .06), "dull": (95.0, 260.0, 3.0, .06)}
 
 
@@ -322,6 +322,17 @@ def snap(A, I, cv, trace, colors=48):
     bgn = int(knob("mr_bgn", 8))   # r3: no general cap (it swallowed sun discs and glows); studio only
     if getattr(cv, "place", None) == "studio" and on("mr_studio"):
         bgn = min(bgn, 3)
+    skyfill = None
+    if light in ("night", "dull") and on("mr_skyfill"):
+        # (r7, knob mr_skyfill) in low light the sky and what stands against it (a rain-night skyline) are drawn in nearly
+        # the same navy: the sky is found as the smooth region flooding down from the top edge (it stops at a facade's
+        # edge) and gets ramps of its own, so it can give way (see _night_ground)
+        skyfill = _flood_top(Z.reshape(H, W, 3), Ii.reshape(H, W) == 0, knob("mr_filltol", .02)).reshape(-1)
+        if skyfill.sum() > H * W * .05:
+            gid = np.where(skyfill, -2, gid)
+        else:
+            skyfill = None
+    sky_fams = set()
     steps = []          # [L, a, b, weight, family_uid]
     pix_step = np.full(len(X), -1, np.int64)
     fam_uid = 0
@@ -355,12 +366,16 @@ def snap(A, I, cv, trace, colors=48):
             for j in range(len(c)):
                 steps.append([c[j, 0], c[j, 1], c[j, 2], wU[fm][lab == j].sum(), fam_uid, float(issubj)])
             ustep_all[ids_f] = base + lab
+            if g == -2:
+                sky_fams.add(fam_uid)
             fam_uid += 1
         pix_step[idx] = ustep_all[uinv]
         if g >= 0 and oid > 0 and on("mr_coat") and (_creature(cv, oid) or on("mr_coatall")):
             _coat(steps, gbase, len(steps))
     S = np.array(steps, float)
     n0 = len(S)
+    if light in ("night", "dull") and on("mr_nightsky"):
+        S = _night_ground(S, pix_step, Ii, cv, H, W, trace, sky_fams)
     S0 = S.copy()
     if on("vkeep") and subj and not (light == "night" and on("vk_night")):   # (r3) the night keeps its own plan: lights vs dark
         S = _vsep(S, pix_step, Z[:, 0], Ii, subj, cv, H, W, trace)
@@ -369,6 +384,8 @@ def snap(A, I, cv, trace, colors=48):
     if on("gdither"):
         pix_step = _gdither(pix_step, S0, Z[:, 0], Ii, cv, H, W, trace)
     out = to_rgb(S2[:, :3])[pix_step]
+    if light in ("night", "dull") and on("mr_speck"):
+        out = _mute_specks(out, S2[pix_step], Ii, H, W, trace)
     out = np.round(np.clip(out, 0, 255))
     trace.append("ramps: %d material ramps (%s light), %d steps -> %d palette colours" % (fam_uid, light, n0, len(np.unique(rep))))
     return out.reshape(H, W, 3)
@@ -424,6 +441,102 @@ def _gdither(pix_step, S, L, Ii, cv, H, W, trace):
     if n:
         trace.append("ramps: %d px of checker dither between neighbouring gradient steps" % n)
     return ps.reshape(-1)
+
+
+def _flood_top(Zg, bg, tol):
+    """the backdrop region reached from the top edge through neighbours whose OKLab colours differ by < tol (sum |d|)"""
+    from collections import deque
+    H, W = bg.shape
+    m = np.zeros((H, W), bool)
+    q = deque()
+    for x in range(W):
+        if bg[0, x]:
+            m[0, x] = True
+            q.append((0, x))
+    D = np.abs(np.diff(Zg, axis=0)).sum(-1)   # (H-1, W): between y and y+1
+    E = np.abs(np.diff(Zg, axis=1)).sum(-1)   # (H, W-1)
+    while q:
+        y, x = q.popleft()
+        if y + 1 < H and not m[y + 1, x] and bg[y + 1, x] and D[y, x] < tol:
+            m[y + 1, x] = True
+            q.append((y + 1, x))
+        if y > 0 and not m[y - 1, x] and bg[y - 1, x] and D[y - 1, x] < tol:
+            m[y - 1, x] = True
+            q.append((y - 1, x))
+        if x + 1 < W and not m[y, x + 1] and bg[y, x + 1] and E[y, x] < tol:
+            m[y, x + 1] = True
+            q.append((y, x + 1))
+        if x > 0 and not m[y, x - 1] and bg[y, x - 1] and E[y, x - 1] < tol:
+            m[y, x - 1] = True
+            q.append((y, x - 1))
+    return m
+
+
+def _mute_specks(out, Sp, Ii, H, W, trace):
+    """(knob mr_speck) in low light, lone saturated mid-dark specks in the backdrop (orange dots in the rain) take the
+    colour around them: at night colour belongs to the lights and the lit things. Bright specks (stars, lit windows,
+    L >= .7) and anything on an object stay."""
+    from scipy import ndimage
+    O = out.reshape(H, W, 3)
+    L = Sp[:, 0].reshape(H, W)
+    C = np.hypot(Sp[:, 1], Sp[:, 2]).reshape(H, W)
+    key = (np.round(O[..., 0]).astype(np.int64) << 16) | (np.round(O[..., 1]).astype(np.int64) << 8) | np.round(O[..., 2]).astype(np.int64)
+    same = np.zeros((H, W), int)
+    for dy in (-1, 0, 1):
+        for dx in (-1, 0, 1):
+            if dy or dx:
+                same += np.roll(np.roll(key, dy, 0), dx, 1) == key
+    # warm or saturated against a calmer surround
+    med = np.stack([ndimage.median_filter(O[..., c], 3) for c in range(3)], -1)
+    Cm = ndimage.median_filter(C, 3)
+    cand = (Ii.reshape(H, W) == 0) & (L < knob("mr_speckL", .5)) & (C > .06) & (C > Cm + .03)
+    lab, nl = ndimage.label(cand, structure=np.ones((3, 3)))
+    sizes = np.bincount(lab.ravel(), minlength=nl + 1)
+    sp = cand & (sizes[lab] <= 4)
+    if sp.any():
+        O = O.copy()
+        O[sp] = med[sp]
+        trace.append("ramps: %d lone saturated specks muted in low light" % int(sp.sum()))
+    return O.reshape(-1, 3)
+
+
+def _night_ground(S, pix_step, Ii, cv, H, W, trace, sky_fams=()):
+    """(knob mr_nightsky) figure-ground in low light. (1) A night / rain sky that has the same hue, chroma and value as the
+    things standing against it (navy facades on a navy rain sky) gives way: its ramp loses half its chroma and steps a
+    little darker, so the buildings keep their colour and the sky reads as the dim backdrop it is (the old chart did this by
+    accident). (2) Tiny saturated speckle families in the backdrop (a few orange dots in the rain) are muted to the
+    backdrop's dimness - saturated accents belong to the lit things; bright specks (stars, lit windows) are kept."""
+    fam = S[:, 4].astype(int)
+    pf = fam[pix_step]
+    bg = Ii == 0
+    S = S.copy()
+    n1 = n2 = 0
+    if sky_fams:
+        skypx = np.isin(pf, list(sky_fams))
+        rest = ~skypx
+        if rest.sum() > 50:
+            Zo = S[pix_step[rest], :3]
+            for f in sky_fams:
+                idx = np.nonzero(fam == f)[0]
+                if S[idx, 3].sum() < H * W * .01:
+                    continue
+                c = np.average(S[idx, :3], axis=0, weights=S[idx, 3])
+                near = (np.sqrt((((Zo - c) * np.array([1.6, 1, 1])) ** 2).sum(1)) < .06).mean()
+                if near > .1 and np.hypot(c[1], c[2]) > .025:
+                    S[idx, 1:3] *= .5
+                    S[idx, 0] -= .03
+                    n1 += 1
+    tot = H * W
+    for f in np.unique(pf[bg]):
+        m = pf == f
+        idx = np.nonzero(fam == f)[0]
+        ch = np.hypot(S[idx, 1], S[idx, 2])
+        if m.sum() < tot * .003 and (m & bg).sum() == m.sum() and ch.max() > .06 and S[idx, 0].max() < .8:
+            S[idx, 1:3] *= .35
+            n2 += 1
+    if n1 or n2:
+        trace.append("ramps: low light - %d sky ramps gave way to the lit things, %d speckle ramps muted" % (n1, n2))
+    return S
 
 
 def _creature(cv, oid):
@@ -585,6 +698,14 @@ def cap(A, colors, trace):
     Zc = to_lab(cols)
     S = np.concatenate([Zc, cnt[:, None].astype(float), np.arange(len(u))[:, None].astype(float)], 1)
     rep = _budget(S, colors)
+    keep = np.unique(rep)
+    if len(keep) > colors:
+        # the hard cap: the rarest remaining colours go to their nearest kept colour (OKLab)
+        cnt2 = np.bincount(rep, weights=cnt, minlength=len(u))[keep]
+        kk = keep[np.argsort(-cnt2)[:colors]]
+        dd = (((Zc[keep][:, None, :] - Zc[kk][None]) * np.array([1.6, 1, 1])) ** 2).sum(-1)
+        to = dict(zip(keep.tolist(), kk[dd.argmin(1)].tolist()))
+        rep = np.array([to[r] for r in rep])
     out = cols[rep][inv.ravel()].reshape(H, W, 3)
     trace.append("ramps: final cap %d -> %d colours" % (len(u), len(np.unique(rep))))
     return out
