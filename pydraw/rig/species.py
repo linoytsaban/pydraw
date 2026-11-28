@@ -36,7 +36,7 @@ BASE = dict(L=1.0, depth=.48, wid=.55, belly=.4, croup=1.0, haunch=1.0, chest=1.
             coat=dict(base=(150, 110, 70)), fur="medium", size=1.0)
 
 sp("horse", L=1.08, depth=.44, wid=.46, belly=.45, croup=1.0, haunch=1.08, chest=1.0, legs="ungul", bone=.82,
-   neck_len=.56, neck_ang=54, neck_r=.42, arch=16, head_len=.6, skull=.11, muz=.62, mr0=.8, mr1=.62, stop=.25, hang=55,
+   neck_len=.56, neck_ang=54, neck_r=.42, arch=16, head_len=.46, skull=.1, muz=.6, mr0=.8, mr1=.62, stop=.25, hang=55,
    jaw=1.35, eye=.2, eye_fwd=.15, ears="horse", ear_len=1.05, ear_w=.42, ear_ang=-5, tail="hair", tail_len=.72,
    tail_r=.085, tail_ang=74, coat=dict(base=(128, 76, 44), mane=(40, 28, 24), points=.22, pts_col=(46, 34, 30),
    hoof=(48, 40, 36), nose=(70, 52, 48)), fur="sleek")
@@ -44,7 +44,7 @@ sp("pony", parent="horse", L=1.05, depth=.5, neck_len=.42, head_len=.55, legs="u
 sp("donkey", parent="horse", ears="long", ear_len=2.2, ear_w=.5, head_len=.62, neck_len=.4, neck_ang=40, tail="tuft",
    coat=dict(base=(130, 122, 116), belly=(222, 216, 206), nose=(220, 214, 204), hoof=(60, 50, 44), mane=(70, 64, 60)))
 sp("deer", L=.95, depth=.4, wid=.45, belly=.3, croup=1.04, haunch=1.0, chest=.95, legs="ungul", bone=.72,
-   neck_len=.5, neck_ang=58, neck_r=.42, arch=4, head_len=.4, skull=.11, muz=.5, mr0=.7, mr1=.45, stop=.3, hang=48,
+   neck_len=.5, neck_ang=58, neck_r=.42, arch=4, head_len=.36, skull=.1, muz=.5, mr0=.7, mr1=.45, stop=.3, hang=48,
    jaw=.6, eye=.24, eye_fwd=.12, ears="point", ear_len=1.75, ear_w=.72, ear_ang=35, tail="flag", tail_len=.16,
    tail_r=.035, tail_ang=-10, coat=dict(base=(160, 108, 64), belly=(236, 226, 208), rump=(240, 236, 228),
                                           hoof=(44, 36, 32), nose=(40, 32, 30), muzzle=(196, 160, 120)), fur="sleek",
