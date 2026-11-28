@@ -140,7 +140,7 @@ def _verb(D, inst):
     return name, act, opts
 
 
-TEXT_VERBS = [("chopping", "chop"), ("splitting", "chop"), ("reaching", "reach_up"), ("reaches", "reach_up"), ("picking", "reach_up"), ("feeding", "feed"), ("feeds", "feed"),
+TEXT_VERBS = [("pushing", "push"), ("pulling", "push"), ("kneels", "kneel_garden"), ("chopping", "chop"), ("splitting", "chop"), ("reaching", "reach_up"), ("reaches", "reach_up"), ("picking", "reach_up"), ("feeding", "feed"), ("feeds", "feed"),
               ("throwing", "throw"), ("tossing", "throw"), ("stretching", "cheer"), ("praying", "pray"),
               ("gardening", "kneel_garden"), ("planting", "kneel_garden"), ("weeding", "kneel_garden"),
               ("sunbathing", "lie"), ("lying", "lie"), ("lies", "lie"), ("resting", "lie"), ("asleep", "sleep"),
@@ -161,6 +161,8 @@ def _text_verb(ctx, inst):
             if v == "kneel_garden" and inst.pose not in ("kneeling", None, "standing"):
                 continue
             return v
+    if " on her knees" in text or " on his knees" in text or " on their knees" in text:
+        return "kneel_garden"
     if "kneeling" in words and words & {"garden", "flower", "flowers", "bed", "vegetable", "soil", "weeds"}:
         return "kneel_garden"
     return None
@@ -186,13 +188,14 @@ def _reach_text(inst):
 
 
 POSED = {"run", "kneel", "lie", "sleep", "sit_ground", "cross_legged", "jump"}
-POSED_ACTS = {"reach_up", "carry", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
+STRONG_ACTS = {"carry", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
+POSED_ACTS = {"push", "reach_up", "carry", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
 
 
 def _mode():
     import os
     ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
-    return ev.get("prig", "0")
+    return ev.get("prig", "2")   # default 2 (critic7 20:00: BETTER, no regressions)
 
 
 def draw(cv, ctx, inst, D):
@@ -203,7 +206,8 @@ def draw(cv, ctx, inst, D):
     if v is None:
         return False
     name, act, opts = v
-    if mode == "2" and not (name in POSED or act in POSED_ACTS) or (mode == "2" and D["h"] > cv.h * .7):
+    if mode == "2" and not (name in POSED or act in POSED_ACTS) or (mode == "2" and D["h"] > cv.h * .7
+                                                                     and act not in STRONG_ACTS and name not in POSED):
         # prig=2 (critic7 19:49): the rig only where the verb has a pose the old drawer cannot make; plain standing /
         # walking / hero figures keep the old drawer until the rig beats it there
         return False
@@ -249,6 +253,7 @@ def draw(cv, ctx, inst, D):
         look["beard"] = True
         if face_kind == "beard_long":
             look["beard_col"] = (238, 238, 240)
+            look["beard_long"] = True
     if hat in ("chef", "wizard", "witch", "crown", "tricorn", "cowboy", "fire", "police", "top", "beanie", "sun", "party"):
         if style in ("short", "cap_hair"):
             look["style"] = "short"

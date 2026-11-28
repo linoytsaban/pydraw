@@ -2528,3 +2528,14 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
   drawer can't make (run, kneel, lie, sleep, sit on the ground, jump; reach, carry, dance, pray, garden, chop, feed, point, throw, read,
   knit, hold up, cheer) and not hero figures (h > 70% of the frame).
 - sheets (own prompts, L old | R prig=1): out/wave15_people/R5_{0,1}.png, R4_{0,1}.png.
+## wave 15 people, round 4: prig=2 is the DEFAULT (critic7 20:00: BETTER, no regressions)
+- PYDRAW_EXP prig: 0 = the old drawer for every figure, 2 (default) = the rig where the verb has a pose, 1 = every figure it builds.
+  Carry / chop / reach / dance / pray / garden / feed / throw / push use the rig at any size (critic7 20:00 ask a: the hero-size cut
+  hid two of the clearest wins).
+- beards on the rig: a jaw volume (clipped above the mouth line) + a moustache-free long beard mass from the chin over the chest for
+  wizards / sages (critic7 ask b: the wizard's white beard was gone).
+- toddlers (critic7 ask c): with prig on, "toddler" is the 4.4-head canon, sitting on the floor / rug draws (a sit_ground pose).
+- more verbs: pushing / pulling (both hands forward at the waist, leaning in), "on her / his knees" = kneeling, leashes from the lead
+  hand, walking-together pairs, overalls (bib + straps), pixel canon (bigger head on small figures, knob prighead), shoulders below
+  the neck root.
+- sheets: out/wave15_people/R7_{0,1}.png (own prompts), z9.png (hero standing: coat / farmer), raw10.png (long beard).

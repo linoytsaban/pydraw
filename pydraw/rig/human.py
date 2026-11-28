@@ -178,6 +178,8 @@ ARMS = {
     "chop": dict(view=62, near_arm=("at", (.12, .1, -.13), (1, .3, .4)), far_arm=("at", (.0, .08, -.12), (1, .3, .4)),
                  hands=("grip", "grip"), spine=(-8, -10, 0), neck=(6, 0, 0)),
     "leash": dict(near_arm=("dir", (.25, -.8, .55), .96, P_ELB), hands=("fist", None)),
+    "push": dict(view=55, near_arm=("at", (.13, -.32, .36), P_ELB), far_arm=("at", (.13, -.32, .36), P_ELB),
+                 hands=("grip", "grip"), spine=(12, 0, 0)),
     "staff": dict(near_arm=("at", (.13, -.24, .2), P_ELB), hands=("grip", None)),
     "cane": dict(near_arm=("dir", (.18, -1, .35), .93, P_ELB), hands=("grip", None)),
     "prop_up": dict(near_arm=("at", (.2, -.22, .22), P_ELB), hands=("grip", None)),             # sword / sceptre / torch
@@ -510,6 +512,14 @@ def masses(B, look):
         bcen = hl(0, -.32, .16)
         prims.append(ell("hair", bc, bcen, ((jaw_w + .03) * hk, .33 * hk, .32 * hk), Rh,
                          clip=(nb, float(nb @ hl(0, -.25, .3))), tag="head", bias=.003))
+        if look.get("beard_long"):
+            # a wizard's / sage's long beard: a tapering mass from the chin down over the chest, in front of the robe
+            ch = hl(0, -.52, .26)
+            tip = ch + V(0, -hk * 1.5, 0) + Rc @ V(0, 0, W["ribd"] * .6)
+            ax_y = unit(ch - tip)
+            ax_x = unit(Rh @ V(1, 0, 0) - ax_y * float(np.dot(Rh @ V(1, 0, 0), ax_y)))
+            prims.append(ell("hair", bc, (ch + tip) * .5, (hk * .3, float(np.linalg.norm(ch - tip)) * .55, hk * .16),
+                             np.column_stack([ax_x, ax_y, np.cross(ax_x, ax_y)]), tag="head", bias=.02))
     # ---- arms: deltoid ball, upper arm, elbow, forearm swell, hand
     for s in (1, -1):
         near = s == near_s
