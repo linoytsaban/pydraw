@@ -716,11 +716,13 @@ def _quad(P, col, inst):
 @family("quadruped", aspect=lambda P: _quad(P, None, None)[1], **QDEF)
 def f_quadruped(P, col, inst=None):
     import os
-    if inst is not None and "crig3d=1" in os.environ.get("PYDRAW_EXP", ""):
-        # wave 15 (animals, knob crig3d, OFF by default): the pixel renderer's creature rig as SDF parts
+    ev = os.environ.get("PYDRAW_EXP", "")
+    if inst is not None and "crig3d=0" not in ev:
+        # wave 15 (animals, knob crig3d): the pixel renderer's creature rig as SDF parts - on by default for horses, dogs and
+        # bears (critic7 21:23: better than the hand models), crig3d=1 = every rig species, crig3d=0 = none
         try:
-            from pydraw.rig.creature import to_parts
-            m = to_parts(inst, col)
+            from pydraw.rig.creature import to_parts, rig3d_default
+            m = to_parts(inst, col) if ("crig3d=1" in ev or rig3d_default(inst)) else None
             if m is not None:
                 return m
         except Exception:

@@ -35,12 +35,12 @@ BASE = dict(L=1.0, depth=.48, wid=.55, belly=.4, croup=1.0, haunch=1.0, chest=1.
             tail="thin", tail_len=.6, tail_r=.04, tail_ang=40, tail_curl=0,
             coat=dict(base=(150, 110, 70)), fur="medium", size=1.0)
 
-sp("horse", L=1.08, depth=.44, wid=.46, belly=.45, croup=1.0, haunch=1.08, chest=1.0, legs="ungul", bone=.82,
+sp("horse", L=1.08, depth=.48, wid=.46, belly=.55, croup=1.0, haunch=1.1, chest=1.08, legs="ungul", bone=.82,
    neck_len=.56, neck_ang=54, neck_r=.42, arch=16, head_len=.46, skull=.1, muz=.6, mr0=.8, mr1=.62, stop=.25, hang=55,
    jaw=1.35, eye=.2, eye_fwd=.15, ears="horse", ear_len=1.05, ear_w=.42, ear_ang=-5, tail="hair", tail_len=.72,
    tail_r=.085, tail_ang=74, coat=dict(base=(128, 76, 44), mane=(40, 28, 24), points=.22, pts_col=(46, 34, 30),
    hoof=(48, 40, 36), nose=(70, 52, 48)), fur="sleek")
-sp("pony", parent="horse", L=1.05, depth=.5, neck_len=.42, head_len=.55, legs="ungul", ear_len=1.0)
+sp("pony", parent="horse", L=1.05, depth=.52, neck_len=.42, head_len=.44, legs="ungul", ear_len=1.0)
 sp("donkey", parent="horse", ears="long", ear_len=2.2, ear_w=.5, head_len=.62, neck_len=.4, neck_ang=40, tail="tuft",
    coat=dict(base=(130, 122, 116), belly=(222, 216, 206), nose=(220, 214, 204), hoof=(60, 50, 44), mane=(70, 64, 60)))
 sp("deer", L=.95, depth=.4, wid=.45, belly=.3, croup=1.04, haunch=1.0, chest=.95, legs="ungul", bone=.72,
@@ -48,7 +48,8 @@ sp("deer", L=.95, depth=.4, wid=.45, belly=.3, croup=1.04, haunch=1.0, chest=.95
    jaw=.6, eye=.24, eye_fwd=.12, ears="point", ear_len=1.75, ear_w=.72, ear_ang=35, tail="flag", tail_len=.16,
    tail_r=.035, tail_ang=-10, coat=dict(base=(160, 108, 64), belly=(236, 226, 208), rump=(240, 236, 228),
                                           hoof=(44, 36, 32), nose=(40, 32, 30), muzzle=(196, 160, 120)), fur="sleek",
-   antlers=0)
+   antlers=1)
+sp("doe", parent="deer", antlers=0)     # (critic7 20:59: a bare "deer" reads best as the antlered stag; doe / fawn have none)
 sp("stag", parent="deer", antlers=1, neck_r=.5, L=1.0)
 sp("cow", L=1.25, depth=.55, wid=.62, belly=1.0, croup=1.0, haunch=1.1, chest=1.0, legs="ungul", bone=1.0,
    neck_len=.34, neck_ang=18, neck_r=.62, arch=-4, head_len=.44, skull=.14, muz=.5, mr0=.8, mr1=.72, stop=.15, hang=55,
@@ -116,7 +117,7 @@ sp("rabbit", L=1.0, depth=.62, wid=.6, belly=.6, croup=1.35, haunch=1.45, chest=
    coat=dict(base=(150, 120, 92), belly=(236, 228, 214), tail_col=(246, 244, 240), nose=(220, 150, 150)))
 
 SYN = {"horse": "horse", "stallion": "horse", "mare": "horse", "foal": "pony", "pony": "pony", "donkey": "donkey",
-       "mule": "donkey", "deer": "deer", "doe": "deer", "fawn": "deer", "stag": "stag", "elk": "stag", "reindeer": "stag",
+       "mule": "donkey", "deer": "deer", "doe": "doe", "fawn": "doe", "hind": "doe", "stag": "stag", "elk": "stag", "reindeer": "stag",
        "cow": "cow", "calf": "cow", "bull": "bull", "ox": "bull", "dog": "dog", "puppy": "puppy", "pup": "puppy",
        "retriever": "retriever", "golden": "retriever", "labrador": "labrador", "lab": "labrador", "husky": "husky",
        "malamute": "husky", "dachshund": "dachshund", "wiener": "dachshund", "sausage": "dachshund", "corgi": "corgi",

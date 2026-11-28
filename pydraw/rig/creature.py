@@ -211,7 +211,9 @@ def build(S, pose, t=None):
         P["lift"] = G["bob"] * (1 if gname in ("gallop", "rotary") else .5)
         P["neck"] = {"walk": -6, "trot": -4, "canter": -8, "gallop": -16, "rotary": -18}[gname]
         if gname in ("gallop", "rotary"):
-            P["tail"] = 5 if S["tail"] not in ("curl", "stub", "pom") else None
+            # rule: a galloping tail streams out behind but its hair droops in a soft curve (a straight bar reads as a plank)
+            P["tail"] = (22 if S["tail"] == "hair" else 8) if S["tail"] not in ("curl", "stub", "pom") else None
+            P["tcurl"] = -25 if S["tail"] == "hair" else None
     elif pose in ("crouch", "crouch_sleep"):
         # rule: a rabbit at rest crouches - the long hind feet flat on the ground under the high haunch, short
         # forelegs straight, the back a rounded hump
@@ -891,6 +893,11 @@ def paint(B, S, Pm, idx, Nm):
         wl = (legm | tailm) * _sm(.5, .85, np.sin((tl + tt) * 2 * math.pi * 5))
         wgt = np.maximum(wb, wl) * .85
         cols = cols * (1 - wgt[:, None]) + sc * wgt[:, None]
+    # rule: the far-side legs (and far ear) are a value darker than the near ones - illustrators separate the four legs
+    # by value, so two overlapping legs never read as one stick
+    if on("crig_farleg"):
+        far = np.array([p.tag in ("leg_ff", "leg_hf", "ear1") for p in prims])[idx]
+        cols = cols * (1 - .2 * far[:, None])
     # rule: low-frequency coat mottling so a big flank is not flat plastic
     m = (_noise(Pm, 9, 11) - .5) * .12
     cols = cols * (1 + m[:, None] * is_body[:, None])
@@ -1261,6 +1268,15 @@ def _eyes(cv, ctx, inst, R, B, S, cam, z, pose):
 
 
 # ------------------------------------------------------------------------------------------------ pydraw3d output
+RIG3D = {"horse", "pony", "dog", "puppy", "retriever", "labrador", "husky", "beagle", "dalmatian", "dachshund", "corgi",
+         "greyhound", "terrier", "bear", "polar bear"}
+
+
+def rig3d_default(inst):
+    """the species whose 3D the rig draws by default (critic7 21:23)"""
+    return SP.lookup(getattr(inst, "concept", None), getattr(inst, "word", "")) in RIG3D
+
+
 def to_parts(inst, col=None):
     """the same rig as pydraw3d Parts (knob crig3d): one SDF Part per volume (ellipsoid / round cone) in pydraw3d's
     quadruped frame (long axis +x, ground y=0, standing height 1), blended like the pixel figure (the trunk melts,
@@ -1330,8 +1346,13 @@ def _register_part_names():
     try:
         from .. import gbuf
         gbuf._part_names()
+        # names chosen so gbuf.part_material's keywords give the right material (feather groups -> feather, hooves /
+        # horns / beaks -> horn, nose -> skin, eyes -> glass); body parts keep the object's material (fur / feather)
+        rename = {"primary": "primary feather", "secondary": "secondary feather", "covert": "covert feather",
+                  "face": "facial disc feather", "paw": "hoof"}
         for k, v in PART_IDS.items():
-            gbuf.PART_NAMES.setdefault(v, {"paw": "hoof"}.get(k, k))
+            if v not in gbuf.PART_NAMES or str(gbuf.PART_NAMES[v]) == k:
+                gbuf.PART_NAMES[v] = rename.get(k, k)
     except Exception:
         pass
 

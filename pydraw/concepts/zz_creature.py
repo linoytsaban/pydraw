@@ -36,7 +36,7 @@ FAMILY = {"pony": "horse", "donkey": "horse", "puppy": "dog", "retriever": "dog"
 
 # for those three the rig still draws the VERBS the old drawers cannot (the pose did not match the verb): rearing,
 # standing up, grazing / drinking, sitting (dogs), lying, lying on the side, sleeping, howling (knob crig_verbs)
-VERB_POSES = {"horse": {"rear", "graze", "lie", "lie_sleep", "side"},
+VERB_POSES = {"horse": {"rear", "lie", "lie_sleep", "side"},      # (critic7 20:59: the old grazing horse is nicer)
               "dog": {"sit", "lie", "side", "curl", "howl", "graze", "upright"},
               "cat": {"curl", "lie", "side", "graze"}}
 

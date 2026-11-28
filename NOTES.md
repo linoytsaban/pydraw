@@ -2718,3 +2718,20 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   model at the shoulder's depth (Camera.R^T) and the lead / other hand goes there by 2-bone IK; hugs (inter kind hug) use the rig
   (both arms forward and round, a slight bow; the hand on a friend's far shoulder is drawn after the friend, as before). A dancing
   couple now joins hands (was one arm flung up). Sheet out/wave15_people/R8_0.png (L prig=0 | R default).
+## wave 15 animals, round 3: owls that face you, far legs, 3D export sheet (after critic7 20:59)
+- horse grazing back to the old drawer (critic7: the old one is nicer); a bare "deer" is the antlered stag again, "doe" / "fawn" /
+  "hind" have none; a plain "fish" keeps the concept colour (it turned grey).
+- far-side legs and far ear a value darker (knob crig_farleg) so overlapping legs never merge into one stick in profile gaits.
+- owls on the rig (still OFF, crig_owl=1): face turned to the viewer, bigger head, eyes set on the facial disc - snowy owl reads
+  better than the old one, barn owl less cute; R3_owl.png.
+- gbuf part names: feather groups -> "... feather", paw -> hoof (horn), beak / horn / nose / eye keep their keyword materials;
+  body parts keep the object's material (fur on mammals, feather on birds).
+- 3D (crig3d=1, still OFF): R3_3d.png (L = hand models, R = rig): galloping horse, grazing deer, rearing horse clearly better; curled
+  fox, bear standing, sitting dog, howling wolf on par; cow unchanged (not a f_quadruped model). ~5x slower per animal (one SDF Part
+  per volume) - that is why it stays opt-in.
+## wave 15 animals, round 4: rig 3D on for horses / dogs / bears (critic7 21:23)
+- crig3d default ON for horse, pony, dog breeds, bear, polar bear (pydraw3d mammals.f_quadruped -> creature.to_parts); crig3d=1 =
+  every rig species (deer: white belly-shell blotches on the neck - not yet), crig3d=0 = the hand models. 3D crash 10 prompts: 0 errors.
+- horse body deeper (barrel / chest), galloping tails droop in a curve (were a straight bar), pony head at real proportion.
+- checked, not flipped: horse family gaits with crig_horse=1 (R4_horse.png, on par, trot finer on the old), dogs with crig_dog=1
+  (R4_dog.png: retriever / dalmatian / lab better, fat corgi worse) - left to critic7.
