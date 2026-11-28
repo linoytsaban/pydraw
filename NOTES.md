@@ -2458,6 +2458,58 @@ z_r3e.png, z_sk4.png (studio 3 values), pp_* pre/post diagnostics in the scratch
   (windows, stars, their reflections) stay.
 - sunset light temperature softened (7 deg, chroma lift .12; was 10 / .18): less orange cast over golden-hour tiles.
 Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7 rules, R = r7), pp_q43* diagnostics.
+## wave 15 animals, round 1: the creature rig (agent animals)
+- pydraw/rig/creature.py + rig/species.py + rig/sdfraster.py (core.py = the people lane's shared rig core: Prim / Camera / ik2 /
+  resolve / inner_edges / to_sdf). Hook: pydraw/concepts/zz_creature.py wraps the registered drawers of horse, dog, cat, fox, wolf,
+  deer, cow, bear, rabbit, donkey, polar bear (knob crig; crig_<concept>=0 per species); anything it does not cover (characters,
+  held props, perches) falls back to the old sprite.
+- species table (units = withers height): trunk length / chest depth / width / belly / croup / haunch, leg type (ungul = horse, deer,
+  cow; digi = dog, cat, fox, wolf, rabbit; planti = bears) with rest joint heights per type (hoof tip + long cannon + high hock;
+  toes + low hock; whole sole), neck length / angle / arch, head (cranium ball + muzzle tube from the stop + cheek + jaw + nose pad or
+  soft muzzle), ears (split cones: furry back, pale opening; drop ears hang with gravity), tail kinds (hair, brush, plume, thin, whip,
+  flag, curl, stub, pom, tuft), coat. Breeds: retriever, labrador, husky, beagle, dalmatian, dachshund, corgi, greyhound, terrier,
+  puppy; cat, kitten, siamese, tuxedo; stag (antlers), bull, pony, donkey, polar bear.
+- skeleton: spine chain croup -> withers (sagittal flex + lateral bend), neck chain, head frame kept level with the WORLD (eyes level
+  whatever the spine does), tail chain that lies on the ground instead of going through it, four legs: the two lowest segments
+  take their rest angle (or a fold / explicit angle), the upper two reach them by 2-bone IK with the elbow back / stifle forward.
+- poses: gaits by footfall phase + duty factor (walk = 4-beat lateral sequence, trot = diagonal pairs, canter, transverse gallop
+  for ungulates, rotary gallop with spine flexion for dogs / cats), drawn at the most legible phase; trot / canter come from the
+  verb (actions.py keeps attrs["gait"]); sit (chest raised about the hips until the straight forelegs reach the ground), sphinx
+  lie (ungulates fold the forelegs under the chest), side lie ("on its side"), curled sleep (spine + neck bent into a ring, tail
+  wrapped to the nose, paws tucked), graze / drink (neck down), rear, upright on the hind legs (bear, rabbit), howl, rabbit crouch.
+  Resting poses settle the trunk onto the ground line (compose's sink + clip no longer cuts them).
+- masses: haunch, loin / belly, rib-cage barrel, sloping shoulder blade, brisket (+ bear hump) melt into one trunk (smooth min);
+  legs melt into it down to the elbow / stifle (no trouser legs); groups never melt into each other (near leg over far leg).
+- render: numpy sphere tracing (sdfraster: bounding-sphere culling), orthographic camera (3/4 for standing / sitting, near profile
+  for gaits, from above for curled sleepers), coat painted in model space (countershading by the surface normal, points / socks by
+  the position along the leg, saddle, mask, tail tip, ear backs + tips, deer rump, Holstein patches, dalmatian spots, tabby stripes
+  as flank bands + leg rings, siamese points), crease / cavity shadow from an SDF probe along the normal, overlap lines where a
+  near form covers a far one, eyes drawn only when not hidden by the skull (closed = a short line). Prompt colour owns the coat.
+- outputs: cv.px / ids / part (ids 200-212: body, head, muzzle, nose, ear, leg, hoof+paw, tail, mane, horn, eye, belly,
+  inner_ear) / nbuf (true normals, float32) / zbuf (height toward the viewer, px) / fdir (fur direction, screen unit vectors);
+  craft.fur_strokes follows cv.fdir (knob fur_fdir).
+- sheets (L = before is out/wave15_animals/r1_old.png, R = r1_new.png, 24 own prompts at 256): curled sleepers, sitting dogs,
+  rearing horse, bear standing up, doe drinking, dog on its side, wolf howling, beagle / husky / white / black coats.
+- birds (rig/bird.py): body egg + head ball + S-neck (goose, swan) + beak (hooked raptors, flat duck bill), feather groups as
+  cards (folded: shoulder coverts, greater-covert row with wing bar, secondaries, primaries crossing past the tail; open: arm with
+  secondaries hanging from the forearm, primaries fanned from the hand, fingered for raptors; wing beat by instance number so a
+  flock flaps), tail fan (forked swallow), tarsus + toes; perched / standing / walking / swimming (nothing drawn below the water
+  line, ripple ring) / flying. Species: songbird, robin (breast = the front, not only the belly), sparrow, bluebird, cardinal, canary,
+  crow, pigeon, swallow, parrot, gull, eagle, hawk, duck (mallard), goose, swan, chicken. Owls stay on the wave-14 front owl
+  (knob crig_owl=1 tries the rig owl; it reads worse). Open-vocabulary creatures (robin, crow, sparrow, hawk, parrot, stallion ...)
+  reach the rig from open_vocab's 3D-sprite drawer.
+- fish (rig/fish.py): laterally flat spindle on an S-bent spine, fin cards (forked / fan tail, dorsal, anal, pectoral), dark back /
+  pale belly, lateral stripe, trout spots, koi patches, clownfish bands, a faint scale lattice; in water it leaps (arched) over the
+  old ripple + splash.
+- close-ups ("portrait of a fox", "close-up of a horse"): head-and-shoulders, 3/4 face (near profile for long-faced horse / deer),
+  neck and chest run off the bottom (knob crig_portrait).
+- pydraw3d (knob crig3d, OFF): f_quadruped builds the same rig as SDF Parts (one per volume, blended like the pixel figure, belly
+  shells / points / tail tip colours) - galloping horse and drinking deer read better than the hand model; ~5x slower.
+- curled sleepers are seen from the side their face is on (camera yaw from the head's place in the ring); rabbits rest and
+  sleep as a loaf (crouch, eyes shut); horse leaner (longer back, thinner neck and bone).
+- not rigged: toys / statues / baby birds (rubber, plush, duckling ...), held props (falls back), characters (attrs char).
+- weak: rabbit sitting / ginger cat on a sill still go to the old character / perch drawers; curled sleepers read as a ring with
+  the tail tip but the face hardly shows; heads of cow / deer could be more specific; horse head still a little sock-like.
 ## wave 15 gbuf, round 1: the G-buffer + the medium hook (foundation for ink / paint / people / animals)
 - pydraw/gbuf.py: `gbuffer(text, seed, size)` runs the same prepare / layout / compose as plot() at full size with crisp ids (no
   snap / outline / dither / upscale), lights it with formlight's smooth ramps + contact, and returns rgb, albedo, value, obj, part, mat,
@@ -2645,3 +2697,19 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   the eye line) - the cap's brim sat ON the eyes and the pixel finish merged them into its shadow (blank faces at 192 px). Small
   neutral mouths are a short line (a 1-2 px curve read as an "o").
 - wave: the upper arm out and up, the forearm tilted outward (70 deg) - the open hand is beside the head, not over the face.
+## wave 15 animals, round 2: real head proportions, fur strands, collars, perches (after critic7 20:29)
+- defaults: horse, cat and dog families stay on the old drawers (crig_horse / crig_cat / crig_dog = 1 turns the rig on) until
+  critic7 sees them better; everything else stays on the rig.
+- head length at real proportion (horse ~0.46 of withers height, deer 0.36, cow 0.44; it was 0.6 for the horse - a plank head),
+  leaner horse (longer back, thinner neck and bone), thicker mane crest; gallop drawn at the phase with the forelegs apart.
+- dogs: broader skull with a clear stop, bigger drop ears, sturdier legs, the red collar back (blue on red dogs; not on husky,
+  corgi, wolf, greyhound); the parser's hair word ("ginger", "blonde") becomes the coat colour (the wave-14 qcoat rule).
+- fur strand texture (knob crig_furtex): streak noise combed along the fur direction (bones), .13 shaggy / .08 medium / none sleek,
+  never on nose / hooves / horns / collar.
+- sleepers keep their z's; curled sleepers are seen from the side their face is on; bears / ungulates sleep lying down.
+- paws: toe grooves when the paw is big enough; perched birds crouch, toes wrap over the branch; finer songbird beaks.
+- rabbits in profile (upright + loaf), broader ears; curved cattle horns; more Holstein patches.
+- the rig through the media (scratch merge with ink 2861946): ink and wash, watercolour, linocut, pen and ink, flat vector all
+  read the rig's parts / normals / fur direction - out/wave15_animals/R2_media.png. Curled cat in oil = a grey lump (cat stays off).
+- sheets: R2_pair_new.png (24 NEW prompts: other species / verbs / settings, L = old, R = rig with horse/cat/dog forced on),
+  R2_pair_a.png, R2_pair_b.png, R2_pair_e.png, fx.png (retriever with collar + fur, gallop, beagle sitting).

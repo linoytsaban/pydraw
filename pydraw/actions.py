@@ -148,6 +148,9 @@ def apply(scene, trace):
             _remove(scene, k)
     pos = _locate(toks, ents)
     anim = [k for k, e in enumerate(ents) if _animate(e, CONCEPTS)]
+    if anim and (" on its side " in text or " on her side " in text or " on his side " in text or " stretched out " in text):
+        # wave 15 (animals): "a dog lying on its side" - the creature rig lies it flat on its side
+        ents[anim[0]].setdefault("attrs", {})["lie"] = "side"
     if not anim:
         return scene
 
@@ -168,6 +171,8 @@ def apply(scene, trace):
         at = e.setdefault("attrs", {}) if e.get("attrs") is not None else e.setdefault("attrs", {})
         if act and not at.get("action"):
             at["action"] = act
+        if pose in ("running", "walking", "jumping") and not at.get("gait"):
+            at["gait"] = t   # wave 15 (animals): the creature rig draws the gait the verb names (trot / canter / gallop)
         if pose and e.get("pose") in (None, "standing") and not (pose == "flying" and e["concept"] == "person"):
             # rule: "hanging" a kite / "flying a kite" are not poses of the person
             if pose == "flying" and i + 1 < len(toks) and toks[i + 1] in DET:

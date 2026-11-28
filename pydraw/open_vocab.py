@@ -248,6 +248,12 @@ def _register(name, fam, merged, s, names, CONCEPTS, aspect_of, build):
     model_fn.family = fam
 
     def draw(cv, ctx, inst, _p=params, _f=fam, _a=aspect):
+        if animal:
+            # wave 15 (animals, knob crig): an open-vocabulary creature the creature rig knows ("robin", "stallion",
+            # "crow", "puppy") is drawn by the rig instead of the 3D family sprite
+            from .concepts.zz_creature import rig_draw
+            if rig_draw(cv, ctx, inst):
+                return
         from pydraw3d.sprite import render_sprite, blit
         from .kit import color_of
         c = color_of(inst)

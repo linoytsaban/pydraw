@@ -399,6 +399,9 @@ def fur_strokes(cv, A, I, trace):
     palette snap keeps them), and a strand never crosses a third colour (eyes, markings, a collar stay intact)."""
     inst = getattr(cv, "id_inst", None) or {}
     H, W = I.shape
+    fdir = getattr(cv, "fdir", None) if on("fur_fdir") else None
+    if fdir is not None and fdir.shape[:2] != (H, W):
+        fdir = None
     lum = A @ LUM
     Ai = np.round(A).astype(np.int64)
     key = (Ai[..., 0] << 16) | (Ai[..., 1] << 8) | Ai[..., 2]
@@ -443,6 +446,12 @@ def fur_strokes(cv, A, I, trace):
                 lit, dark = (pa, pb) if la[yy, xx] > lb[yy, xx] else (pb, pa)
                 gy, gx = dark[0] - lit[0], dark[1] - lit[1]   # light -> dark across the border
                 ay, ax = gy + by * .9, gx + bx * .9
+                if fdir is not None:
+                    # wave 15 (animals, knob fur_fdir): a rig-drawn creature knows how its fur lies (cv.fdir: along
+                    # the bones, back along the body, down the legs, out along the tail): strands follow it
+                    fv = fdir[lit[0] + y0, lit[1] + x0]
+                    if fv[0] != 0 or fv[1] != 0:
+                        ay, ax = gy * .35 + fv[1] * 1.3, gx * .35 + fv[0] * 1.3
                 hv = _h(lit[0] + y0, lit[1] + x0, oid)
                 if hv > dens:
                     continue
