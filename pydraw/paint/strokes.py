@@ -34,9 +34,9 @@ OIL = dict(radii=(22, 11, 6, 3), focal_need=(0, 0, .25, .55), thresh=(0, .05, .0
            min_len=(2, 2, 2, 1), fc=.6, jitter_v=.05, jitter_h=.035, pickup=.18, impasto=1.0, gloss=.3,
            ground=(150, 112, 78), ground_kind="canvas", warm=.10, chroma=1.1, bristle=.04, posterize=0, dry=0.0,
            length_scale=1.0, sigma=.55)
-GOUACHE = dict(radii=(20, 10, 5, 3), focal_need=(0, 0, .2, .6), thresh=(0, .06, .065, .07), max_len=(7, 7, 6, 4),
+GOUACHE = dict(radii=(26, 13, 6, 3), focal_need=(0, 0, .2, .6), thresh=(0, .06, .065, .07), max_len=(7, 7, 6, 4),
                min_len=(1, 1, 1, 1), fc=.5, jitter_v=.025, jitter_h=.02, pickup=.06, impasto=.0, gloss=0.0,
-               ground=(244, 240, 230), ground_kind="paper", warm=.07, chroma=1.05, bristle=.035, posterize=4, dry=.35,
+               ground=(244, 240, 230), ground_kind="paper", warm=.07, chroma=1.05, bristle=.02, posterize=4, dry=.35, chalk=.1,
                length_scale=1.0, sigma=.5, clip_from=0, clip_bg=True, underpaint=True)
 IMPRESSIONIST = dict(OIL, radii=(16, 8, 4), focal_need=(0, .0, .4), thresh=(0, .035, .045), max_len=(3, 3, 3),
                      min_len=(1, 1, 1), jitter_v=.07, jitter_h=.09, pickup=.08, chroma=1.25, warm=.16,
@@ -132,6 +132,9 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
     C = C + p["warm"] * np.where(t > 0, t * 2 * warmc / .45, -t * 2 * coolc / .55)
     l_ = lum(C)[..., None]
     C = np.clip(l_ + (C - l_) * p["chroma"], 0, 1)
+    if p.get("chalk"):
+        # gouache dries lighter and chalkier than it goes on (white pigment in every mix): a little white, a little less chroma
+        C = C * (1 - p["chalk"]) + p["chalk"] * .96
     if p["posterize"]:
         # gouache: a designed value plan - each object / region in a few flat values (the shapes carry the form)
         Lc0 = lum(C)
@@ -292,7 +295,7 @@ def _posterize(C, obj, n):
         if hi - lo < .04:
             continue
         q = np.clip((v - lo) / (hi - lo), 0, 1)
-        qq = (np.floor(q * n + .5) / n) * .7 + q * .3
+        qq = (np.floor(q * n + .5) / n) * .88 + q * .12
         target = lo + qq * (hi - lo)
         out[m] = C[m] * (target / np.maximum(v, 1e-3))[:, None]
     return np.clip(out, 0, 1)
