@@ -51,7 +51,7 @@ BIRDS = {
                            beak=(240, 196, 60), iris=(236, 200, 60))),
     "hawk": dict(parent="eagle", col=dict(base=(120, 84, 56), belly=(236, 224, 204), streak=(110, 76, 50),
                                           tailc=(186, 92, 48), beak=(60, 56, 60), cere=(236, 200, 60))),
-    "owl": dict(bl=.62, bw=.42, bh=.42, post=78, neck=.02, head=.3, beak=.08, beak_r=.04, hook=1, eye=.3, eye_fwd=1.0,
+    "owl": dict(bl=.62, bw=.42, bh=.42, post=78, neck=.02, head=.36, beak=.08, beak_r=.04, hook=1, eye=.3, eye_fwd=1.0,
                 tail=.2, leg=.1, prim=.3, disc=1, tufts=1, upright=True, legcol=(180, 150, 110),
                 col=dict(base=(140, 100, 64), belly=(226, 206, 170), discc=(226, 206, 170), streak=(96, 66, 44),
                          beak=(70, 62, 60), iris=(250, 206, 40))),
@@ -166,7 +166,7 @@ def build(B, pose, k=0):
         prims.append(tube("body", base, m, hd, B["head"] * .42, B["head"] * .38, tag="neck", mark=("neck",)))
     Rh = _look(V(0, 0, 1) if not fly else Rb[:, 2], V(1, 0, 0)) @ rot_yaw(-12 if not fly else 0)
     if B["disc"]:
-        Rh = rot_yaw(-38)      # rule: an owl turns its face to us
+        Rh = rot_yaw(-64)      # rule: an owl turns its face to us
     hr = B["head"] * .5
     headc = col.get("headc", base)
     prims.append(ell("head", headc, hd, (hr * .92, hr, hr * 1.05), R=Rh, tag="head", mark=("head",)))
@@ -188,8 +188,8 @@ def build(B, pose, k=0):
     attach["beak"] = (.01, "head")
     for sd in (-1, 1):
         ef = B["eye_fwd"]
-        n = unit(Rh @ V(sd * (1 - ef * .75), .25, .3 + ef))
-        eyes.append((hd + n * hr * (.98 if not B["disc"] else 1.05), n, hr * B["eye"] * (1.6 if B["disc"] else 1.0), sd))
+        n = unit(Rh @ (V(sd * (1 - ef * .75), .25, .3 + ef) if not B["disc"] else V(sd * .48, .18, 1.0)))
+        eyes.append((hd + n * hr * (.98 if not B["disc"] else 1.0), n, hr * B["eye"] * (1.15 if B["disc"] else 1.0), sd))
     if B["tufts"]:
         for sd in (-1, 1):
             a = hd + Rh @ V(sd * hr * .55, hr * .7, hr * .1)
