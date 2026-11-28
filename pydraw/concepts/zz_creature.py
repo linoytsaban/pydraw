@@ -19,7 +19,7 @@ FISH = ("fish",)
 
 # words that make the creature something else (a toy, a statue, a baby bird the rig has no proportions for)
 NOT_RIG = ("rubber", "toy", "plush", "stuffed", "teddy", "statue", "origami", "cartoon", "robot", "wooden", "paper",
-           "duckling", "gosling", "chick", "cygnet", "owlet", "lego", "inflatable", "balloon", "cookie", "cake")
+           "cygnet", "owlet", "lego", "inflatable", "balloon", "cookie", "cake")
 
 
 def _skip(inst):

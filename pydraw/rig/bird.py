@@ -70,6 +70,11 @@ BIRDS = {
     "swan": dict(parent="goose", neck=.55, nang=88, head=.14, col=dict(base=(246, 245, 240), belly=(246, 245, 240),
                                                                      headc=(246, 245, 240), beak=(236, 120, 50),
                                                                      knob=(30, 26, 26)), legcol=(40, 36, 36)),
+    "duckling": dict(bl=.7, bw=.42, bh=.42, post=10, neck=.1, nang=80, head=.27, beak=.13, beak_r=.05, bill=1, tail=.08,
+                     leg=.14, legcol=(240, 150, 50), prim=.12, wing=.6, eye=.2,
+                     col=dict(base=(250, 212, 80), belly=(252, 230, 140), beak=(240, 140, 40), wing=(244, 200, 70))),
+    "gosling": dict(parent="duckling", col=dict(base=(200, 190, 110), belly=(226, 218, 160), beak=(50, 46, 40))),
+    "chick": dict(parent="duckling", bill=0, beak=.08, beak_r=.04, col=dict(base=(250, 220, 90), beak=(240, 150, 40))),
     "chicken": dict(bl=.7, bw=.4, bh=.46, post=22, neck=.16, head=.18, beak=.1, beak_r=.05, tail=.42, tail_ang=40,
                     leg=.24, legcol=(236, 190, 70), prim=.3, comb=1,
                     col=dict(base=(170, 90, 44), belly=(150, 80, 40), tailc=(40, 50, 40), beak=(236, 190, 70))),
@@ -81,7 +86,8 @@ SYN = {"robin": "robin", "sparrow": "sparrow", "finch": "sparrow", "wren": "spar
        "seagull": "gull", "eagle": "eagle", "hawk": "hawk", "falcon": "hawk", "kestrel": "hawk", "buzzard": "hawk",
        "barn owl": "barn owl", "snowy owl": "snowy owl", "owl": "owl", "owlet": "owl", "duck": "duck",
        "mallard": "duck", "duckling": "duck", "goose": "goose", "gosling": "goose", "swan": "swan", "cygnet": "swan",
-       "chicken": "chicken", "hen": "chicken", "rooster": "chicken"}
+       "chicken": "chicken", "hen": "chicken", "rooster": "chicken", "duckling": "duckling", "gosling": "gosling",
+       "chick": "chick", "baby duck": "duckling"}
 
 
 def get(name):
