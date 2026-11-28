@@ -95,6 +95,10 @@ def render(G, seed=0, trace=None, opts=None):
     w_obj = np.minimum(w_obj, m + .05)
     w_bg = region_blur(np.minimum(m, q50 + .5 * stp), reg, 4 * sc)
     w0 = np.where(isobj, w_obj, w_bg)
+    # lost edges: away from the eye neighbouring washes run into each other (painted wet against wet)
+    lost = np.clip(1 - focal * 2.2, 0, 1) * (1 - skyf)
+    w0 = w0 * (1 - lost) + ndimage.gaussian_filter(w0, 3.5 * sc) * lost
+    hue = hue * (1 - lost[..., None]) + np.stack([ndimage.gaussian_filter(hue[..., c], 3.5 * sc) for c in range(3)], -1) * lost[..., None]
     r = np.maximum(m - w0, 0)
     rn = np.where(isobj, r / stp, r / .2) * (1 - skyf)      # residual in glaze steps (objects: their own range)
     stp = np.where(isobj, stp, .2)
@@ -115,7 +119,7 @@ def render(G, seed=0, trace=None, opts=None):
     R = np.broadcast_to(P.to_r(PAPER), (H, W, 3)).copy()
     # -- 1. pencil underdrawing
     if knob("wc_pencil", 1) > 0:
-        ob = boundaries(obj, 1) & (obj > 0)
+        ob = boundaries(obj, 1) & (obj > 0) & (skyf < .5)      # no pencil round clouds / the sun: they are lifted, not drawn
         brk = PP.fbm(H, W, 9 * sc, rng, 2) > .42
         line = ob & brk
         line = ndimage.gaussian_filter(line.astype(np.float32), .45 * sc)
@@ -128,7 +132,7 @@ def render(G, seed=0, trace=None, opts=None):
         vig = np.maximum(dk, np.clip(focal * 2 - .6, 0, 1) * (obj > 0))
         vig = ndimage.gaussian_filter(vig, 1.2 * sc)
     # -- separate wet areas: a hairline between neighbouring shapes in focus (each object painted on its own)
-    sep = boundaries(obj, 1) & (focal > .45)
+    sep = boundaries(obj, 1) & (focal > .45) & (skyf < .5)
     sepf = 1 - .55 * ndimage.gaussian_filter(sep.astype(np.float32), .5 * sc)
 
     def wetedge(Mb, soft_lo, soft_hi):
