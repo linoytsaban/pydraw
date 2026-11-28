@@ -2458,3 +2458,37 @@ z_r3e.png, z_sk4.png (studio 3 values), pp_* pre/post diagnostics in the scratch
   (windows, stars, their reflections) stay.
 - sunset light temperature softened (7 deg, chroma lift .12; was 10 / .18): less orange cast over golden-hour tiles.
 Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7 rules, R = r7), pp_q43* diagnostics.
+## wave 15 animals, round 1: the creature rig (agent animals)
+- pydraw/rig/creature.py + rig/species.py + rig/sdfraster.py (core.py = the people lane's shared rig core: Prim / Camera / ik2 /
+  resolve / inner_edges / to_sdf). Hook: pydraw/concepts/zz_creature.py wraps the registered drawers of horse, dog, cat, fox, wolf,
+  deer, cow, bear, rabbit, donkey, polar bear (knob crig; crig_<concept>=0 per species); anything it does not cover (characters,
+  held props, perches) falls back to the old sprite.
+- species table (units = withers height): trunk length / chest depth / width / belly / croup / haunch, leg type (ungul = horse, deer,
+  cow; digi = dog, cat, fox, wolf, rabbit; planti = bears) with rest joint heights per type (hoof tip + long cannon + high hock;
+  toes + low hock; whole sole), neck length / angle / arch, head (cranium ball + muzzle tube from the stop + cheek + jaw + nose pad or
+  soft muzzle), ears (split cones: furry back, pale opening; drop ears hang with gravity), tail kinds (hair, brush, plume, thin, whip,
+  flag, curl, stub, pom, tuft), coat. Breeds: retriever, labrador, husky, beagle, dalmatian, dachshund, corgi, greyhound, terrier,
+  puppy; cat, kitten, siamese, tuxedo; stag (antlers), bull, pony, donkey, polar bear.
+- skeleton: spine chain croup -> withers (sagittal flex + lateral bend), neck chain, head frame kept level with the WORLD (eyes level
+  whatever the spine does), tail chain that lies on the ground instead of going through it, four legs: the two lowest segments
+  take their rest angle (or a fold / explicit angle), the upper two reach them by 2-bone IK with the elbow back / stifle forward.
+- poses: gaits by footfall phase + duty factor (walk = 4-beat lateral sequence, trot = diagonal pairs, canter, transverse gallop
+  for ungulates, rotary gallop with spine flexion for dogs / cats), drawn at the most legible phase; trot / canter come from the
+  verb (actions.py keeps attrs["gait"]); sit (chest raised about the hips until the straight forelegs reach the ground), sphinx
+  lie (ungulates fold the forelegs under the chest), side lie ("on its side"), curled sleep (spine + neck bent into a ring, tail
+  wrapped to the nose, paws tucked), graze / drink (neck down), rear, upright on the hind legs (bear, rabbit), howl, rabbit crouch.
+  Resting poses settle the trunk onto the ground line (compose's sink + clip no longer cuts them).
+- masses: haunch, loin / belly, rib-cage barrel, sloping shoulder blade, brisket (+ bear hump) melt into one trunk (smooth min);
+  legs melt into it down to the elbow / stifle (no trouser legs); groups never melt into each other (near leg over far leg).
+- render: numpy sphere tracing (sdfraster: bounding-sphere culling), orthographic camera (3/4 for standing / sitting, near profile
+  for gaits, from above for curled sleepers), coat painted in model space (countershading by the surface normal, points / socks by
+  the position along the leg, saddle, mask, tail tip, ear backs + tips, deer rump, Holstein patches, dalmatian spots, tabby stripes
+  as flank bands + leg rings, siamese points), crease / cavity shadow from an SDF probe along the normal, overlap lines where a
+  near form covers a far one, eyes drawn only when not hidden by the skull (closed = a short line). Prompt colour owns the coat.
+- outputs: cv.px / ids / part (ids 200-212: body, head, muzzle, nose, ear, leg, hoof+paw, tail, mane, horn, eye, belly,
+  inner_ear) / nbuf (true normals, float32) / zbuf (height toward the viewer, px) / fdir (fur direction, screen unit vectors);
+  craft.fur_strokes follows cv.fdir (knob fur_fdir).
+- sheets (L = before is out/wave15_animals/r1_old.png, R = r1_new.png, 24 own prompts at 256): curled sleepers, sitting dogs,
+  rearing horse, bear standing up, doe drinking, dog on its side, wolf howling, beagle / husky / white / black coats.
+- weak: rabbit sitting / ginger cat on a sill still go to the old character / perch drawers; gallop phase looks bunched; heads
+  of cow / deer could be more specific; no birds / fish yet (round 2).
