@@ -2458,3 +2458,28 @@ z_r3e.png, z_sk4.png (studio 3 values), pp_* pre/post diagnostics in the scratch
   (windows, stars, their reflections) stay.
 - sunset light temperature softened (7 deg, chroma lift .12; was 10 / .18): less orange cast over golden-hour tiles.
 Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7 rules, R = r7), pp_q43* diagnostics.
+## wave 15 people, round 1: the human rig (pydraw/rig; knob prig, OFF by default until critic7 sees it better)
+- rig/core.py (shared with animals): rotations, ik2 (2-bone IK with a pole), Prim masses (ellipsoid with an optional clip plane, tube =
+  tapered capsule swept as spheres, cone = a skirt / gown frustum with a hem disc), orthographic Camera (yaw toward the facing, pitch looks
+  down), a numpy z-buffer raster at 2x SS with a SOFT UNION (masses of one material blend their normals by depth proximity, so a deltoid
+  flows into the arm, rib cage into the waist), resolve (majority prim per pixel), inner_edges (depth-edge contours where a form overlaps
+  another group), composite (px lit by the scene Light, ids, parts, cv.nbuf TRUE normals for formlight / construct / the G-buffer) and
+  to_sdf (the same masses as pydraw3d Parts).
+- rig/human.py: canon (heads tall: man 7.6, woman 7.4, teen 7, child 5.5, toddler 4.4, elder 7.2 + stoop; landmark heights; widths in
+  head-heights by sex / age), a verb library (stand with contrapposto, walk, run, sit on a seat / the ground / cross-legged, kneel on one
+  knee, lie (supine, a knee up, hands behind the head), sleep (supine, hands on the belly), jump) + arm actions (wave, point, reach up,
+  cheer, hold up, hold, both hands (book), carry (box), knit, rod, feed, drink, reins, handlebar, dance, akimbo, scared, surprised, sad,
+  pockets, hand on hip, staff, cane, prop, garden, pray, throw); planted feet solved by IK and a stride pulls the pelvis down; the
+  lowest foot always rests on the ground. Masses: Loomis head (cranium + jaw + nose + ears), hair as a clipped shell over the skull +
+  hanging masses (long / pony / bun), beard volume, neck, trapezius slopes, rib cage, abdomen, pelvis, deltoid, tapered limbs with
+  calf / forearm swell, foot wedges, hands = palm + finger mass + thumb (separate fingers when >= 22 px long), skirts / gowns as cones
+  (draped per thigh when the knees part), coat skirt, vest, apron, tie / scarf / ruff.
+- rig/face.py: features on the head frame (eye line half-way, centre line, nose base, mouth) projected by the body's camera - three
+  detail levels as the pixel figures (dots / ovals + brows + mouth / portrait), far eye foreshortened, expressions, closed eyes asleep.
+- rig/person_px.py: one hook in people.draw_person after its appearance decisions; verbs from the parsed pose / action / prop / held thing,
+  plus prompt verbs the parser leaves unposed (reaching, feeding, throwing, praying, gardening, lying, asleep...) when the prompt has one
+  person (compose: ctx.scene). Hats, caps, hand props and held objects reuse the old drawers at the projected head / hand anchors.
+  Falls back to the old drawer for knights, ninjas, clown / eyepatch / goggles faces, chibi, shoulder rides, wheelchairs, guitar /
+  bubbles / lasso props, leaning, hugging, leashes, climbing / yoga / kicking / swimming (round 1: 96 of 138 figures in a 60-prompt
+  crash set drew with the rig, 0 errors).
+- tools: bench/rig_ab.py (L|R sheets), bench/rig_raw.py (the rig alone on a plain canvas), bench/rig_crash.py, tests/test_rig.py.

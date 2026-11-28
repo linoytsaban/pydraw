@@ -1512,6 +1512,12 @@ def draw_person(cv, ctx, inst):
         # rule (night): pale skin above a white top washes into one grey-white figure in the pixel palette (a seated
         # old lady read as a ghost) - such a person gets a coloured top
         shirt = [c_ for c_ in SHIRTS if min(c_) < 200][int(rng.random() * 997) % max(1, len([c_ for c_ in SHIRTS if min(c_) < 200]))]
+    if _night_on("prig") is not None and getattr(ctx, "L", None) is not None:
+        # (wave 15 people, prig: PYDRAW_EXP prig=1) the 3D rig builds the body from this point (canon, verb pose, IK,
+        # masses, Loomis head); it returns False for what it does not build yet and this drawer carries on
+        from ..rig import person_px as _rig
+        if _rig.draw(cv, ctx, inst, dict(locals())):
+            return
     # ---- skeleton (top-down): head top at y - h, so worn hats/sunglasses anchored by the layout still fit
     ry = h * .082 * headk
     rx = h * .071 * headk
