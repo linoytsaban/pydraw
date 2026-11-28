@@ -51,7 +51,7 @@ sp("deer", L=.95, depth=.4, wid=.45, belly=.3, croup=1.04, haunch=1.0, chest=.95
    antlers=0)
 sp("stag", parent="deer", antlers=1, neck_r=.5, L=1.0)
 sp("cow", L=1.25, depth=.55, wid=.62, belly=1.0, croup=1.0, haunch=1.1, chest=1.0, legs="ungul", bone=1.0,
-   neck_len=.34, neck_ang=18, neck_r=.62, arch=-4, head_len=.5, skull=.15, muz=.5, mr0=.8, mr1=.72, stop=.15, hang=55,
+   neck_len=.34, neck_ang=18, neck_r=.62, arch=-4, head_len=.44, skull=.14, muz=.5, mr0=.8, mr1=.72, stop=.15, hang=55,
    jaw=.9, eye=.2, eye_fwd=.15, ears="cow", ear_len=1.0, ear_w=.5, ear_ang=-80, tail="tuft", tail_len=.85,
    tail_r=.028, tail_ang=82, horns=.5, coat=dict(base=(246, 244, 238), patches=(36, 32, 34), nose=(220, 160, 160),
                                                   hoof=(56, 48, 44), udder=(236, 172, 170)), fur="sleek")
