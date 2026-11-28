@@ -32,7 +32,7 @@ def canon(age="adult", fem=False, px=None):
     C["crown"] = 1.0
     C["chin"] = 1 - hh
     C["neck_base"] = 1 - hh * (1.28 if age not in ("child", "toddler") else 1.17)
-    C["sh_y"] = C["neck_base"] - hh * .13
+    C["sh_y"] = C["neck_base"] - hh * .26   # the shoulder points sit below the root of the neck (the trapezius slope)
     C["hip_y"] = leg
     C["knee_y"] = leg * .548
     C["ankle_y"] = .045 * (1 if age not in ("child", "toddler") else 1.1)
@@ -436,7 +436,7 @@ def masses(B, look):
     # trapezius: the slope from the neck down to the shoulder points
     for s in (1, -1):
         prims.append(tube(torso_part, torso_col, B.neck_base + Rc @ V(s * hh * .12, -hh * .02, -hh * .08),
-                          B.sho[s] + Rc @ V(-s * hh * .14, -hh * .02, -hh * .03), W["neck"] * .9, W["ua"] * .85, tag="torso"))
+                          B.sho[s] + Rc @ V(-s * hh * .2, -hh * .05, -hh * .03), W["neck"] * .85, W["ua"] * .62, tag="torso"))
     if fem and C["age"] in ("adult", "teen", "old"):
         for s in (1, -1):   # the bust: two soft masses low on the rib cage, blended into it
             prims.append(ell(torso_part, torso_col, B.rib + Rc @ V(s * W["rib"] * .38, -hh * .12, W["ribd"] * .5),
@@ -508,7 +508,7 @@ def masses(B, look):
         sho, elb, wri = B.sho[s], B.elb[s], B.wri[s]
         tagu = "arm%d" % s
         ud = unit(elb - sho)
-        prims.append(ell(torso_part, sl, sho + ud * W["ua"] * .6, (W["ua"] * 1.08, W["ua"] * 1.05, W["ua"] * 1.05), Rc, tag=tagu))
+        prims.append(ell(torso_part, sl, sho + ud * W["ua"] * .7, (W["ua"] * 1.0, W["ua"] * 1.1, W["ua"] * 1.0), Rc, tag=tagu))
         up_part = "arm" if near else torso_part
         prims.append(tube(up_part if sleeves or True else "skin", sl, sho, elb, W["ua"] * 1.02, W["ua"] * .8, tag=tagu))
         fa_col, fa_part = (sl, up_part) if sleeves else (sc, "skin")
@@ -591,7 +591,7 @@ def masses(B, look):
         knees = (B.knee[1] + B.knee[-1]) * .5
         prims.append(cone("coat", coat, B.root + Rp @ V(0, hh * .25, -hh * .02), B.root + (knees - B.root) * .95,
                           W["pel"] * 1.1, max(W["pel"] * 1.3, float(np.linalg.norm(B.knee[1] - B.knee[-1])) * .55 + W["th"]),
-                          tag="torso", bias=.003))
+                          tag="torso", bias=.02))
     if coat:
         prims.append(ell("top", top, B.rib + Rc @ V(0, -hh * .1, W["ribd"] * .55), (W["rib"] * .32, hh * .85, W["ribd"] * .5), Rc,
                          tag="torso", bias=.006))
