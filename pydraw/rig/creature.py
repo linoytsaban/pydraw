@@ -891,6 +891,11 @@ def paint(B, S, Pm, idx, Nm):
         wl = (legm | tailm) * _sm(.5, .85, np.sin((tl + tt) * 2 * math.pi * 5))
         wgt = np.maximum(wb, wl) * .85
         cols = cols * (1 - wgt[:, None]) + sc * wgt[:, None]
+    # rule: the far-side legs (and far ear) are a value darker than the near ones - illustrators separate the four legs
+    # by value, so two overlapping legs never read as one stick
+    if on("crig_farleg"):
+        far = np.array([p.tag in ("leg_ff", "leg_hf", "ear1") for p in prims])[idx]
+        cols = cols * (1 - .2 * far[:, None])
     # rule: low-frequency coat mottling so a big flank is not flat plastic
     m = (_noise(Pm, 9, 11) - .5) * .12
     cols = cols * (1 + m[:, None] * is_body[:, None])
