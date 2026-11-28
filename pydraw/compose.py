@@ -132,6 +132,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     cv.unit = H / 128.0
     ctx.insts = insts   # wave 14 (skies): the sky keeps a quiet zone behind the subject
     bg = SCENES.get(scene["place"], SCENES["field"])
+    cv.cur_layer = 2   # wave 15 (gbuf): backdrop layer tags (only recorded while a G-buffer is captured): 2 = setting
     if scene["place"] in ("beach", "water"):
         bg(cv, ctx, scene, rng, trace, insts)
     else:
@@ -146,9 +147,12 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                 for i in range(3):
                     v = l + (p[i] - l) * (1 - .35 * k)
                     p[i] = v + (hc[i] - v) * .18 * k
+    cv.cur_layer = 4   # gbuf: named scenery features
     features(cv, ctx, scene, rng, trace)
     from .planes import midplane as _midplane   # wave 13 (director): small hazed bushes / rocks between subject and horizon
+    cv.cur_layer = 5   # gbuf: mid plane
     _midplane(cv, ctx, scene, insts, trace)
+    cv.cur_layer = 8   # gbuf: anything else drawn without an id (tethers, cords, effects)
     concepts_used = {it.concept for it in insts}
     ctx.deco_flowers = scene["place"] == "field" and "flower" not in concepts_used and scene["time"] != "night" and not scene.get("sparse")
     riders = [it for it in insts if it.rel == "on" and it.pose != "flying"]
@@ -300,6 +304,7 @@ def finish(cv, ctx, scene, rng, insts, trace):
     animals = [it for it in insts if it.pose != "flying"]
     from . import pixeltex
     _tuft = pixeltex.active(cv, "tuft")
+    cv.cur_layer = 3   # gbuf: grass tufts / field flowers belong to the ground
     if scene["place"] in ("field", "mountains", "forest") and scene.get("season") != "autumn":
         if _tuft:
             pixeltex.grass(cv, ctx, scene, rng, trace)
@@ -346,8 +351,11 @@ def finish(cv, ctx, scene, rng, insts, trace):
             cv.light, cv.sun, cv.y0 = ctx.L, ctx.sun, ctx.y0
             cv.px = _fl.apply(_np.asarray(cv.px, float), _np.asarray(cv.ids, _np.int64), cv, trace, smooth=True).tolist()
     from .planes import foreground as _fgplane   # wave 13 (director): the nearest plane (grass / reeds / a branch)
+    cv.cur_layer = 6   # gbuf: foreground plane
     _fgplane(cv, ctx, scene, insts, trace)
+    cv.cur_layer = 7   # gbuf: weather (rain, snow, fog marks)
     weather(cv, ctx, scene, rng, trace)
+    cv.cur_layer = 8
     if EXP.get("grade", "1") == "1":
         # rule: colour grade (warm highlights, cool shadows; +0.13 judge aesthetic), except on objects whose
         # colour the prompt named, which must stay exactly that colour
@@ -359,7 +367,7 @@ def finish(cv, ctx, scene, rng, insts, trace):
     from .planes import separate as _separate   # wave 13 (director): subject value vs the background right behind it
     _separate(cv, scene, insts, trace)
     # vignette (rule: darken corners to focus the subject; pixel art skips it because it bands into rings)
-    if cv.ss == 1 or scene.get("style") in ("comic", "pop", "sketch"):
+    if cv.ss == 1 or scene.get("_gbuf") or scene.get("style") in ("comic", "pop", "sketch"):
         return
     for y in range(H):
         row = cv.px[y]

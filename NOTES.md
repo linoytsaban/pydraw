@@ -2458,6 +2458,22 @@ z_r3e.png, z_sk4.png (studio 3 values), pp_* pre/post diagnostics in the scratch
   (windows, stars, their reflections) stay.
 - sunset light temperature softened (7 deg, chroma lift .12; was 10 / .18): less orange cast over golden-hour tiles.
 Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7 rules, R = r7), pp_q43* diagnostics.
+## wave 15 gbuf, round 1: the G-buffer + the medium hook (foundation for ink / paint / people / animals)
+- pydraw/gbuf.py: `gbuffer(text, seed, size)` runs the same prepare / layout / compose as plot() at full size with crisp ids (no
+  snap / outline / dither / upscale), lights it with formlight's smooth ramps + contact, and returns rgb, albedo, value, obj, part, mat,
+  layer, depth, plane, normal, lightmap, shadow, focal, fdir, pointlight, region, bedge, edge + G.objects (concept, role subject /
+  figure / support / prop, material, bbox, depth, plane, parts, inst), G.light, G.lights, G.horizon, G.focus. Still lifes hand over the
+  still-life painter's own world-space G-buffer (stilllife.CAPTURE). Docs in the module docstring; `gbuf.visualize(G, path)`.
+- plot() split into prepare() + _render(); a renderer registered with `@gbuf.register(name, phrases=...)` in any pydraw/media_*.py
+  takes over (style= arg > longest registered phrase > scene art > scene style). Knobs media=0, media_<name>=0.
+- canvas (knob npcanvas): ellipse / poly / capsule coverage in numpy with the same float ops; plot() pixels bit-identical on 40
+  prompts (bench/gbuf_pixhash.py), ~22% faster at 512. Backdrop layer tags (sky / setting / features / mid / fore / weather) recorded
+  only while a G-buffer is captured (compose + scenes.draw_sky hooks).
+- point lights: lamps / fires / candles throw pools on walls + floor (G.pointlight, screened into lightmap; the key dims at night).
+  Pixel path NOT changed (critic7 routing item 2 is carried for the media; the pixel room falloff stays off).
+- memory: the still painter at R = size held 17 GB at 1024; gbuf asks it for size/2 (it supersamples 2x) = plot()'s footprint (~4.6 GB
+  at 1024, ~1.2 GB at 512). General path 1024: ~1 GB, ~25 s.
+- sheets: out/wave15_gbuf/s1-s4_*.png, v1_still*.png (rgb | obj | part | mat | depth | plane | normal | light | focal | region | edge).
 ## wave 15 people, round 1: the human rig (pydraw/rig; knob prig, OFF by default until critic7 sees it better)
 - rig/core.py (shared with animals): rotations, ik2 (2-bone IK with a pole), Prim masses (ellipsoid with an optional clip plane, tube =
   tapered capsule swept as spheres, cone = a skirt / gown frustum with a hem disc), orthographic Camera (yaw toward the facing, pitch looks

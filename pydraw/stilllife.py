@@ -1460,6 +1460,9 @@ def _bg_colours(P, rng, candle):
     return wall, top, dark
 
 
+CAPTURE = {}   # wave 15 (gbuf): set CAPTURE["on"] = True and _paint leaves its G-buffer arrays here
+
+
 def paint(scene, text, R, seed, renderer, trace):
     P = plan(scene, text)
     if P is None:
@@ -1737,6 +1740,11 @@ def _paint(P, R, seed, renderer, trace):
             glow = np.maximum(glow, np.clip(1 - rr, 0, 1) ** 2)
         A = A * (.72 + .6 * glow[..., None]) + np.array([60, 35, 10]) * glow[..., None] ** 3
     A = np.clip(A, 0, 255)
+    if CAPTURE.get("on"):   # wave 15 (gbuf): hand the painter's own G-buffer to pydraw/gbuf.py (before outlines / downsample)
+        CAPTURE.update(GI=GI, GN=GN, GM=GM, GD=GD, GC=GC, A=A.copy(), Ld=Ld, sphi=sphi, cphi=cphi, key=key,
+                       objs=[(o.oid, o.kind) for o in objs], plan=P, on_table=on_table, on_wall=on_wall,
+                       light_side=light_side, cy=cy, time=P.get("time", "day"), SS=SS, flame=flame,
+                       proj=(cx, cy, s, sphi, cphi))
     if not smooth:
         A = _outlines(A, GI, GD, GM, light_side)
         from . import ramps as _ramps   # wave 14 (craft2, knob mr_still): the pixel still life gets material ramps
