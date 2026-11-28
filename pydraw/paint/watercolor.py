@@ -55,7 +55,15 @@ def render(G, seed=0, trace=None, opts=None):
     # -- simplify: broad shapes away from the eye, more drawing where it goes
     T = P.to_r(rgb)
     Ts = focal_blur(T, reg, focal, 5.0 * sc, 1.3 * sc)
-    Ts = np.where(skyf[..., None] > .5, region_blur(Ts, reg, 7 * sc), Ts)
+    # one wet sky wash (no bands); clouds are their own softer lifted shapes, far hills keep theirs
+    if "mat" in G:
+        from ..gbuf import MAT as _M
+        cl = np.isin(G["mat"], [_M["cloud"]]) & sky
+        pure = sky & ~cl & (G["layer"] == 1) if "layer" in G else sky & ~cl
+        Ts = np.where(pure[..., None], region_blur(Ts, np.where(pure, -7, reg), 12 * sc), Ts)
+        Ts = np.where(cl[..., None], region_blur(Ts, np.where(cl, -8, reg), 3 * sc), Ts)
+    else:
+        Ts = np.where(skyf[..., None] > .5, region_blur(Ts, reg, 7 * sc), Ts)
     D = -np.log(np.clip(Ts, .004, 1))
     m = D.mean(-1)
     hue = D / np.maximum(m[..., None], 1e-3)          # density direction (which light the pigment absorbs), mean 1
@@ -138,6 +146,11 @@ def render(G, seed=0, trace=None, opts=None):
     Mb = (w0 > .004).astype(np.float32)
     s0, E0 = wetedge(Mb, 2.5 * sc, .7 * sc)
     x0 = w0 * s0 * keepw * sepf * flow * (1 + 1.2 * E0 + .9 * Ereg) * gran(0, hue) * vig
+    if knob("wc_dry", 1) > 0:
+        # dry brush on the ground: a wash dragged quickly over rough paper skips the tooth's peaks (sparkle of white)
+        grd = (obj == 0) & ~sky & (yy > hor)
+        drag = smoothstep(.55, .75, PP.fbm(H, W, 45 * sc, rng, 3)) * (1 - focal) * grd
+        x0 = x0 * (1 - drag * smoothstep(.62, .8, paper_h))
     if knob("wc_bloom", 1) > 0 and sky.mean() > .08:
         x0 = _blooms(x0, sky, rng, H, W, sc)
     warm = hue * .92 + np.array([.7, 1.0, 1.4], np.float32) * .08          # the light wash leans warm
