@@ -170,7 +170,7 @@ def pose_of(inst, S):
     if p in ("lying", "resting"):
         return "side" if at.get("lie") == "side" else "lie"
     if p == "sleeping":
-        if S["legs"] == "ungul":
+        if S["legs"] in ("ungul", "planti"):     # rule: horses, deer, cows and bears sleep lying down, not curled
             return "lie_sleep"
         return "curl"
     if p == "grazing":
@@ -528,8 +528,10 @@ def _head(S, P, prims, poll, Rh, eyes):
         hc = (228, 216, 190)
         for sd in (-1, 1):
             a = C + Rh @ V(sd * s * .55, s * .7, -s * .1)
-            b = a + Rh @ V(sd * s * .9 * S["horns"], s * .5 * S["horns"], s * .25)
-            prims.append(tube("horn", hc, a, b, s * .17, s * .06, tag="horn", mark=("horn",)))
+            b = a + Rh @ V(sd * s * .9 * S["horns"], s * .35 * S["horns"], s * .2)
+            c2 = b + Rh @ V(sd * s * .15 * S["horns"], s * .45 * S["horns"], s * .25)     # the horn curves up at the tip
+            prims.append(tube("horn", hc, a, b, s * .22, s * .13, tag="horn", mark=("horn",)))
+            prims.append(tube("horn", hc, b, c2, s * .13, s * .04, tag="horn", mark=("horn",)))
     if S.get("antlers"):
         ac = (196, 172, 136)
         for sd in (-1, 1):

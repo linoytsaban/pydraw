@@ -55,7 +55,7 @@ sp("cow", L=1.25, depth=.55, wid=.62, belly=1.0, croup=1.0, haunch=1.1, chest=1.
    jaw=.9, eye=.2, eye_fwd=.15, ears="cow", ear_len=1.0, ear_w=.5, ear_ang=-80, tail="tuft", tail_len=.85,
    tail_r=.028, tail_ang=82, horns=.5, coat=dict(base=(246, 244, 238), patches=(36, 32, 34), nose=(220, 160, 160),
                                                   hoof=(56, 48, 44), udder=(236, 172, 170)), fur="sleek")
-sp("bull", parent="cow", depth=.6, neck_r=.75, horns=.8, coat=dict(base=(70, 46, 34), patches=None, nose=(60, 46, 44), hoof=(40, 32, 30)))
+sp("bull", parent="cow", depth=.6, neck_r=.75, horns=1.25, coat=dict(base=(70, 46, 34), patches=None, nose=(60, 46, 44), hoof=(40, 32, 30)))
 sp("dog", L=1.05, depth=.48, wid=.5, belly=.3, croup=.97, haunch=1.0, chest=1.0, legs="digi", bone=1.0,
    neck_len=.3, neck_ang=50, neck_r=.5, arch=8, head_len=.42, skull=.165, muz=.46, mr0=.7, mr1=.55, stop=.42, hang=18,
    jaw=.7, eye=.17, eye_fwd=.4, ears="flop", ear_len=1.15, ear_w=.6, ear_ang=0, tail="brush", tail_len=.6, tail_r=.045,
