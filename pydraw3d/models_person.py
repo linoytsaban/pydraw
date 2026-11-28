@@ -338,6 +338,25 @@ def m_person(col, inst=None):
         elif ex_ in ("happy", "laughing") and ew_ in JOY_WORDS and name == "stand":
             ra, la, hpitch = "up", "up", hpitch + 8          # arms thrown up in joy
 
+    if _night_on("p3rig") and os.environ.get("PYDRAW_EXP", "").find("p3rig=1") >= 0 and not look and not chibi and not prop:
+        # (wave 15 people, p3rig: PYDRAW_EXP p3rig=1) the pixel figure's rig - canon, verb pose, IK contacts, masses -
+        # exported as SDF parts; None = a pose / action it does not build yet (this model carries on)
+        from pydraw.rig import person3d as _r3
+        got = _r3.model(name, ra, la, skin, hair, top, bottom, shoes, sleeves, bkind, child, female, old, hlen, bald,
+                        e.get("beard"), e.get("expression"), sleep, holding=holding)
+        if got is not None:
+            parts_, anchors_, aspect_, height_ = got
+            Troot_ = Rigid()
+            fac_ = getattr(inst, "facing", None)
+            yaw_ = yaw or (20 if name in ("stand", "sit", "sit_ground", "kneel") else 0)
+            if yaw_ and fac_ in ("left", "right") and name not in ("ride", "lie"):
+                Troot_ = about((0, 0, 0), rot_axis("y", yaw_ if fac_ == "left" else -yaw_))
+            for pt in parts_:
+                pt.fn = posed(pt.fn, Troot_)
+            out_ = Model.of(parts_, aspect=aspect_, height=height_, anchors={a: Troot_.pt(v) for a, v in anchors_.items()})
+            out_.front = "-z"
+            out_.grip = {"guitar": .5, "violin": .5, "drum": .0, "umbrella": .05, "cup": .4, "microphone": .55}
+            return out_
     # ---- proportions (standing adult; children get a big head and a shorter body)
     hr = .066 if not female else .063
     HC = np.array([0, .895, 0])

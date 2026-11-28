@@ -14,6 +14,12 @@ def render_sprite(parts, aspect, h_px, yaw=.45, light=(-.5, .75, -.45), ss=2):
     """parts: model parts (local frame, base y=0, height ~1). Returns ((H, W, 4) float array of sRGB 0-255 + alpha 0-1,
     base_row): the model's height fills h_px rows and its base sits on row base_row."""
     from . import Obj, Scene3D, march, normals, texture
+    try:   # wave 15 (gbuf): inside a full-size G-buffer march 1 sample / px (= the rays plot() spends at half size)
+        from pydraw.canvas import CAPTURE as _cap
+        if _cap[0]:
+            ss = 1
+    except Exception:
+        pass
     h_px = max(4, int(round(h_px)))
     pad = .08
     w_units = max(aspect, .3) * 1.15 + 2 * pad

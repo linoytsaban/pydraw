@@ -1,0 +1,39 @@
+"""wave 15 ink lane: line and shape media registered with the G-buffer hook (pydraw/gbuf.py). The renderers live in
+pydraw/inkmedia/ (lines.py contours, hatch.py form hatching + ground marks, ink.py the media). Knobs (PYDRAW_EXP):
+media_<name>=0 turns one medium off (back to the old styles.py filter); ink_w (line weight), ink_sp (hatch spacing),
+ink_spot, ink_ground, wash, flat_line=1 (coloured outlines on flat), flat_k, lino_sp, lino_color=0 (black only)."""
+from . import gbuf
+from .inkmedia import adapt, ink as _ink
+
+
+def _wrap(fn, name):
+    def paint(G, seed, trace):
+        gb = adapt.from_gbuf(G)
+        out = fn(gb, seed, gbuf._EXP)
+        trace.append("ink: %s painted from the G-buffer" % name)
+        return out
+    paint.__name__ = "paint_" + name
+    return paint
+
+
+MEDIA = {
+    "ink": (_ink.render_ink, ("pen and ink", "ink drawing", "ink illustration", "ink sketch", "pen drawing", "pen sketch",
+                              "cross hatching", "crosshatching", "cross hatched", "crosshatched", "hatching", "hatched",
+                              "etching", "etched", "engraving", "inked", "ink")),
+    "lineart": (_ink.render_lineart, ("line drawing", "line art", "lineart", "contour drawing", "outline drawing",
+                                      "coloring book", "colouring book")),
+    "lineandwash": (_ink.render_inkwash, ("ink and wash", "pen and wash", "line and wash", "ink and watercolor",
+                                          "ink and watercolour", "pen and watercolor", "pen and watercolour")),
+    "comicink": (_ink.render_comic, ("comic", "comics", "comic book", "comic strip", "graphic novel", "cartoon",
+                                     "inked comic")),
+    "manga": (_ink.render_manga, ("manga", "screentone", "black and white manga")),
+    "flat": (_ink.render_flat, ("flat vector", "vector illustration", "vector art", "flat illustration", "flat design",
+                                "flat colors", "flat colours", "flat style", "editorial illustration", "editorial")),
+    "linocut": (_ink.render_linocut, ("linocut", "lino cut", "lino print", "linoleum print", "woodcut", "wood cut",
+                                      "block print", "relief print", "wood engraving")),
+    # art "inkwash" (sumi e, ink painting, chinese ink, brush painting, shan shui, guohua) resolves to this by name
+    "inkwash": (_ink.render_sumie, ("sumi e", "sumie", "ink painting", "chinese ink painting", "brush and ink", "shan shui")),
+}
+for _name, (_fn, _ph) in MEDIA.items():
+    # lead (critic7 19:45): flat ships OFF until critic7 judges it at the bar (media_flat=1 or style=flat turns it on)
+    gbuf.register(_name, phrases=_ph, default=(_name != "flat"))(_wrap(_fn, _name))

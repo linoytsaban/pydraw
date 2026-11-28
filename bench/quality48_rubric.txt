@@ -17,3 +17,23 @@ Question behind every number: is it a good picture to a person, not "did it pars
 Score sheet: bench/quality48_scores.csv (rev, style, idx, 8 dims, note; craft empty before wave 14). mean7 excludes craft.
 3D: 24 tiles from wave 14 (SEL3D + SEL3D_EXT, --sel 3d24), frozen at 2ab3a5b; the old 12 stay comparable via --sel 3d; table: python bench/quality48.py score.
 Never tune on these prompts verbatim (WAVE13.md).
+
+critic7 wave 15 sets (frozen at 292b17d = d4ee5d8 code, before any wave-15 lane tuned). Same 1-5 anchors as above.
+ANATOMY24 (bench/anatomy24.txt, pixel default 192 px, python bench/quality48.py <cmd> --set anatomy; bench/anatomy24_scores.csv):
+ prop    proportion: heads-tall / species canon, limb lengths, head-to-body, child vs adult vs elder, legs not stubs.
+ pose    pose matches the verb: the body is DOING it (curled asleep, galloping with legs extended, kneeling, pedalling,
+         reaching up, drinking with head down, wings spread), weight and contact with ground / object believable.
+ constr  construction: reads as volumes (skull, rib cage, pelvis, limbs as forms that overlap and turn), not capsules/stickers.
+ silh    silhouette: the pose reads as a solid black shape; limbs separated where the verb needs, no tangents / blobs.
+ extr    extremities: hands, feet, faces, paws, hooves, beaks, tails, ears read at the size drawn.
+ keep    overall, as above.
+ILLUS (bench/illus96.txt = 16 QUALITY48 prompts [0,1,7,9,12,14,15,16,22,28,29,34,37,40,42,44] x 6 media appended as
+", watercolor painting / ink and wash illustration / oil painting / flat vector illustration / pencil drawing / linocut print";
+idx = 6 * prompt_row + medium; rendered at 512, tiles 256 px; --set illus; bench/illus_scores.csv):
+ medium  medium fidelity: at a glance does it look like real watercolor / ink + wash / oil / flat vector / pencil / linocut
+         (pigment pooling + paper white, line weight + wash, stroke direction + impasto, clean shapes + limited palette,
+         graphite hatching following form, carved white lines) - not a filter over pixels.
+ read    readability: subject and scene still read clearly in that medium.
+ craft   the medium used with intent: value plan, edge control, detail where the eye lands, simplification elsewhere.
+ keep    overall, as above.
+Never tune on these prompts verbatim (WAVE15.md): use your own prompts of the same kind.
