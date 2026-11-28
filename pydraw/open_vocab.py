@@ -256,7 +256,9 @@ def _register(name, fam, merged, s, names, CONCEPTS, aspect_of, build):
         yaw = (.45 if side else .25) * (-1 if getattr(inst, "facing", None) == "left" else 1)
         if side and getattr(inst, "facing", None) == "left":
             yaw += 3.14159
-        spr, base_row = render_sprite(parts, _a, inst.h, yaw=yaw)
+        # wave 15 (gbuf): sprites in a full-size G-buffer march at 1 sample per pixel (4x fewer rays; nets took 11 s)
+        _ss = 1 if getattr(cv, "layer", None) is not None else 2   # = the rays plot() spends at half size
+        spr, base_row = render_sprite(parts, _a, inst.h, yaw=yaw, ss=_ss)
         blit(cv, spr, base_row, inst.x, inst.y)
 
     CONCEPTS[name] = dict(name=name, height=height, aspect=aspect, row=row, setting=setting, draw=draw, animal=animal,
