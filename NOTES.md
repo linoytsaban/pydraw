@@ -2474,3 +2474,25 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
 - memory: the still painter at R = size held 17 GB at 1024; gbuf asks it for size/2 (it supersamples 2x) = plot()'s footprint (~4.6 GB
   at 1024, ~1.2 GB at 512). General path 1024: ~1 GB, ~25 s.
 - sheets: out/wave15_gbuf/s1-s4_*.png, v1_still*.png (rgb | obj | part | mat | depth | plane | normal | light | focal | region | edge).
+## wave 15 ink lane, round 1: line and shape media painted from the G-buffer (pydraw/inkmedia/, pydraw/media_ink.py)
+Seven media registered on gbuf's hook; each paints from the scene's buffers (ids, parts, backdrop regions, normals, light,
+focal), not from finished pixels. Default output stays pixel art; old styles.py filters stay behind media_<name>=0.
+- lines (inkmedia/lines.py field_lines): edges from object-id boundaries (drawn on the nearer object), part / colour-segment
+  / backdrop-region seams, normal creases and skeletonised colour edges (eyes, windows, planks); weight = class x object
+  size x shadow side x focal x depth x lost-in-light, smoothed along the edge (pressure), tapered at free ends, wobbled.
+- hatching (hatch.py, Winkenbach-Salesin): one consistent diagonal per drawing, lines = level sets of p.d + bend*dome so
+  they wrap round volumes; tone only by density/width in 3 crossed layers; per-object value plan (light ranked within
+  each form: lit third = paper, half-tone, shadow); ground hatched level with perspective spacing, sky paper by day;
+  pen-and-ink vignette (open ground fades out away from the things drawn). ground_marks: grass tufts, stipple on sand /
+  soil / road (critic6 agenda item 4).
+- media: ink (pen and ink / hatching / etching), lineart (line drawing / coloring book), lineandwash (ink and wash: loose
+  transparent local-colour washes multiplied on paper, pooled edges, cool shadow glaze, graded sky, paper highlights,
+  line over), comicink (bold line, flat colours, one cel-shadow cut per form, spotted blacks, feathering), manga (dot
+  screentone in 3 sheets, spotted blacks), flat (shapes, harmonised hues, one shadow + one light shape per object, grain,
+  knob flat_line=1 coloured outlines), linocut (line-screen gouges following form, solid darks, cleared halo round
+  figures, rough inked edges, a misregistered second colour block; lino_color=0 = black only).
+- parse: ART_STYLES rows so "pen and ink", "hatching", "etching", "engraving", "lino/block print", "flat vector",
+  "editorial illustration", "coloring book" stop becoming objects (611/613 unchanged).
+- sheets out/wave15_ink/r1_<medium>.png (each pair: L = old filter, R = medium renderer; 12 own prompts).
+- known gaps: flat loses small drawn details vs the old smooth render on some tiles; linocut ground gouges heavy;
+  pen-and-ink on box buildings hatches one flat plane; sumi-e (art inkwash) not taken (brush medium).
