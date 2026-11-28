@@ -154,6 +154,11 @@ def render(G, seed=0, trace=None, opts=None):
     if knob("wc_bloom", 1) > 0 and sky.mean() > .08:
         x0 = _blooms(x0, sky, rng, H, W, sc)
     warm = hue * .92 + np.array([.7, 1.0, 1.4], np.float32) * .08          # the light wash leans warm
+    if knob("wc_charge", 1) > 0:
+        # charging: a second pigment dropped into the wet wash mingles in soft drifts - warm here, cool there
+        ch = (PP.fbm(H, W, 90 * sc, rng, 2) - .5) * 2 * knob("wc_charge", 1) * .45
+        warm = warm + ch[..., None] * np.array([-.35, .05, .3], np.float32) * (1 - .6 * focal)[..., None]
+        warm = np.maximum(warm, .05)
     R = _glaze(R, warm, x0)
     # glazes
     nl = int(knob("wc_layers", 3))

@@ -37,7 +37,7 @@ OIL = dict(radii=(22, 11, 6, 3), focal_need=(0, 0, .25, .55), thresh=(0, .05, .0
 GOUACHE = dict(radii=(20, 10, 5, 3), focal_need=(0, 0, .2, .6), thresh=(0, .06, .065, .07), max_len=(7, 7, 6, 4),
                min_len=(1, 1, 1, 1), fc=.5, jitter_v=.025, jitter_h=.02, pickup=.06, impasto=.0, gloss=0.0,
                ground=(244, 240, 230), ground_kind="paper", warm=.07, chroma=1.05, bristle=.035, posterize=4, dry=.35,
-               length_scale=1.0, sigma=.5, clip_from=0, clip_bg=True)
+               length_scale=1.0, sigma=.5, clip_from=0, clip_bg=True, underpaint=True)
 IMPRESSIONIST = dict(OIL, radii=(16, 8, 4), focal_need=(0, .0, .4), thresh=(0, .035, .045), max_len=(3, 3, 3),
                      min_len=(1, 1, 1), jitter_v=.07, jitter_h=.09, pickup=.08, chroma=1.25, warm=.16,
                      ground=(205, 170, 120), length_scale=1.0)
@@ -147,6 +147,9 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
         tex = PP.cold_press(H, W, rng, scale=sc * .8)
     ground = np.array(p["ground"], np.float32) / 255.0
     canvas = np.broadcast_to(ground, (H, W, 3)).copy() * (.94 + .1 * tex[..., None])
+    if p.get("underpaint"):
+        # gouache: a thin flat lay-in of every shape first, so no paper sliver survives between hand-cut shapes
+        canvas = canvas * .25 + region_blur(C, cmap, 4 * sc) * .75
     painted = np.zeros((H, W), np.float32)     # how much paint lies on each pixel (thin passages show the ground)
     height = np.zeros((H, W), np.float32)
     nstrokes = 0
