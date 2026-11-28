@@ -292,6 +292,19 @@ ART_STYLES = [
     ("japanese woodblock", "ukiyoe", "comic", ""), ("woodblock", "ukiyoe", "comic", ""), ("woodcut", "ukiyoe", "comic", ""),
     ("linocut", "ukiyoe", "comic", ""), ("hokusai", "ukiyoe", "comic", ""), ("hiroshige", "ukiyoe", "comic", ""),
     ("utamaro", "ukiyoe", "comic", ""), ("great wave", "ukiyoe", "comic", ""), ("japanese print", "ukiyoe", "comic", ""),
+    # wave 15 (ink lane): pen-and-ink / line / print / flat-vector media words, so they pick a medium renderer
+    # (pydraw/media_ink.py) and never become objects ("pen", "hatching", "editorial", "lino", "engraving", "block")
+    ("pen and ink", "sketch", "sketch", ""), ("pen ink", "sketch", "sketch", ""), ("pen drawing", "sketch", "sketch", ""),
+    ("pen sketch", "sketch", "sketch", ""), ("cross hatching", "sketch", "sketch", ""), ("crosshatching", "sketch", "sketch", ""),
+    ("cross hatched", "sketch", "sketch", ""), ("crosshatched", "sketch", "sketch", ""), ("hatching", "sketch", "sketch", ""),
+    ("hatched", "sketch", "sketch", ""), ("etching", "sketch", "sketch", ""), ("etched", "sketch", "sketch", "m"),
+    ("wood engraving", "ukiyoe", "comic", ""), ("engraving", "sketch", "sketch", ""), ("lino print", "ukiyoe", "comic", ""),
+    ("linoleum print", "ukiyoe", "comic", ""), ("block print", "ukiyoe", "comic", ""), ("relief print", "ukiyoe", "comic", ""),
+    ("coloring book", "sketch", "sketch", ""), ("colouring book", "sketch", "sketch", ""),
+    ("flat vector", "flat", "smooth", ""), ("vector illustration", "flat", "smooth", ""), ("vector art", "flat", "smooth", ""),
+    ("flat illustration", "flat", "smooth", ""), ("flat design", "flat", "smooth", ""), ("flat colors", "flat", "smooth", ""),
+    ("flat colours", "flat", "smooth", ""), ("flat style", "flat", "smooth", ""), ("editorial illustration", "flat", "smooth", ""),
+    ("editorial", "flat", "smooth", ""),
     # stained glass
     ("stained glass window", "stainedglass", "comic", ""), ("stained glass", "stainedglass", "comic", ""),
     ("church window", "stainedglass", "comic", ""), ("leaded glass", "stainedglass", "comic", ""),
