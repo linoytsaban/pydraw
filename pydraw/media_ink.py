@@ -35,4 +35,5 @@ MEDIA = {
     "inkwash": (_ink.render_sumie, ("sumi e", "sumie", "ink painting", "chinese ink painting", "brush and ink", "shan shui")),
 }
 for _name, (_fn, _ph) in MEDIA.items():
-    gbuf.register(_name, phrases=_ph)(_wrap(_fn, _name))
+    # lead (critic7 19:45): flat ships OFF until critic7 judges it at the bar (media_flat=1 or style=flat turns it on)
+    gbuf.register(_name, phrases=_ph, default=(_name != "flat"))(_wrap(_fn, _name))
