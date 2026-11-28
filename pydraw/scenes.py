@@ -893,6 +893,7 @@ def window(cv, ctx, scene, k, wx, wy, ww, wh, blinds=False):
     night = scene["time"] == "night"
     frame = scale((245, 240, 230), k)
     wcx = wx + ww / 2
+    cv.windows = getattr(cv, "windows", []) + [(wx, wy, ww, wh)]   # wave 15 (gbuf): windows are lights in the G-buffer
     cv.poly([(wx - 2 * u, wy - 2 * u), (wx + ww + 2 * u, wy - 2 * u), (wx + ww + 2 * u, wy + wh + 2 * u), (wx - 2 * u, wy + wh + 2 * u)], frame)
     cv.poly([(wx, wy), (wx + ww, wy), (wx + ww, wy + wh), (wx, wy + wh)], lambda x, y: sky_at(scene, (y - wy) / wh * ctx.y0 * .9, ctx.y0))
     if not night:   # rule: a soft distant hill line in the window so it reads as outside, not a blue panel
