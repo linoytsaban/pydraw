@@ -58,7 +58,10 @@ def render(G, seed=0, trace=None, preset="pencil"):
     # subject is drawn a step darker than its surroundings so it separates
     edge_fade = np.clip(np.minimum(np.minimum(xx, W - xx), np.minimum(yy, H - yy)) / (W * .16), 0, 1)
     fo = np.clip(np.maximum(focal, .25) * (.4 + .6 * edge_fade), 0, 1)
-    V = np.where(obj > 0, V * (.74 + .18 * (1 - focal)), 1 - (1 - V) * (.45 + .55 * fo))
+    # a draughtsman shades the FORM, not the local colour: on objects the value is mostly the key light on the volume
+    lm = np.clip(((G["lightmap"] if "lightmap" in G else np.full((H, W), .75)) - .5) * 2, 0, 1)
+    Vf = np.clip(.3 + .7 * V, 0, 1) * (.42 + .62 * lm)
+    V = np.where(obj > 0, Vf * (.9 + .1 * (1 - focal)), 1 - (1 - V) * (.45 + .55 * fo))
     grain = PP.cold_press(H, W, rng, scale=.55 * sc) if not p["charcoal"] else PP.canvas_weave(H, W, rng, 2.6 * sc) * .5 + PP.cold_press(H, W, rng, .7 * sc) * .5
     tooth = smoothstep(.2, .75, grain)
     # per-region hatch angle: the hand's diagonal, each object a little different, the ground flatter
@@ -117,8 +120,8 @@ def render(G, seed=0, trace=None, preset="pencil"):
         dy = ((PP.fbm(H, W, 50 * sc, rng, 2) - .5) * amp * 2 * sc).astype(int)
         Es = E[np.clip(yy.astype(int) + dy, 0, H - 1), np.clip(xx.astype(int) + dx, 0, W - 1)]
         Es = ndimage.gaussian_filter(Es.astype(np.float32), (.6 if not p["charcoal"] else 1.1) * sc)
-        brk = PP.fbm(H, W, 12 * sc, rng, 2) > (.3 if j else .45)
-        wl = wgt * p["contour"] * (.55 + .7 * np.maximum(focal, shadowside)) * np.where(obj > 0, 1.25, .6)
+        brk = PP.fbm(H, W, 12 * sc, rng, 2) > (.22 if j else .45)
+        wl = wgt * p["contour"] * np.where(obj > 0, .85 + .5 * np.maximum(focal, shadowside), .45 + .4 * focal)
         D = np.maximum(D, np.clip(Es * 3.0, 0, 1) * brk * wl)
     del Ed
     # graphite marks only the tooth
