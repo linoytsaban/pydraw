@@ -13,7 +13,7 @@ def test_medium_words_are_not_objects():
 def test_media_route_and_render():
     for word, name in (("pen and ink", "ink"), ("line art", "lineart"), ("ink and wash", "lineandwash"),
                        ("comic book", "comicink"), ("manga", "manga"), ("flat vector illustration", "flat"),
-                       ("linocut print", "linocut")):
+                       ("linocut print", "linocut"), ("sumi e ink painting", "inkwash")):
         im = plot("a dog under a tree, " + word, size=96)
         assert any(("medium '%s'" % name) in t for t in im.trace), (word, im.trace[-3:])
         a = np.asarray(im.pixels, float)

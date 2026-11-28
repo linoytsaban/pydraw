@@ -31,6 +31,8 @@ MEDIA = {
                                 "flat colors", "flat colours", "flat style", "editorial illustration", "editorial")),
     "linocut": (_ink.render_linocut, ("linocut", "lino cut", "lino print", "linoleum print", "woodcut", "wood cut",
                                       "block print", "relief print", "wood engraving")),
+    # art "inkwash" (sumi e, ink painting, chinese ink, brush painting, shan shui, guohua) resolves to this by name
+    "inkwash": (_ink.render_sumie, ("sumi e", "sumie", "ink painting", "chinese ink painting", "brush and ink", "shan shui")),
 }
 for _name, (_fn, _ph) in MEDIA.items():
     gbuf.register(_name, phrases=_ph)(_wrap(_fn, _name))

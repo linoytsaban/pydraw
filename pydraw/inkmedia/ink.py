@@ -427,3 +427,65 @@ def render_linocut(gb, seed=0, knobs=None):
             blk = np.roll(blk, off, (0, 1))
             out = np.where(blk[..., None], pap * (c2 / 255.0) * 1.02, pap)
     return _lay(out, ink, (22, 20, 24))
+
+
+# ------------------------------------------------------------------------------------------------ sumi-e
+def render_sumie(gb, seed=0, knobs=None):
+    """East Asian ink painting (sumi-e / shan shui): one black ink diluted into a few densities ('five inks'),
+    laid as wet washes that feather into the paper fibres, forms modelled boneless (the wash itself is the shape,
+    darker on the shadow side), a few confident brush contours whose width swells and breaks into dry-brush,
+    far scenery dissolving downward into mist, and a lot of empty paper. A small red seal in a corner."""
+    k = knobs or {}
+    S = gb["obj"].shape[0]
+    sc = S / 512
+    pap, tooth = paper(S, S, seed, tone=(242, 236, 222), tooth=1.2)
+    fib = ndimage.gaussian_filter(np.random.default_rng(seed + 101).random((S, S)).astype(np.float32), (.6 * sc, 3 * sc))
+    pap += ((fib - fib.mean()) * 40)[..., None]
+    obj = gb["obj"]
+    D = darkness(gb, seed=seed, vignette=1.0, white=70)
+    inv, n, col, isobj, cnt = regions(gb, min_frac=.0003)
+    m = np.nan_to_num(np.asarray(ndimage.mean(D, inv, np.arange(n)), np.float32))
+    lev = np.select([m < .12, m < .35, m < .6, m < .82], [.0, .3, .52, .74], .92)   # the inks
+    dens = lev[inv]
+    rank = _rank(gb)
+    dens = np.where(obj > 0, dens * (.65 + .6 * (1 - rank)), dens)   # boneless modelling: darker toward the shadow
+    # mist: backdrop shapes fade toward their own base (mountains rising out of cloud), far is paler
+    bg = obj == 0
+    yy = np.arange(S, dtype=np.float32)[:, None] * np.ones((1, S), np.float32)
+    ymin = np.asarray(ndimage.minimum(yy, inv, np.arange(n)), np.float32)
+    ymax = np.asarray(ndimage.maximum(yy, inv, np.arange(n)), np.float32)
+    t = (yy - ymin[inv]) / np.maximum(ymax[inv] - ymin[inv], 1)
+    mist = np.clip(1.15 - t * 1.25 + noise(S, S, seed + 102, 25 * sc, 2) * .6, 0, 1)
+    dens = np.where(bg, dens * mist * (.55 + .45 * (1 - gb["depth"])), dens)
+    dens = np.where(gb["sky"], 0, dens)
+    # wet wash: soft, feathered edges with capillary bleeding into the fibres
+    soft = ndimage.gaussian_filter(dens, 1.6 * sc)
+    bleed = ndimage.gaussian_filter(dens, 4 * sc)
+    nz = noise(S, S, seed + 103, 6 * sc, 2)
+    dens = np.maximum(soft, bleed * np.clip(.55 + nz * 1.5, 0, 1))
+    dens = dens * (1 + noise(S, S, seed + 104, 40 * sc, 3) * .35) * (1 + (fib - fib.mean()) * 2)
+    out = pap * (1 - np.clip(dens, 0, 1)[..., None] * (1 - np.array([30, 28, 34], np.float32) / pap.mean((0, 1))))
+    # brush contours: swelling width, many lost edges, dry-brush where the stroke is broad
+    lines, _ = field_lines(gb, seed, weight=float(k.get("ink_w", 1.7)), lost=2.2, wobble=1.4, pressure=.9,
+                           classes=(1, .3, 0))
+    lines = lines * (gb["obj"] > 0) + lines * (gb["obj"] == 0) * .55   # scenery is washed, hardly drawn
+    dry = noise(S, S, seed + 105, 1.2 * sc, 1) + (fib - fib.mean()) * 3
+    lines = np.where(lines > .2, lines * np.clip(1.2 - (dry > .3) * 1.0 * smoothstep(.3, .9, lines), 0, 1), lines)
+    out = _lay(out, lines, (22, 20, 26))
+    if k.get("seal", "1") != "0":
+        # the artist's seal: a small vermilion square, its carved white strokes from the seed
+        r = np.random.default_rng(seed + 106)
+        s0 = int(22 * sc)
+        x0, y0 = S - int(36 * sc), S - int(40 * sc)
+        seal = np.zeros((S, S), np.float32)
+        seal[y0:y0 + s0, x0:x0 + s0] = 1
+        for _ in range(5):
+            if r.random() < .5:
+                yy0 = y0 + int(r.uniform(.2, .8) * s0)
+                seal[yy0:yy0 + max(1, int(1.6 * sc)), x0 + int(.2 * s0):x0 + int(.8 * s0)] = 0
+            else:
+                xx0 = x0 + int(r.uniform(.2, .8) * s0)
+                seal[y0 + int(.2 * s0):y0 + int(.8 * s0), xx0:xx0 + max(1, int(1.6 * sc))] = 0
+        seal = seal * (noise(S, S, seed + 107, 1.5 * sc, 1) > -.25)
+        out = _lay(out, ndimage.gaussian_filter(seal, .5 * sc), (196, 52, 40), .9)
+    return out

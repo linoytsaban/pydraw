@@ -45,8 +45,8 @@ def render(name, gb, seed, trace):
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
-from .ink import render_ink, render_lineart, render_inkwash, render_comic, render_manga, render_flat, render_linocut   # noqa: E402
+from .ink import render_ink, render_lineart, render_inkwash, render_comic, render_manga, render_flat, render_linocut, render_sumie   # noqa: E402
 
 # direct use (sheets); plot() goes through pydraw/media_ink.py
 MEDIA = {"ink": render_ink, "lineart": render_lineart, "inkwash": render_inkwash, "comicink": render_comic,
-         "manga": render_manga, "flat": render_flat, "linocut": render_linocut}
+         "manga": render_manga, "flat": render_flat, "linocut": render_linocut, "sumie": render_sumie}
