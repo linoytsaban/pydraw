@@ -31,7 +31,7 @@ def gouache(G, seed, trace):
 
 
 @gbuf.register("pencil", phrases=("pencil", "pencil drawing", "pencil sketch", "graphite", "graphite drawing",
-                                  "sketch", "pencil sketched"))
+                                  "sketch", "pencil sketched"), default=False)
 def pencil(G, seed, trace):
     from .paint import pencil as _p
     return _wx(_p.render(G, seed, trace, "pencil"), G, (52, 54, 60))
