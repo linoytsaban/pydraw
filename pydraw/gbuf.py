@@ -25,6 +25,7 @@ palette snap, no outline, no dither, no upscale), lit with the one-light pass as
                                    point-light pools - the form light, no cast shadows
     shadow   float32 HxW 0..1      contact / footprint darkening the light pass added (0 = none)
     focal    float32 HxW 0..1      1 on and around the subject group, falling off with distance (craft's detail budget)
+    zrel     float32 HxW           height toward the viewer inside an object (px) where a rig painted cv.zbuf, else 0
     fdir     float32 HxWx2         fur / feather / stroke direction (screen unit xy) where a rig painted cv.fdir, else 0
     pointlight float32 HxW 0..1    the pool lamps / fires / candles / day windows (pane, wall glow, floor patch) throw (also folded into lightmap); G.lights lists them
     region   int32   HxW           object id on objects; 100000 + k for the k-th backdrop region (wall, window, rug, hill:
@@ -294,6 +295,15 @@ def _build(text, scene, rng, trace, seed, size, ss=1, still=True):
     _depth_planes(G, cv)
     _normals_light(G, cv, NB)
     G.shadow = shadow
+    # rigs (people / animals) may paint cv.zbuf: HxW, height toward the viewer in pixels (NaN / 0 = none); it becomes
+    # G.zrel and nudges depth inside the object so an arm in front of a body is nearer than the body
+    zb = getattr(cv, "zbuf", None)
+    Z = np.zeros((H, W), np.float32)
+    if zb is not None and np.shape(zb) == (H, W):
+        Z = np.nan_to_num(np.asarray(zb, np.float32))
+        Z[G.obj == 0] = 0
+        G.depth = np.clip(G.depth - Z / float(H) * .05, 0, 1).astype(np.float32)
+    G.zrel = Z
     fd = getattr(cv, "fdir", None)
     G.fdir = np.asarray(fd, np.float32) if fd is not None and np.shape(fd) == (H, W, 2) else np.zeros((H, W, 2), np.float32)
     _focal(G, cv)
@@ -798,6 +808,7 @@ def _from_still(text, scene, trace, seed, size, A, C):
     G.focal = np.clip((B - B.min()) / max(1e-6, 1 - B.min()), 0, 1).astype(np.float32)
     G.focus = (float(fx), float(fy), float(r0))
     G.fdir = np.zeros((H, W, 2), np.float32)
+    G.zrel = np.zeros((H, W), np.float32)
     G.pointlight = np.zeros((H, W), np.float32)
     G.lights = []
     if fl is not None and len(fl):
