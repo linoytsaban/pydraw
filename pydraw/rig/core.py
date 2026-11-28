@@ -211,7 +211,17 @@ def raster(prims, cam, SS=2, pad=2, blend=0.0):
                 ok = (pts @ np.asarray(prim.clip[0], float)) >= prim.clip[1]
                 hit &= ok
         elif kind == "cone":
-            z, nx, ny, nz, hit = _cone_hit(XX, YY, *data)
+            fo = prim.mark if isinstance(prim.mark, (int, float)) else 0
+            z, nx, ny, nz, hit = _cone_hit(XX, YY, *data, folds=fo)
+            if prim.clip is not None:
+                cn = np.asarray(prim.clip[0], float)
+                ok = hit & ((_model_pts(cam, XX, YY, z) @ cn) >= prim.clip[1])
+                zf, fx, fy, fz, hf = _cone_hit(XX, YY, *data, far=True, folds=fo)
+                okf = hf & ((_model_pts(cam, XX, YY, zf) @ cn) >= prim.clip[1]) & ~ok
+                # where the near wall is clipped away the inside of the far wall shows (a cape's lining)
+                z = np.where(ok, z, zf)
+                nx, ny, nz = np.where(ok, nx, -fx), np.where(ok, ny, -fy), np.where(ok, nz, -fz)
+                hit = ok | okf
             if not hit.any():
                 continue
         else:
@@ -295,7 +305,7 @@ def _group(p):
     return sum(ord(c) * (i + 1) for i, c in enumerate({"arm": "top"}.get(p.part, p.part)))
 
 
-def _cone_hit(XX, YY, a, b, ra, rb):
+def _cone_hit(XX, YY, a, b, ra, rb, far=False, folds=0):
     """orthographic rays (X, Y, s) along +z against a truncated cone a->b (radius ra->rb, the b end capped by a disc):
     a skirt / dress / sleeve flare. Returns nearest z, normal (view, y up), hit mask."""
     ax = b - a
@@ -311,7 +321,8 @@ def _cone_hit(XX, YY, a, b, ra, rb):
     A_ = 1 - eu * eu - k * k * eu * eu
     B_ = 2 * (qe - t0 * eu) - 2 * k * eu * r0
     C_ = q2 - t0 * t0 - r0 * r0
-    best = np.full(XX.shape, -np.inf)
+    best = np.full(XX.shape, np.inf if far else -np.inf)
+    better = (lambda sv, b: sv < b) if far else (lambda sv, b: sv > b)
     nxs, nys, nzs = np.zeros(XX.shape), np.zeros(XX.shape), np.zeros(XX.shape)
     if abs(A_) > 1e-9:
         disc = B_ * B_ - 4 * A_ * C_
@@ -320,18 +331,30 @@ def _cone_hit(XX, YY, a, b, ra, rb):
         for sgn in (1, -1):
             sv = (-B_ + sgn * sq) / (2 * A_)
             t = t0 + sv * eu
-            good = ok & (t >= 0) & (t <= ln) & (ra + k * t > 0) & (sv > best)
+            good = ok & (t >= 0) & (t <= ln) & (ra + k * t > 0) & better(sv, best)
             if good.any():
                 px, py, pz = q0x - t * u[0], q0y - t * u[1], q0z + sv - t * u[2]
                 rn = np.sqrt(px * px + py * py + pz * pz) + 1e-9
                 gx, gy, gz = px / rn - k * u[0], py / rn - k * u[1], pz / rn - k * u[2]
+                if folds:
+                    # drapery: the cloth breaks into vertical folds round the cone, deepening toward the hem - the
+                    # normal swings across each fold, so the light alternates fold planes (craft's folds, in 3D)
+                    e1 = np.cross(u, [0.0, 0.0, 1.0])
+                    if np.linalg.norm(e1) < 1e-6:
+                        e1 = np.cross(u, [1.0, 0.0, 0.0])
+                    e1 = e1 / np.linalg.norm(e1)
+                    e2 = np.cross(u, e1)
+                    th = np.arctan2(px * e2[0] + py * e2[1] + pz * e2[2], px * e1[0] + py * e1[1] + pz * e1[2])
+                    tx, ty, tz = (u[1] * pz - u[2] * py) / rn, (u[2] * px - u[0] * pz) / rn, (u[0] * py - u[1] * px) / rn
+                    amp = .55 * np.clip(t / ln, 0, 1) ** .7 * np.sin(folds * th + .7 * np.sin(2.3 * th))
+                    gx, gy, gz = gx + amp * tx, gy + amp * ty, gz + amp * tz
                 gn = np.sqrt(gx * gx + gy * gy + gz * gz) + 1e-9
                 best = np.where(good, sv, best)
                 nxs, nys, nzs = np.where(good, gx / gn, nxs), np.where(good, gy / gn, nys), np.where(good, gz / gn, nzs)
     if abs(eu) > 1e-6:   # the hem disc at b
         sv = (ln - t0) / eu
         px, py, pz = q0x - ln * u[0], q0y - ln * u[1], q0z + sv - ln * u[2]
-        good = (px * px + py * py + pz * pz <= rb * rb) & (sv > best)
+        good = (px * px + py * py + pz * pz <= rb * rb) & better(sv, best)
         sg = 1.0 if eu > 0 else -1.0
         best = np.where(good, sv, best)
         nxs, nys, nzs = np.where(good, u[0] * sg, nxs), np.where(good, u[1] * sg, nys), np.where(good, u[2] * sg, nzs)
@@ -418,6 +441,13 @@ def to_sdf(prims, scale=1.0, offset=(0, 0, 0)):
             def fn(q, c=c, A=A, r=r):
                 d = (q - c) @ A.T
                 return S.ellipsoid(d, np.zeros(3, np.float32), r)
+            if p.clip is not None:
+                # the clip plane (hair cap above the hairline): intersect with the kept half-space n.p >= d
+                n_ = (flip @ np.asarray(p.clip[0], float)).astype(np.float32)
+                d0 = float(p.clip[1]) * scale + float(n_ @ off.astype(np.float32))
+
+                def fn(q, f0=fn, n_=n_, d0=d0):
+                    return np.maximum(f0(q), d0 - q @ n_)
             out.append(Part(fn, col))
     return out
 
@@ -442,6 +472,11 @@ def composite(cv, L, prims, cam, part_ids, SS=2, blend=0.06, edges=True, edge_th
     if nb is None and normals:
         nb = np.zeros((cv.h, cv.w, 3))
         cv.nbuf = nb
+    zb = getattr(cv, "zbuf", None)
+    if zb is None and normals:
+        zb = np.full((cv.h, cv.w), np.nan, np.float32)   # gbuf 19:24: height toward the viewer in px (-> G.zrel / depth)
+        cv.zbuf = zb
+    zbase = cam.view(np.zeros(3))[2] * cam.scale
     crisp = cv.ss == 1
     h_, w_ = best.shape
     x0, y0 = R.x0, R.y0
@@ -464,7 +499,7 @@ def composite(cv, L, prims, cam, part_ids, SS=2, blend=0.06, edges=True, edge_th
             p = prims[b]
             nx, ny, nz = float(n[j, i, 0]), float(n[j, i, 1]), float(n[j, i, 2])
             if p.tag in soft_tags and p.part == "skin":
-                nx, ny, nz = nx * .55, ny * .55 - .1, nz + .45
+                nx, ny, nz = nx * .62, ny * .62 - .05, nz + .3
                 k = 1.0 / math.sqrt(nx * nx + ny * ny + nz * nz)
                 nx, ny, nz = nx * k, ny * k, nz * k
             base = p.col(p) if callable(p.col) else p.col
@@ -488,4 +523,6 @@ def composite(cv, L, prims, cam, part_ids, SS=2, blend=0.06, edges=True, edge_th
                     prow[xx] = pk
                 if nb is not None:
                     nb[yy, xx, 0], nb[yy, xx, 1], nb[yy, xx, 2] = nx, ny, nz
+                if zb is not None and np.isfinite(z[j, i]):
+                    zb[yy, xx] = z[j, i] - zbase
     return R
