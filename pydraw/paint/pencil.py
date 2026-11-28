@@ -45,6 +45,11 @@ def render(G, seed=0, trace=None, preset="pencil"):
     hor = float(G.get("horizon") or H / 2)
     # value plan: the drawing simplifies tone (region-wise blur), and a drawing is lighter than a photo
     V = lum(rgb) / 255.0
+    night = float(np.clip((.42 - V.mean()) / .15, 0, 1))
+    # a drawing has its own value range: stretch the scene's values to the sheet (a night scene is drawn as a
+    # full-range drawing, darker overall, not as one flat dark tone)
+    lo, hi = np.percentile(V, (2, 99.5))
+    V = np.clip((V - lo) / max(hi - lo, .1), 0, 1) * (1 - .25 * night) + .0
     rmap = np.where(obj > 0, obj, -1 - (np.arange(H)[:, None] >= hor).repeat(W, 1))
     V = region_blur(V, rmap, 1.6 * sc)
     V = np.clip(V, 0, 1) ** .95
@@ -53,7 +58,7 @@ def render(G, seed=0, trace=None, preset="pencil"):
     if "mat" in G:
         from ..gbuf import MAT
         sky |= np.isin(G["mat"], [MAT["sky"], MAT["cloud"]]) & (obj == 0)
-    V = np.where(sky, 1 - (1 - V) * .45, V)          # the sky stays mostly paper
+    V = np.where(sky, 1 - (1 - V) * (.45 + .25 * night), V)          # the sky stays mostly paper (not at night)
     # a sketch is finished where the eye goes and fades out toward the edges of the sheet (vignetted study); the
     # subject is drawn a step darker than its surroundings so it separates
     edge_fade = np.clip(np.minimum(np.minimum(xx, W - xx), np.minimum(yy, H - yy)) / (W * .16), 0, 1)

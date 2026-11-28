@@ -30,7 +30,7 @@ def knob(k, d):
     return float(_EXP.get(k, d))
 
 
-OIL = dict(radii=(22, 11, 6, 3), focal_need=(0, 0, .25, .55), thresh=(0, .05, .055, .06), max_len=(10, 10, 8, 6),
+OIL = dict(radii=(22, 11, 6, 3), focal_need=(0, 0, .25, .55), thresh=(0, .05, .055, .06), max_len=(6, 7, 7, 6),
            min_len=(2, 2, 2, 1), fc=.6, jitter_v=.05, jitter_h=.035, pickup=.18, impasto=1.0, gloss=.3,
            ground=(150, 112, 78), ground_kind="canvas", warm=.10, chroma=1.1, bristle=.04, posterize=0, dry=0.0,
            length_scale=1.0, sigma=.55)
@@ -134,8 +134,12 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
     C = np.clip(l_ + (C - l_) * p["chroma"], 0, 1)
     if p["posterize"]:
         # gouache: a designed value plan - each object / region in a few flat values (the shapes carry the form)
-        C = _posterize(C, obj, int(p["posterize"]))
+        Lc0 = lum(C)
+        sp0 = (Lc0 - ndimage.gaussian_filter(Lc0, 6 * sc)) > .16
+        C = np.where(sp0[..., None], C, _posterize(C, obj, int(p["posterize"])))   # lit windows / highlights keep their light
     sdir, sw = _scene_dir(G, H, W, rng)
+    Lc = lum(C)
+    spark = ndimage.binary_dilation((Lc - ndimage.gaussian_filter(Lc, 6 * sc)) > .16, iterations=int(3 * sc) + 1)
     if p.get("clip_bg"):
         from .common import bg_regions
         cmap = bg_regions(rgb, obj, float(G.get("horizon") or H / 2), k=6, seed=seed)
@@ -186,6 +190,9 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
             from ..gbuf import MAT
             # small bright things carry the picture (sun, moon, lamps, flames): always painted down to the fine brush
             need = need | ndimage.binary_dilation(np.isin(G["mat"], [MAT["light"], MAT["flame"]]), iterations=int(R))
+        if li_ >= 1:
+            # small lit things inside bigger shapes (a glowing window, a highlight, an eye) are worth the fine brush
+            need = need | spark
         err = np.abs(canvas - ref).sum(-1) / 3
         if li_ == 0:
             err = err + 1.0
