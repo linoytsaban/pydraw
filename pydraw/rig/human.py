@@ -24,7 +24,7 @@ def _bulk():
     return knobf("prigbulk", 1.12)
 
 
-def canon(age="adult", fem=False):
+def canon(age="adult", fem=False, px=None):
     nh = {"adult": 7.4 if fem else 7.6, "teen": 7.0, "child": 5.5, "toddler": 4.4, "old": 7.1 if fem else 7.2}.get(age, 7.5)
     hh = 1.0 / nh
     leg = {"adult": .52, "teen": .515, "child": .465, "toddler": .43, "old": .505}.get(age, .52)
@@ -54,6 +54,9 @@ def canon(age="adult", fem=False):
     if age == "old":
         W = dict(W, sh=W["sh"] * .95, waist=W["waist"] * 1.12, ua=W["ua"] * .92, th=W["th"] * .94)
     bulk = _bulk()
+    if px is not None:
+        # a pixel artist thickens limbs more the smaller the figure: 1.12 at 200 px tall, ~1.4 at 60 px (critic7: skeletons)
+        bulk *= 1.0 + max(0.0, min(.28, (170.0 - px) / 400.0))
     for k in ("ua", "fa", "th", "cf"):
         W[k] *= bulk                     # a pixel artist thickens limbs a little so they read at 40-120 px (knob prigbulk)
     C["W"] = {k: v * hh for k, v in W.items()}
@@ -75,7 +78,7 @@ P_ELB = (.1, 0, -1)     # elbows bend backward and a little out
 P_KNEE = (0, 0, 1)
 
 POSES = {
-    "stand": dict(view=32, pelvis=(0, 0, 5), spine=(-2, 0, -8), neck=(2, 0, 4), shift=.02,
+    "stand": dict(view=26, pelvis=(0, 0, 5), spine=(-2, 0, -8), neck=(2, 0, 4), shift=.02,
                   near_arm=("dir", (.07, -1, .05), .97, P_ELB), far_arm=("dir", (.06, -1, .06), .97, P_ELB),
                   near_leg=("ground", (.035, .07), .012, P_KNEE), far_leg=("ground", (.0, -.01), 0, P_KNEE),
                   weight="far", hands=("relax", "relax")),
@@ -125,22 +128,22 @@ POSES = {
 # arm overrides by action (the near / far hand), applied over the body pose
 ARMS = {
     "wave": dict(near_arm=("fk", 10, 100, 115, "up"), hands=("open", None), neck=(-4, 0, 0)),
-    "point": dict(near_arm=("dir", (.15, .1, 1), .99, P_ELB), hands=("point", None)),
+    "point": dict(view=60, near_arm=("dir", (.15, .1, 1), .99, P_ELB), hands=("point", None)),
     "reach_up": dict(near_arm=("dir", (.12, 1, .22), 1.0, BACK), far_arm=("dir", (.25, -.5, .2), .9, P_ELB),
                      hands=("open", None), neck=(-22, 0, 0), tiptoe=True),
     "cheer": dict(near_arm=("dir", (.55, 1, .1), .98, BACK), far_arm=("dir", (.55, 1, .1), .98, BACK), hands=("fist", "fist"),
                   neck=(-8, 0, 0)),
-    "hold_up": dict(near_arm=("at", (.06, -.02, .26), P_ELB), hands=("grip", None)),            # umbrella / kite / flag
-    "hold": dict(near_arm=("at", (.05, -.22, .25), P_ELB), hands=("grip", None)),              # a small thing at chest
+    "hold_up": dict(near_arm=("at", (.17, -.05, .24), P_ELB), hands=("grip", None)),            # umbrella / kite / flag
+    "hold": dict(near_arm=("at", (.16, -.3, .28), P_ELB), hands=("grip", None)),              # a small thing at chest
     "hands": dict(near_arm=("at", (.07, -.26, .23), P_ELB), far_arm=("at", (.07, -.26, .23), P_ELB),
                   hands=("grip", "grip"), neck=(18, 0, 0)),                                      # a book in both hands
     "carry": dict(near_arm=("at", (.17, -.38, .2), P_ELB), far_arm=("at", (.17, -.38, .2), P_ELB),
                   hands=("open", "open")),                                                       # a box against the belly
     "knit": dict(near_arm=("at", (.05, -.33, .2), P_ELB), far_arm=("at", (.05, -.33, .2), P_ELB),
                  hands=("grip", "grip"), neck=(22, 0, 0)),
-    "rod": dict(near_arm=("at", (.07, -.3, .22), P_ELB), far_arm=("at", (.06, -.22, .27), P_ELB), hands=("grip", "grip"),
+    "rod": dict(view=60, near_arm=("at", (.07, -.3, .22), P_ELB), far_arm=("at", (.06, -.22, .27), P_ELB), hands=("grip", "grip"),
                 neck=(-2, 0, 0)),
-    "feed": dict(near_arm=("dir", (.1, -.35, 1), .97, P_ELB), hands=("open", None), spine=(14, 0, 0), neck=(16, 0, 0)),
+    "feed": dict(view=60, near_arm=("dir", (.1, -.35, 1), .97, P_ELB), hands=("open", None), spine=(14, 0, 0), neck=(16, 0, 0)),
     "drink": dict(near_arm=("at", (.0, .08, .1), P_ELB), hands=("grip", None), neck=(-8, 0, 0)),
     "reins": dict(near_arm=("at", (.06, -.3, .26), P_ELB), far_arm=("at", (.06, -.3, .26), P_ELB), hands=("fist", "fist")),
     "handlebar": dict(near_arm=("at", (.1, -.12, .36), P_ELB), far_arm=("at", (.1, -.12, .36), P_ELB), hands=("fist", "fist"),
@@ -162,14 +165,17 @@ ARMS = {
                    hands=("grip", "open"), spine=(24, 0, 0), neck=(14, 0, 0)),
     "pray": dict(near_arm=("at", (.02, -.17, .14), (1, -.4, -.4)), far_arm=("at", (.02, -.17, .14), (1, -.4, -.4)),
                  hands=("open", "open"), neck=(14, 0, 0)),
-    "throw": dict(near_arm=("dir", (.75, .5, -.45), .92, (0, 1, 0)), far_arm=("dir", (.3, .1, 1), .9, P_ELB),
+    "throw": dict(view=60, near_arm=("dir", (.75, .5, -.45), .92, (0, 1, 0)), far_arm=("dir", (.3, .1, 1), .9, P_ELB),
                   hands=("grip", "open"), spine=(-6, -14, 0)),
-    "chop": dict(near_arm=("at", (-.02, .16, -.04), (1, .3, .4)), far_arm=("at", (-.02, .13, -.02), (1, .3, .4)),
+    "chop": dict(view=62, near_arm=("at", (.12, .1, -.13), (1, .3, .4)), far_arm=("at", (.0, .08, -.12), (1, .3, .4)),
                  hands=("grip", "grip"), spine=(-8, -10, 0), neck=(6, 0, 0)),
     "staff": dict(near_arm=("at", (.13, -.24, .2), P_ELB), hands=("grip", None)),
     "cane": dict(near_arm=("dir", (.18, -1, .35), .93, P_ELB), hands=("grip", None)),
     "prop_up": dict(near_arm=("at", (.2, -.22, .22), P_ELB), hands=("grip", None)),             # sword / sceptre / torch
 }
+
+
+LEAD_ACTS = {"wave", "point", "reach_up", "hold_up", "hold", "feed", "drink", "hip", "staff", "cane", "prop_up", "throw"}
 
 
 # ------------------------------------------------------------------------------------------------ skeleton + pose
@@ -215,6 +221,10 @@ def solve(C, name, act=None, f=1, opts=None):
     near_s = -f            # the body side toward the camera (see Camera: facing right shows the right side)
     B = Body()
     B.C, B.P, B.name, B.near_s = C, P, name, near_s
+    # the LEAD arm: a one-handed action (hold up, point, wave, feed, a cane...) uses the arm on the facing side - the far
+    # arm in 3D - so it reaches out in front of the figure instead of crossing the chest and the face (critic7 19:49);
+    # whole-body poses keep near / far
+    B.lead_s = f if (act in LEAD_ACTS and not opts.get("near_lead")) else near_s
     # ---- pelvis
     root = V(0, C["hip_y"] + hh * .08, 0)          # pelvis centre (between the hip joints, a little higher)
     weight = P.get("weight")
@@ -229,7 +239,10 @@ def solve(C, name, act=None, f=1, opts=None):
     old = C["age"] == "old"
     Rc = Rp @ euler(sp[0] + (14 if old else 0), sp[1], sroll)
     nk = P.get("neck", (0, 0, 0))
-    Rh = Rc @ euler(nk[0] + (-10 if old else 0), nk[1], nk[2])
+    # the head turns toward the viewer (critic7 19:49: profile / back-of-head figures lost their faces): an illustrator
+    # keeps a 3/4 face unless the verb needs the head elsewhere - the more the body is turned, the more the head comes back
+    look_ = P.get("look", min(30.0, max(0.0, (P.get("view", 32) - 18) * .55)))
+    Rh = Rc @ euler(nk[0] + (-10 if old else 0), nk[1] + near_s * look_, nk[2])
     if P.get("bob"):
         root = root + V(0, P["bob"], 0)
     if P.get("lift"):
@@ -261,7 +274,8 @@ def solve(C, name, act=None, f=1, opts=None):
     for s in (1, -1):
         near = s == near_s
         sho = neck_base + Rc @ V(s * W["sh"], -C["neck_base"] + C["sh_y"], -hh * .05)
-        spec = P["near_arm" if near else "far_arm"]
+        lead = (s == B.lead_s)
+        spec = P["near_arm" if lead else "far_arm"]
         l1, l2 = C["upper"], C["fore"]
         if spec[0] == "dir":
             sv = spec[1]
@@ -281,12 +295,12 @@ def solve(C, name, act=None, f=1, opts=None):
         else:   # fk
             bd = (0, 1, 0) if len(spec) > 4 and spec[4] == "up" else None
             elb, wri = _fk_limb(sho, Rc, s, spec[1], spec[2], spec[3], l1, l2, bend_dir=bd)
-        tgt_key = "hand_near" if near else "hand_far"
+        tgt_key = "hand_near" if lead else "hand_far"
         if opts.get(tgt_key) is not None:
             elb, wri = ik2(sho, opts[tgt_key], l1, l2, Rc @ _side_vec(P_ELB, s))
         B.sho[s], B.elb[s], B.wri[s] = sho, elb, wri
         B.hand_dir[s] = unit(wri - elb)
-        hk = hands[0] if near else hands[1]
+        hk = hands[0] if lead else hands[1]
         B.hand_kind[s] = hk or "relax"
     # ---- legs
     B.hip, B.knee, B.ankle, B.foot_mode = {}, {}, {}, {}
@@ -513,10 +527,15 @@ def masses(B, look):
         legc = _far(bot, k)
         skinl = _far(skin, k)
         tagl = "leg%d" % s
-        thigh_col, thigh_part = (legc, "bottom") if not (skirt or dress) else (skinl, "skin")
+        cloth_ = _far(top if dress else bot, k)
+        # under a skirt / gown the thighs (and under a gown the shins) take the cloth colour: where a knee pushes
+        # through the cone of cloth it reads as a fold, not a bare patch of skin
+        thigh_col, thigh_part = (legc, "bottom") if not (skirt or dress) else (cloth_, "top" if dress else "bottom")
         if shorts:
             thigh_col, thigh_part = skinl, "skin"
         shin_col, shin_part = (legc, "bottom") if not (skirt or dress or shorts) else (skinl, "skin")
+        if dress in ("gown", "robe") and not (B.P.get("seat") or B.P.get("ground_seat")):
+            shin_col, shin_part = cloth_, "top"
         if look.get("boots"):
             pass
         prims.append(tube(thigh_part, thigh_col, hip, knee, W["th"] * 1.08, W["th"] * .68, tag=tagl))
@@ -569,11 +588,28 @@ def masses(B, look):
             prims.append(cone(part, cloth, top_c, bot_c, W["pel"] * 1.04, spread, tag="skirt", bias=.004))
     if coat and not (B.P.get("seat") or B.P.get("ground_seat") or B.P.get("lie")):
         # an open coat: its skirt hangs to mid-thigh over the trousers; the shirt shows down the front
-        prims.append(tube("coat", coat, B.root + Rp @ V(0, hh * .2, -hh * .02), B.root + V(0, -C["thigh"] * .55, 0),
-                          W["pel"] * 1.08, W["pel"] * 1.18, tag="torso", bias=.003))
+        knees = (B.knee[1] + B.knee[-1]) * .5
+        prims.append(cone("coat", coat, B.root + Rp @ V(0, hh * .25, -hh * .02), B.root + (knees - B.root) * .95,
+                          W["pel"] * 1.1, max(W["pel"] * 1.3, float(np.linalg.norm(B.knee[1] - B.knee[-1])) * .55 + W["th"]),
+                          tag="torso", bias=.003))
     if coat:
         prims.append(ell("top", top, B.rib + Rc @ V(0, -hh * .1, W["ribd"] * .55), (W["rib"] * .32, hh * .85, W["ribd"] * .5), Rc,
                          tag="torso", bias=.006))
+    if look.get("cape") and not B.P.get("lie"):
+        # a cape: a cloth cone hanging from the shoulders behind the back, flaring to the calves (its inside darker)
+        cc = look["cape"]
+        top_ = B.neck_base + Rc @ V(0, -hh * .15, -W["ribd"] * .75)
+        low = (B.knee[1] + B.knee[-1]) * .5 + V(0, -C["shin"] * .45, 0)
+        low = V(low[0], max(float(low[1]), .12), low[2]) + Rp @ V(0, 0, -W["ribd"] * 1.6)
+        if B.P.get("seat") or B.P.get("ground_seat") or B.P.get("kneel"):
+            low = B.root + Rp @ V(0, -hh * .2, -W["ribd"] * 1.3)
+        bk = Rc @ V(0, 0, -1)
+        top_ = B.neck_base + Rc @ V(0, -hh * .2, -W["ribd"] * .2)
+        prims.append(cone("cape", cc, top_, low + Rp @ V(0, 0, W["ribd"] * .6), W["sh"] * 1.12, W["sh"] * 2.1, tag="cape", bias=-.05,
+                          clip=(bk, float(bk @ (B.neck_base + Rc @ V(0, 0, W["ribd"] * .1))))))
+    if look.get("backpack"):
+        prims.append(ell("prop", look["backpack"], B.rib + Rc @ V(0, -hh * .1, -W["ribd"] * 1.25), (W["rib"] * .8, hh * .75, hh * .32), Rc,
+                         tag="pack"))
     nk = look.get("neck")
     if nk:
         # neckwear on the chest front: a tie (knot + blade), a scarf / bandana round the neck, a collar ruff

@@ -74,6 +74,8 @@ def _verb(D, inst):
         act = "handlebar"
     elif D.get("astride"):
         act = "reins"
+    elif act == "chop" or "chopping" in (A.get("verbs") or []) or _text_verb(D.get("ctx"), inst) == "chop":
+        act = "chop"
     elif holding in ("umbrella", "kite", "balloon", "flag", "torch", "lantern"):
         act = "hold_up"
     elif holding in ("book", "newspaper", "map", "letter", "phone", "tablet") or act == "read":
@@ -105,7 +107,8 @@ def _verb(D, inst):
     # verbs the parser leaves without a pose / action, read from the prompt when this is its only person
     tv = _text_verb(D.get("ctx"), inst)
     if tv:
-        if tv in ("lie", "sleep") and name in ("stand", "sit_ground"):
+        if tv in ("lie", "sleep") and (name in ("stand", "sit_ground") or (name == "sit" and bc not in
+                                                                          ("chair", "armchair", "bench", "stool", "throne", "rocking chair", "wheelchair"))):
             name = tv
         elif tv == "kneel_garden":
             name, act = "kneel", (act if act and act != "reach_up" else "garden")
@@ -159,6 +162,15 @@ def _text_verb(ctx, inst):
     return None
 
 
+def _backpack(D):
+    R = D.get("R") or {}
+    if R.get("backpack") is None:
+        return None
+    pcol = D.get("pcol")
+    b = R["backpack"] if R["backpack"] is not True else (pcol if pcol and D.get("main") != "top" else (60, 110, 190))
+    return (230, 120, 40) if b == D.get("shirt") else b
+
+
 def _joy():
     from ..concepts.people import JOY_WORDS
     return JOY_WORDS
@@ -169,13 +181,28 @@ def _reach_text(inst):
     return w
 
 
+POSED = {"run", "kneel", "lie", "sleep", "sit_ground", "cross_legged", "jump"}
+POSED_ACTS = {"reach_up", "carry", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
+
+
+def _mode():
+    import os
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return ev.get("prig", "0")
+
+
 def draw(cv, ctx, inst, D):
-    if not knob("prig", "0"):
+    mode = _mode()
+    if mode == "0":
         return False
     v = _verb(D, inst)
     if v is None:
         return False
     name, act, opts = v
+    if mode == "2" and not (name in POSED or act in POSED_ACTS) or (mode == "2" and D["h"] > cv.h * .7):
+        # prig=2 (critic7 19:49): the rig only where the verb has a pose the old drawer cannot make; plain standing /
+        # walking / hero figures keep the old drawer until the rig beats it there
+        return False
     if D["h"] > getattr(cv, "h", 1e9) * 1.25 and name in ("stand", "sit") and not knob("prigbust", "0") is False:
         # a bust / portrait crop (the figure far taller than the frame): the flat front-facing portrait drawer reads
         # better at that size than a turned body (round 1 sheets z4) - the rig builds full figures
@@ -188,7 +215,8 @@ def draw(cv, ctx, inst, D):
     cage = {"baby": "toddler"}.get(age, age if age in human.AGES else "adult")
     if D.get("toddler"):
         cage = "toddler"
-    C = human.canon(cage, fem)
+        h = D["h"] = D["h"] * .78   # a toddler stands well below the box the layout gave a sitting baby
+    C = human.canon(cage, fem, px=h)
     # seats: the layout puts the seat surface at inst.y (the old drawer's hip line)
     seat_px = None
     if name == "sit" and (D.get("seated_on") or opts.get("astride")):
@@ -196,7 +224,7 @@ def draw(cv, ctx, inst, D):
         seat_px = y - h * .27 if stool else y
         opts["seat_y"] = C["knee_y"] + .02 if not opts.get("astride") else .32
     if D.get("dress") in ("gown", "robe", "tutu"):
-        opts["arm_out"] = .3   # the hands hang outside the flare of the skirt
+        opts["arm_out"] = .32   # the hands hang outside the flare of the skirt
     B = human.solve(C, name, act, f, opts)
     # ---- the look: draw_person's colours + garments
     style = D.get("style") or "short"
@@ -208,7 +236,7 @@ def draw(cv, ctx, inst, D):
                 coat=D.get("coat"), vest=D.get("vest"), shorts=(D.get("R") or {}).get("shorts"),
                 boots=(D.get("R") or {}).get("boots"), mittens=(D.get("R") or {}).get("mittens"),
                 belt=(40, 34, 32) if (D.get("R") or {}).get("belt") else None, fem=fem, old=age == "old",
-                eye=D.get("eye_c"), apron=(D.get("R") or {}).get("apron"), neck=(D.get("R") or {}).get("neck"),
+                eye=D.get("eye_c"), apron=(D.get("R") or {}).get("apron"), neck=(D.get("R") or {}).get("neck"), cape=D.get("cape"), backpack=_backpack(D),
                 tie_col=(180, 30, 40))
     if (D.get("R") or {}).get("apron") is True:
         look["apron"] = (248, 246, 240)
@@ -237,6 +265,17 @@ def draw(cv, ctx, inst, D):
         cam.origin = (x, y)
         if B.P.get("lie") or name in ("sit_ground", "cross_legged", "kneel"):
             cam.origin = (x, y)
+    pb = getattr(inst, "picnic_blanket", None)
+    if pb is not None and knob("picnic"):
+        # the picnic blanket under everyone (the old drawer's rule, kept)
+        bx0, bx1, by_, bd = pb
+        top_, bot_ = by_ - bd * .5, by_ + bd * .5
+        sk_ = (bx1 - bx0) * .08
+        for i_ in range(8):
+            for j_ in range(3):
+                u0, u1, v0, v1 = i_ / 8, (i_ + 1) / 8, j_ / 3, (j_ + 1) / 3
+                P_ = lambda u, v: (bx0 + sk_ * (1 - v) + (bx1 - bx0 - sk_ * (1 - v) * 2) * u, top_ + (bot_ - top_) * v)
+                cv.poly([P_(u0, v0), P_(u1, v0), P_(u1, v1), P_(u0, v1)], (205, 50, 55) if (i_ + j_) % 2 == 0 else (246, 240, 232))
     # ---- ground shadow, then the body
     if name not in ("lie", "sleep") and not opts.get("astride") and not D.get("handlebar"):
         gy = y if seat_px is None else seat_px + (C["knee_y"] + .02) * h * .98
@@ -249,7 +288,7 @@ def draw(cv, ctx, inst, D):
         for s_ in (-1, 1):
             cv.capsule(x + s_ * h * .055, seat_px + h * .02, x + s_ * h * .07, y - h * .005, max(.6, h * .011), scale(wc, .8))
         lit_ellipse(cv, L, x, seat_px + h * .015, h * .085, h * .018, wc)
-    hand_prims = [i for i, p in enumerate(prims) if p.tag == "arm%d" % B.near_s and p.part == "skin" and _is_hand(p, B)]
+    hand_prims = [i for i, p in enumerate(prims) if p.tag == "arm%d" % B.lead_s and p.part == "skin" and _is_hand(p, B)]
     _composite(cv, L, prims, cam, D)
     # ---- face (Loomis features on the head frame)
     _pp(cv, "face")
@@ -276,21 +315,21 @@ def draw(cv, ctx, inst, D):
                 lambda px, py: L.shade(capc, (px - hx) / (rx_ * 1.3), -.6, .8))
         cv.capsule(hx + f * rx_ * .2, hy - ry_ * .22, hx + f * rx_ * 1.45, hy - ry_ * .15, max(.6, ry_ * .14), scale(capc, .7))
     # the near hand: palm centre
-    wri = B.wri[B.near_s]
-    pc = wri + B.hand_dir[B.near_s] * C["hand"] * .4
+    wri = B.wri[B.lead_s]
+    pc = wri + B.hand_dir[B.lead_s] * C["hand"] * .4
     hxp, hyp, _ = cam.to_screen(pc)
-    if act in ("hands", "carry", "knit", "pray"):
-        wf = B.wri[-B.near_s] + B.hand_dir[-B.near_s] * C["hand"] * .4
+    if act in ("hands", "carry", "knit", "pray", "chop"):
+        wf = B.wri[-B.lead_s] + B.hand_dir[-B.lead_s] * C["hand"] * .4
         x2, y2, _ = cam.to_screen(wf)
         hxp, hyp = (hxp + x2) * .5, (hyp + y2) * .5
         if act == "carry":
             hyp -= h * .02
     inst.hand = (hxp, hyp)
     hand_item = D.get("hand_item")
-    if act == "chop" and not D.get("holding"):
+    if act == "chop" and D.get("holding") in (None, "wood", "log", "firewood", "tree"):
         # the axe: a haft from the joined hands up and back over the shoulder, a steel head at its end
         _pp(cv, "prop")
-        hd = B.Rc @ V(0, .55, -.45)
+        hd = B.Rc @ V(0, .75, -.5)
         a0 = cam.to_screen(pc - hd * .05)
         a1 = cam.to_screen(pc + hd * .62)
         cv.capsule(a0[0], a0[1], a1[0], a1[1], max(.6, h * .011), (150, 105, 60))

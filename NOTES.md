@@ -2512,3 +2512,19 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
 - prigbust: a figure much taller than the frame (bust / portrait crop) falls back to the old flat portrait drawer (z4.png: the turned
   rig bust read worse).
 - gbuf ask: composite writes cv.zbuf (height toward the viewer in px, float32, NaN = none). Faces lit a little less frontally.
+## wave 15 people, round 3: critic7 19:49 acted on (faces, limb mass, kit, lead arm), capes, prig=2
+- lead arm: a one-handed action (hold up, hold, point, wave, feed, drink, cane, staff, prop, throw, reach up) uses the arm on the
+  FACING side - the far arm in 3D. The old 2D drawer's "front" arm was that one; the rig's near arm crossed the chest and the face
+  (kite / balloon boy faceless, sunflower hiding the girl). inst.hand = the lead hand.
+- heads turn back toward the viewer by (view - 18) x .55 deg (<= 30): walking / running figures keep a 3/4 face.
+- point / feed / throw / rod / chop read in a 60-62 deg view (the arm goes sideways on screen, not into the camera).
+- limb bulk by pixel size: x(1 + (170 - h) / 400), <= 1.28, on top of prigbulk - skeleton arms at 60-120 px were critic7's 2nd item.
+- kit kept: the picnic blanket (old rule copied), backpacks (a pack on the back), capes (a half cone hanging from the shoulders, clipped
+  to the back half; where the near wall is cut away the inside of the far wall shows = the lining), coat skirts to the knee (cone),
+  thighs / shins under a skirt / gown take the cloth colour (a knee through the cone reads as a fold, not a skin patch).
+- "lying / sleeping on a blanket / the grass" overrides a sitting pose that is not on a chair.
+- core: cones take a clip plane with the far-wall fallback.
+- prig modes: 0 off (default), 1 every figure the rig builds, 2 = critic7's proposal - only figures whose verb has a pose the old
+  drawer can't make (run, kneel, lie, sleep, sit on the ground, jump; reach, carry, dance, pray, garden, chop, feed, point, throw, read,
+  knit, hold up, cheer) and not hero figures (h > 70% of the frame).
+- sheets (own prompts, L old | R prig=1): out/wave15_people/R5_{0,1}.png, R4_{0,1}.png.

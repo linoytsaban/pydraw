@@ -82,7 +82,7 @@ def model(name, ra, la, skin, hair, top, bottom, shoes, sleeves, bkind, child, f
     m0, m1, mm = W(-.1, -.37, .36), W(.1, -.37, .36), W(0, -.4 if expr in ("happy", "laughing") else -.36, .39)
     parts.append(Part(lambda q: np.minimum(S.capsule(q, m0, mm, .003), S.capsule(q, mm, m1, .003)), (150, 60, 60)))
     # anchors
-    ns = 1 if act in ("wave", "point", "hold", "drink") else -1
+    ns = B.lead_s if act in human.LEAD_ACTS else -1
     pc = {s: FLIP @ (B.wri[s] + B.hand_dir[s] * C["hand"] * .4) for s in (1, -1)}
     anchors = {"hand": pc[ns], "hands": (pc[1] + pc[-1]) * .5, "head": FLIP @ (hc + Rh @ V(0, .45 * hh, 0)),
                "seat": FLIP @ ((B.hip[1] + B.hip[-1]) * .5 - V(0, C["W"]["th"], 0))}

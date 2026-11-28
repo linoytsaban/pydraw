@@ -212,6 +212,15 @@ def raster(prims, cam, SS=2, pad=2, blend=0.0):
                 hit &= ok
         elif kind == "cone":
             z, nx, ny, nz, hit = _cone_hit(XX, YY, *data)
+            if prim.clip is not None:
+                cn = np.asarray(prim.clip[0], float)
+                ok = hit & ((_model_pts(cam, XX, YY, z) @ cn) >= prim.clip[1])
+                zf, fx, fy, fz, hf = _cone_hit(XX, YY, *data, far=True)
+                okf = hf & ((_model_pts(cam, XX, YY, zf) @ cn) >= prim.clip[1]) & ~ok
+                # where the near wall is clipped away the inside of the far wall shows (a cape's lining)
+                z = np.where(ok, z, zf)
+                nx, ny, nz = np.where(ok, nx, -fx), np.where(ok, ny, -fy), np.where(ok, nz, -fz)
+                hit = ok | okf
             if not hit.any():
                 continue
         else:
@@ -295,7 +304,7 @@ def _group(p):
     return sum(ord(c) * (i + 1) for i, c in enumerate({"arm": "top"}.get(p.part, p.part)))
 
 
-def _cone_hit(XX, YY, a, b, ra, rb):
+def _cone_hit(XX, YY, a, b, ra, rb, far=False):
     """orthographic rays (X, Y, s) along +z against a truncated cone a->b (radius ra->rb, the b end capped by a disc):
     a skirt / dress / sleeve flare. Returns nearest z, normal (view, y up), hit mask."""
     ax = b - a
@@ -311,7 +320,8 @@ def _cone_hit(XX, YY, a, b, ra, rb):
     A_ = 1 - eu * eu - k * k * eu * eu
     B_ = 2 * (qe - t0 * eu) - 2 * k * eu * r0
     C_ = q2 - t0 * t0 - r0 * r0
-    best = np.full(XX.shape, -np.inf)
+    best = np.full(XX.shape, np.inf if far else -np.inf)
+    better = (lambda sv, b: sv < b) if far else (lambda sv, b: sv > b)
     nxs, nys, nzs = np.zeros(XX.shape), np.zeros(XX.shape), np.zeros(XX.shape)
     if abs(A_) > 1e-9:
         disc = B_ * B_ - 4 * A_ * C_
@@ -320,7 +330,7 @@ def _cone_hit(XX, YY, a, b, ra, rb):
         for sgn in (1, -1):
             sv = (-B_ + sgn * sq) / (2 * A_)
             t = t0 + sv * eu
-            good = ok & (t >= 0) & (t <= ln) & (ra + k * t > 0) & (sv > best)
+            good = ok & (t >= 0) & (t <= ln) & (ra + k * t > 0) & better(sv, best)
             if good.any():
                 px, py, pz = q0x - t * u[0], q0y - t * u[1], q0z + sv - t * u[2]
                 rn = np.sqrt(px * px + py * py + pz * pz) + 1e-9
@@ -331,7 +341,7 @@ def _cone_hit(XX, YY, a, b, ra, rb):
     if abs(eu) > 1e-6:   # the hem disc at b
         sv = (ln - t0) / eu
         px, py, pz = q0x - ln * u[0], q0y - ln * u[1], q0z + sv - ln * u[2]
-        good = (px * px + py * py + pz * pz <= rb * rb) & (sv > best)
+        good = (px * px + py * py + pz * pz <= rb * rb) & better(sv, best)
         sg = 1.0 if eu > 0 else -1.0
         best = np.where(good, sv, best)
         nxs, nys, nzs = np.where(good, u[0] * sg, nxs), np.where(good, u[1] * sg, nys), np.where(good, u[2] * sg, nzs)
