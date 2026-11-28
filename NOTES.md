@@ -2624,3 +2624,5 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   drawer can't make (run, kneel, lie, sleep, sit on the ground, jump; reach, carry, dance, pray, garden, chop, feed, point, throw, read,
   knit, hold up, cheer) and not hero figures (h > 70% of the frame).
 - sheets (own prompts, L old | R prig=1): out/wave15_people/R5_{0,1}.png, R4_{0,1}.png.
+- r4: ink draws material texture from gbuf's G.marks (wood grain, stone / brick courses, bark) as thin strokes where
+  the pixel finish would paint a darker mark (knob ink_marks=0).

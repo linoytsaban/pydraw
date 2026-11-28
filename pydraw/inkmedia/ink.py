@@ -39,6 +39,17 @@ def spot_blacks(gb, Dt, thr=.9, min_frac=.0004):
     return ndimage.gaussian_filter(out, .5 * S / 512)
 
 
+def texture_marks(gb, k=None, amount=1.0):
+    """material texture an illustrator draws (wood grain, brick / stone courses, bark, foliage clumps), from the pixel
+    finish's own material marks (gbuf G.marks): a mark darker than its surround becomes a thin ink stroke"""
+    m = gb.get("marks")
+    if m is None or not m.any() or (k or {}).get("ink_marks", "1") == "0":
+        return np.zeros(gb["obj"].shape, np.float32)
+    S = m.shape[0]
+    c = smoothstep(.015, .05, -ndimage.gaussian_filter(m, .5 * S / 512)) * amount
+    return (c * ~gb["sky"]).astype(np.float32)
+
+
 def render_ink(gb, seed=0, knobs=None):
     k = knobs or {}
     S = gb["obj"].shape[0]
@@ -51,6 +62,7 @@ def render_ink(gb, seed=0, knobs=None):
     if k.get("ink_ground", "1") != "0":
         hat = np.maximum(hat * np.where(_mat_mask(gb, ("grass", "sand", "soil", "road")), .35, 1.0), ground_marks(gb, D, seed))
     cov = np.maximum(np.maximum(lines, hat * .92), spot)
+    cov = np.maximum(cov, texture_marks(gb, k, .85))
     # the pen skips a little on the paper's tooth
     cov = cov * (1 - .18 * (tooth > .8) * (cov < .6))
     return _lay(pap, cov, INK)

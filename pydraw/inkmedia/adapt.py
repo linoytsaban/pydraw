@@ -205,7 +205,8 @@ def from_gbuf(G):
     return {"rgb": rgb, "obj": obj, "part": K, "depth": depth, "normal": normal, "height": Hh, "light": light,
             "tone": tone, "focal": np.asarray(G.focal, np.float32), "concept": concept, "key": kd, "sky": sky,
             "size": S, "scene": G.scene, "horizon": float(G.horizon), "mat": mat, "sky0": sky0,
-            "shadow": np.asarray(G.get("shadow", np.zeros((S, S))), np.float32), "layer": layer, "G": G}
+            "shadow": np.asarray(G.get("shadow", np.zeros((S, S))), np.float32),
+            "marks": np.asarray(G.get("marks", np.zeros((S, S))), np.float32), "layer": layer, "G": G}
 
 
 def refine_sky(sky, rgb, tone):
