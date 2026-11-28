@@ -35,9 +35,9 @@ def _verb(D, inst):
         return None
     if pose in ("climbing", "yoga", "kicking", "swimming", "hanging", "flying", "crawling"):
         return None
-    if getattr(inst, "lean", None) or getattr(inst, "hug_hand_on", None) or getattr(inst, "leash_to", None):
+    if getattr(inst, "lean", None) or getattr(inst, "hug_hand_on", None):
         return None
-    if (A.get("inter") or {}).get("kind") not in (None, "dance"):
+    if (A.get("inter") or {}).get("kind") not in (None, "dance", "walk"):
         return None
     name = "stand"
     if pose == "walking":
@@ -74,6 +74,8 @@ def _verb(D, inst):
         act = "handlebar"
     elif D.get("astride"):
         act = "reins"
+    elif getattr(inst, "leash_to", None) is not None:
+        act = "leash"
     elif act == "chop" or "chopping" in (A.get("verbs") or []) or _text_verb(D.get("ctx"), inst) == "chop":
         act = "chop"
     elif holding in ("umbrella", "kite", "balloon", "flag", "torch", "lantern"):
@@ -96,6 +98,8 @@ def _verb(D, inst):
         act = "prop_up"
     elif act in ("wave", "point", "cheer", "drink", "dance"):
         pass
+    elif getattr(inst, "leash_to", None) is not None:
+        act = "leash"
     elif act == "chop" or "chopping" in (A.get("verbs") or []) or getattr(inst, "chop", False):
         act = "chop"
     elif act == "feed" or "feeding" in (getattr(inst, "word", "") or "") or "feed" in (A.get("verbs") or []):
@@ -136,7 +140,7 @@ def _verb(D, inst):
     return name, act, opts
 
 
-TEXT_VERBS = [("chopping", "chop"), ("splitting", "chop"), ("reaching", "reach_up"), ("reaches", "reach_up"), ("picking", "reach_up"), ("feeding", "feed"), ("feeds", "feed"),
+TEXT_VERBS = [("pushing", "push"), ("pulling", "push"), ("kneels", "kneel_garden"), ("chopping", "chop"), ("splitting", "chop"), ("reaching", "reach_up"), ("reaches", "reach_up"), ("picking", "reach_up"), ("feeding", "feed"), ("feeds", "feed"),
               ("throwing", "throw"), ("tossing", "throw"), ("stretching", "cheer"), ("praying", "pray"),
               ("gardening", "kneel_garden"), ("planting", "kneel_garden"), ("weeding", "kneel_garden"),
               ("sunbathing", "lie"), ("lying", "lie"), ("lies", "lie"), ("resting", "lie"), ("asleep", "sleep"),
@@ -157,8 +161,30 @@ def _text_verb(ctx, inst):
             if v == "kneel_garden" and inst.pose not in ("kneeling", None, "standing"):
                 continue
             return v
+    if " on her knees" in text or " on his knees" in text or " on their knees" in text:
+        return "kneel_garden"
     if "kneeling" in words and words & {"garden", "flower", "flowers", "bed", "vegetable", "soil", "weeds"}:
         return "kneel_garden"
+    return None
+
+
+READ = {"book", "newspaper", "magazine", "letter", "map", "notebook", "tablet", "laptop", "comic", "sketchbook", "menu"}
+
+
+def _grab(cv, ctx, inst, hx, hy, h):
+    """critic7 20:09: a reader's book / newspaper stood beside the figure as a separate object. A reading figure takes
+    the prompt's not-yet-drawn readable thing into its hands (moved + resized to the hands before it is drawn)."""
+    drawn = set(id(v) for v in (getattr(cv, "id_inst", None) or {}).values())
+    for it in getattr(ctx, "insts", None) or []:
+        if it is inst or id(it) in drawn or getattr(it, "concept", None) not in READ or getattr(it, "held_by", None) is not None:
+            continue
+        hh_ = h * (.2 if it.concept != "newspaper" else .26)
+        it.h = hh_
+        it.w = hh_ * it.info.get("aspect", 1.0)
+        it.x, it.y = hx, hy + hh_ * .45
+        it.bound, it.rel = inst, "on"
+        it.held_by = inst
+        return it
     return None
 
 
@@ -182,13 +208,14 @@ def _reach_text(inst):
 
 
 POSED = {"run", "kneel", "lie", "sleep", "sit_ground", "cross_legged", "jump"}
-POSED_ACTS = {"reach_up", "carry", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
+STRONG_ACTS = {"carry", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
+POSED_ACTS = {"push", "reach_up", "carry", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
 
 
 def _mode():
     import os
     ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
-    return ev.get("prig", "0")
+    return ev.get("prig", "2")   # default 2 (critic7 20:00: BETTER, no regressions)
 
 
 def draw(cv, ctx, inst, D):
@@ -199,11 +226,12 @@ def draw(cv, ctx, inst, D):
     if v is None:
         return False
     name, act, opts = v
-    if mode == "2" and not (name in POSED or act in POSED_ACTS) or (mode == "2" and D["h"] > cv.h * .7):
+    if mode == "2" and not (name in POSED or act in POSED_ACTS) or (mode == "2" and D["h"] > cv.h * .7
+                                                                     and act not in STRONG_ACTS and name not in POSED):
         # prig=2 (critic7 19:49): the rig only where the verb has a pose the old drawer cannot make; plain standing /
         # walking / hero figures keep the old drawer until the rig beats it there
         return False
-    if D["h"] > getattr(cv, "h", 1e9) * 1.25 and name in ("stand", "sit") and not knob("prigbust", "0") is False:
+    if D["h"] > getattr(cv, "h", 1e9) * .92 and name in ("stand", "sit") and act not in STRONG_ACTS:
         # a bust / portrait crop (the figure far taller than the frame): the flat front-facing portrait drawer reads
         # better at that size than a turned body (round 1 sheets z4) - the rig builds full figures
         if not knob("prigbust", "0"):
@@ -236,7 +264,7 @@ def draw(cv, ctx, inst, D):
                 coat=D.get("coat"), vest=D.get("vest"), shorts=(D.get("R") or {}).get("shorts"),
                 boots=(D.get("R") or {}).get("boots"), mittens=(D.get("R") or {}).get("mittens"),
                 belt=(40, 34, 32) if (D.get("R") or {}).get("belt") else None, fem=fem, old=age == "old",
-                eye=D.get("eye_c"), apron=(D.get("R") or {}).get("apron"), neck=(D.get("R") or {}).get("neck"), cape=D.get("cape"), backpack=_backpack(D),
+                eye=D.get("eye_c"), apron=(D.get("R") or {}).get("apron"), neck=(D.get("R") or {}).get("neck"), cape=D.get("cape"), backpack=_backpack(D), overalls=(D.get("R") or {}).get("overalls"),
                 tie_col=(180, 30, 40))
     if (D.get("R") or {}).get("apron") is True:
         look["apron"] = (248, 246, 240)
@@ -245,6 +273,7 @@ def draw(cv, ctx, inst, D):
         look["beard"] = True
         if face_kind == "beard_long":
             look["beard_col"] = (238, 238, 240)
+            look["beard_long"] = True
     if hat in ("chef", "wizard", "witch", "crown", "tricorn", "cowboy", "fire", "police", "top", "beanie", "sun", "party"):
         if style in ("short", "cap_hair"):
             look["style"] = "short"
@@ -295,7 +324,8 @@ def draw(cv, ctx, inst, D):
     rface.draw(cv, cam, B, look, expr=("asleep" if name == "sleep" else getattr(inst, "expression", None)), L=L)
     # anchors for worn things (hats / glasses / neckwear) and held things
     hc, Rh, hh = B.head_frame
-    hx, hy, _ = cam.to_screen(hc + Rh @ V(0, -.08 * hh, 0))
+    # the old drawers (hats, caps, hair strands, worn things) take the head centre .14 head-radii above the eye line
+    hx, hy, _ = cam.to_screen(hc + Rh @ V(0, -.01 * hh, 0))
     ry_, rx_ = .5 * hh * h, .43 * hh * h
     inst.head = (hx, hy, rx_, ry_, f)
     if h >= cv.h * .3 and knob("pfocal"):
@@ -325,6 +355,17 @@ def draw(cv, ctx, inst, D):
         if act == "carry":
             hyp -= h * .02
     inst.hand = (hxp, hyp)
+    if act in ("hands", "knit") and not D.get("holding") and knob("priggrab"):
+        _grab(cv, ctx, inst, hxp, hyp, h)
+    dog_ = getattr(inst, "leash_to", None)
+    if dog_ is not None and knob("leash"):
+        # the leash: a slack line from the lead hand to the dog's collar (the old drawer's rule)
+        side_ = 1 if dog_.x >= x else -1
+        cx_, cy_ = dog_.x + side_ * dog_.w * .3, dog_.y - dog_.h * .72
+        pts_ = [(hxp + (cx_ - hxp) * t, hyp + (cy_ - hyp) * t + math.sin(t * math.pi) * h * .05) for t in [k_ / 8 for k_ in range(9)]]
+        _pp(cv, "prop")
+        for a_, b_ in zip(pts_, pts_[1:]):
+            cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.5, h * .006), (190, 40, 45))
     hand_item = D.get("hand_item")
     if act == "chop" and D.get("holding") in (None, "wood", "log", "firewood", "tree"):
         # the axe: a haft from the joined hands up and back over the shoulder, a steel head at its end

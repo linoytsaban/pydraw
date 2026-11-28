@@ -149,6 +149,9 @@ def _mouth(cv, mx, my, rx, ry, skin, expr, small, fem=False):
         cv.capsule(mx - mw, my + ry * .04, mx + mw, my + ry * .01, lw, (90, 40, 38))
     elif expr in ("asleep", "sleepy"):
         cv.capsule(mx - mw * .5, my, mx + mw * .5, my, lw * .8, scale(skin, .7))
+    elif small and expr not in ("happy",):
+        # a small neutral mouth is a short soft line (a curve at 1-2 px reads as an "o" or a frown)
+        cv.capsule(mx - mw * .75, my, mx + mw * .75, my, lw, lip)
     else:
         k = .07 if expr in ("happy",) else .035
         pts = [(mx - mw, my - ry * k), (mx - mw * .5, my + ry * .01), (mx, my + ry * .025), (mx + mw * .5, my + ry * .01),

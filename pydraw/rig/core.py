@@ -211,11 +211,12 @@ def raster(prims, cam, SS=2, pad=2, blend=0.0):
                 ok = (pts @ np.asarray(prim.clip[0], float)) >= prim.clip[1]
                 hit &= ok
         elif kind == "cone":
-            z, nx, ny, nz, hit = _cone_hit(XX, YY, *data)
+            fo = prim.mark if isinstance(prim.mark, (int, float)) else 0
+            z, nx, ny, nz, hit = _cone_hit(XX, YY, *data, folds=fo)
             if prim.clip is not None:
                 cn = np.asarray(prim.clip[0], float)
                 ok = hit & ((_model_pts(cam, XX, YY, z) @ cn) >= prim.clip[1])
-                zf, fx, fy, fz, hf = _cone_hit(XX, YY, *data, far=True)
+                zf, fx, fy, fz, hf = _cone_hit(XX, YY, *data, far=True, folds=fo)
                 okf = hf & ((_model_pts(cam, XX, YY, zf) @ cn) >= prim.clip[1]) & ~ok
                 # where the near wall is clipped away the inside of the far wall shows (a cape's lining)
                 z = np.where(ok, z, zf)
@@ -304,7 +305,7 @@ def _group(p):
     return sum(ord(c) * (i + 1) for i, c in enumerate({"arm": "top"}.get(p.part, p.part)))
 
 
-def _cone_hit(XX, YY, a, b, ra, rb, far=False):
+def _cone_hit(XX, YY, a, b, ra, rb, far=False, folds=0):
     """orthographic rays (X, Y, s) along +z against a truncated cone a->b (radius ra->rb, the b end capped by a disc):
     a skirt / dress / sleeve flare. Returns nearest z, normal (view, y up), hit mask."""
     ax = b - a
@@ -335,6 +336,18 @@ def _cone_hit(XX, YY, a, b, ra, rb, far=False):
                 px, py, pz = q0x - t * u[0], q0y - t * u[1], q0z + sv - t * u[2]
                 rn = np.sqrt(px * px + py * py + pz * pz) + 1e-9
                 gx, gy, gz = px / rn - k * u[0], py / rn - k * u[1], pz / rn - k * u[2]
+                if folds:
+                    # drapery: the cloth breaks into vertical folds round the cone, deepening toward the hem - the
+                    # normal swings across each fold, so the light alternates fold planes (craft's folds, in 3D)
+                    e1 = np.cross(u, [0.0, 0.0, 1.0])
+                    if np.linalg.norm(e1) < 1e-6:
+                        e1 = np.cross(u, [1.0, 0.0, 0.0])
+                    e1 = e1 / np.linalg.norm(e1)
+                    e2 = np.cross(u, e1)
+                    th = np.arctan2(px * e2[0] + py * e2[1] + pz * e2[2], px * e1[0] + py * e1[1] + pz * e1[2])
+                    tx, ty, tz = (u[1] * pz - u[2] * py) / rn, (u[2] * px - u[0] * pz) / rn, (u[0] * py - u[1] * px) / rn
+                    amp = .55 * np.clip(t / ln, 0, 1) ** .7 * np.sin(folds * th + .7 * np.sin(2.3 * th))
+                    gx, gy, gz = gx + amp * tx, gy + amp * ty, gz + amp * tz
                 gn = np.sqrt(gx * gx + gy * gy + gz * gz) + 1e-9
                 best = np.where(good, sv, best)
                 nxs, nys, nzs = np.where(good, gx / gn, nxs), np.where(good, gy / gn, nys), np.where(good, gz / gn, nzs)

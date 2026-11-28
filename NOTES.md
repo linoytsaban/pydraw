@@ -2626,3 +2626,22 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
 - sheets (own prompts, L old | R prig=1): out/wave15_people/R5_{0,1}.png, R4_{0,1}.png.
 - r4: ink draws material texture from gbuf's G.marks (wood grain, stone / brick courses, bark) as thin strokes where
   the pixel finish would paint a darker mark (knob ink_marks=0).
+## wave 15 people, round 4: prig=2 is the DEFAULT (critic7 20:00: BETTER, no regressions)
+- PYDRAW_EXP prig: 0 = the old drawer for every figure, 2 (default) = the rig where the verb has a pose, 1 = every figure it builds.
+  Carry / chop / reach / dance / pray / garden / feed / throw / push use the rig at any size (critic7 20:00 ask a: the hero-size cut
+  hid two of the clearest wins).
+- beards on the rig: a jaw volume (clipped above the mouth line) + a moustache-free long beard mass from the chin over the chest for
+  wizards / sages (critic7 ask b: the wizard's white beard was gone).
+- toddlers (critic7 ask c): with prig on, "toddler" is the 4.4-head canon, sitting on the floor / rug draws (a sit_ground pose).
+- more verbs: pushing / pulling (both hands forward at the waist, leaning in), "on her / his knees" = kneeling, leashes from the lead
+  hand, walking-together pairs, overalls (bib + straps), pixel canon (bigger head on small figures, knob prighead), shoulders below
+  the neck root.
+- sheets: out/wave15_people/R7_{0,1}.png (own prompts), z9.png (hero standing: coat / farmer), raw10.png (long beard).
+## wave 15 people, round 5: critic7 20:09 asks (held readables, faces at 192 px), waving arm
+- priggrab (knob): a reading / knitting figure takes the prompt's not-yet-drawn readable thing (book, newspaper, magazine, letter, map,
+  tablet, laptop...) into its hands - moved + resized to the joined hands before compose draws it (a8 / q34: the newspaper / book
+  stood beside the reader as its own object).
+- faces: the head anchor handed to the old drawers (cap, hats, hair strands, worn things) is the old head centre (.14 head radii above
+  the eye line) - the cap's brim sat ON the eyes and the pixel finish merged them into its shadow (blank faces at 192 px). Small
+  neutral mouths are a short line (a 1-2 px curve read as an "o").
+- wave: the upper arm out and up, the forearm tilted outward (70 deg) - the open hand is beside the head, not over the face.

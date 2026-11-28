@@ -1252,7 +1252,7 @@ def draw_person(cv, ctx, inst):
 
     toddler = False
     if age == "baby" and "toddler" in (getattr(inst, "word", "") or "") and _night_on("prig") and \
-            dict(kv.split("=") for kv in __import__("os").environ.get("PYDRAW_EXP", "").split(",") if "=" in kv).get("prig", "0") != "0":
+            dict(kv.split("=") for kv in __import__("os").environ.get("PYDRAW_EXP", "").split(",") if "=" in kv).get("prig", "2") != "0":
         age, toddler = "child", True   # (wave 15 people, prig) a toddler stands and walks: the rig's 4.4-head canon
     if age == "baby":
         top = pcol or rng.choice([(250, 200, 215), (180, 215, 245), (250, 235, 160), (200, 235, 200), WHITE])
