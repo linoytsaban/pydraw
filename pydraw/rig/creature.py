@@ -846,7 +846,7 @@ def paint(B, S, Pm, idx, Nm):
     if coat.get("spots") is not None:
         spc = np.array(coat["spots"], float)
         nz = _noise(Pm, 15, 5)
-        wgt = _sm(.62, .66, nz) * ((kind == "body") | (kind == "neck") | (kind == "head") | legm | tailm)
+        wgt = _sm(.57, .6, nz) * ((kind == "body") | (kind == "neck") | (kind == "head") | legm | tailm)
         cols = cols * (1 - wgt[:, None]) + spc * wgt[:, None]
     if coat.get("face") is not None:
         # rule: siamese points - the mask over the muzzle, darker ears, legs and tail
@@ -994,7 +994,7 @@ def draw(cv, ctx, inst):
     cam = _cam(yaw, f, pitch, s, (inst.x - ((x0 + x1) * .5) * s, oy))
     Hc = getattr(ctx, "H", None) or cv.h
     Wc = getattr(ctx, "W", None) or cv.w
-    if on("crig_portrait") and (inst.h >= .8 * Hc or inst.w >= .92 * Wc) and pose in ("stand", "sit", "lie", "howl", "crouch"):
+    if on("crig_portrait") and (inst.h >= .8 * Hc or inst.w >= .92 * Wc) and S["head_len"] <= .45 and pose in ("stand", "sit", "lie", "howl", "crouch"):
         # rule: an animal close-up is a head-and-shoulders portrait, like a pet portrait painter's: the face in 3/4
         # view filling the upper frame, the neck and chest running off the bottom edge
         cam = _portrait(B, f, inst, cv)
@@ -1029,7 +1029,7 @@ def _portrait(B, f, inst, cv):
                 ys += [v[1] - r, v[1] + r]
     nb = cam.R @ B.nb
     top, bot = max(ys), min(min(ys), nb[1])
-    s = cv.h * .64 / max(top - bot, 1e-3)
+    s = cv.h * (.64 if B.S["neck_len"] >= .3 else .5) / max(top - bot, 1e-3)
     cx = (min(xs) + max(xs)) * .5
     return _cam(yaw, f, pitch, s, (cv.w * .5 - cx * s * 1.0 + f * cv.w * .06, cv.h * .1 + top * s))
 

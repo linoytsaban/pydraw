@@ -43,7 +43,7 @@ BIRDS = {
     "parrot": dict(beak=.2, beak_r=.09, hook=1, tail=.8, col=dict(base=(60, 170, 70), belly=(80, 190, 90),
                    prim_col=(40, 100, 200), face=(240, 210, 60), beak=(60, 50, 50))),
     "gull": dict(bl=.78, bh=.34, post=12, neck=.14, beak=.22, beak_r=.05, prim=.6, wing=1.5, tail=.32, leg=.3,
-                 legcol=(232, 160, 100), col=dict(base=(206, 212, 220), belly=(246, 246, 244), headc=(246, 246, 244),
+                 legcol=(232, 160, 100), col=dict(base=(244, 244, 242), wing=(178, 186, 198), belly=(248, 248, 246), headc=(248, 248, 246),
                                                   prim_col=(30, 30, 34), beak=(240, 200, 60))),
     "eagle": dict(bl=.85, bw=.42, bh=.42, post=45, neck=.14, head=.2, beak=.2, beak_r=.075, hook=1, prim=.5, wing=1.9,
                   fingers=1, tail=.45, tail_w=.28, leg=.2, legcol=(236, 196, 60), eye_fwd=.45,
@@ -107,6 +107,8 @@ def lookup(concept, word):
     if r is None:
         r = {"bird": "songbird", "owl": "owl", "eagle": "eagle", "duck": "duck", "goose": "goose", "swan": "swan",
              "chicken": "chicken"}.get(concept)
+    if r == "parrot" and not on("crig_parrot", "0"):
+        return None     # the old parrot (big, bright, front-on) reads better than the rig's small 3/4 parrot
     if r in ("owl", "barn owl", "snowy owl") and not on("crig_owl", "0"):
         return None     # the front-facing owl drawer (wave 14 qowl) still reads better than the rig's 3/4 owl
     return r
@@ -390,6 +392,8 @@ def draw(cv, ctx, inst):
             pose = "perch" if name not in ("duck", "goose", "swan", "gull", "chicken") else "stand"
     if pose == "swim" and not on("crig_swim"):
         return False
+    if pose == "fly" and B["fingers"] and not on("crig_soar", "0"):
+        return False     # a soaring raptor stays the old front-on spread-eagle silhouette (iconic, reads better)
     k = getattr(inst, "k", 0) or 0
     prims, blend, attach, eyes, Rb, Rh = build(B, pose, k)
     f = -1 if getattr(inst, "facing", "right") == "left" else 1
