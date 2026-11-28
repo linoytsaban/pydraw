@@ -13,7 +13,7 @@ class GBuf(unittest.TestCase):
         for p in PROMPTS:
             G = gbuf.gbuffer(p, seed=1, size=128)
             H = W = 128
-            for k, shp in (("rgb", (H, W, 3)), ("albedo", (H, W, 3)), ("normal", (H, W, 3)), ("obj", (H, W)),
+            for k, shp in (("seg", (H, W)), ("base", (H, W, 3)), ("zrel", (H, W)), ("fdir", (H, W, 2)), ("pointlight", (H, W)), ("region", (H, W)), ("bedge", (H, W)), ("rgb", (H, W, 3)), ("albedo", (H, W, 3)), ("normal", (H, W, 3)), ("obj", (H, W)),
                            ("part", (H, W)), ("mat", (H, W)), ("depth", (H, W)), ("plane", (H, W)),
                            ("lightmap", (H, W)), ("focal", (H, W)), ("value", (H, W)), ("layer", (H, W)),
                            ("shadow", (H, W)), ("edge", (H, W))):
@@ -51,7 +51,15 @@ class GBuf(unittest.TestCase):
             self.assertTrue(set(np.unique(px)) <= {0, 200})
             img2 = plot("a cat", size=96, style="testmedium")
             self.assertTrue(any("testmedium" in t for t in img2.trace))
+            @gbuf.register("offmedium", phrases=("off medium",), default=False)
+            def paint2(G, seed, trace):
+                return G.rgb * 0
+            img3 = plot("a cat in off medium", size=96)
+            self.assertFalse(any("offmedium" in t for t in img3.trace))
+            img4 = plot("a cat", size=96, style="offmedium")
+            self.assertTrue(any("offmedium" in t for t in img4.trace))
         finally:
+            gbuf.OFF_BY_DEFAULT.discard("offmedium")
             gbuf.RENDERERS.clear(); gbuf.RENDERERS.update(saved[0])
             gbuf.PHRASES.clear(); gbuf.PHRASES.update(saved[1])
 
