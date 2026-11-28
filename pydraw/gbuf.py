@@ -174,6 +174,11 @@ def material_of(it, tbl=None):
         return _MADE_OF[str(m)]
     c = it.concept
     tbl = tbl if tbl is not None else _mat_table()
+    if c.startswith("sim "):   # simulated composites ("sim item=book:kind=pile ...", "sim kind=reef"): their item / kind
+        kv = dict(x.split("=", 1) for x in c[4:].split(":") if "=" in x)
+        c = kv.get("item") or kv.get("kind") or c
+        if c in ("reef", "coral"):
+            return "plant"
     if c in tbl:
         return tbl[c]
     if c in ("person", "astronaut", "scarecrow"):
