@@ -238,7 +238,14 @@ def _draw_sky(cv, ctx, scene, rng, trace):
     W, H, y0 = cv.w, cv.h, ctx.y0
     top, hor = sky_colors(scene)
     ctx.haze_color = hor
-    cv.rows(0, y0 + 2, lambda x, y: sky_at(scene, y, y0))
+    _row = {}   # wave 15 (gbuf, speed): the sky gradient depends on the row only - one sky_at per row, same colours
+
+    def _sky(x, y):
+        c = _row.get(y)
+        if c is None:
+            c = _row[y] = sky_at(scene, y, y0)
+        return c
+    cv.rows(0, y0 + 2, _sky)
     sx, sy = ctx.sun
     u = H / 128.0
     night = scene["time"] == "night"

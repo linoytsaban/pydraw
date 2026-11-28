@@ -32,8 +32,18 @@ def on(name):
     return _pc_on("atmos") and _pc_on(name)
 
 
+_TOKS = {}
+
+
 def toks(scene):
-    return set(re.findall(r"[a-z]+", (scene.get("text") or "").lower()))
+    """the prompt's words (memoised per text: it is asked per pixel by the sky / weather rules)"""
+    t = scene.get("text") or ""
+    r = _TOKS.get(t)
+    if r is None:
+        if len(_TOKS) > 512:
+            _TOKS.clear()
+        r = _TOKS[t] = frozenset(re.findall(r"[a-z]+", t.lower()))
+    return r
 
 
 def stormy(scene):
