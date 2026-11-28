@@ -225,6 +225,16 @@ def cumulus(cv, ctx, cx, cy, wid, rng, pal, alpha=1.0):
 
 
 def draw_sky(cv, ctx, scene, rng, trace):
+    """the sky (pixels tagged layer 1 for pydraw/gbuf.py while a G-buffer is captured)"""
+    prev = getattr(cv, "cur_layer", 0)
+    cv.cur_layer = 1
+    try:
+        return _draw_sky(cv, ctx, scene, rng, trace)
+    finally:
+        cv.cur_layer = prev
+
+
+def _draw_sky(cv, ctx, scene, rng, trace):
     W, H, y0 = cv.w, cv.h, ctx.y0
     top, hor = sky_colors(scene)
     ctx.haze_color = hor

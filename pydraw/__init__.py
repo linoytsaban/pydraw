@@ -17,7 +17,13 @@ from .variation import vary
 
 from .physics import display_name   # readable concept names for summaries (simulated composites have internal keys)
 
-__all__ = ["plot", "Image", "CONCEPTS", "display_name"]
+__all__ = ["plot", "Image", "CONCEPTS", "display_name", "gbuffer"]
+
+
+def gbuffer(text, seed=0, size=512, variation=1.0, **kw):
+    """the scene as per-pixel buffers for medium renderers (pydraw/gbuf.py)"""
+    from .gbuf import gbuffer as _g
+    return _g(text, seed=seed, size=size, variation=variation, **kw)
 
 
 def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
@@ -28,6 +34,18 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     override the default renderer and add a finishing pass.
     variation (0..1): how much the seed may vary what the prompt leaves open (breed, time of day, setting, framing, mood)."""
     trace = []
+    scene, rng, pstyle = prepare(text, seed, variation, trace)
+    # wave 15 (gbuf): a medium renderer registered for the style word paints from the G-buffer (pydraw/gbuf.py;
+    # knob media=0 / media_<name>=0 keeps the old styles.py filter)
+    from . import gbuf as _gbuf
+    _med = _gbuf.medium_for(text, scene, style)
+    if _med is not None:
+        return _gbuf.render_medium(_med, text, scene, rng, trace, seed, size)
+    return _render(text, scene, rng, pstyle, trace, seed, size, style, res)
+
+
+def prepare(text, seed, variation, trace):
+    """parse + vary + mood + style rules + the director's pre-pass: the scene every renderer draws (plot, gbuffer)"""
     rng = random.Random(seed)
     scene = parse(text, trace)
     import os as _os
@@ -66,6 +84,10 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     from .director import pre as _direct_pre   # wave 13: shot decisions that change the setting (tabletop close-up)
     _direct_pre(scene, trace)
     scene["_director"] = {"seed": seed}   # wave 13: the 2D director frames the shot (pydraw/director.py); 3D has its own camera
+    return scene, rng, pstyle
+
+
+def _render(text, scene, rng, pstyle, trace, seed, size, style, res):
     renderer = style
     if pstyle in styles.SMOOTH_STYLES:
         renderer = "smooth"

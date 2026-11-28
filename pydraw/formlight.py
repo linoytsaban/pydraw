@@ -301,6 +301,9 @@ def apply(A, I, cv, trace, smooth=False):
         if kind in ("emissive", "flat"):
             continue
         s, pl, (nx, ny, nz) = _object_light(cv, I, oid, sub, y0, x0, it, kind, key_d, pts)
+        _NB = getattr(cv, "form_normal", None)   # wave 15 (gbuf): the normals kept per pixel when a G-buffer asks
+        if _NB is not None:
+            _NB[y0:y1, x0:x1][sub] = np.stack([nx[sub], ny[sub], nz[sub]], -1)
         reg = out[y0:y1, x0:x1]
         X = reg[sub]
         # --- how far does the concept's own shading already agree with the key? (low-frequency luminance vs the light)
