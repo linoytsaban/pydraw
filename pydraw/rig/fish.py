@@ -139,6 +139,11 @@ def draw(cv, ctx, inst, leap=None):
     w = (getattr(inst, "word", "") or "").lower()
     name = next((SYN[k] for k in sorted(SYN, key=len, reverse=True) if k in w), "fish")
     Fd = get(name)
+    if name == "fish" and not getattr(inst, "color", None):
+        # a plain "fish" keeps the concept's own colour (the old goldfish orange), with a pale belly
+        from ..kit import color_of
+        c = tuple(float(v) for v in color_of(inst))
+        Fd["col"] = dict(Fd["col"], base=c, belly=_mixc(c, (250, 246, 236), .5), fin=_mixc(c, (255, 230, 200), .25))
     if getattr(inst, "color", None):
         from ..kit import color_of
         c = tuple(float(v) for v in color_of(inst))
