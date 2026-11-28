@@ -12,7 +12,7 @@ def test_medium_words_are_not_objects():
 
 def test_media_route_and_render():
     for word, name in (("pen and ink", "ink"), ("line art", "lineart"), ("ink and wash", "lineandwash"),
-                       ("comic book", "comicink"), ("manga", "manga"), ("flat vector illustration", "flat"),
+                       ("comic book", "comicink"), ("manga", "manga"), 
                        ("linocut print", "linocut"), ("sumi e ink painting", "inkwash")):
         im = plot("a dog under a tree, " + word, size=96)
         assert any(("medium '%s'" % name) in t for t in im.trace), (word, im.trace[-3:])
@@ -23,3 +23,10 @@ def test_media_route_and_render():
 def test_default_stays_pixel():
     im = plot("a dog under a tree", size=64)
     assert not any(t.startswith("gbuf: medium") for t in im.trace)
+
+
+def test_flat_off_by_default_but_reachable():
+    im = plot("a dog under a tree, flat vector illustration", size=64)
+    assert not any("medium 'flat'" in t for t in im.trace)
+    im = plot("a dog under a tree, flat vector illustration", size=64, style="flat")
+    assert any("medium 'flat'" in t for t in im.trace)

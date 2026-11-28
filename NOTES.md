@@ -2505,3 +2505,17 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
 - register(..., default=False): a medium can ship off (critic7: pencil) - media_<name>=1 or style=<name> turns it on.
 - speed: the sky gradient once per row and the prompt's words memoised (atmos.toks): G-buffer 512 ~2.3 s; plot() still bit-identical.
 - sheets: out/wave15_gbuf/s5_0.png (rooms / windows), s6_0.png (base column = flat shapes).
+## wave 15 ink lane, rounds 2-3: sumi-e, and acting on critic7 19:45
+- sumie (registered as "inkwash" = art inkwash: sumi e, ink painting, chinese ink, brush painting, shan shui): five ink
+  densities per region as feathered boneless washes, darker toward each form's shadow; backdrop shapes dissolve downward
+  into mist; brush contours (few, many lost edges) swell and break into dry-brush; rice-paper fibres; a small seal (seal=0).
+- ink: spotted blacks are whole solid regions (texture flecks inside filled, stars kept); darkest cross-hatching closes up.
+- lineart: spots only regions whose local colour is black (clean shapes), never blurred shadow blobs.
+- comic / flat: faces and hands take only a thin shadow cut (rank < .14) - a half-dark face read as a mask.
+- lines: colour-edge details on SMALL skin areas are dropped (a few-pixel face's edges are a tangle; critic7 i1/i31).
+- lineandwash: cloud outlines faint and broken (washes, not drawn shapes), the sky one even graded wash.
+- linocut: the focal object's lit side is carved lighter (face / door survive the black mass); open ground cut lighter
+  (lino_ground .45) in straight broken gouges, water keeps the wavy ones, grass tufts carved white out of the black.
+- flat: a value step (>= .1 OKLab L) between each object and the backdrop ring around it (flat_step=0 off); a flat
+  contact-shadow shape from G.shadow; drawn marks (eyes, windows, doors) kept as small dark shapes of the fill colour,
+  strongest on the focal object. Still default-off (media_flat=0 per critic7) until it clears the read floor.

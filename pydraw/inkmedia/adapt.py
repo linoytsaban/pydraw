@@ -204,7 +204,8 @@ def from_gbuf(G):
     concept = {int(k): v.get("concept") for k, v in G.objects.items()}
     return {"rgb": rgb, "obj": obj, "part": K, "depth": depth, "normal": normal, "height": Hh, "light": light,
             "tone": tone, "focal": np.asarray(G.focal, np.float32), "concept": concept, "key": kd, "sky": sky,
-            "size": S, "scene": G.scene, "horizon": float(G.horizon), "mat": mat, "sky0": sky0, "layer": layer, "G": G}
+            "size": S, "scene": G.scene, "horizon": float(G.horizon), "mat": mat, "sky0": sky0,
+            "shadow": np.asarray(G.get("shadow", np.zeros((S, S))), np.float32), "layer": layer, "G": G}
 
 
 def refine_sky(sky, rgb, tone):

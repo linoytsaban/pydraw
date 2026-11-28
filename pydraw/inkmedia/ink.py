@@ -62,7 +62,8 @@ def render_lineart(gb, seed=0, knobs=None):
     pap, tooth = paper(S, S, seed, tone=(249, 247, 242))
     D = darkness(gb, seed=seed)
     lines, _ = field_lines(gb, seed, weight=float(k.get("ink_w", 1.15)))
-    spot = smoothstep(.84, .92, ndimage.gaussian_filter(D, 1.5 * S / 512))
+    # a line drawing spots only the shapes that ARE black (local colour), as clean solid regions - never shadows
+    spot = spot_blacks(gb, darkness(gb, seed=seed, form_k=0, vignette=1.0), thr=.93) * float(k.get("ink_spot", 1.0))
     cov = np.maximum(lines, spot)
     return _lay(pap, cov, INK)
 
@@ -116,6 +117,12 @@ def soft_regions(inv, S, sigma, seed, wobble=0.0):
     return out
 
 
+def _skin(gb):
+    from ..gbuf import MAT
+    mat = gb.get("mat")
+    return (mat == MAT.get("skin", -1)) if mat is not None else np.zeros(gb["obj"].shape, bool)
+
+
 def _rank(gb):
     from .hatch import _rank_by_object
     return _rank_by_object(np.clip(gb["light"], 0, 1), gb["obj"])
@@ -156,8 +163,8 @@ def render_inkwash(gb, seed=0, knobs=None):
     # sky: one graded wash, strongest at the top, gone before the horizon (ragged)
     hz = gb.get("horizon", S * .5)
     yy = np.arange(S, dtype=np.float32)[:, None] * np.ones((1, S), np.float32)
-    grad = np.clip(1 - yy / max(hz * .95, 1) + noise(S, S, seed + 63, 30 * sc, 2) * .5, 0, 1)
-    dens = np.where(sky, grad * flow, dens)
+    grad = np.clip(1 - yy / max(hz * .95, 1) + noise(S, S, seed + 63, 90 * sc, 2) * .35, 0, 1)
+    dens = np.where(sky, grad * (1 + noise(S, S, seed + 65, 120 * sc, 2) * .15), dens)   # one even sky wash
     # highlights: the brightest part of each form stays paper
     hi = (rank > .9) & (gb["obj"] > 0) & (gb["tone"] > .55)
     dens = np.where(hi, dens * .15, dens)
@@ -176,6 +183,11 @@ def render_inkwash(gb, seed=0, knobs=None):
     out = out * (1 - (shm[..., None] * .6) * (1 - sh_col / 255.0))
     # the line: a little lighter than pure pen work, broken more in the light; hatching only in the darkest darks
     lines, _ = field_lines(gb, seed, weight=float(k.get("ink_w", .85)), lost=1.2)
+    # clouds are washes, not drawn: their outlines go faint and broken (critic7: lumpy outlined blobs)
+    sky0 = gb.get("sky0", gb["sky"])
+    cloudish = sky0 & ~gb["sky"] & (gb["obj"] == 0)
+    near_cl = ndimage.binary_dilation(cloudish, iterations=max(1, int(3 * sc)))
+    lines = np.where(near_cl, lines * .35 * (noise(S, S, seed + 66, 6 * sc, 1) > 0), lines)
     D = darkness(gb, seed=seed)
     hat = hatch(gb, D, seed, layers=(.62, .8, .92), max_layers=2)
     cov = np.maximum(lines, hat * .7)
@@ -202,7 +214,8 @@ def render_comic(gb, seed=0, knobs=None):
     hz = gb.get("horizon", S * .5)
     yy = np.arange(S, dtype=np.float32)[:, None] * np.ones((1, S), np.float32)
     # the cel shadow: a hard designed shape on each object's shadow side (smoothed so it reads as one cut)
-    shm = ((rank < .4) & (gb["obj"] > 0)).astype(np.float32)
+    # faces and hands take only a thin shadow cut (a half-dark face reads as a mask)
+    shm = ((rank < np.where(_skin(gb), .14, .4)) & (gb["obj"] > 0)).astype(np.float32)
     shm = ndimage.gaussian_filter(shm, 2.0 * sc) > .5
     lab2 = lab.copy()
     lab2[:, 0] *= .7
@@ -315,11 +328,28 @@ def render_flat(gb, seed=0, knobs=None):
     # so a fox stays orange and a barn red but the whole picture shares one colour scheme
     lab2 = harmonize(lab, cnt.astype(np.float32), seed, pull=float(k.get("flat_pull", .3)))
     lab2[:, 0] = np.round(lab[:, 0] * 14) / 14            # value steps, not gradients
+    obj = gb["obj"]
+    # a value step between each object and what is right behind it (critic7: subjects melted into the ground)
+    if k.get("flat_step", "1") != "0":
+        reg_obj = np.asarray(ndimage.maximum(obj, inv, np.arange(n))).astype(np.int64)
+        for oid in np.unique(obj):
+            if oid == 0:
+                continue
+            m = obj == oid
+            if m.sum() < 30:
+                continue
+            ring = ndimage.binary_dilation(m, iterations=max(2, int(6 * sc))) & ~m & (obj == 0)
+            if ring.sum() < 10:
+                continue
+            Lo = float(np.median(lab2[inv[m], 0]))
+            Lb = float(np.median(lab2[inv[ring], 0]))
+            if abs(Lo - Lb) < .1:
+                sel = (reg_obj == oid) & isobj
+                lab2[sel, 0] = np.clip(lab2[sel, 0] + (.1 - abs(Lo - Lb)) * (1 if Lo >= Lb and Lb < .85 else -1), .05, .97)
     base = from_oklab(lab2)
     out = base[inv]
     rank = _rank(gb)
-    obj = gb["obj"]
-    sh = ndimage.gaussian_filter(((rank < .38) & (obj > 0)).astype(np.float32), 3.0 * sc) > .5
+    sh = ndimage.gaussian_filter(((rank < np.where(_skin(gb), .14, .38)) & (obj > 0)).astype(np.float32), 3.0 * sc) > .5
     lt = ndimage.gaussian_filter(((rank > .86) & (obj > 0)).astype(np.float32), 2.5 * sc) > .55
     lab_s = lab2.copy()
     lab_s[:, 0] -= .11
@@ -342,6 +372,19 @@ def render_flat(gb, seed=0, knobs=None):
         band = yy > hz * .62
         sk = sky & ~gb.get("cloudish", np.zeros_like(sky))
         out = np.where((sk & band)[..., None], low, np.where(sk[..., None], top, out))
+    # contact shadow: one flat darker shape of the ground's own colour where things stand (no floating)
+    shd = gb.get("shadow")
+    if shd is not None:
+        cs = ndimage.gaussian_filter((shd > .12).astype(np.float32) * (obj == 0), 1.5 * sc) > .5
+        lab_c = lab2.copy()
+        lab_c[:, 0] -= .12
+        out = np.where(cs[..., None] & ~sky[..., None], from_oklab(lab_c)[inv], out)
+    # drawn marks on the objects (eyes, windows, doors, planks) as small dark shapes of their own fill colour,
+    # strongest on the focal object (critic7: a fox lost its face, a cabin its door)
+    marks, _ = field_lines(gb, seed, weight=.62, lost=0, wobble=0, pressure=0, classes=(0, 1, 0), light_side=False)
+    marks = marks * (obj > 0) * np.clip(.45 + .8 * gb["focal"], 0, 1)
+    dark_m = from_oklab(np.c_[lab2[:, 0] * .5, lab2[:, 1:] * 1.1])[inv]
+    out = out * (1 - marks[..., None]) + dark_m * marks[..., None]
     if k.get("flat_line", "0") == "1":
         lines, _ = field_lines(gb, seed, weight=.8, lost=1.0, wobble=0, pressure=0)
         dark = from_oklab(np.c_[lab2[:, 0] * .45, lab2[:, 1:]])[inv]
@@ -366,7 +409,7 @@ def render_linocut(gb, seed=0, knobs=None):
     obj, height = gb["obj"], gb["height"]
     # open ground is cut lighter than the things on it (a carver leaves the field mostly white, a few long gouges)
     from .hatch import _open_mask
-    D = np.where(_open_mask(gb) & ~gb["sky"], D * float(k.get("lino_ground", .6)), D)
+    D = np.where(_open_mask(gb) & ~gb["sky"], D * float(k.get("lino_ground", .45)), D)
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     rng = np.random.default_rng(seed + 91)
     ids = np.unique(obj)
@@ -388,11 +431,27 @@ def render_linocut(gb, seed=0, knobs=None):
     gy = np.clip(yy - hz, 1, None)
     phi = np.where(bg & (yy < hz), (yy + wav) / (sp * 1.1), phi)
     phi = np.where(bg & (yy >= hz), np.log(gy) * (S * .07 / sp) + wav / sp * .12, phi)
+    # ground by material: water keeps the wavy level gouges, other ground is cut in straight, broken level strokes
+    from .hatch import _mat_mask
+    water = _mat_mask(gb, ("water", "ice"))
+    flatg = bg & (yy >= hz) & ~water
+    phi = np.where(flatg, np.log(gy) * (S * .07 / sp), phi)
+    # the focal object: carve more white into its lit side so a face / a door survives the black mass
+    rank = _rank(gb)
+    D = np.where(obj > 0, D * (1 - .5 * gb["focal"] * smoothstep(.35, .85, rank)), D)
     tri = np.abs((phi % 1.0) - .5) * 2                    # 0 on a gouge centre .. 1 between gouges
     rough = noise(S, S, seed + 93, 3 * sc, 2) * .25
     ink = (tri + rough * .6) > (1 - np.clip(D * 1.15, 0, 1)) * .95   # line screen: darker = wider black ridges
     ink = ink.astype(np.float32)
     # dark masses stay solid; the brightest stays paper
+    # broken strokes on plain ground: each gouge stops and restarts (a hand-cut block, not a stamped stripe)
+    brk = noise(S, S, seed + 95, 14 * sc, 2)
+    ink = np.where(flatg & (brk > .12) & (D < .8), np.maximum(ink, (tri > .35).astype(np.float32)), ink)
+    grassm = _mat_mask(gb, ("grass",))
+    if grassm.any():
+        from .hatch import ground_marks
+        tufts = ground_marks(gb, np.clip(D, .2, 1), seed, amount=.6) * grassm
+        ink = np.where(tufts > .5, 0.0, ink)     # grass tufts carved out of the black
     ink = np.where(D > .86, 1.0, ink)
     ink = np.where(D < .06, 0.0, ink)
     # the carver clears a white margin round the figures where the ground behind them is dark (they must read)

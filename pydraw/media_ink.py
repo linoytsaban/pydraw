@@ -34,5 +34,6 @@ MEDIA = {
     # art "inkwash" (sumi e, ink painting, chinese ink, brush painting, shan shui, guohua) resolves to this by name
     "inkwash": (_ink.render_sumie, ("sumi e", "sumie", "ink painting", "chinese ink painting", "brush and ink", "shan shui")),
 }
+OFF_BY_DEFAULT = {"flat"}   # critic7 19:45: flat reads below the old smooth render's floor - on with media_flat=1
 for _name, (_fn, _ph) in MEDIA.items():
-    gbuf.register(_name, phrases=_ph)(_wrap(_fn, _name))
+    gbuf.register(_name, phrases=_ph, default=_name not in OFF_BY_DEFAULT)(_wrap(_fn, _name))
