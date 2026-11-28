@@ -1268,6 +1268,15 @@ def _eyes(cv, ctx, inst, R, B, S, cam, z, pose):
 
 
 # ------------------------------------------------------------------------------------------------ pydraw3d output
+RIG3D = {"horse", "pony", "dog", "puppy", "retriever", "labrador", "husky", "beagle", "dalmatian", "dachshund", "corgi",
+         "greyhound", "terrier", "bear", "polar bear"}
+
+
+def rig3d_default(inst):
+    """the species whose 3D the rig draws by default (critic7 21:23)"""
+    return SP.lookup(getattr(inst, "concept", None), getattr(inst, "word", "")) in RIG3D
+
+
 def to_parts(inst, col=None):
     """the same rig as pydraw3d Parts (knob crig3d): one SDF Part per volume (ellipsoid / round cone) in pydraw3d's
     quadruped frame (long axis +x, ground y=0, standing height 1), blended like the pixel figure (the trunk melts,
