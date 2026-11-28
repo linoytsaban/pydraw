@@ -2505,6 +2505,8 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
   neck and chest run off the bottom (knob crig_portrait).
 - pydraw3d (knob crig3d, OFF): f_quadruped builds the same rig as SDF Parts (one per volume, blended like the pixel figure, belly
   shells / points / tail tip colours) - galloping horse and drinking deer read better than the hand model; ~5x slower.
+- curled sleepers are seen from the side their face is on (camera yaw from the head's place in the ring); rabbits rest and
+  sleep as a loaf (crouch, eyes shut); horse leaner (longer back, thinner neck and bone).
 - not rigged: toys / statues / baby birds (rubber, plush, duckling ...), held props (falls back), characters (attrs char).
 - weak: rabbit sitting / ginger cat on a sill still go to the old character / perch drawers; curled sleepers read as a ring with
   the tail tip but the face hardly shows; heads of cow / deer could be more specific; horse head still a little sock-like.
