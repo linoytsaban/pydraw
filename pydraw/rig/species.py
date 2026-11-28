@@ -110,7 +110,7 @@ sp("polar bear", parent="bear", neck_len=.4, neck_ang=22, head_len=.46, skull=.1
    coat=dict(base=(242, 238, 226), muzzle=(236, 230, 214), nose=(26, 22, 22), claw=(90, 80, 70)))
 sp("rabbit", L=1.0, depth=.62, wid=.6, belly=.6, croup=1.35, haunch=1.45, chest=.85, legs="digi", bone=.95,
    neck_len=.2, neck_ang=75, neck_r=.6, arch=0, head_len=.4, skull=.22, muz=.3, mr0=.72, mr1=.6, stop=.15, hang=5,
-   jaw=.7, eye=.2, eye_fwd=.08, ears="long", ear_len=2.4, ear_w=.5, ear_ang=38, tail="pom", tail_len=.1, tail_r=.13,
+   jaw=.7, eye=.2, eye_fwd=.08, ears="long", ear_len=2.3, ear_w=.66, ear_ang=30, tail="pom", tail_len=.1, tail_r=.13,
    tail_ang=-20, hindfoot=1.0, fur="medium",
    coat=dict(base=(150, 120, 92), belly=(236, 228, 214), tail_col=(246, 244, 240), nose=(220, 150, 150)))
 

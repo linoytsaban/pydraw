@@ -862,7 +862,7 @@ def paint(B, S, Pm, idx, Nm):
         # rule: Holstein patches - big irregular blots, bigger on the barrel, also on the head and legs
         pc = np.array(coat["patches"], float)
         nz = _noise(Pm, 3.2, 7)
-        wgt = _sm(.5, .54, nz) * (kind != "nose") * (kind != "hoof") * (kind != "horn") * (kind != "ear")
+        wgt = _sm(.46, .5, nz) * (kind != "nose") * (kind != "hoof") * (kind != "horn") * (kind != "ear")
         cols = cols * (1 - wgt[:, None]) + pc * wgt[:, None]
     if coat.get("stripes") is not None:
         # rule: tabby - mackerel stripes run DOWN the flank from the spine (rings on legs and tail), only on the top
@@ -890,6 +890,8 @@ def _camera(B, S, pose, inst):
     pitch = {"curl": 38, "lie": 16, "side": 30, "sit": 10}.get(pose, 9)
     if S["name"] in ("horse", "pony", "cow", "bull", "stag", "deer", "donkey"):
         pitch *= .6
+    if S.get("hindfoot") and pose in ("upright", "crouch", "crouch_sleep"):
+        yaw = 74      # rule: a rabbit reads in profile - the long ears and the long hind foot are its silhouette
     if pose == "curl" and B.eyes:
         # rule: a curled sleeper is drawn from the side its face is on (the face resting on the tail toward us),
         # otherwise the ring hides it
