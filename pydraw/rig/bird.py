@@ -21,7 +21,7 @@ from .sdfraster import raster_sdf
 PART_IDS = dict(PART_IDS)
 PART_IDS.update({"feather": 213, "primary": 214, "secondary": 215, "covert": 216, "beak": 217, "face": 218})
 
-B0 = dict(bl=.62, bw=.36, bh=.38, post=35, neck=.12, nang=70, head=.19, beak=.16, beak_r=.055, hook=0, bill=0,
+B0 = dict(bl=.62, bw=.36, bh=.38, post=35, neck=.12, nang=70, head=.19, beak=.12, beak_r=.045, hook=0, bill=0,
           eye=.2, eye_fwd=.2, tail=.42, tail_w=.2, tail_ang=-25, fork=0, leg=.18, toe=.12, legcol=(150, 110, 90),
           wing=1.0, prim=.42, pointed=1, fingers=0, crest=0, tufts=0, disc=0, upright=False,
           col=dict(base=(130, 100, 76), belly=(232, 220, 200), beak=(70, 60, 56)))
@@ -141,7 +141,8 @@ def build(B, pose, k=0):
         post = -4
     Rb = rot_pitch(post)
     bl, bw, bh = B["bl"], B["bw"], B["bh"]
-    hip = V(0, B["leg"] + bh * .55 if pose != "swim" else bh * .42, 0)
+    # rule: a perched bird crouches - the belly feathers hang over short visible legs
+    hip = V(0, (B["leg"] * (.55 if pose == "perch" else 1.0)) + bh * .55 if pose != "swim" else bh * .42, 0)
     if fly:
         hip = V(0, .6, 0)
     C = hip + Rb @ V(0, 0, bl * .12)
@@ -232,12 +233,22 @@ def build(B, pose, k=0):
             a = hip + V(sd * bw * .18, 0, bl * .06)
             g = V(a[0], 0.0, a[2] + (.04 if pose != "walk" else .08 * sd))
             prims.append(tube("leg", lc, a + V(0, bh * .12, 0), g + V(0, .02, 0), .022, .014, tag="legs", mark=("leg",)))
+            T = B["toe"]
             for ang in (-25, 0, 25):
                 d = rot_yaw(ang) @ V(0, 0, 1)
-                prims.append(tube("leg", lc, g + V(0, .015, 0), g + V(0, .01, 0) + d * B["toe"], .013, .009,
-                                  tag="toes", mark=("leg",)))
-            prims.append(tube("leg", lc, g + V(0, .015, 0), g + V(0, .01, -B["toe"] * .6), .012, .009, tag="toes",
-                              mark=("leg",)))
+                if pose == "perch":
+                    # rule: perched toes wrap the branch - forward over the top, then curling down its front
+                    k1 = g + V(0, .01, 0) + d * T * .55
+                    prims.append(tube("leg", lc, g + V(0, .015, 0), k1, .013, .011, tag="toes", mark=("leg",)))
+                    prims.append(tube("leg", lc, k1, k1 + d * T * .2 - V(0, T * .45, 0), .011, .008, tag="toes",
+                                      mark=("leg",)))
+                else:
+                    prims.append(tube("leg", lc, g + V(0, .015, 0), g + V(0, .01, 0) + d * T, .013, .009,
+                                      tag="toes", mark=("leg",)))
+            back = g + V(0, .01, -T * (.45 if pose == "perch" else .6))
+            prims.append(tube("leg", lc, g + V(0, .015, 0), back, .012, .009, tag="toes", mark=("leg",)))
+            if pose == "perch":
+                prims.append(tube("leg", lc, back, back - V(0, T * .4, T * .1), .009, .007, tag="toes", mark=("leg",)))
     return prims, blend, attach, eyes, Rb, Rh
 
 
