@@ -1250,6 +1250,10 @@ def draw_person(cv, ctx, inst):
     sleeves = rng.random() < .55                 # long sleeves vs short sleeves (skin forearms)
     skirt = style in ("long", "pony", "bun") and rng.random() < .35
 
+    toddler = False
+    if age == "baby" and "toddler" in (getattr(inst, "word", "") or "") and _night_on("prig") and \
+            dict(kv.split("=") for kv in __import__("os").environ.get("PYDRAW_EXP", "").split(",") if "=" in kv).get("prig") == "1":
+        age, toddler = "child", True   # (wave 15 people, prig) a toddler stands and walks: the rig's 4.4-head canon
     if age == "baby":
         top = pcol or rng.choice([(250, 200, 215), (180, 215, 245), (250, 235, 160), (200, 235, 200), WHITE])
         _draw_baby(cv, ctx, inst, skin, hair if rng.random() < .7 else HAIRS[4], top)

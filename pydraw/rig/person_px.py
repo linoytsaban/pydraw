@@ -94,6 +94,8 @@ def _verb(D, inst):
         act = "prop_up"
     elif act in ("wave", "point", "cheer", "drink", "dance"):
         pass
+    elif act == "chop" or "chopping" in (A.get("verbs") or []) or getattr(inst, "chop", False):
+        act = "chop"
     elif act == "feed" or "feeding" in (getattr(inst, "word", "") or "") or "feed" in (A.get("verbs") or []):
         act = "feed"
     elif act == "reach" or getattr(inst, "reach_up", False):
@@ -131,7 +133,7 @@ def _verb(D, inst):
     return name, act, opts
 
 
-TEXT_VERBS = [("reaching", "reach_up"), ("reaches", "reach_up"), ("picking", "reach_up"), ("feeding", "feed"), ("feeds", "feed"),
+TEXT_VERBS = [("chopping", "chop"), ("splitting", "chop"), ("reaching", "reach_up"), ("reaches", "reach_up"), ("picking", "reach_up"), ("feeding", "feed"), ("feeds", "feed"),
               ("throwing", "throw"), ("tossing", "throw"), ("stretching", "cheer"), ("praying", "pray"),
               ("gardening", "kneel_garden"), ("planting", "kneel_garden"), ("weeding", "kneel_garden"),
               ("sunbathing", "lie"), ("lying", "lie"), ("lies", "lie"), ("resting", "lie"), ("asleep", "sleep"),
@@ -174,11 +176,18 @@ def draw(cv, ctx, inst, D):
     if v is None:
         return False
     name, act, opts = v
+    if D["h"] > getattr(cv, "h", 1e9) * 1.25 and name in ("stand", "sit") and not knob("prigbust", "0") is False:
+        # a bust / portrait crop (the figure far taller than the frame): the flat front-facing portrait drawer reads
+        # better at that size than a turned body (round 1 sheets z4) - the rig builds full figures
+        if not knob("prigbust", "0"):
+            return False
     from ..concepts.people import PARTS, _pp, _ground_shadow, _draw_hat, _draw_hand_item, _hair_strands
     L, x, y, h, f = D["L"], D["x"], D["y"], D["h"], D["f"]
     age = D.get("age") or "adult"
     fem = bool(D.get("fem"))
     cage = {"baby": "toddler"}.get(age, age if age in human.AGES else "adult")
+    if D.get("toddler"):
+        cage = "toddler"
     C = human.canon(cage, fem)
     # seats: the layout puts the seat surface at inst.y (the old drawer's hip line)
     seat_px = None
@@ -278,6 +287,17 @@ def draw(cv, ctx, inst, D):
             hyp -= h * .02
     inst.hand = (hxp, hyp)
     hand_item = D.get("hand_item")
+    if act == "chop" and not D.get("holding"):
+        # the axe: a haft from the joined hands up and back over the shoulder, a steel head at its end
+        _pp(cv, "prop")
+        hd = B.Rc @ V(0, .55, -.45)
+        a0 = cam.to_screen(pc - hd * .05)
+        a1 = cam.to_screen(pc + hd * .62)
+        cv.capsule(a0[0], a0[1], a1[0], a1[1], max(.6, h * .011), (150, 105, 60))
+        bx = cam.to_screen(pc + hd * .62 + B.Rc @ V(0, 0, -.08))
+        cv.poly([(a1[0], a1[1] - h * .02), (bx[0], bx[1] - h * .035), (bx[0], bx[1] + h * .03), (a1[0], a1[1] + h * .02)],
+                lambda px_, py_: L.shade((170, 175, 185), 0, -.3, .9))
+        hand_item = None
     if hand_item and not D.get("holding"):
         _pp(cv, "prop")
         cid = cv.cur_id

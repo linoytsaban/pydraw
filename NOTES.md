@@ -2483,3 +2483,16 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
   bubbles / lasso props, leaning, hugging, leashes, climbing / yoga / kicking / swimming (round 1: 96 of 138 figures in a 60-prompt
   crash set drew with the rig, 0 errors).
 - tools: bench/rig_ab.py (L|R sheets), bench/rig_raw.py (the rig alone on a plain canvas), bench/rig_crash.py, tests/test_rig.py.
+## wave 15 people, round 2: pydraw3d from the same rig, toddlers, chopping, fuller hair, zbuf
+- p3rig (knob, OFF by default; PYDRAW_EXP p3rig=1): models_person.m_person hands its colours / garments / pose name / arm action to
+  rig/person3d.model -> the rig's masses as SDF parts (to_sdf, one smooth union per material, the hair cap's clip plane kept as a
+  half-space), an SDF face on the Loomis frame (eyes, brows, mouth; lid lines asleep), anchors (hand, hands, held, head, seat) from the
+  posed skeleton. Instruments / hugs / joined hands / props / characters keep the old 3D person. Sheet out/wave15_people/R3d_0.png
+  (L old | R rig). 3D crash 30 prompts: 0 errors.
+- toddler (prig on): "toddler" is no longer the lying baby drawer - the 4.4-head canon stands / walks.
+- chop: "chopping / splitting" = both hands joined high over the near shoulder, an axe haft + head drawn from the hands.
+- prigbulk (knob, 1.12): limb radii x1.12 - a pixel artist thickens limbs so they read at 40-120 px.
+- long / pony / bun hair: a fuller cap (x1.06) and side masses framing the face past the ears (was a swim cap).
+- prigbust: a figure much taller than the frame (bust / portrait crop) falls back to the old flat portrait drawer (z4.png: the turned
+  rig bust read worse).
+- gbuf ask: composite writes cv.zbuf (height toward the viewer in px, float32, NaN = none). Faces lit a little less frontally.

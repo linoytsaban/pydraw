@@ -19,6 +19,11 @@ from .core import V, unit, euler, ik2, ell, tube, cone, rx, ry, rz
 AGES = ("adult", "teen", "child", "old", "toddler")
 
 
+def _bulk():
+    from . import knobf
+    return knobf("prigbulk", 1.12)
+
+
 def canon(age="adult", fem=False):
     nh = {"adult": 7.4 if fem else 7.6, "teen": 7.0, "child": 5.5, "toddler": 4.4, "old": 7.1 if fem else 7.2}.get(age, 7.5)
     hh = 1.0 / nh
@@ -48,6 +53,9 @@ def canon(age="adult", fem=False):
         W = {k: v * .95 for k, v in W.items()}
     if age == "old":
         W = dict(W, sh=W["sh"] * .95, waist=W["waist"] * 1.12, ua=W["ua"] * .92, th=W["th"] * .94)
+    bulk = _bulk()
+    for k in ("ua", "fa", "th", "cf"):
+        W[k] *= bulk                     # a pixel artist thickens limbs a little so they read at 40-120 px (knob prigbulk)
     C["W"] = {k: v * hh for k, v in W.items()}
     return C
 
@@ -156,6 +164,8 @@ ARMS = {
                  hands=("open", "open"), neck=(14, 0, 0)),
     "throw": dict(near_arm=("dir", (.75, .5, -.45), .92, (0, 1, 0)), far_arm=("dir", (.3, .1, 1), .9, P_ELB),
                   hands=("grip", "open"), spine=(-6, -14, 0)),
+    "chop": dict(near_arm=("at", (-.02, .16, -.04), (1, .3, .4)), far_arm=("at", (-.02, .13, -.02), (1, .3, .4)),
+                 hands=("grip", "grip"), spine=(-8, -10, 0), neck=(6, 0, 0)),
     "staff": dict(near_arm=("at", (.13, -.24, .2), P_ELB), hands=("grip", None)),
     "cane": dict(near_arm=("dir", (.18, -1, .35), .93, P_ELB), hands=("grip", None)),
     "prop_up": dict(near_arm=("at", (.2, -.22, .22), P_ELB), hands=("grip", None)),             # sword / sceptre / torch
@@ -449,7 +459,13 @@ def masses(B, look):
         nw = Rh @ n_
         cap_c = hl(0, .02, -.05)
         clip = (nw, float(nw @ cap_c) + d_)
-        prims.append(ell("hair", hair, cap_c, (.42 * hh, .47 * hh, .5 * hh), Rh, clip=clip, tag="head", bias=.004))
+        big = 1.06 if style in ("long", "pony", "bun") else 1.0
+        prims.append(ell("hair", hair, cap_c, (.42 * hh * big, .47 * hh * big, .5 * hh * big), Rh, clip=clip, tag="head", bias=.004))
+        if style in ("long", "pony", "bun"):
+            # the hair frames the face: a fuller mass over the temples and down past the ears
+            for s_ in (1, -1):
+                prims.append(ell("hair", hair, hl(s_ * .33, -.12 if style == "long" else -.02, .02),
+                                 (.13 * hh, (.42 if style == "long" else .2) * hh, .3 * hh), Rh, tag="head", bias=.004))
         if style == "long":
             down = V(0, -1, 0)
             top_ = hl(0, -.05, -.22)

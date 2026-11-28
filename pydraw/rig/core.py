@@ -418,6 +418,13 @@ def to_sdf(prims, scale=1.0, offset=(0, 0, 0)):
             def fn(q, c=c, A=A, r=r):
                 d = (q - c) @ A.T
                 return S.ellipsoid(d, np.zeros(3, np.float32), r)
+            if p.clip is not None:
+                # the clip plane (hair cap above the hairline): intersect with the kept half-space n.p >= d
+                n_ = (flip @ np.asarray(p.clip[0], float)).astype(np.float32)
+                d0 = float(p.clip[1]) * scale + float(n_ @ off.astype(np.float32))
+
+                def fn(q, f0=fn, n_=n_, d0=d0):
+                    return np.maximum(f0(q), d0 - q @ n_)
             out.append(Part(fn, col))
     return out
 
@@ -442,6 +449,11 @@ def composite(cv, L, prims, cam, part_ids, SS=2, blend=0.06, edges=True, edge_th
     if nb is None and normals:
         nb = np.zeros((cv.h, cv.w, 3))
         cv.nbuf = nb
+    zb = getattr(cv, "zbuf", None)
+    if zb is None and normals:
+        zb = np.full((cv.h, cv.w), np.nan, np.float32)   # gbuf 19:24: height toward the viewer in px (-> G.zrel / depth)
+        cv.zbuf = zb
+    zbase = cam.view(np.zeros(3))[2] * cam.scale
     crisp = cv.ss == 1
     h_, w_ = best.shape
     x0, y0 = R.x0, R.y0
@@ -464,7 +476,7 @@ def composite(cv, L, prims, cam, part_ids, SS=2, blend=0.06, edges=True, edge_th
             p = prims[b]
             nx, ny, nz = float(n[j, i, 0]), float(n[j, i, 1]), float(n[j, i, 2])
             if p.tag in soft_tags and p.part == "skin":
-                nx, ny, nz = nx * .55, ny * .55 - .1, nz + .45
+                nx, ny, nz = nx * .62, ny * .62 - .05, nz + .3
                 k = 1.0 / math.sqrt(nx * nx + ny * ny + nz * nz)
                 nx, ny, nz = nx * k, ny * k, nz * k
             base = p.col(p) if callable(p.col) else p.col
@@ -488,4 +500,6 @@ def composite(cv, L, prims, cam, part_ids, SS=2, blend=0.06, edges=True, edge_th
                     prow[xx] = pk
                 if nb is not None:
                     nb[yy, xx, 0], nb[yy, xx, 1], nb[yy, xx, 2] = nx, ny, nz
+                if zb is not None and np.isfinite(z[j, i]):
+                    zb[yy, xx] = z[j, i] - zbase
     return R
