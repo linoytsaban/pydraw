@@ -2496,3 +2496,12 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
 - sheets out/wave15_ink/r1_<medium>.png (each pair: L = old filter, R = medium renderer; 12 own prompts).
 - known gaps: flat loses small drawn details vs the old smooth render on some tiles; linocut ground gouges heavy;
   pen-and-ink on box buildings hatches one flat plane; sumi-e (art inkwash) not taken (brush medium).
+## wave 15 gbuf, round 2: rooms lit by their windows, flat shapes, rig hooks, speed
+- day windows (scenes.window records cv.windows) are lights in the G-buffer: bright pane, wall glow, a soft floor patch on the floor and
+  what lies on it (G.lights kind "window" with rect). Flat things below the horizon (rugs, blankets) carry the ground normal.
+- G.seg / G.base: flat colour shapes (one object + part, split where the drawn colour jumps) and their median colour - for flat
+  illustration and first washes. G.zrel from cv.zbuf (rig Z) nudges depth inside a figure. Part names map to materials by keyword
+  (hoof -> horn, wing -> feather, eye -> glass); material 'horn' added.
+- register(..., default=False): a medium can ship off (critic7: pencil) - media_<name>=1 or style=<name> turns it on.
+- speed: the sky gradient once per row and the prompt's words memoised (atmos.toks): G-buffer 512 ~2.3 s; plot() still bit-identical.
+- sheets: out/wave15_gbuf/s5_0.png (rooms / windows), s6_0.png (base column = flat shapes).

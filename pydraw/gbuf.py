@@ -25,11 +25,15 @@ palette snap, no outline, no dither, no upscale), lit with the one-light pass as
                                    point-light pools - the form light, no cast shadows
     shadow   float32 HxW 0..1      contact / footprint darkening the light pass added (0 = none)
     focal    float32 HxW 0..1      1 on and around the subject group, falling off with distance (craft's detail budget)
+    zrel     float32 HxW           height toward the viewer inside an object (px) where a rig painted cv.zbuf, else 0
     fdir     float32 HxWx2         fur / feather / stroke direction (screen unit xy) where a rig painted cv.fdir, else 0
-    pointlight float32 HxW 0..1    the pool lamps / fires / candles throw (also folded into lightmap); G.lights lists them
+    pointlight float32 HxW 0..1    the pool lamps / fires / candles / day windows (pane, wall glow, floor patch) throw (also folded into lightmap); G.lights lists them
     region   int32   HxW           object id on objects; 100000 + k for the k-th backdrop region (wall, window, rug, hill:
                                    the setting split where its drawn colour jumps)
     bedge    uint8   HxW           1 on a backdrop colour edge / layer change (contours of the setting, for line media)
+    seg      int32   HxW           flat colour shapes: connected areas of one object + part (or backdrop region) with no
+                                   drawn-colour jump (a mane, a blaze, a window split; shading gradients do not)
+    base     float32 HxWx3         each shape's median drawn colour (flat local colour, for flat illustration / first washes)
     edge     uint8   HxW           1 where obj / part differs from the right or lower neighbour (a cheap id contour)
   metadata:
     G.objects[id] = {concept, word, role (subject | figure | support | prop), material, color, pose, facing, bbox
@@ -60,7 +64,7 @@ LAYERS = ["object", "sky", "setting", "ground", "feature", "mid", "fore", "weath
 MATERIALS = ["none", "sky", "cloud", "ground", "grass", "soil", "sand", "snow", "water", "ice", "rock", "stone", "brick",
              "wood", "bark", "foliage", "plant", "flower", "fruit", "metal", "glass", "ceramic", "plastic", "paper", "cloth",
              "leather", "skin", "hair", "fur", "feather", "scales", "wall", "floor", "road", "flame", "light", "weather",
-             "food", "rubber", "straw", "wax"]
+             "food", "rubber", "straw", "wax", "horn"]
 MAT = {n: i for i, n in enumerate(MATERIALS)}
 PLANES = ["sky", "far", "mid", "subject", "fore"]
 
@@ -120,6 +124,25 @@ def _build_mat_table():
 PERSON_PART_MAT = {"hair": "hair", "top": "cloth", "bottom": "cloth", "shoes": "leather", "metal": "metal",
                    "tabard": "cloth", "cape": "cloth", "coat": "cloth", "prop": "wood", "hat": "cloth", "vest": "cloth",
                    "skin": "skin", "arm": "skin", "face": "skin", "mark": "skin"}
+_PART_KEYS = (("feather", "feather"), ("wing", "feather"), ("tail_fan", "feather"), ("fur", "fur"), ("coat", "fur"),
+              ("mane", "hair"), ("hair", "hair"), ("beard", "hair"), ("skin", "skin"), ("face", "skin"), ("hand", "skin"),
+              ("arm", "skin"), ("hoof", "horn"), ("claw", "horn"), ("horn", "horn"), ("antler", "horn"), ("beak", "horn"),
+              ("nail", "horn"), ("eye", "glass"), ("nose", "skin"), ("shoe", "leather"), ("boot", "leather"),
+              ("scale", "scales"), ("fin", "scales"), ("metal", "metal"), ("armor", "metal"), ("hat", "cloth"))
+
+
+def part_material(name):
+    """material of a named part: the people table first, then keywords (animals' 'hind_hoof' -> horn, 'wing' -> feather);
+    unknown body parts of a figure count as cloth for people-like names, else None (the object's material stays)"""
+    if name in PERSON_PART_MAT:
+        return PERSON_PART_MAT[name]
+    n = str(name).lower()
+    for k, m in _PART_KEYS:
+        if k in n:
+            return m
+    return None
+
+
 _MADE_OF = {"wood": "wood", "wooden": "wood", "stone": "stone", "brick": "brick", "marble": "stone", "metal": "metal",
             "gold": "metal", "golden": "metal", "bronze": "metal", "silver": "metal", "steel": "metal", "iron": "metal",
             "glass": "glass", "ice": "ice", "paper": "paper", "plastic": "plastic", "leafy": "foliage",
@@ -294,12 +317,24 @@ def _build(text, scene, rng, trace, seed, size, ss=1, still=True):
     _depth_planes(G, cv)
     _normals_light(G, cv, NB)
     G.shadow = shadow
+    # rigs (people / animals) may paint cv.zbuf: HxW, height toward the viewer in pixels (NaN / 0 = none); it becomes
+    # G.zrel and nudges depth inside the object so an arm in front of a body is nearer than the body
+    zb = getattr(cv, "zbuf", None)
+    Z = np.zeros((H, W), np.float32)
+    if zb is not None and np.shape(zb) == (H, W):
+        Z = np.nan_to_num(np.asarray(zb, np.float32))
+        Z[G.obj == 0] = 0
+        G.depth = np.clip(G.depth - Z / float(H) * .05, 0, 1).astype(np.float32)
+    G.zrel = Z
     fd = getattr(cv, "fdir", None)
     G.fdir = np.asarray(fd, np.float32) if fd is not None and np.shape(fd) == (H, W, 2) else np.zeros((H, W, 2), np.float32)
     _focal(G, cv)
+    G._windows = list(getattr(cv, "windows", ()))
     _point_lights(G)
+    G.pop("_windows", None)
     G.edge = edges(G.obj, G.part)
     _regions(G)
+    _flat_shapes(G)
     trace.append("gbuf: %dx%d, %d objects, %d parts" % (W, H, len(G.objects), len(np.unique(G.part)) - 1))
     return G
 
@@ -402,7 +437,7 @@ def _materials(G, scene):
         M[I_mask] = MAT.get(o["material"], 0)
         if o["concept"] == "person" or o["parts"]:
             for k, nm in o["parts"].items():
-                pm = PERSON_PART_MAT.get(nm)
+                pm = part_material(nm)
                 if pm:
                     M[m & (G.part == k)] = MAT[pm]
     G.mat = M
@@ -467,8 +502,13 @@ def _normals_light(G, cv, NB):
     N = NB.copy()
     # objects formlight left flat (unknown kinds keep their drawn planes) but whose material is a rounded form get the
     # silhouette's round normals (a dragon, an astronaut, a snowman), so media can model them
-    from .formlight import normals as _nrm
+    from .formlight import normals as _nrm, kind_of as _kind
+    flat_ids = []
     for oid, o in G.objects.items():
+        kd = _kind(o["inst"], None) if o["inst"] is not None else "keep"
+        if kd == "flat":
+            flat_ids.append(oid)
+            continue
         if o["material"] not in ORGANIC_MATS or o["area"] < 30:
             continue
         x0, y0, x1, y1 = o["bbox"]
@@ -490,7 +530,10 @@ def _normals_light(G, cv, NB):
     a = (.25 + .55 * t)[:, None] * np.ones((1, W), np.float32)   # angle of the normal from the image plane toward up
     gn = np.stack([np.zeros((H, W), np.float32), -np.cos(a), np.sin(a)], -1)
     lay = G.layer
-    ground = (~has) & (G.obj == 0) & (rows[:, None] > y0) & ~np.isin(lay, (1,))
+    # flat things below the horizon (rugs, blankets, paths, puddles) lie on the ground: they take its normal
+    lying = np.isin(G.obj, flat_ids) & (rows[:, None] > y0) if flat_ids else np.zeros((H, W), bool)
+    has = has & ~lying
+    ground = (~has) & ((G.obj == 0) | lying) & (rows[:, None] > y0) & ~np.isin(lay, (1,))
     N[ground] = gn[ground]
     rest = ~has & ~ground
     N[rest] = (0, 0, 1)
@@ -581,13 +624,69 @@ def _point_lights(G):
         PL = np.maximum(PL, pool)
         lights.append({"pos": (float(lx), float(ly)), "radius": float(r), "color": col, "concept": c, "oid": oid,
                        "strength": float(k)})
+    # windows in a room's back wall (scenes.window) are the day's light: the pane is bright, the wall glows round it and a
+    # patch of light falls on the floor in front of it, widening toward the viewer
+    for (wx, wy, ww, wh) in getattr(G, "_windows", ()):
+        if t == "night":
+            continue
+        kw = 1.0 if t == "day" else .8
+        cxw, cyw = wx + ww / 2, wy + wh / 2
+        pane = (xx >= wx) & (xx <= wx + ww) & (yy >= wy) & (yy <= wy + wh)
+        glow = np.clip(1 - np.hypot((xx - cxw) / (ww * 1.3), (yy - cyw) / (wh * 1.3)), 0, 1) ** 1.5 * .6
+        fl = yy > y0
+        tt = np.clip((yy - y0) / max(1.0, H - y0), 0, 1)
+        half = ww * (.6 + 1.2 * tt)
+        sx = cxw + (xx * 0 + (cxw - W / 2) * .5 * tt)   # the patch slants away from the window side
+        # soft-sided, and only on the floor and what lies on it (not up the sofa's front)
+        flatm = (G.obj == 0) | np.isin(G.obj, [o_ for o_, ob in G.objects.items() if ob["inst"] is not None
+                                               and getattr(ob["inst"], "concept", "") in ("rug", "picnic blanket", "towel")])
+        side = np.clip((half - np.abs(xx - sx)) / (ww * .35), 0, 1)
+        pf = np.where(fl & flatm, side * np.clip(1 - tt / .85, 0, 1) ** .7 * .75, 0)
+        pool = np.maximum(np.maximum(glow, pf), pane.astype(np.float32)) * kw
+        PL = np.maximum(PL, pool)
+        lights.append({"pos": (float(cxw), float(cyw)), "radius": float(max(ww, wh) * 1.3), "color": (1.0, .97, .9),
+                       "concept": "window", "oid": 0, "strength": float(kw), "rect": (float(wx), float(wy), float(ww), float(wh))})
     G.lights = lights
     G.pointlight = PL
     if lights:
         # at night / dusk the key (moon, dim sky) is weak next to the lamp: the key map is dimmed, the pools screened on
-        kk = {"night": .55, "sunset": .8}.get(t, 1.0)
+        kk = {"night": .55, "sunset": .8}.get(t, 1.0) if any(L_["concept"] != "window" for L_ in lights) else .85
         Lk = G.lightmap * kk
         G.lightmap = np.clip(Lk + PL * (1 - Lk), 0, 1).astype(np.float32)
+
+
+def _flat_shapes(G):
+    """the picture as flat colour shapes (what a flat / vector illustrator or a first wash works from): G.seg (int32,
+    connected areas of one object + part whose drawn colour has no jump > gb_seg) and G.base (HxWx3, each shape's
+    median drawn colour). Shading gradients stay inside one shape; drawn markings (a blaze, a window, a mane) split."""
+    from scipy import ndimage
+    H, W = G.obj.shape
+    A = G.albedo
+    key = G.obj.astype(np.int64) * 1024 + G.part.astype(np.int64)
+    key = np.where(G.obj == 0, G.region.astype(np.int64) * 1024 + 7, key)
+    T = float(_EXP.get("gb_seg", 30))
+    cut = np.zeros((H, W), bool)
+    dx = (np.abs(A[:, 1:] - A[:, :-1]).max(-1) > T) | (key[:, 1:] != key[:, :-1])
+    dy = (np.abs(A[1:] - A[:-1]).max(-1) > T) | (key[1:] != key[:-1])
+    cut[:, :-1] |= dx
+    cut[:-1] |= dy
+    lab, n = ndimage.label(~cut)
+    if n:
+        sizes = ndimage.sum(np.ones((H, W)), lab, np.arange(1, n + 1))
+        lab[np.isin(lab, np.nonzero(sizes < 4)[0] + 1)] = 0
+        miss = lab == 0
+        if miss.any() and (~miss).any():
+            _, (iy, ix) = ndimage.distance_transform_edt(miss, return_indices=True)
+            lab[miss] = lab[iy[miss], ix[miss]]
+    idx = np.unique(lab)
+    B = np.zeros((H, W, 3), np.float32)
+    for c in range(3):
+        med = ndimage.median(A[..., c], lab, idx)
+        lut = np.zeros(int(idx.max()) + 1, np.float32)
+        lut[idx] = med
+        B[..., c] = lut[lab]
+    G.seg = lab.astype(np.int32)
+    G.base = B
 
 
 def _regions(G):
@@ -766,6 +865,7 @@ def _from_still(text, scene, trace, seed, size, A, C):
     G.focal = np.clip((B - B.min()) / max(1e-6, 1 - B.min()), 0, 1).astype(np.float32)
     G.focus = (float(fx), float(fy), float(r0))
     G.fdir = np.zeros((H, W, 2), np.float32)
+    G.zrel = np.zeros((H, W), np.float32)
     G.pointlight = np.zeros((H, W), np.float32)
     G.lights = []
     if fl is not None and len(fl):
@@ -775,6 +875,7 @@ def _from_still(text, scene, trace, seed, size, A, C):
                     for X_, Y_, Z_ in np.asarray(fl, float)]
     G.edge = edges(G.obj, G.part)
     _regions(G)
+    _flat_shapes(G)
     trace.append("gbuf: still-life painter's G-buffer, %d objects" % len(objs))
     return G
 
@@ -785,12 +886,20 @@ PHRASES = {}
 _LOADED = [False]
 
 
-def register(name, phrases=(), scale=1.0):
+OFF_BY_DEFAULT = set()   # media registered with default=False: only with PYDRAW_EXP media_<name>=1 (or style=<name>)
+
+
+def register(name, phrases=(), scale=1.0, default=True):
     """decorator: fn(G, seed, trace) -> HxWx3 image paints the medium `name`. phrases: extra words / phrases in a
     prompt that pick this medium (matched on word boundaries, lower case). scale: draw the G-buffer at size*scale and
-    resize the result to size (e.g. .5 for a slow simulation)."""
+    resize the result to size (e.g. .5 for a slow simulation). default=False: the medium is registered but off
+    (the old filter keeps the word) until PYDRAW_EXP media_<name>=1, or plot(style=<name>) asks for it by name."""
     def deco(fn):
         RENDERERS[name] = (fn, float(scale))
+        if not default:
+            OFF_BY_DEFAULT.add(name)
+        else:
+            OFF_BY_DEFAULT.discard(name)
         for p in phrases:
             PHRASES[p.lower()] = name
         return fn
@@ -818,7 +927,7 @@ _ERRORS = []
 def _on(name):
     if _EXP.get("media", "1") == "0":
         return False
-    return _EXP.get("media_" + name, "1") != "0"
+    return _EXP.get("media_" + name, "0" if name in OFF_BY_DEFAULT else "1") != "0"
 
 
 def medium_for(text, scene, style=None):
@@ -828,7 +937,7 @@ def medium_for(text, scene, style=None):
     _load_media()
     if not RENDERERS:
         return None
-    if style and style not in ("pixel", "smooth") and style in RENDERERS and _on(style):
+    if style and style not in ("pixel", "smooth") and style in RENDERERS and _EXP.get("media_" + style, "1") != "0":
         return style
     if PHRASES:   # a lane's own phrases are more specific than the parser's coarse style ("ink and wash" -> watercolor)
         import re
@@ -894,7 +1003,7 @@ def tiles(G):
     plane = np.array([[120, 170, 240], [90, 110, 140], [150, 140, 90], [240, 200, 60], [230, 90, 70]], np.float32)[G.plane]
     return [("rgb", G.rgb), ("obj", obj), ("part", part), ("mat", mcol), ("depth", gray(1 - G.depth)),
             ("plane", plane), ("normal", ncol), ("light", gray(G.lightmap)), ("focal", gray(G.focal)),
-            ("region", _idcolors(G.region.astype(np.int64) + 3, 13)),
+            ("region", _idcolors(G.region.astype(np.int64) + 3, 13)), ("base", G.base),
             ("edge", gray(1 - np.maximum(G.edge, G.get("bedge", G.edge) * .5).astype(np.float32)))]
 
 
