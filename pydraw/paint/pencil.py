@@ -61,7 +61,7 @@ def render(G, seed=0, trace=None, preset="pencil"):
     # a draughtsman shades the FORM, not the local colour: on objects the value is mostly the key light on the volume
     lm = np.clip(((G["lightmap"] if "lightmap" in G else np.full((H, W), .75)) - .5) * 2, 0, 1)
     Vf = np.clip(.3 + .7 * V, 0, 1) * (.42 + .62 * lm)
-    V = np.where(obj > 0, Vf * (.9 + .1 * (1 - focal)), 1 - (1 - V) * (.45 + .55 * fo))
+    V = np.where(obj > 0, Vf * (.9 + .1 * (1 - focal)), 1 - (1 - V) * (.22 + .4 * fo))
     grain = PP.cold_press(H, W, rng, scale=.55 * sc) if not p["charcoal"] else PP.canvas_weave(H, W, rng, 2.6 * sc) * .5 + PP.cold_press(H, W, rng, .7 * sc) * .5
     tooth = smoothstep(.2, .75, grain)
     # per-region hatch angle: the hand's diagonal, each object a little different, the ground flatter
@@ -99,7 +99,7 @@ def render(G, seed=0, trace=None, preset="pencil"):
     D = np.clip(D, 0, 1)
     # tonal under-layer: the side of the lead laid softly under the hatching so the values read at a distance
     # (a hatch-only drawing reads half as dark as its plan once reduced)
-    ul = np.clip(1 - V - .12, 0, 1) * np.where(obj > 0, .55, .38)
+    ul = np.clip(1 - V - .12, 0, 1) * np.where(obj > 0, .55, .25)
     D = 1 - (1 - D) * (1 - ul * (.6 + .4 * tooth))
     # blending stump: soft graphite in the darks
     sm = ndimage.gaussian_filter(np.clip(.62 - V, 0, 1) * 1.4, 2.5 * sc)
@@ -111,7 +111,7 @@ def render(G, seed=0, trace=None, preset="pencil"):
     # backdrop shapes (hills, clouds, sun, far houses) have no ids: their contours come from value steps
     L0 = ndimage.gaussian_filter(lum(rgb) / 255.0, 1.2 * sc)
     gm = np.hypot(*np.gradient(L0)) / sc
-    be = (gm > .03) & (gm >= ndimage.maximum_filter(gm, size=3) * .999) & (obj == 0)
+    be = (gm > np.where(obj == 0, .03, .045)) & (gm >= ndimage.maximum_filter(gm, size=3) * .999)   # + windows, doors, markings inside objects
     E = E | be
     Ed = ndimage.binary_dilation(E, iterations=1) & ~sky
     shadowside = smoothstep(.75, .35, V)
@@ -122,7 +122,7 @@ def render(G, seed=0, trace=None, preset="pencil"):
         Es = ndimage.gaussian_filter(Es.astype(np.float32), (.6 if not p["charcoal"] else 1.1) * sc)
         brk = PP.fbm(H, W, 12 * sc, rng, 2) > (.22 if j else .45)
         wl = wgt * p["contour"] * np.where(obj > 0, .85 + .5 * np.maximum(focal, shadowside), .45 + .4 * focal)
-        D = np.maximum(D, np.clip(Es * 3.0, 0, 1) * brk * wl)
+        D = np.maximum(D, np.clip(Es * 3.4, 0, 1) * np.minimum(brk * wl, 1))
     del Ed
     # graphite marks only the tooth
     D = D * (1 - p["grain"] + p["grain"] * tooth)
