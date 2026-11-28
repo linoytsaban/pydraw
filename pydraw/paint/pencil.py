@@ -17,7 +17,7 @@ import os
 import numpy as np
 from scipy import ndimage
 from . import paper as PP
-from .common import lum, smoothstep, region_blur
+from .common import lum, smoothstep, region_blur, boundaries
 
 _EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
 
@@ -65,7 +65,7 @@ def render(G, seed=0, trace=None, preset="pencil"):
     fo = np.clip(np.maximum(focal, .25) * (.4 + .6 * edge_fade), 0, 1)
     # a draughtsman shades the FORM, not the local colour: on objects the value is mostly the key light on the volume
     lm = np.clip(((G["lightmap"] if "lightmap" in G else np.full((H, W), .75)) - .5) * 2, 0, 1)
-    Vf = np.clip(.3 + .7 * V, 0, 1) * (.42 + .62 * lm)
+    Vf = np.clip(.42 + .58 * V, 0, 1) * (.3 + .85 * lm ** .8)   # lit side left near paper, the turn and core shadow hatched
     V = np.where(obj > 0, Vf * (.9 + .1 * (1 - focal)), 1 - (1 - V) * (.22 + .4 * fo))
     grain = PP.cold_press(H, W, rng, scale=.55 * sc) if not p["charcoal"] else PP.canvas_weave(H, W, rng, 2.6 * sc) * .5 + PP.cold_press(H, W, rng, .7 * sc) * .5
     tooth = smoothstep(.2, .75, grain)
@@ -79,6 +79,13 @@ def render(G, seed=0, trace=None, preset="pencil"):
     ground = (obj == 0) & (yy >= hor)
     ang[ground] = np.deg2rad(rng.uniform(8, 16))
     nzv = PP.fbm(H, W, 40 * sc, rng, 3)
+    # the form's bulge toward the viewer (pseudo-normal z) bends each object's hatch lines round it (Winkenbach-Salesin)
+    nzf = G["normal"][..., 2] if "normal" in G else np.ones((H, W), np.float32)
+    bow = np.where(obj > 0, ndimage.gaussian_filter(np.clip(nzf, 0, 1), 2 * sc), 0) * 7 * sc
+    for oid in np.unique(obj):
+        if oid:
+            ys = np.nonzero(obj == oid)[0]
+            bow[obj == oid] *= np.clip((ys.max() - ys.min()) / (60 * sc), .3, 1.5)
     D = np.zeros((H, W), np.float32)               # graphite darkness 0..1
     noise_t = (PP.fbm(H, W, 22 * sc, rng, 3) - .5) * .12
     for k, (sp, thr) in enumerate(zip(p["spacing"], p["thr"])):
@@ -87,6 +94,7 @@ def render(G, seed=0, trace=None, preset="pencil"):
         u = xx * np.cos(a) + yy * np.sin(a)          # along the stroke
         v = -xx * np.sin(a) + yy * np.cos(a)         # across: stroke index
         v = v + (nzv - .5) * 3 * sc                  # the hand wavers
+        v = v + bow * (1.0 if k == 0 else -.7)       # cross-contour: the hatching bows over the volume
         li = np.floor(v / sp)
         fr = v / sp - li
         dl = rng.uniform(*p["dash"]) * sc
@@ -120,7 +128,7 @@ def render(G, seed=0, trace=None, preset="pencil"):
     # backdrop shapes (hills, clouds, sun, far houses) have no ids: their contours come from value steps
     L0 = ndimage.gaussian_filter(lum(rgb) / 255.0, 1.2 * sc)
     gm = np.hypot(*np.gradient(L0)) / sc
-    be = (gm > np.where(obj == 0, .02, .045)) & (gm >= ndimage.maximum_filter(gm, size=3) * .999)   # + windows, doors, markings inside objects
+    be = (gm > np.where(obj == 0, .02, .032)) & (gm >= ndimage.maximum_filter(gm, size=3) * .999)   # + windows, doors, markings inside objects
     E = E | be
     # the horizon: one confident structure line across the open backdrop (a draughtsman's first line)
     hy = int(round(hor))
@@ -147,6 +155,14 @@ def render(G, seed=0, trace=None, preset="pencil"):
             Es = np.maximum(Es, ndimage.gaussian_filter(ndimage.binary_dilation(E & (focal > .3), iterations=1).astype(np.float32), .5 * sc) * .8)
         D = np.maximum(D, np.clip(Es * 3.4, 0, 1) * np.minimum(brk * wl, 1))
     del Ed
+    # the contour proper on the subject: one solid line along every object silhouette (no wobble, no breaks), heavier
+    # in focus and on the shadow side; small dark marks inside (eyes, mouths, window panes) drawn as dark touches
+    sil = boundaries(obj, 1) & (obj > 0) & ~sky
+    sil = ndimage.gaussian_filter(sil.astype(np.float32), .55 * sc)
+    D = np.maximum(D, np.clip(sil * 2.4, 0, 1) * (.55 + .4 * np.maximum(focal, shadowside)))
+    Lr = lum(rgb) / 255.0
+    dark = ((ndimage.gaussian_filter(Lr, 2.5 * sc) - Lr) > .09) & (obj > 0) & (focal > .25)
+    D = np.maximum(D, ndimage.gaussian_filter(dark.astype(np.float32), .5 * sc) * .85)
     # graphite marks only the tooth
     D = D * (1 - p["grain"] * (1 - .6 * D) + p["grain"] * (1 - .6 * D) * tooth)   # hard pressure fills the tooth
     if p["charcoal"]:

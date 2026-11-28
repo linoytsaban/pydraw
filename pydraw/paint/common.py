@@ -88,16 +88,27 @@ def smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
-def weather(out, G, mono=None, alpha=.6):
+def weather(out, G, mono=None, alpha=.85):
     """rain / snow / mist particles the scene drew (G.layer == 7) survive the medium: laid over the painting as quick
     lifted or dry-brushed marks in their own colour (mono: graphite colour for drawings - a mark the value of the particle)"""
     if "layer" not in G:
         return out
     m = (G["layer"] == 7) & (G["obj"] == 0)
+    # rain streaks / snow flakes drawn into the sky layer itself: thin marks that stand off the sky by contrast
+    v = lum(np.asarray(G["rgb"], np.float32)) / 255.0
+    hp = np.abs(v - ndimage.gaussian_filter(v, 2.5))
+    thin = (hp > .045) & (G["obj"] == 0) & (G["layer"] == 1)
+    thin &= ~ndimage.binary_opening(thin, structure=np.ones((3, 3), bool))
+    if thin.sum() > 40:
+        m = m | thin
     if m.sum() < 20:
         return out
-    a = ndimage.gaussian_filter(m.astype(np.float32), .5) * alpha
+    a = np.clip(ndimage.gaussian_filter(m.astype(np.float32), .6) * 1.6, 0, 1) * alpha
     src = np.asarray(G["rgb"], np.float32)
+    # never on the bare paper margin (a watercolour's deckle, a sketch's vignette)
+    o = np.asarray(out, np.float32)
+    bare = (lum(o) > 232) & ((o.max(-1) - o.min(-1)) < 22)
+    a = a * (1 - ndimage.gaussian_filter(bare.astype(np.float32), 1.0))
     if mono is not None:
         # a drawing: the particle as a pencil mark (darker than paper by its contrast with the surroundings)
         v = lum(src) / 255.0
