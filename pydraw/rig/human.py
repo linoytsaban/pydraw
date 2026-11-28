@@ -19,6 +19,11 @@ from .core import V, unit, euler, ik2, ell, tube, cone, rx, ry, rz
 AGES = ("adult", "teen", "child", "old", "toddler")
 
 
+def _knobf(n, d):
+    from . import knobf
+    return knobf(n, d)
+
+
 def _bulk():
     from . import knobf
     return knobf("prigbulk", 1.12)
@@ -60,6 +65,9 @@ def canon(age="adult", fem=False, px=None):
     for k in ("ua", "fa", "th", "cf"):
         W[k] *= bulk                     # a pixel artist thickens limbs a little so they read at 40-120 px (knob prigbulk)
     C["W"] = {k: v * hh for k, v in W.items()}
+    # pixel canon: an illustrator enlarges the head of a small figure so its face reads - x1.3 at ~60 px tall, x1.2 at
+    # 130 px, x1 above ~220 px (the body keeps the canon; knob prighead scales the rule)
+    C["head_k"] = 1.0 if px is None else 1.0 + max(0.0, min(.3, (220.0 - px) / 300.0)) * _knobf("prighead", 1.0)
     return C
 
 
@@ -267,7 +275,8 @@ def solve(C, name, act=None, f=1, opts=None):
     B.rib = neck_base + Rc @ V(0, -hh * .92, hh * .04)
     B.belly = lumbar + Rc @ V(0, hh * .02, hh * .04)
     head_pivot = neck_base + Rc @ V(0, hh * .27, hh * .06)
-    B.head_c = head_pivot + Rh @ V(0, hh * .45 * .92, hh * .08) * 1.0   # Loomis ball centre
+    hk = hh * C.get("head_k", 1.0)
+    B.head_c = head_pivot + Rh @ V(0, hk * .45 * .92, hk * .08)   # Loomis ball centre
     B.head_pivot = head_pivot
     # ---- arms
     B.sho, B.elb, B.wri, B.hand_dir, B.hand_kind = {}, {}, {}, {}, {}
@@ -451,54 +460,55 @@ def masses(B, look):
         prims.append(ell("mark", look["belt"], B.root + Rp @ V(0, hh * .2, 0), (W["pel"] * 1.0, hh * .07, W["ribd"] * .95), Rp,
                          tag="torso", bias=.004))
     # ---- neck + head (Loomis: ball + jaw + nose + ears)
-    neck_top = B.head_pivot + Rh @ V(0, hh * .05, -hh * .02)
+    hk = hh * C.get("head_k", 1.0)   # the pixel canon: a bigger head on small figures (see canon)
+    neck_top = B.head_pivot + Rh @ V(0, hk * .05, -hk * .02)
     prims.append(tube("skin", skin, B.neck_base + Rc @ V(0, -hh * .05, -hh * .03), neck_top, W["neck"], W["neck"] * .92,
                       tag="neck"))
     hc = B.head_c
-    hl = lambda x, y, z: hc + Rh @ V(x * hh, y * hh, z * hh)
-    prims.append(ell("skin", skin, hl(0, 0, -.03), (.37 * hh, .42 * hh, .45 * hh), Rh, tag="head"))
+    hl = lambda x, y, z: hc + Rh @ V(x * hk, y * hk, z * hk)
+    prims.append(ell("skin", skin, hl(0, 0, -.03), (.37 * hk, .42 * hk, .45 * hk), Rh, tag="head"))
     jaw_w = .29 if not fem else .27
-    prims.append(ell("skin", skin, hl(0, -.3, .12), (jaw_w * hh, .3 * hh, .31 * hh), Rh, tag="head"))
-    prims.append(ell("skin", skin, hl(0, -.2, .43), (.065 * hh, .1 * hh, .08 * hh), Rh, tag="head"))
+    prims.append(ell("skin", skin, hl(0, -.3, .12), (jaw_w * hk, .3 * hk, .31 * hk), Rh, tag="head"))
+    prims.append(ell("skin", skin, hl(0, -.2, .43), (.065 * hk, .1 * hk, .08 * hk), Rh, tag="head"))
     for s in (1, -1):
-        prims.append(ell("skin", _far(skin, .95), hl(s * .36, -.1, -.04), (.06 * hh, .13 * hh, .09 * hh), Rh, tag="head"))
-    B.head_frame = (hc, Rh, hh)
+        prims.append(ell("skin", _far(skin, .95), hl(s * .36, -.1, -.04), (.06 * hk, .13 * hk, .09 * hk), Rh, tag="head"))
+    B.head_frame = (hc, Rh, hk)
     # ---- hair as volumes over the skull
     hair, style = look.get("hair"), look.get("style", "short")
     if hair is not None and style not in ("bald",):
         n_ = unit(V(0, .9, -.62))
-        d_ = -.083 * hh if style != "cap_hair" else .05 * hh
+        d_ = -.083 * hk if style != "cap_hair" else .05 * hk
         if style in ("long", "pony", "bun"):
             n_ = unit(V(0, .85, -.75))   # women's hair frames the face lower on the sides
-            d_ = -.1 * hh
+            d_ = -.1 * hk
         nw = Rh @ n_
         cap_c = hl(0, .02, -.05)
         clip = (nw, float(nw @ cap_c) + d_)
         big = 1.06 if style in ("long", "pony", "bun") else 1.0
-        prims.append(ell("hair", hair, cap_c, (.42 * hh * big, .47 * hh * big, .5 * hh * big), Rh, clip=clip, tag="head", bias=.004))
+        prims.append(ell("hair", hair, cap_c, (.42 * hk * big, .47 * hk * big, .5 * hk * big), Rh, clip=clip, tag="head", bias=.004))
         if style in ("long", "pony", "bun"):
             # the hair frames the face: a fuller mass over the temples and down past the ears
             for s_ in (1, -1):
                 prims.append(ell("hair", hair, hl(s_ * .33, -.12 if style == "long" else -.02, .02),
-                                 (.13 * hh, (.42 if style == "long" else .2) * hh, .3 * hh), Rh, tag="head", bias=.004))
+                                 (.13 * hk, (.42 if style == "long" else .2) * hk, .3 * hk), Rh, tag="head", bias=.004))
         if style == "long":
             down = V(0, -1, 0)
             top_ = hl(0, -.05, -.22)
-            ln = hh * 1.25
+            ln = hk * 1.25
             ax_y = unit(down * 1.0 + Rh @ V(0, 0, -.12))
             ax_x = unit(Rh @ V(1, 0, 0) - ax_y * float(np.dot(Rh @ V(1, 0, 0), ax_y)))
             ax_z = np.cross(ax_x, ax_y)
-            prims.append(ell("hair", hair, top_ + ax_y * ln * .45, (.44 * hh, ln * .6, .26 * hh),
+            prims.append(ell("hair", hair, top_ + ax_y * ln * .45, (.44 * hk, ln * .6, .26 * hk),
                              np.column_stack([ax_x, ax_y, ax_z]), tag="hairback", bias=-.02))
         elif style == "pony":
-            prims.append(tube("hair", hair, hl(0, .15, -.45), hl(0, -.9, -.62), .17 * hh, .08 * hh, tag="hairback"))
+            prims.append(tube("hair", hair, hl(0, .15, -.45), hl(0, -.9, -.62), .17 * hk, .08 * hk, tag="hairback"))
         elif style == "bun":
-            prims.append(ell("hair", hair, hl(0, .3, -.42), (.22 * hh, .2 * hh, .2 * hh), Rh, tag="head"))
+            prims.append(ell("hair", hair, hl(0, .3, -.42), (.22 * hk, .2 * hk, .2 * hk), Rh, tag="head"))
     if look.get("beard"):
         bc = look.get("beard_col") or hair or (60, 50, 45)
         nb = Rh @ unit(V(0, -1, .35))
         bcen = hl(0, -.32, .16)
-        prims.append(ell("hair", bc, bcen, ((jaw_w + .03) * hh, .33 * hh, .32 * hh), Rh,
+        prims.append(ell("hair", bc, bcen, ((jaw_w + .03) * hk, .33 * hk, .32 * hk), Rh,
                          clip=(nb, float(nb @ hl(0, -.25, .3))), tag="head", bias=.003))
     # ---- arms: deltoid ball, upper arm, elbow, forearm swell, hand
     for s in (1, -1):
@@ -608,6 +618,14 @@ def masses(B, look):
         top_ = B.neck_base + Rc @ V(0, -hh * .2, -W["ribd"] * .2)
         prims.append(cone("cape", cc, top_, low + Rp @ V(0, 0, W["ribd"] * .6), W["sh"] * 1.12, W["sh"] * 2.1, tag="cape", bias=-.05,
                           clip=(bk, float(bk @ (B.neck_base + Rc @ V(0, 0, W["ribd"] * .1))))))
+    if look.get("overalls"):
+        # dungarees: a bib on the chest front in the trouser cloth, two straps over the shoulders
+        oc = bot
+        prims.append(ell("bottom", oc, B.rib + Rc @ V(0, -hh * .3, W["ribd"] * .45), (W["rib"] * .62, hh * .5, W["ribd"] * .62), Rc,
+                         tag="torso", bias=.01))
+        for s_ in (1, -1):
+            prims.append(tube("bottom", oc, B.rib + Rc @ V(s_ * W["rib"] * .45, hh * .05, W["ribd"] * .85),
+                              B.sho[s_] + Rc @ V(-s_ * hh * .12, hh * .02, 0), hh * .06, tag="torso", bias=.012))
     if look.get("backpack"):
         prims.append(ell("prop", look["backpack"], B.rib + Rc @ V(0, -hh * .1, -W["ribd"] * 1.25), (W["rib"] * .8, hh * .75, hh * .32), Rc,
                          tag="pack"))

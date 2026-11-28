@@ -240,7 +240,7 @@ def draw(cv, ctx, inst, D):
                 coat=D.get("coat"), vest=D.get("vest"), shorts=(D.get("R") or {}).get("shorts"),
                 boots=(D.get("R") or {}).get("boots"), mittens=(D.get("R") or {}).get("mittens"),
                 belt=(40, 34, 32) if (D.get("R") or {}).get("belt") else None, fem=fem, old=age == "old",
-                eye=D.get("eye_c"), apron=(D.get("R") or {}).get("apron"), neck=(D.get("R") or {}).get("neck"), cape=D.get("cape"), backpack=_backpack(D),
+                eye=D.get("eye_c"), apron=(D.get("R") or {}).get("apron"), neck=(D.get("R") or {}).get("neck"), cape=D.get("cape"), backpack=_backpack(D), overalls=(D.get("R") or {}).get("overalls"),
                 tie_col=(180, 30, 40))
     if (D.get("R") or {}).get("apron") is True:
         look["apron"] = (248, 246, 240)
