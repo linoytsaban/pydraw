@@ -211,7 +211,7 @@ def draw(cv, ctx, inst, D):
         # prig=2 (critic7 19:49): the rig only where the verb has a pose the old drawer cannot make; plain standing /
         # walking / hero figures keep the old drawer until the rig beats it there
         return False
-    if D["h"] > getattr(cv, "h", 1e9) * 1.25 and name in ("stand", "sit") and not knob("prigbust", "0") is False:
+    if D["h"] > getattr(cv, "h", 1e9) * .92 and name in ("stand", "sit") and act not in STRONG_ACTS:
         # a bust / portrait crop (the figure far taller than the frame): the flat front-facing portrait drawer reads
         # better at that size than a turned body (round 1 sheets z4) - the rig builds full figures
         if not knob("prigbust", "0"):

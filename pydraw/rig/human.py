@@ -24,6 +24,11 @@ def _knobf(n, d):
     return knobf(n, d)
 
 
+def _folds(n=8):
+    from . import knobf
+    return n * (1 if knobf("prigfolds", 1.0) else 0)
+
+
 def _bulk():
     from . import knobf
     return knobf("prigbulk", 1.12)
@@ -606,13 +611,13 @@ def masses(B, look):
                                   bias=.004))
         else:
             # a cone of cloth from the waist: an A-line skirt to the knee, a bell gown / robe to the floor
-            prims.append(cone(part, cloth, top_c, bot_c, W["pel"] * 1.04, spread, tag="skirt", bias=.004))
+            prims.append(cone(part, cloth, top_c, bot_c, W["pel"] * 1.04, spread, tag="skirt", bias=.004, mark=_folds(9)))
     if coat and not (B.P.get("seat") or B.P.get("ground_seat") or B.P.get("lie")):
         # an open coat: its skirt hangs to mid-thigh over the trousers; the shirt shows down the front
         knees = (B.knee[1] + B.knee[-1]) * .5
         prims.append(cone("coat", coat, B.root + Rp @ V(0, hh * .25, -hh * .02), B.root + (knees - B.root) * .95,
                           W["pel"] * 1.1, max(W["pel"] * 1.3, float(np.linalg.norm(B.knee[1] - B.knee[-1])) * .55 + W["th"]),
-                          tag="torso", bias=.02))
+                          tag="torso", bias=.02, mark=_folds(7)))
     if coat:
         prims.append(ell("top", top, B.rib + Rc @ V(0, -hh * .1, W["ribd"] * .55), (W["rib"] * .32, hh * .85, W["ribd"] * .5), Rc,
                          tag="torso", bias=.006))
@@ -627,6 +632,7 @@ def masses(B, look):
         bk = Rc @ V(0, 0, -1)
         top_ = B.neck_base + Rc @ V(0, -hh * .2, -W["ribd"] * .2)
         prims.append(cone("cape", cc, top_, low + Rp @ V(0, 0, W["ribd"] * .6), W["sh"] * 1.12, W["sh"] * 2.1, tag="cape", bias=-.05,
+                          mark=_folds(8),
                           clip=(bk, float(bk @ (B.neck_base + Rc @ V(0, 0, W["ribd"] * .1))))))
     if look.get("overalls"):
         # dungarees: a bib on the chest front in the trouser cloth, two straps over the shoulders
