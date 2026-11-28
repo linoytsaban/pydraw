@@ -2489,3 +2489,9 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
 - G.marks: the pixel finish's material marks (matpx: wood grain, stone / brick courses, bark, straw, foliage clumps) as a value change map,
   so line / paint media can draw texture where the pixel art has it (knob gb_marks=0). Materials for simulated composites.
 - people's rig (prig=1) feeds part ids, true normals and cv.zbuf -> G.zrel through the G-buffer (out/wave15_people/gb_rig.png).
+## wave 15 critic7: frozen sets + baseline (292b17d = d4ee5d8 code)
+- ANATOMY24 (bench/anatomy24.txt) + ILLUS96 (bench/illus96.txt = 16 QUALITY48 prompts x 6 media), rubric in bench/quality48_rubric.txt,
+  tool: bench/quality48.py --set anatomy|illus. Renders out/wave15_critic7/base_a, base_i.
+- Baseline ANATOMY24: prop 2.69 pose 2.54 constr 2.12 silh 2.50 extr 1.98 keep 2.46. ILLUS96: medium 1.68 read 2.97 craft 1.76 keep 2.01
+  (per medium keep: watercolor 2.06, ink+wash 1.53, oil 2.50, flat vector 2.62, pencil 2.00, linocut 1.34).
+  Pixel QUALITY48 / 3D24 baseline = critic6's e9f12ac rows (identical code).
