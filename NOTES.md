@@ -2539,3 +2539,11 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
   hand, walking-together pairs, overalls (bib + straps), pixel canon (bigger head on small figures, knob prighead), shoulders below
   the neck root.
 - sheets: out/wave15_people/R7_{0,1}.png (own prompts), z9.png (hero standing: coat / farmer), raw10.png (long beard).
+## wave 15 people, round 5: critic7 20:09 asks (held readables, faces at 192 px), waving arm
+- priggrab (knob): a reading / knitting figure takes the prompt's not-yet-drawn readable thing (book, newspaper, magazine, letter, map,
+  tablet, laptop...) into its hands - moved + resized to the joined hands before compose draws it (a8 / q34: the newspaper / book
+  stood beside the reader as its own object).
+- faces: the head anchor handed to the old drawers (cap, hats, hair strands, worn things) is the old head centre (.14 head radii above
+  the eye line) - the cap's brim sat ON the eyes and the pixel finish merged them into its shadow (blank faces at 192 px). Small
+  neutral mouths are a short line (a 1-2 px curve read as an "o").
+- wave: the upper arm out and up, the forearm tilted outward (70 deg) - the open hand is beside the head, not over the face.

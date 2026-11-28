@@ -168,6 +168,26 @@ def _text_verb(ctx, inst):
     return None
 
 
+READ = {"book", "newspaper", "magazine", "letter", "map", "notebook", "tablet", "laptop", "comic", "sketchbook", "menu"}
+
+
+def _grab(cv, ctx, inst, hx, hy, h):
+    """critic7 20:09: a reader's book / newspaper stood beside the figure as a separate object. A reading figure takes
+    the prompt's not-yet-drawn readable thing into its hands (moved + resized to the hands before it is drawn)."""
+    drawn = set(id(v) for v in (getattr(cv, "id_inst", None) or {}).values())
+    for it in getattr(ctx, "insts", None) or []:
+        if it is inst or id(it) in drawn or getattr(it, "concept", None) not in READ or getattr(it, "held_by", None) is not None:
+            continue
+        hh_ = h * (.2 if it.concept != "newspaper" else .26)
+        it.h = hh_
+        it.w = hh_ * it.info.get("aspect", 1.0)
+        it.x, it.y = hx, hy + hh_ * .45
+        it.bound, it.rel = inst, "on"
+        it.held_by = inst
+        return it
+    return None
+
+
 def _backpack(D):
     R = D.get("R") or {}
     if R.get("backpack") is None:
@@ -304,7 +324,8 @@ def draw(cv, ctx, inst, D):
     rface.draw(cv, cam, B, look, expr=("asleep" if name == "sleep" else getattr(inst, "expression", None)), L=L)
     # anchors for worn things (hats / glasses / neckwear) and held things
     hc, Rh, hh = B.head_frame
-    hx, hy, _ = cam.to_screen(hc + Rh @ V(0, -.08 * hh, 0))
+    # the old drawers (hats, caps, hair strands, worn things) take the head centre .14 head-radii above the eye line
+    hx, hy, _ = cam.to_screen(hc + Rh @ V(0, -.01 * hh, 0))
     ry_, rx_ = .5 * hh * h, .43 * hh * h
     inst.head = (hx, hy, rx_, ry_, f)
     if h >= cv.h * .3 and knob("pfocal"):
@@ -334,6 +355,8 @@ def draw(cv, ctx, inst, D):
         if act == "carry":
             hyp -= h * .02
     inst.hand = (hxp, hyp)
+    if act in ("hands", "knit") and not D.get("holding") and knob("priggrab"):
+        _grab(cv, ctx, inst, hxp, hyp, h)
     dog_ = getattr(inst, "leash_to", None)
     if dog_ is not None and knob("leash"):
         # the leash: a slack line from the lead hand to the dog's collar (the old drawer's rule)

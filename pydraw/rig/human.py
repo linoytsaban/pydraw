@@ -140,7 +140,7 @@ POSES = {
 
 # arm overrides by action (the near / far hand), applied over the body pose
 ARMS = {
-    "wave": dict(near_arm=("fk", 10, 100, 115, "up"), hands=("open", None), neck=(-4, 0, 0)),
+    "wave": dict(near_arm=("fk", 15, 110, 70, "up"), hands=("open", None), neck=(-4, 0, 0)),
     "point": dict(view=60, near_arm=("dir", (.15, .1, 1), .99, P_ELB), hands=("point", None)),
     "reach_up": dict(near_arm=("dir", (.12, 1, .22), 1.0, BACK), far_arm=("dir", (.25, -.5, .2), .9, P_ELB),
                      hands=("open", None), neck=(-22, 0, 0), tiptoe=True),
