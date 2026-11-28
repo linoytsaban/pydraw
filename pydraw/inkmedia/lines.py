@@ -59,6 +59,15 @@ def edge_maps(gb):
     g = np.sqrt(g) * S / 512
     inside = ndimage.binary_erosion(obj > 0, iterations=max(1, int(2 * S / 512)))
     det = (g > DETAIL_T) & inside & (sil == 0)
+    # small faces: at a few pixels a face's colour edges are a tangle, not features - only big skin areas get them
+    if gb.get("mat") is not None:
+        from ..gbuf import MAT
+        skin = gb["mat"] == MAT.get("skin", -1)
+        if skin.any():
+            lab_s, ns = ndimage.label(skin)
+            big = np.zeros(ns + 1, bool)
+            big[1:] = np.asarray(ndimage.sum(skin, lab_s, np.arange(1, ns + 1))) > (S * .07) ** 2
+            det &= ~(skin & ~big[lab_s])
     det = remove_small_objects(skeletonize(det), max(3, int(6 * S / 512)), connectivity=2)
     detail = np.where(det, .3, 0).astype(np.float32)
     # the backdrop (sky, setting, hills, a rug, a window frame): plane seams + strong colour edges, thinned to ONE line
