@@ -35,9 +35,9 @@ def _verb(D, inst):
         return None
     if pose in ("climbing", "yoga", "kicking", "swimming", "hanging", "flying", "crawling"):
         return None
-    if getattr(inst, "lean", None) or getattr(inst, "hug_hand_on", None):
+    if getattr(inst, "lean", None):
         return None
-    if (A.get("inter") or {}).get("kind") not in (None, "dance", "walk"):
+    if (A.get("inter") or {}).get("kind") not in (None, "dance", "walk", "hug"):
         return None
     name = "stand"
     if pose == "walking":
@@ -74,6 +74,8 @@ def _verb(D, inst):
         act = "handlebar"
     elif D.get("astride"):
         act = "reins"
+    elif (A.get("inter") or {}).get("kind") == "hug":
+        act = "hug"
     elif getattr(inst, "leash_to", None) is not None:
         act = "leash"
     elif act == "chop" or "chopping" in (A.get("verbs") or []) or _text_verb(D.get("ctx"), inst) == "chop":
@@ -98,6 +100,8 @@ def _verb(D, inst):
         act = "prop_up"
     elif act in ("wave", "point", "cheer", "drink", "dance"):
         pass
+    elif (A.get("inter") or {}).get("kind") == "hug":
+        act = "hug"
     elif getattr(inst, "leash_to", None) is not None:
         act = "leash"
     elif act == "chop" or "chopping" in (A.get("verbs") or []) or getattr(inst, "chop", False):
@@ -209,7 +213,7 @@ def _reach_text(inst):
 
 POSED = {"run", "kneel", "lie", "sleep", "sit_ground", "cross_legged", "jump"}
 STRONG_ACTS = {"carry", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
-POSED_ACTS = {"push", "reach_up", "carry", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
+POSED_ACTS = {"hug", "push", "reach_up", "carry", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
 
 
 def _mode():
@@ -294,6 +298,22 @@ def draw(cv, ctx, inst, D):
         cam.origin = (x, y)
         if B.P.get("lie") or name in ("sit_ground", "cross_legged", "kneel"):
             cam.origin = (x, y)
+    rch = (getattr(inst, "reach", None) or {}) if knob("inter") else {}
+    if rch:
+        # a reach the layout gives in screen space (a partner's hand in a dance, round a friend / a dog in a hug): the
+        # lead hand goes there by 2-bone IK - the target is lifted into the model at the shoulder's depth
+        for key, sk in (("front", "hand_near"), ("back", "hand_far")):
+            t = rch.get(key)
+            if t is None:
+                continue
+            sho = B.sho[B.lead_s if key == "front" else -B.lead_s]
+            vz = cam.view(sho)[2]
+            v_ = V((t[0] - cam.origin[0]) / cam.scale, -(t[1] - cam.origin[1]) / cam.scale, vz)
+            opts[sk] = cam.R.T @ v_
+        B = human.solve(C, name, act, f, opts)
+        prims = human.masses(B, look)
+        if opts.get("astride"):
+            prims = [p for p in prims if p.tag != "leg%d" % (-B.near_s)]
     pb = getattr(inst, "picnic_blanket", None)
     if pb is not None and knob("picnic"):
         # the picnic blanket under everyone (the old drawer's rule, kept)
@@ -357,6 +377,18 @@ def draw(cv, ctx, inst, D):
     inst.hand = (hxp, hyp)
     if act in ("hands", "knit") and not D.get("holding") and knob("priggrab"):
         _grab(cv, ctx, inst, hxp, hyp, h)
+    hp = getattr(inst, "hug_hand_on", None)
+    if hp is not None and knob("inter"):
+        # an arm round a friend drawn in front of this person: the hand shows on its far shoulder (old drawer's rule)
+        from ..shading import lit_ellipse as _le
+        hr_, base_, sk_ = h * .034 * 1.15, cv.cur_id, D["skin"]
+
+        def _hand(p=hp[1], hr_=hr_, base_=base_, sk_=sk_):
+            old_ = cv.cur_id
+            cv.cur_id = base_
+            _le(cv, L, p[0], p[1], hr_, hr_ * 1.1, sk_)
+            cv.cur_id = old_
+        hp[0].__dict__.setdefault("after_draw", []).append(_hand)
     dog_ = getattr(inst, "leash_to", None)
     if dog_ is not None and knob("leash"):
         # the leash: a slack line from the lead hand to the dog's collar (the old drawer's rule)

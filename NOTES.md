@@ -2547,3 +2547,8 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
   the eye line) - the cap's brim sat ON the eyes and the pixel finish merged them into its shadow (blank faces at 192 px). Small
   neutral mouths are a short line (a 1-2 px curve read as an "o").
 - wave: the upper arm out and up, the forearm tilted outward (70 deg) - the open hand is beside the head, not over the face.
+## wave 15 people, round 6: reaches and hugs on the rig
+- the layout's screen-space reach (inst.reach front / back: a dance partner's hand, round a friend, round a dog) is lifted into the
+  model at the shoulder's depth (Camera.R^T) and the lead / other hand goes there by 2-bone IK; hugs (inter kind hug) use the rig
+  (both arms forward and round, a slight bow; the hand on a friend's far shoulder is drawn after the friend, as before). A dancing
+  couple now joins hands (was one arm flung up). Sheet out/wave15_people/R8_0.png (L prig=0 | R default).

@@ -185,6 +185,8 @@ ARMS = {
     "leash": dict(near_arm=("dir", (.25, -.8, .55), .96, P_ELB), hands=("fist", None)),
     "push": dict(view=55, near_arm=("at", (.13, -.32, .36), P_ELB), far_arm=("at", (.13, -.32, .36), P_ELB),
                  hands=("grip", "grip"), spine=(12, 0, 0)),
+    "hug": dict(near_arm=("at", (.12, -.18, .3), P_ELB), far_arm=("at", (.12, -.2, .28), P_ELB), hands=("open", "open"),
+                spine=(8, 0, 0), neck=(6, 0, 0)),
     "staff": dict(near_arm=("at", (.13, -.24, .2), P_ELB), hands=("grip", None)),
     "cane": dict(near_arm=("dir", (.18, -1, .35), .93, P_ELB), hands=("grip", None)),
     "prop_up": dict(near_arm=("at", (.2, -.22, .22), P_ELB), hands=("grip", None)),             # sword / sceptre / torch
