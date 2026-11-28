@@ -102,6 +102,9 @@ def render(G, seed=0, trace=None, preset="pencil"):
         tone = smoothstep(0, .18, thr - V + noise_t)   # how far below this layer's threshold
         D = np.maximum(D, line * tone * (.75 + .12 * k)) + line * tone * .18
     D = np.clip(D, 0, 1)
+    if p["charcoal"]:
+        # charcoal powder spreads: the strokes are rubbed half into a soft tone with the side of the hand
+        D = .45 * D + .55 * ndimage.gaussian_filter(D, 1.6 * sc)
     # tonal under-layer: the side of the lead laid softly under the hatching so the values read at a distance
     # (a hatch-only drawing reads half as dark as its plan once reduced)
     ul = np.clip(1 - V - .12, 0, 1) * np.where(obj > 0, .55, .25)
