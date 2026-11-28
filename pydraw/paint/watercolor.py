@@ -71,6 +71,11 @@ def render(G, seed=0, trace=None, opts=None):
     hue = np.maximum(1 + (hue - 1) * knob("wc_chroma", 1.25), .05)   # transparent pigment glows: a touch more chroma
     hue = hue / hue.mean(-1, keepdims=True)
     m = m * knob("wc_lift", .92)                      # storybook washes stay a little lighter than the drawn colours
+    if "depth" in G and knob("wc_aerial", 1) > 0:
+        # aerial perspective the watercolourist's way: far washes thinner and cooler, the subject keeps full strength
+        far = np.clip((G["depth"] - .45) / .5, 0, 1) * (obj == 0) * (1 - focal) * (1 - skyf)
+        m = m * (1 - .3 * far)
+        hue = hue * (1 - .25 * far[..., None]) + (COOL / COOL.mean()) * .25 * far[..., None]
     lightv = G["lightmap"] if "lightmap" in G else np.nan_to_num(G.get("light", np.full((H, W), np.nan)), nan=.6)
     # -- 2. reserved whites: very light pixels, the lit tops of things in focus
     white = (m < .07) | ((lightv > .88) & (m < .22) & (focal > .5) & (obj > 0))
