@@ -1231,3 +1231,17 @@ def to_parts(inst, col=None):
     head = M @ (B.eyes[0][0] if B.eyes else B.withers)
     out = finish_posed(parts, href, {"head": head, "mouth": head, "saddle": M @ ((B.croup + B.withers) * .5)})
     return out
+
+
+def _register_part_names():
+    """gbuf.PART_NAMES[id] = name for the creature parts (G.part / G.mat read them)"""
+    try:
+        from .. import gbuf
+        gbuf._part_names()
+        for k, v in PART_IDS.items():
+            gbuf.PART_NAMES.setdefault(v, {"paw": "hoof"}.get(k, k))
+    except Exception:
+        pass
+
+
+_register_part_names()
