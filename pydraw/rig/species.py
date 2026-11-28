@@ -35,8 +35,8 @@ BASE = dict(L=1.0, depth=.48, wid=.55, belly=.4, croup=1.0, haunch=1.0, chest=1.
             tail="thin", tail_len=.6, tail_r=.04, tail_ang=40, tail_curl=0,
             coat=dict(base=(150, 110, 70)), fur="medium", size=1.0)
 
-sp("horse", L=1.0, depth=.46, wid=.5, belly=.55, croup=1.0, haunch=1.15, chest=1.05, legs="ungul", bone=.95,
-   neck_len=.52, neck_ang=52, neck_r=.5, arch=16, head_len=.6, skull=.11, muz=.62, mr0=.8, mr1=.62, stop=.25, hang=55,
+sp("horse", L=1.08, depth=.44, wid=.46, belly=.45, croup=1.0, haunch=1.08, chest=1.0, legs="ungul", bone=.82,
+   neck_len=.56, neck_ang=54, neck_r=.42, arch=16, head_len=.6, skull=.11, muz=.62, mr0=.8, mr1=.62, stop=.25, hang=55,
    jaw=1.35, eye=.2, eye_fwd=.15, ears="horse", ear_len=1.05, ear_w=.42, ear_ang=-5, tail="hair", tail_len=.62,
    tail_r=.06, tail_ang=72, coat=dict(base=(128, 76, 44), mane=(40, 28, 24), points=.22, pts_col=(46, 34, 30),
    hoof=(48, 40, 36), nose=(70, 52, 48)), fur="sleek")

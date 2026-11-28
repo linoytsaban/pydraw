@@ -885,6 +885,14 @@ def _camera(B, S, pose, inst):
     pitch = {"curl": 38, "lie": 16, "side": 30, "sit": 10}.get(pose, 9)
     if S["name"] in ("horse", "pony", "cow", "bull", "stag", "deer", "donkey"):
         pitch *= .6
+    if pose == "curl" and B.eyes:
+        # rule: a curled sleeper is drawn from the side its face is on (the face resting on the tail toward us),
+        # otherwise the ring hides it
+        trunk = [p.c for p in B.prims if p.tag == "trunk" and p.kind == "ell"]
+        cen = np.mean(trunk, 0)
+        hd = (B.eyes[0][0] + B.eyes[1][0]) * .5
+        d = hd - cen
+        yaw = math.degrees(math.atan2(-d[0], d[2])) + 25
     return yaw, pitch
 
 
