@@ -163,8 +163,8 @@ def pose_of(inst, S):
         return "walk"
     if p == "jumping":
         return "leap"
-    if S.get("hindfoot") and p in (None, "standing", "sitting"):
-        return "crouch"
+    if S.get("hindfoot") and p in (None, "standing", "sitting", "sleeping", "lying", "resting"):
+        return "crouch" if p != "sleeping" else "crouch_sleep"   # rule: a rabbit rests (and sleeps) as a loaf
     if p == "sitting":
         return "sit" if S["legs"] != "ungul" else "lie"
     if p in ("lying", "resting"):
@@ -212,11 +212,12 @@ def build(S, pose, t=None):
         P["neck"] = {"walk": -6, "trot": -4, "canter": -8, "gallop": -16, "rotary": -18}[gname]
         if gname in ("gallop", "rotary"):
             P["tail"] = 5 if S["tail"] not in ("curl", "stub", "pom") else None
-    elif pose == "crouch":
+    elif pose in ("crouch", "crouch_sleep"):
         # rule: a rabbit at rest crouches - the long hind feet flat on the ground under the high haunch, short
         # forelegs straight, the back a rounded hump
         P["mode"] = "crouch"
         P["pitch"], P["flex"], P["hyaw"] = 6, 14, -16
+        P["closed"] = pose == "crouch_sleep"
     elif pose == "stand":
         P["legs"] = dict(fn=dict(dz=.05), ff=dict(dz=-.01), hn=dict(dz=.02), hf=dict(dz=-.06))
         P["hyaw"] = -14
