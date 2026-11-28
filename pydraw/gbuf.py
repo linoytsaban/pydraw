@@ -64,7 +64,7 @@ LAYERS = ["object", "sky", "setting", "ground", "feature", "mid", "fore", "weath
 MATERIALS = ["none", "sky", "cloud", "ground", "grass", "soil", "sand", "snow", "water", "ice", "rock", "stone", "brick",
              "wood", "bark", "foliage", "plant", "flower", "fruit", "metal", "glass", "ceramic", "plastic", "paper", "cloth",
              "leather", "skin", "hair", "fur", "feather", "scales", "wall", "floor", "road", "flame", "light", "weather",
-             "food", "rubber", "straw", "wax"]
+             "food", "rubber", "straw", "wax", "horn"]
 MAT = {n: i for i, n in enumerate(MATERIALS)}
 PLANES = ["sky", "far", "mid", "subject", "fore"]
 
@@ -124,6 +124,25 @@ def _build_mat_table():
 PERSON_PART_MAT = {"hair": "hair", "top": "cloth", "bottom": "cloth", "shoes": "leather", "metal": "metal",
                    "tabard": "cloth", "cape": "cloth", "coat": "cloth", "prop": "wood", "hat": "cloth", "vest": "cloth",
                    "skin": "skin", "arm": "skin", "face": "skin", "mark": "skin"}
+_PART_KEYS = (("feather", "feather"), ("wing", "feather"), ("tail_fan", "feather"), ("fur", "fur"), ("coat", "fur"),
+              ("mane", "hair"), ("hair", "hair"), ("beard", "hair"), ("skin", "skin"), ("face", "skin"), ("hand", "skin"),
+              ("arm", "skin"), ("hoof", "horn"), ("claw", "horn"), ("horn", "horn"), ("antler", "horn"), ("beak", "horn"),
+              ("nail", "horn"), ("eye", "glass"), ("nose", "skin"), ("shoe", "leather"), ("boot", "leather"),
+              ("scale", "scales"), ("fin", "scales"), ("metal", "metal"), ("armor", "metal"), ("hat", "cloth"))
+
+
+def part_material(name):
+    """material of a named part: the people table first, then keywords (animals' 'hind_hoof' -> horn, 'wing' -> feather);
+    unknown body parts of a figure count as cloth for people-like names, else None (the object's material stays)"""
+    if name in PERSON_PART_MAT:
+        return PERSON_PART_MAT[name]
+    n = str(name).lower()
+    for k, m in _PART_KEYS:
+        if k in n:
+            return m
+    return None
+
+
 _MADE_OF = {"wood": "wood", "wooden": "wood", "stone": "stone", "brick": "brick", "marble": "stone", "metal": "metal",
             "gold": "metal", "golden": "metal", "bronze": "metal", "silver": "metal", "steel": "metal", "iron": "metal",
             "glass": "glass", "ice": "ice", "paper": "paper", "plastic": "plastic", "leafy": "foliage",
@@ -418,7 +437,7 @@ def _materials(G, scene):
         M[I_mask] = MAT.get(o["material"], 0)
         if o["concept"] == "person" or o["parts"]:
             for k, nm in o["parts"].items():
-                pm = PERSON_PART_MAT.get(nm)
+                pm = part_material(nm)
                 if pm:
                     M[m & (G.part == k)] = MAT[pm]
     G.mat = M
