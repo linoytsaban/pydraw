@@ -1335,8 +1335,13 @@ def _register_part_names():
     try:
         from .. import gbuf
         gbuf._part_names()
+        # names chosen so gbuf.part_material's keywords give the right material (feather groups -> feather, hooves /
+        # horns / beaks -> horn, nose -> skin, eyes -> glass); body parts keep the object's material (fur / feather)
+        rename = {"primary": "primary feather", "secondary": "secondary feather", "covert": "covert feather",
+                  "face": "facial disc feather", "paw": "hoof"}
         for k, v in PART_IDS.items():
-            gbuf.PART_NAMES.setdefault(v, {"paw": "hoof"}.get(k, k))
+            if v not in gbuf.PART_NAMES or str(gbuf.PART_NAMES[v]) == k:
+                gbuf.PART_NAMES[v] = rename.get(k, k)
     except Exception:
         pass
 
