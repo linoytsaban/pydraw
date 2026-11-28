@@ -23,3 +23,27 @@ rev,style,idx,prop,pose,constr,silh,extr,keep,note
 292b17d,pixel,21,2.5,3.5,2,3,2,2.5,"wings spread reads, pale triangle tail, paddle wings"
 292b17d,pixel,22,2.5,3,2,2,2,2.5,"girl kneels by a dog bigger than her, arm on it; shapes merge"
 292b17d,pixel,23,2,2,1.5,2,1.5,1.5,"dog blob, frisbee as big as the dog covers the head"
+07f7ff0,pixel,0,3,3,2.5,2.5,2,3,identical to 292b17d
+07f7ff0,pixel,1,2.5,3,2.5,3,2,3,identical to 292b17d
+07f7ff0,pixel,2,3,3,2.5,2.5,2,3,identical to 292b17d
+07f7ff0,pixel,3,3,2.5,2,2.5,2,2.5,identical to 292b17d
+07f7ff0,pixel,4,3,3,2.5,3,2.5,3,identical to 292b17d
+07f7ff0,pixel,5,2.5,1.5,2,2,1.5,1.5,identical to 292b17d
+07f7ff0,pixel,6,2,3,2,2.5,2,2.5,identical to 292b17d
+07f7ff0,pixel,7,3,3,2,2.5,2,2.5,identical to 292b17d
+07f7ff0,pixel,8,2.5,2,2,2,1.5,2,identical to 292b17d
+07f7ff0,pixel,9,3,2.5,2,2.5,2,2.5,identical to 292b17d
+07f7ff0,pixel,10,2.5,3,2,2.5,2,2.5,identical to 292b17d
+07f7ff0,pixel,11,2.5,3,2,2.5,2,2.5,identical to 292b17d
+07f7ff0,pixel,12,3,2,2.5,3,2.5,2.5,identical to 292b17d
+07f7ff0,pixel,13,3,3,2.5,3,2.5,3,identical to 292b17d
+07f7ff0,pixel,14,3,2.5,2,2.5,2,2.5,identical to 292b17d
+07f7ff0,pixel,15,3,3,2,2.5,2,2.5,identical to 292b17d
+07f7ff0,pixel,16,3,3,2.5,3,2,3,identical to 292b17d
+07f7ff0,pixel,17,3,1.5,2.5,2.5,2,2.5,identical to 292b17d
+07f7ff0,pixel,18,3,2,2.5,3,2.5,3,identical to 292b17d
+07f7ff0,pixel,19,1,1,1,1,1,1,identical to 292b17d
+07f7ff0,pixel,20,3,2,2,2.5,2,2,identical to 292b17d
+07f7ff0,pixel,21,2.5,3.5,2,3,2,2.5,identical to 292b17d
+07f7ff0,pixel,22,2.5,3,2,2,2,2.5,identical to 292b17d
+07f7ff0,pixel,23,2,2,1.5,2,1.5,1.5,identical to 292b17d
