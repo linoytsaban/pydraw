@@ -27,9 +27,21 @@ def _skip(inst):
     return any(k in w for k in NOT_RIG) or getattr(inst, "material", None) is not None
 
 
+# critic7 20:29: horse, cat and dog stay on the old drawers until the rig beats them (crig_horse=1 etc. turns it on)
+DEFAULT_OFF = {"horse", "cat", "dog"}
+FAMILY = {"pony": "horse", "donkey": "horse", "puppy": "dog", "retriever": "dog", "labrador": "dog", "husky": "dog",
+          "beagle": "dog", "dalmatian": "dog", "dachshund": "dog", "corgi": "dog", "greyhound": "dog", "terrier": "dog",
+          "kitten": "cat", "siamese": "cat", "tuxedo": "cat"}
+
+
+def _species_on(name):
+    fam = FAMILY.get(name, name)
+    return _on("crig_" + fam.replace(" ", "_"), "0" if fam in DEFAULT_OFF else "1")
+
+
 def _wrap(old, concept):
     def draw(cv, ctx, inst):
-        if _on("crig") and _on("crig_" + concept.replace(" ", "_")) and not getattr(inst, "holding", None) \
+        if _on("crig") and _species_on(concept) and not getattr(inst, "holding", None) \
                 and not _skip(inst) \
                 and not (getattr(inst, "attrs", None) or {}).get("char"):
             from ..rig import creature, bird, fish
@@ -58,7 +70,7 @@ def rig_draw(cv, ctx, inst):
             return _fish.draw(cv, ctx, inst)
         if bird.lookup(None, w) and _on("crig_bird"):
             return bird.draw(cv, ctx, inst)
-        if species.lookup(None, w) in species.H and _on("crig_" + species.lookup(None, w).replace(" ", "_")):
+        if species.lookup(None, w) in species.H and _species_on(species.lookup(None, w)):
             return creature.draw(cv, ctx, inst)
     except Exception:
         if os.environ.get("PYDRAW_RIG_DEBUG"):

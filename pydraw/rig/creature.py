@@ -26,7 +26,7 @@ from .sdfraster import raster_sdf
 
 PART_IDS = {"body": 200, "head": 201, "muzzle": 202, "nose": 203, "ear": 204, "leg": 205, "hoof": 206, "paw": 206,
             "tail": 207, "mane": 208, "horn": 209, "eye": 210, "belly": 211, "inner_ear": 212, "feather": 213,
-            "primary": 214, "secondary": 215, "covert": 216, "beak": 217, "face": 218}
+            "primary": 214, "secondary": 215, "covert": 216, "beak": 217, "face": 218, "collar": 219}
 
 
 def on(name, default="1"):
@@ -123,7 +123,7 @@ GAITS = {
     "rotary": dict(ph=dict(hf=0, hn=.1, fn=.42, ff=.52), duty=.28, stride=1.4, lift=.2, fold=1.0, bob=.12, flex=1),
 }
 # rule: the frame of the stride an illustrator draws (the most legible phase of each gait)
-GAIT_T = {"walk": .12, "trot": .14, "canter": .5, "gallop": .45, "rotary": .46}
+GAIT_T = {"walk": .12, "trot": .14, "canter": .5, "gallop": .36, "rotary": .46}
 
 
 def gait_leg(g, leg, t):
@@ -440,10 +440,24 @@ def _assemble(S, P, pose):
             a, b = neck_pts[i], neck_pts[i + 1]
             up = Rnk[:, 1]
             ri = (r0 + (r1 - r0) * (i + .5) / nK)
-            prims.append(tube("mane", mc, a + up * ri * .95 - Rnk[:, 2] * .02, b + up * ri * .9, .028, .026, tag="mane",
+            prims.append(tube("mane", mc, a + up * ri * 1.0 - Rnk[:, 2] * .02, b + up * ri * .95, .045, .04, tag="mane",
                               mark=("mane",)))
         prims.append(tube("mane", mc, poll + Rh @ V(0, .02, .02), poll + Rh @ V(0, -.03, .12), .02, .014, tag="mane",
                           mark=("mane",)))
+    # ---- collar (rule kept from the old dogs: a pet dog wears a red collar; a red dog gets a blue one)
+    if S.get("collar"):
+        cc = (205, 40, 50) if _lum(base) > 60 and not (base[0] > 150 and base[1] < 110) else (40, 90, 200)
+        if base[0] > 170 and base[1] < 120:
+            cc = (40, 90, 200)
+        a, b = neck_pts[0], neck_pts[1]
+        c0 = a + (b - a) * .55
+        ax_ = unit(b - a)
+        side = unit(np.cross(ax_, Rnk[:, 0]))
+        lat = unit(np.cross(side, ax_))
+        ri = r0 * .97
+        ring = [c0 + lat * math.cos(t) * ri * .8 + side * math.sin(t) * ri for t in np.linspace(0, 2 * math.pi, 11)]
+        for q0, q1 in zip(ring, ring[1:]):
+            prims.append(tube("collar", cc, q0, q1, ri * .16, ri * .16, tag="collar", mark=("collar",)))
     # ---- tail
     _tail(S, P, prims, pts, frames, mode)
     # ---- legs
@@ -941,6 +955,10 @@ def _prompt_colour(S, inst):
     """rule: a colour named in the prompt owns the coat ("a black horse", "a white cat"): markings that would fight
     it go (patches, stripes on a black cat, pale points on a white horse), the belly keeps only a faint countershade,
     manes / stockings / masks stay where they still contrast"""
+    if not getattr(inst, "color", None) and getattr(inst, "hair", None) and on("qcoat"):
+        # (wave 14 qcoat, kept): the parser reads "ginger" / "blonde" as a hair colour; on an animal it is the coat
+        inst.color = {"red": "orange", "blonde": "golden", "brown": "brown", "black": "black", "white": "white",
+                      "gray": "gray", "orange": "orange"}.get(inst.hair)
     if not getattr(inst, "color", None):
         return
     from ..kit import color_of
@@ -1087,6 +1105,27 @@ def composite(cv, ctx, inst, R, B, S, cam, pose):
     except Exception:
         pass
     edges = core.inner_edges(best, z, B.prims, max(1.2, cam.scale * .03))
+    amp = {"shaggy": .13, "medium": .08}.get(S.get("fur"), 0.0)
+    if amp and on("crig_furtex"):
+        # rule: fur is drawn as strands, not airbrushed: a streak texture combed along the fur direction (the bone
+        # axes: back along the body, down the legs, out along the tail), stronger on shaggy coats
+        hh, ww = best.shape
+        gy, gx = np.mgrid[0:hh, 0:ww]
+        Y0, X0 = gy + R.y0, gx + R.x0
+        rnd = ((np.sin(X0 * 12.9898 + Y0 * 78.233) * 43758.5453) % 1.0).astype(np.float32)
+        axs = np.array([unit(p.b - p.a) if p.kind == "tube" else -p.axes[2] for p in B.prims] + [V(0, 0, 1)])
+        av = axs[best] @ cam.R.T
+        fdx, fdy = av[..., 0], -av[..., 1]
+        nrm_ = np.sqrt(fdx * fdx + fdy * fdy) + 1e-6
+        fdx, fdy = fdx / nrm_, fdy / nrm_
+        acc = np.zeros_like(rnd)
+        for k_ in (-2, -1, 0, 1, 2):
+            sy = np.clip(np.round(gy + fdy * k_).astype(int), 0, hh - 1)
+            sx = np.clip(np.round(gx + fdx * k_).astype(int), 0, ww - 1)
+            acc += rnd[sy, sx]
+        st = acc / 5 - .5
+        skin = np.isin(best, [i for i, p in enumerate(B.prims) if p.part in ("nose", "hoof", "horn", "collar", "eye")])
+        col = col * (1 + (amp * 2.2 * st * ~skin)[..., None])
     pixel = cv.ss == 1
     x0, y0 = R.x0, R.y0
     part_of = np.array([PART_IDS.get(p.part, 200) for p in B.prims] + [0], np.int32)
@@ -1144,6 +1183,20 @@ def composite(cv, ctx, inst, R, B, S, cam, pose):
                 v = np.array([f_ * 1.0 for f_ in (av[0], -av[1])])
                 fd[Y, X] = v / (np.linalg.norm(v) + 1e-9)
     _eyes(cv, ctx, inst, R, B, S, cam, z, pose)
+    if B.closed and B.eyes and S.get("legs") not in ("bird", "fish"):
+        # rule (kept from the old sleepers): z's rise from a sleeping animal's head
+        try:
+            from ..concepts.core import zzz
+            X, Y, _ = cam.to_screen((B.eyes[0][0] + B.eyes[1][0]) * .5)
+
+            class _F:
+                pass
+            F_ = _F()
+            F_.cv, F_.s = cv, inst.h * .9
+            F_.P = lambda u, v: (X + u * F_.s, Y - v * F_.s)
+            zzz(F_, .12, .3, night=getattr(ctx, "time", "day") == "night")
+        except Exception:
+            pass
 
 
 def _eyes(cv, ctx, inst, R, B, S, cam, z, pose):

@@ -59,12 +59,13 @@ sp("bull", parent="cow", depth=.6, neck_r=.75, horns=.8, coat=dict(base=(70, 46,
 sp("dog", L=1.05, depth=.48, wid=.5, belly=.3, croup=.97, haunch=1.0, chest=1.0, legs="digi", bone=1.0,
    neck_len=.3, neck_ang=50, neck_r=.5, arch=8, head_len=.42, skull=.165, muz=.46, mr0=.7, mr1=.55, stop=.42, hang=18,
    jaw=.7, eye=.17, eye_fwd=.4, ears="flop", ear_len=1.15, ear_w=.6, ear_ang=0, tail="brush", tail_len=.6, tail_r=.045,
-   tail_ang=-15, tail_curl=25, coat=dict(base=(160, 102, 56), belly=(232, 206, 160), nose=(34, 26, 26)), fur="medium")
+   tail_ang=-15, tail_curl=25, coat=dict(base=(160, 102, 56), belly=(232, 206, 160), nose=(34, 26, 26)), fur="medium",
+   collar=True)
 sp("retriever", parent="dog", coat=dict(base=(214, 164, 86), belly=(236, 206, 150), nose=(40, 30, 28)), tail="plume",
    tail_len=.62, tail_r=.06, fur="shaggy", ear_len=1.1)
 sp("labrador", parent="dog", coat=dict(base=(226, 192, 126), belly=(236, 210, 160), nose=(40, 30, 28)), tail="thin",
    tail_r=.05, tail_len=.55)
-sp("husky", parent="dog", ears="point", ear_len=.95, ear_w=.6, ear_ang=8, tail="curl", tail_r=.06, tail_len=.55,
+sp("husky", parent="dog", collar=False, ears="point", ear_len=.95, ear_w=.6, ear_ang=8, tail="curl", tail_r=.06, tail_len=.55,
    tail_curl=200, eye_col=(110, 175, 235), fur="shaggy",
    coat=dict(base=(236, 236, 232), belly=(246, 246, 242), mask=(246, 246, 242), nose=(30, 28, 30), saddle=1,
              saddle_col=(96, 100, 112)))
@@ -76,17 +77,17 @@ sp("dalmatian", parent="dog", ears="flop", fur="sleek", coat=dict(base=(242, 240
 sp("dachshund", parent="dog", L=1.95, depth=.74, wid=.48, belly=.45, legs="digi", bone=1.15, neck_len=.38, neck_ang=40,
    head_len=.58, skull=.17, muz=.56, ears="hang", ear_len=1.5, ear_w=.75, tail="thin", tail_len=.75, tail_ang=15,
    coat=dict(base=(150, 72, 34), belly=(176, 94, 52), nose=(30, 24, 24)))
-sp("corgi", parent="dog", L=1.6, depth=.66, wid=.6, belly=.5, bone=1.2, head_len=.5, skull=.18, ears="point",
+sp("corgi", parent="dog", collar=False, L=1.6, depth=.66, wid=.6, belly=.5, bone=1.2, head_len=.5, skull=.18, ears="point",
    ear_len=1.25, ear_w=.75, ear_ang=12, tail="stub", tail_len=.1,
    coat=dict(base=(214, 122, 52), belly=(250, 248, 240), mask=(250, 248, 240), nose=(30, 24, 24)))
-sp("greyhound", parent="dog", L=1.0, depth=.5, belly=0.0, wid=.42, bone=.8, neck_len=.44, neck_ang=42, head_len=.48,
+sp("greyhound", parent="dog", collar=False, L=1.0, depth=.5, belly=0.0, wid=.42, bone=.8, neck_len=.44, neck_ang=42, head_len=.48,
    skull=.12, muz=.58, mr1=.35, stop=.15, ears="flop", ear_len=.8, tail="whip", tail_len=.8, tail_r=.025, tail_ang=60,
    tail_curl=-40, fur="sleek", coat=dict(base=(150, 150, 152), belly=(196, 196, 196), nose=(34, 30, 30)))
 sp("terrier", parent="dog", L=.95, ears="fold", ear_len=.7, tail="stub", tail_len=.22, tail_ang=-70, fur="shaggy",
    coat=dict(base=(205, 172, 118), saddle=1, saddle_col=(60, 52, 48), nose=(30, 26, 26)))
 sp("puppy", parent="dog", L=.9, depth=.52, head_len=.42, skull=.2, muz=.36, mr1=.5, eye=.22, ear_len=1.0, bone=1.2,
    tail_len=.4, coat=dict(base=(205, 150, 92), belly=(240, 218, 180), nose=(40, 30, 28)))
-sp("wolf", parent="dog", ears="point", ear_len=.9, ear_w=.6, tail="brush", tail_r=.07, tail_len=.62, tail_ang=55,
+sp("wolf", parent="dog", collar=False, ears="point", ear_len=.9, ear_w=.6, tail="brush", tail_r=.07, tail_len=.62, tail_ang=55,
    tail_curl=0, fur="shaggy", coat=dict(base=(122, 116, 108), belly=(214, 208, 196), saddle=1,
                                          saddle_col=(70, 66, 62), mask=(214, 208, 196), nose=(30, 26, 26)))
 sp("fox", L=1.25, depth=.5, wid=.45, belly=.25, croup=.98, haunch=.95, chest=.9, legs="digi", bone=.75,
