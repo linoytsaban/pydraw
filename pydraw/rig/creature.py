@@ -250,7 +250,7 @@ def build(S, pose, t=None):
         # rule: a curled sleeper bends its whole spine sideways into a ring (back, neck and tail), nose on the tail
         P["mode"] = "curl"
         P["closed"] = True
-        P["lat"] = 190
+        P["lat"] = 130
     elif pose == "rear":
         P["mode"] = "rear"
         P["pitch"], P["neck"] = 42, -18
@@ -406,7 +406,7 @@ def _assemble(S, P, pose):
     neck_pts = [nb]
     nK = 3
     for i in range(nK):
-        R = R @ rot_pitch(-S["arch"] / nK * (1 if i else 0)) @ rot_yaw(-P["lat"] * (.6 if P["mode"] == "curl" else .35) / nK)
+        R = R @ rot_pitch(-S["arch"] / nK * (1 if i else 0)) @ rot_yaw(-P["lat"] * (.5 if P["mode"] == "curl" else .35) / nK)
         neck_pts.append(neck_pts[-1] + R[:, 2] * nlen / nK)
     Rnk = R
     r0 = S["neck_r"] * d * .62
@@ -429,7 +429,7 @@ def _assemble(S, P, pose):
     if mode in ("graze",):
         Rh = Rb @ rot_yaw(P["hyaw"]) @ rot_pitch(head_abs)
     if mode == "curl":
-        Rh = Rnk @ rot_yaw(0) @ rot_pitch(5) @ rot_roll(-20)
+        Rh = Rnk @ rot_yaw(60) @ rot_pitch(5) @ rot_roll(-20)
     eyes = []
     _head(S, P, prims, poll, Rh, eyes)
     P["_Rh"] = Rh
@@ -866,8 +866,8 @@ def paint(B, S, Pm, idx, Nm):
         cols = cols * (1 - wgt[:, None]) + sc * wgt[:, None]
     if coat.get("spots") is not None:
         spc = np.array(coat["spots"], float)
-        nz = _noise(Pm, 15, 5)
-        wgt = _sm(.57, .6, nz) * ((kind == "body") | (kind == "neck") | (kind == "head") | legm | tailm)
+        nz = _noise(Pm, 16, 5)
+        wgt = _sm(.52, .55, nz) * ((kind == "body") | (kind == "neck") | (kind == "head") | legm | tailm)
         cols = cols * (1 - wgt[:, None]) + spc * wgt[:, None]
     if coat.get("face") is not None:
         # rule: siamese points - the mask over the muzzle, darker ears, legs and tail
@@ -966,6 +966,13 @@ def _prompt_colour(S, inst):
     from ..kit import color_of
     c = tuple(float(v) for v in color_of(inst))
     coat = dict(S["coat"])
+    if not getattr(inst, "color_explicit", True):
+        # an implied colour ("tabby" -> orange, "dalmatian" -> white) tints the coat but keeps the breed's markings
+        coat["base"] = c
+        if coat.get("stripes") is not None:
+            coat["stripes"] = tuple(v * .62 for v in c)
+        S["coat"] = coat
+        return
     coat["base"] = c
     lc = _lum(c)
     if "belly" in coat:
@@ -990,14 +997,17 @@ def _prompt_colour(S, inst):
     S["coat"] = coat
 
 
-def draw(cv, ctx, inst):
-    """draw a quadruped on the pixel canvas from the rig. Returns False when this rig does not cover it."""
+def draw(cv, ctx, inst, only_poses=None):
+    """draw a quadruped on the pixel canvas from the rig. Returns False when this rig does not cover it (or the pose
+    is not in only_poses)."""
     name = SP.lookup(inst.concept, getattr(inst, "word", ""))
     if name is None or name not in SP.H:
         return False
     S = SP.get(name)
-    _prompt_colour(S, inst)
     pose = pose_of(inst, S)
+    if only_poses is not None and pose not in only_poses:
+        return False
+    _prompt_colour(S, inst)
     B = build(S, pose)
     f = -1 if getattr(inst, "facing", "right") == "left" else 1
     yaw, pitch = _camera(B, S, pose, inst)

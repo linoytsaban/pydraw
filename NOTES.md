@@ -2662,3 +2662,19 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   drawer can't make (run, kneel, lie, sleep, sit on the ground, jump; reach, carry, dance, pray, garden, chop, feed, point, throw, read,
   knit, hold up, cheer) and not hero figures (h > 70% of the frame).
 - sheets (own prompts, L old | R prig=1): out/wave15_people/R5_{0,1}.png, R4_{0,1}.png.
+## wave 15 animals, round 2: real head proportions, fur strands, collars, perches (after critic7 20:29)
+- defaults: horse, cat and dog families stay on the old drawers (crig_horse / crig_cat / crig_dog = 1 turns the rig on) until
+  critic7 sees them better; everything else stays on the rig.
+- head length at real proportion (horse ~0.46 of withers height, deer 0.36, cow 0.44; it was 0.6 for the horse - a plank head),
+  leaner horse (longer back, thinner neck and bone), thicker mane crest; gallop drawn at the phase with the forelegs apart.
+- dogs: broader skull with a clear stop, bigger drop ears, sturdier legs, the red collar back (blue on red dogs; not on husky,
+  corgi, wolf, greyhound); the parser's hair word ("ginger", "blonde") becomes the coat colour (the wave-14 qcoat rule).
+- fur strand texture (knob crig_furtex): streak noise combed along the fur direction (bones), .13 shaggy / .08 medium / none sleek,
+  never on nose / hooves / horns / collar.
+- sleepers keep their z's; curled sleepers are seen from the side their face is on; bears / ungulates sleep lying down.
+- paws: toe grooves when the paw is big enough; perched birds crouch, toes wrap over the branch; finer songbird beaks.
+- rabbits in profile (upright + loaf), broader ears; curved cattle horns; more Holstein patches.
+- the rig through the media (scratch merge with ink 2861946): ink and wash, watercolour, linocut, pen and ink, flat vector all
+  read the rig's parts / normals / fur direction - out/wave15_animals/R2_media.png. Curled cat in oil = a grey lump (cat stays off).
+- sheets: R2_pair_new.png (24 NEW prompts: other species / verbs / settings, L = old, R = rig with horse/cat/dog forced on),
+  R2_pair_a.png, R2_pair_b.png, R2_pair_e.png, fx.png (retriever with collar + fur, gallop, beagle sitting).

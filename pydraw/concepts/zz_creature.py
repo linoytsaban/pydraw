@@ -34,20 +34,40 @@ FAMILY = {"pony": "horse", "donkey": "horse", "puppy": "dog", "retriever": "dog"
           "kitten": "cat", "siamese": "cat", "tuxedo": "cat"}
 
 
+# for those three the rig still draws the VERBS the old drawers cannot (the pose did not match the verb): rearing,
+# standing up, grazing / drinking, sitting (dogs), lying, lying on the side, sleeping, howling (knob crig_verbs)
+VERB_POSES = {"horse": {"rear", "graze", "lie", "lie_sleep", "side"},
+              "dog": {"sit", "lie", "side", "curl", "howl", "graze", "upright"},
+              "cat": {"curl", "lie", "side", "graze"}}
+
+
 def _species_on(name):
     fam = FAMILY.get(name, name)
     return _on("crig_" + fam.replace(" ", "_"), "0" if fam in DEFAULT_OFF else "1")
 
 
+def _only(name):
+    """None = every pose; else the set of poses the rig draws for a default-off family"""
+    fam = FAMILY.get(name, name)
+    if fam in DEFAULT_OFF and not _species_on(fam) and _on("crig_verbs"):
+        return VERB_POSES.get(fam, set())
+    return None
+
+
 def _wrap(old, concept):
     def draw(cv, ctx, inst):
-        if _on("crig") and _species_on(concept) and not getattr(inst, "holding", None) \
+        if _on("crig") and (_species_on(concept) or _only(concept)) and not getattr(inst, "holding", None) \
                 and not _skip(inst) \
                 and not (getattr(inst, "attrs", None) or {}).get("char"):
             from ..rig import creature, bird, fish
             try:
-                fn = bird.draw if concept in BIRDS else fish.draw if concept in FISH else creature.draw
-                if fn(cv, ctx, inst):
+                if concept in BIRDS:
+                    ok = bird.draw(cv, ctx, inst)
+                elif concept in FISH:
+                    ok = fish.draw(cv, ctx, inst)
+                else:
+                    ok = creature.draw(cv, ctx, inst, only_poses=_only(concept))
+                if ok:
                     return
             except Exception:
                 if os.environ.get("PYDRAW_RIG_DEBUG"):
@@ -70,8 +90,9 @@ def rig_draw(cv, ctx, inst):
             return _fish.draw(cv, ctx, inst)
         if bird.lookup(None, w) and _on("crig_bird"):
             return bird.draw(cv, ctx, inst)
-        if species.lookup(None, w) in species.H and _species_on(species.lookup(None, w)):
-            return creature.draw(cv, ctx, inst)
+        nm = species.lookup(None, w)
+        if nm in species.H and (_species_on(nm) or _only(nm)):
+            return creature.draw(cv, ctx, inst, only_poses=_only(nm))
     except Exception:
         if os.environ.get("PYDRAW_RIG_DEBUG"):
             raise
