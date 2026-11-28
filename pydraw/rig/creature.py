@@ -563,7 +563,7 @@ def _ears(S, prims, C, Rh, s):
             b = C + Rh @ V(sd * s * .72, s * .55, -s * .25)
             down = unit(V(0, -1, 0) * .8 + Rh @ V(sd * .25, -.3, .15))
             Re = _look(down, Rh[:, 0] * sd)
-            prims.append(ell("ear", ec, b + down * L * .5, (Wd * .16, Wd * .55, L * .58), R=Re, tag="ear%d" % sd,
+            prims.append(ell("ear", ec, b + down * L * .5, (Wd * .16, Wd * .78, L * .6), R=Re, tag="ear%d" % sd,
                              mark=("ear",)))
         elif k == "fold":
             b = C + Rh @ V(sd * s * .5, s * .7, -s * .05)

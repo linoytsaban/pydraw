@@ -57,8 +57,8 @@ sp("cow", L=1.25, depth=.55, wid=.62, belly=1.0, croup=1.0, haunch=1.1, chest=1.
                                                   hoof=(56, 48, 44), udder=(236, 172, 170)), fur="sleek")
 sp("bull", parent="cow", depth=.6, neck_r=.75, horns=.8, coat=dict(base=(70, 46, 34), patches=None, nose=(60, 46, 44), hoof=(40, 32, 30)))
 sp("dog", L=1.05, depth=.48, wid=.5, belly=.3, croup=.97, haunch=1.0, chest=1.0, legs="digi", bone=1.0,
-   neck_len=.34, neck_ang=48, neck_r=.48, arch=8, head_len=.44, skull=.15, muz=.48, mr0=.62, mr1=.46, stop=.35, hang=22,
-   jaw=.55, eye=.17, eye_fwd=.4, ears="flop", ear_len=1.15, ear_w=.6, ear_ang=0, tail="brush", tail_len=.6, tail_r=.045,
+   neck_len=.3, neck_ang=50, neck_r=.5, arch=8, head_len=.42, skull=.165, muz=.46, mr0=.7, mr1=.55, stop=.42, hang=18,
+   jaw=.7, eye=.17, eye_fwd=.4, ears="flop", ear_len=1.15, ear_w=.6, ear_ang=0, tail="brush", tail_len=.6, tail_r=.045,
    tail_ang=-15, tail_curl=25, coat=dict(base=(160, 102, 56), belly=(232, 206, 160), nose=(34, 26, 26)), fur="medium")
 sp("retriever", parent="dog", coat=dict(base=(214, 164, 86), belly=(236, 206, 150), nose=(40, 30, 28)), tail="plume",
    tail_len=.62, tail_r=.06, fur="shaggy", ear_len=1.1)
