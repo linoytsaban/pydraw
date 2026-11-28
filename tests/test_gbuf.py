@@ -13,7 +13,7 @@ class GBuf(unittest.TestCase):
         for p in PROMPTS:
             G = gbuf.gbuffer(p, seed=1, size=128)
             H = W = 128
-            for k, shp in (("zrel", (H, W)), ("fdir", (H, W, 2)), ("pointlight", (H, W)), ("region", (H, W)), ("bedge", (H, W)), ("rgb", (H, W, 3)), ("albedo", (H, W, 3)), ("normal", (H, W, 3)), ("obj", (H, W)),
+            for k, shp in (("seg", (H, W)), ("base", (H, W, 3)), ("zrel", (H, W)), ("fdir", (H, W, 2)), ("pointlight", (H, W)), ("region", (H, W)), ("bedge", (H, W)), ("rgb", (H, W, 3)), ("albedo", (H, W, 3)), ("normal", (H, W, 3)), ("obj", (H, W)),
                            ("part", (H, W)), ("mat", (H, W)), ("depth", (H, W)), ("plane", (H, W)),
                            ("lightmap", (H, W)), ("focal", (H, W)), ("value", (H, W)), ("layer", (H, W)),
                            ("shadow", (H, W)), ("edge", (H, W))):

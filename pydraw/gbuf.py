@@ -31,6 +31,9 @@ palette snap, no outline, no dither, no upscale), lit with the one-light pass as
     region   int32   HxW           object id on objects; 100000 + k for the k-th backdrop region (wall, window, rug, hill:
                                    the setting split where its drawn colour jumps)
     bedge    uint8   HxW           1 on a backdrop colour edge / layer change (contours of the setting, for line media)
+    seg      int32   HxW           flat colour shapes: connected areas of one object + part (or backdrop region) with no
+                                   drawn-colour jump (a mane, a blaze, a window split; shading gradients do not)
+    base     float32 HxWx3         each shape's median drawn colour (flat local colour, for flat illustration / first washes)
     edge     uint8   HxW           1 where obj / part differs from the right or lower neighbour (a cheap id contour)
   metadata:
     G.objects[id] = {concept, word, role (subject | figure | support | prop), material, color, pose, facing, bbox
@@ -312,6 +315,7 @@ def _build(text, scene, rng, trace, seed, size, ss=1, still=True):
     G.pop("_windows", None)
     G.edge = edges(G.obj, G.part)
     _regions(G)
+    _flat_shapes(G)
     trace.append("gbuf: %dx%d, %d objects, %d parts" % (W, H, len(G.objects), len(np.unique(G.part)) - 1))
     return G
 
@@ -632,6 +636,40 @@ def _point_lights(G):
         G.lightmap = np.clip(Lk + PL * (1 - Lk), 0, 1).astype(np.float32)
 
 
+def _flat_shapes(G):
+    """the picture as flat colour shapes (what a flat / vector illustrator or a first wash works from): G.seg (int32,
+    connected areas of one object + part whose drawn colour has no jump > gb_seg) and G.base (HxWx3, each shape's
+    median drawn colour). Shading gradients stay inside one shape; drawn markings (a blaze, a window, a mane) split."""
+    from scipy import ndimage
+    H, W = G.obj.shape
+    A = G.albedo
+    key = G.obj.astype(np.int64) * 1024 + G.part.astype(np.int64)
+    key = np.where(G.obj == 0, G.region.astype(np.int64) * 1024 + 7, key)
+    T = float(_EXP.get("gb_seg", 30))
+    cut = np.zeros((H, W), bool)
+    dx = (np.abs(A[:, 1:] - A[:, :-1]).max(-1) > T) | (key[:, 1:] != key[:, :-1])
+    dy = (np.abs(A[1:] - A[:-1]).max(-1) > T) | (key[1:] != key[:-1])
+    cut[:, :-1] |= dx
+    cut[:-1] |= dy
+    lab, n = ndimage.label(~cut)
+    if n:
+        sizes = ndimage.sum(np.ones((H, W)), lab, np.arange(1, n + 1))
+        lab[np.isin(lab, np.nonzero(sizes < 4)[0] + 1)] = 0
+        miss = lab == 0
+        if miss.any() and (~miss).any():
+            _, (iy, ix) = ndimage.distance_transform_edt(miss, return_indices=True)
+            lab[miss] = lab[iy[miss], ix[miss]]
+    idx = np.unique(lab)
+    B = np.zeros((H, W, 3), np.float32)
+    for c in range(3):
+        med = ndimage.median(A[..., c], lab, idx)
+        lut = np.zeros(int(idx.max()) + 1, np.float32)
+        lut[idx] = med
+        B[..., c] = lut[lab]
+    G.seg = lab.astype(np.int32)
+    G.base = B
+
+
 def _regions(G):
     """backdrop regions: the setting drawn without ids (walls, windows, hills, rugs) split where the drawn colour
     jumps. G.bedge (uint8, 1 = a colour edge in the backdrop or a layer change) and G.region (int32: object id for
@@ -818,6 +856,7 @@ def _from_still(text, scene, trace, seed, size, A, C):
                     for X_, Y_, Z_ in np.asarray(fl, float)]
     G.edge = edges(G.obj, G.part)
     _regions(G)
+    _flat_shapes(G)
     trace.append("gbuf: still-life painter's G-buffer, %d objects" % len(objs))
     return G
 
@@ -937,7 +976,7 @@ def tiles(G):
     plane = np.array([[120, 170, 240], [90, 110, 140], [150, 140, 90], [240, 200, 60], [230, 90, 70]], np.float32)[G.plane]
     return [("rgb", G.rgb), ("obj", obj), ("part", part), ("mat", mcol), ("depth", gray(1 - G.depth)),
             ("plane", plane), ("normal", ncol), ("light", gray(G.lightmap)), ("focal", gray(G.focal)),
-            ("region", _idcolors(G.region.astype(np.int64) + 3, 13)),
+            ("region", _idcolors(G.region.astype(np.int64) + 3, 13)), ("base", G.base),
             ("edge", gray(1 - np.maximum(G.edge, G.get("bedge", G.edge) * .5).astype(np.float32)))]
 
 
