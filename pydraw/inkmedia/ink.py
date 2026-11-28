@@ -29,7 +29,13 @@ def spot_blacks(gb, Dt, thr=.9, min_frac=.0004):
     isobj = np.asarray(ndimage.maximum((gb["obj"] > 0).astype(np.int8), inv, np.arange(len(labs)))) > 0
     night = (gb.get("scene") or {}).get("time") == "night"
     sel = (m > thr) & (n > min_frac * S * S) & (isobj | night)   # backdrop shapes only at night (a dark sky / skyline)
-    out = sel[inv].astype(np.float32)
+    out = sel[inv]
+    # specks inside a black shape (texture flecks the backdrop split off as their own tiny regions) are filled: a
+    # spotted black is one solid shape; real small lights (stars, lit windows) are bright and stay open
+    filled = ndimage.binary_closing(out, iterations=max(1, int(2 * S / 512)))
+    star = gb["sky0"] if "sky0" in gb else gb["sky"]
+    holes = filled & ~out & ~(star & (gb["tone"] > .75) & night)
+    out = (out | holes).astype(np.float32)
     return ndimage.gaussian_filter(out, .5 * S / 512)
 
 

@@ -145,7 +145,7 @@ def hatch(gb, D, seed=0, spacing=4.2, angle=57.0, bend=.32, width=.62, layers=(.
             phi = np.where(skym, yy / (sp * 1.15) + li * .5, phi)
         g = np.roll(gapn, (li * 37, li * 53), (0, 1))
         gap_thr = .02 + .38 * (1 - D) ** 1.5    # breaks in the light, none in the darks (no speckled blacks)
-        hw = width * sc * (.35 + .9 * s)
+        hw = width * sc * (.35 + .9 * s) * (1 + 1.3 * smoothstep(.84, 1.0, D))   # the darkest darks close up
         c = _phase_lines(phi, hw, g, gap_thr, gmax=2.2 / sp) * (s > .02)
         if li >= ground_layers:   # the ground keeps level lines; only its darkest shadows are crossed
             c = np.where(gnd, c * smoothstep(.7, .85, D), c)
