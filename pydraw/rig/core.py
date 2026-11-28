@@ -499,7 +499,7 @@ def composite(cv, L, prims, cam, part_ids, SS=2, blend=0.06, edges=True, edge_th
             p = prims[b]
             nx, ny, nz = float(n[j, i, 0]), float(n[j, i, 1]), float(n[j, i, 2])
             if p.tag in soft_tags and p.part == "skin":
-                nx, ny, nz = nx * .62, ny * .62 - .05, nz + .3
+                nx, ny, nz = nx * .75, ny * .75 - .04, nz + .18
                 k = 1.0 / math.sqrt(nx * nx + ny * ny + nz * nz)
                 nx, ny, nz = nx * k, ny * k, nz * k
             base = p.col(p) if callable(p.col) else p.col

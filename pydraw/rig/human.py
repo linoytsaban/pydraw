@@ -259,7 +259,7 @@ def solve(C, name, act=None, f=1, opts=None):
     nk = P.get("neck", (0, 0, 0))
     # the head turns toward the viewer (critic7 19:49: profile / back-of-head figures lost their faces): an illustrator
     # keeps a 3/4 face unless the verb needs the head elsewhere - the more the body is turned, the more the head comes back
-    look_ = P.get("look", min(30.0, max(0.0, (P.get("view", 32) - 18) * .55)))
+    look_ = P.get("look", min(30.0, max(12.0 if not P.get("lie") else 0.0, (P.get("view", 32) - 18) * .55)))
     Rh = Rc @ euler(nk[0] + (-10 if old else 0), nk[1] + near_s * look_, nk[2])
     if P.get("bob"):
         root = root + V(0, P["bob"], 0)
