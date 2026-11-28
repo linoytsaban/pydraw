@@ -60,7 +60,13 @@ def render(G, seed=0, trace=None, opts=None):
         from ..gbuf import MAT as _M
         cl = np.isin(G["mat"], [_M["cloud"]]) & sky
         pure = sky & ~cl & (G["layer"] == 1) if "layer" in G else sky & ~cl
-        Ts = np.where(pure[..., None], region_blur(Ts, np.where(pure, -7, reg), 12 * sc), Ts)
+        # the wide blur only melts the drawn sky's small banding steps; drawn cloud masses (big value steps) keep
+        # their shape as soft wet-in-wet edges
+        rp = np.where(pure, -7, reg)
+        wide, soft = region_blur(Ts, rp, 12 * sc), region_blur(Ts, rp, 3 * sc)
+        dv = np.abs(lum(soft) - lum(wide))
+        keep = smoothstep(.02, .06, ndimage.gaussian_filter(dv, 2 * sc))[..., None]
+        Ts = np.where(pure[..., None], wide * (1 - keep) + soft * keep, Ts)
         Ts = np.where(cl[..., None], region_blur(Ts, np.where(cl, -8, reg), 3 * sc), Ts)
     else:
         Ts = np.where(skyf[..., None] > .5, region_blur(Ts, reg, 7 * sc), Ts)
