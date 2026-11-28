@@ -39,6 +39,7 @@ class GBuf(unittest.TestCase):
         self.assertTrue((a.rgb == b.rgb).all() and (a.obj == b.obj).all())
 
     def test_medium_hook(self):
+        gbuf._load_media()   # lead: load the real media first, or the restore below leaves the registry empty for later tests
         saved = dict(gbuf.RENDERERS), dict(gbuf.PHRASES)
         try:
             @gbuf.register("testmedium", phrases=("test medium",))
