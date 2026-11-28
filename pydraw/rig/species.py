@@ -40,7 +40,7 @@ sp("horse", L=1.08, depth=.48, wid=.46, belly=.55, croup=1.0, haunch=1.1, chest=
    jaw=1.35, eye=.2, eye_fwd=.15, ears="horse", ear_len=1.05, ear_w=.42, ear_ang=-5, tail="hair", tail_len=.72,
    tail_r=.085, tail_ang=74, coat=dict(base=(128, 76, 44), mane=(40, 28, 24), points=.22, pts_col=(46, 34, 30),
    hoof=(48, 40, 36), nose=(70, 52, 48)), fur="sleek")
-sp("pony", parent="horse", L=1.05, depth=.5, neck_len=.42, head_len=.55, legs="ungul", ear_len=1.0)
+sp("pony", parent="horse", L=1.05, depth=.52, neck_len=.42, head_len=.44, legs="ungul", ear_len=1.0)
 sp("donkey", parent="horse", ears="long", ear_len=2.2, ear_w=.5, head_len=.62, neck_len=.4, neck_ang=40, tail="tuft",
    coat=dict(base=(130, 122, 116), belly=(222, 216, 206), nose=(220, 214, 204), hoof=(60, 50, 44), mane=(70, 64, 60)))
 sp("deer", L=.95, depth=.4, wid=.45, belly=.3, croup=1.04, haunch=1.0, chest=.95, legs="ungul", bone=.72,
