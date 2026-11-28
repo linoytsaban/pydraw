@@ -1,5 +1,19 @@
-"""Raster canvas, PNG writer and the Image type that plot() returns. Stdlib only."""
-import math, struct, zlib
+"""Raster canvas, PNG writer and the Image type that plot() returns.
+
+wave 15 (gbuf, knob npcanvas): ellipse / poly / capsule compute their sub-sample coverage with numpy over the bbox
+(the same float arithmetic, sample for sample, as the per-pixel `inside` test), then blend the covered pixels in
+row-major order exactly as before - pixel output is bit-identical (bench/gbuf_pixhash.py). PYDRAW_EXP npcanvas=0 =
+the old per-pixel path. Optional per-pixel backdrop layer tags (cv.layer, cv.cur_layer) feed pydraw/gbuf.py.
+"""
+import math, os, struct, zlib
+try:
+    import numpy as np
+except ImportError:   # pragma: no cover
+    np = None
+
+_EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+NPCANVAS = np is not None and _EXP.get("npcanvas", "1") != "0"
+CAPTURE = [False]   # pydraw.gbuf sets this while it builds a G-buffer: new canvases then keep backdrop layer tags
 
 class Canvas:
     """ss = supersampling per axis (1 = crisp pixel art, 2 = anti-aliased).
@@ -14,6 +28,55 @@ class Canvas:
         self.cur_part = None
         self.clip_y = None   # when set, nothing is drawn below this line (used for lying/sitting poses)
         self.unit = 1.0   # pixels per "reference pixel" (minimum stroke width helper)
+        # wave 15 (gbuf): backdrop layer tag per pixel (uint8 HxW, only while a G-buffer is captured): what drew it
+        self.layer = np.zeros((h, w), np.uint8) if (CAPTURE[0] and np is not None) else None
+        self.cur_layer = 0
+
+    def _offs(self):
+        SS = self.ss
+        step = 1.0 / SS
+        return [((sx + .5) * step, (sy + .5) * step) for sy in range(SS) for sx in range(SS)]
+
+    def _grid(self, bbox):
+        """clipped integer bbox -> (xs, ys) float sample-free pixel grids, or None if empty (same clipping as fill)"""
+        x0, y0, x1, y1 = (int(math.floor(bbox[0])), int(math.floor(bbox[1])),
+                          int(math.ceil(bbox[2])), int(math.ceil(bbox[3])))
+        if self.clip_y is not None:
+            y1 = min(y1, int(self.clip_y))
+        ya, yb = max(0, y0), min(self.h, y1 + 1)
+        xa, xb = max(0, x0), min(self.w, x1 + 1)
+        if ya >= yb or xa >= xb:
+            return None
+        return xa, ya, np.arange(xa, xb, dtype=np.float64)[None, :], np.arange(ya, yb, dtype=np.float64)[:, None]
+
+    def _blend(self, cov, xa, ya, color, alpha):
+        """write the covered pixels (cov: int sub-sample counts) row-major, exactly as fill() does"""
+        n = self.ss * self.ss
+        call = callable(color)
+        cid = self.cur_id
+        cpart = self.cur_part or 0
+        parts = self.part
+        lay = self.layer
+        cl = self.cur_layer
+        ys, xs = np.nonzero(cov)
+        if not len(ys):
+            return
+        cv_ = cov[ys, xs].tolist()
+        px, ids = self.px, self.ids
+        for y, x, c_ in zip((ys + ya).tolist(), (xs + xa).tolist(), cv_):
+            a = alpha * c_ / n
+            if a >= .5:
+                if cid is not None:
+                    ids[y][x] = cid
+                    if parts is not None:
+                        parts[y][x] = cpart
+                if lay is not None:
+                    lay[y, x] = cl if cid is None else 0
+            c = color(x + .5, y + .5) if call else color
+            p = px[y][x]
+            p[0] += (c[0] - p[0]) * a
+            p[1] += (c[1] - p[1]) * a
+            p[2] += (c[2] - p[2]) * a
 
     def fill(self, inside, bbox, color, alpha=1.0):
         x0, y0, x1, y1 = (int(math.floor(bbox[0])), int(math.floor(bbox[1])),
@@ -26,6 +89,8 @@ class Canvas:
         cid = self.cur_id
         cpart = self.cur_part or 0
         parts = self.part
+        lay = self.layer
+        cl = self.cur_layer
         if self.clip_y is not None:
             y1 = min(y1, int(self.clip_y))
         for y in range(max(0, y0), min(self.h, y1 + 1)):
@@ -43,6 +108,8 @@ class Canvas:
                         idrow[x] = cid
                         if prow is not None:
                             prow[x] = cpart
+                    if lay is not None and a >= .5:
+                        lay[y, x] = cl if cid is None else 0
                     c = color(x + .5, y + .5) if call else color
                     p = row[x]
                     p[0] += (c[0] - p[0]) * a
@@ -63,16 +130,51 @@ class Canvas:
             rx, ry = max(rx, .55), max(ry, .55)
         co, si = math.cos(rot), math.sin(rot)
         irx, iry = 1.0 / rx, 1.0 / ry
+        r = max(rx, ry)
+        if NPCANVAS:
+            g = self._grid((cx - r, cy - r, cx + r, cy + r))
+            if g is None:
+                return
+            xa, ya, X, Y = g
+            cov = np.zeros((Y.shape[0], X.shape[1]), np.int32)
+            for ox, oy in self._offs():
+                dx, dy = (X + ox) - cx, (Y + oy) - cy
+                u, v = (dx * co + dy * si) * irx, (-dx * si + dy * co) * iry
+                cov += (u * u + v * v <= 1)
+            self._blend(cov, xa, ya, color, alpha)
+            return
 
         def inside(x, y):
             dx, dy = x - cx, y - cy
             u, v = (dx * co + dy * si) * irx, (-dx * si + dy * co) * iry
             return u * u + v * v <= 1
-        r = max(rx, ry)
         self.fill(inside, (cx - r, cy - r, cx + r, cy + r), color, alpha)
 
     def poly(self, pts, color, alpha=1.0):
         n = len(pts)
+        if NPCANVAS and n:
+            xs_ = [p[0] for p in pts]
+            ys_ = [p[1] for p in pts]
+            g = self._grid((min(xs_), min(ys_), max(xs_), max(ys_)))
+            if g is None:
+                return
+            xa, ya, X, Y = g
+            cov = np.zeros((Y.shape[0], X.shape[1]), np.int32)
+            E = [(float(pts[i][0]), float(pts[i][1]), float(pts[(i + 1) % n][0]), float(pts[(i + 1) % n][1]))
+                 for i in range(n)]
+            for ox, oy in self._offs():
+                Xs, Ys = X + ox, Y + oy
+                c = np.zeros(cov.shape, bool)
+                for xa_, ya_, xb_, yb_ in E:
+                    cr = (ya_ > Ys) != (yb_ > Ys)   # (rows,1)
+                    if not cr.any():
+                        continue
+                    with np.errstate(divide="ignore", invalid="ignore"):
+                        xc = (xb_ - xa_) * (Ys - ya_) / (yb_ - ya_) + xa_
+                    c ^= cr & (Xs < xc)
+                cov += c
+            self._blend(cov, xa, ya, color, alpha)
+            return
 
         def inside(x, y):
             c = False
@@ -92,6 +194,20 @@ class Canvas:
         dx, dy = bx - ax, by - ay
         l2 = dx * dx + dy * dy or 1e-9
         r2 = r * r
+        if NPCANVAS:
+            g = self._grid((min(ax, bx) - r, min(ay, by) - r, max(ax, bx) + r, max(ay, by) + r))
+            if g is None:
+                return
+            xa, ya, X, Y = g
+            cov = np.zeros((Y.shape[0], X.shape[1]), np.int32)
+            for ox, oy in self._offs():
+                Xs, Ys = X + ox, Y + oy
+                t = ((Xs - ax) * dx + (Ys - ay) * dy) / l2
+                t = np.where(t < 0, 0.0, np.where(t > 1, 1.0, t))
+                ex, ey = Xs - ax - t * dx, Ys - ay - t * dy
+                cov += (ex * ex + ey * ey <= r2)
+            self._blend(cov, xa, ya, color, alpha)
+            return
 
         def inside(x, y):
             t = ((x - ax) * dx + (y - ay) * dy) / l2
@@ -102,6 +218,8 @@ class Canvas:
 
     def rows(self, y0, y1, color_fn):
         """Fast full-width fill, no anti-aliasing (backgrounds)."""
+        if self.layer is not None:
+            self.layer[max(0, int(y0)):max(0, min(self.h, int(y1)))] = self.cur_layer
         for y in range(max(0, int(y0)), min(self.h, int(y1))):
             row = self.px[y]
             for x in range(self.w):
@@ -111,7 +229,11 @@ class Canvas:
 
 
 def png_bytes(px, w, h):
-    raw = b"".join(b"\x00" + bytes(max(0, min(255, int(v))) for p in row for v in p) for row in px)
+    if NPCANVAS:
+        A = np.clip(np.trunc(np.asarray(px, np.float64)), 0, 255).astype(np.uint8).reshape(h, w * 3)
+        raw = np.concatenate([np.zeros((h, 1), np.uint8), A], 1).tobytes()
+    else:
+        raw = b"".join(b"\x00" + bytes(max(0, min(255, int(v))) for p in row for v in p) for row in px)
 
     def chunk(t, d):
         return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
@@ -124,7 +246,11 @@ class Image:
 
     def __init__(self, pixels, scene, trace):
         self.width, self.height = len(pixels[0]), len(pixels)
-        self.pixels = [[tuple(max(0, min(255, int(v))) for v in p) for p in row] for row in pixels]
+        if NPCANVAS:
+            A = np.clip(np.trunc(np.asarray(pixels, np.float64)), 0, 255).astype(np.int64).tolist()
+            self.pixels = [[tuple(p) for p in row] for row in A]
+        else:
+            self.pixels = [[tuple(max(0, min(255, int(v))) for v in p) for p in row] for row in pixels]
         self.scene = scene
         self.trace = trace
 
