@@ -35,9 +35,9 @@ def _verb(D, inst):
         return None
     if pose in ("climbing", "yoga", "kicking", "swimming", "hanging", "flying", "crawling"):
         return None
-    if getattr(inst, "lean", None) or getattr(inst, "hug_hand_on", None) or getattr(inst, "leash_to", None):
+    if getattr(inst, "lean", None) or getattr(inst, "hug_hand_on", None):
         return None
-    if (A.get("inter") or {}).get("kind") not in (None, "dance"):
+    if (A.get("inter") or {}).get("kind") not in (None, "dance", "walk"):
         return None
     name = "stand"
     if pose == "walking":
@@ -74,6 +74,8 @@ def _verb(D, inst):
         act = "handlebar"
     elif D.get("astride"):
         act = "reins"
+    elif getattr(inst, "leash_to", None) is not None:
+        act = "leash"
     elif act == "chop" or "chopping" in (A.get("verbs") or []) or _text_verb(D.get("ctx"), inst) == "chop":
         act = "chop"
     elif holding in ("umbrella", "kite", "balloon", "flag", "torch", "lantern"):
@@ -96,6 +98,8 @@ def _verb(D, inst):
         act = "prop_up"
     elif act in ("wave", "point", "cheer", "drink", "dance"):
         pass
+    elif getattr(inst, "leash_to", None) is not None:
+        act = "leash"
     elif act == "chop" or "chopping" in (A.get("verbs") or []) or getattr(inst, "chop", False):
         act = "chop"
     elif act == "feed" or "feeding" in (getattr(inst, "word", "") or "") or "feed" in (A.get("verbs") or []):
@@ -325,6 +329,15 @@ def draw(cv, ctx, inst, D):
         if act == "carry":
             hyp -= h * .02
     inst.hand = (hxp, hyp)
+    dog_ = getattr(inst, "leash_to", None)
+    if dog_ is not None and knob("leash"):
+        # the leash: a slack line from the lead hand to the dog's collar (the old drawer's rule)
+        side_ = 1 if dog_.x >= x else -1
+        cx_, cy_ = dog_.x + side_ * dog_.w * .3, dog_.y - dog_.h * .72
+        pts_ = [(hxp + (cx_ - hxp) * t, hyp + (cy_ - hyp) * t + math.sin(t * math.pi) * h * .05) for t in [k_ / 8 for k_ in range(9)]]
+        _pp(cv, "prop")
+        for a_, b_ in zip(pts_, pts_[1:]):
+            cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.5, h * .006), (190, 40, 45))
     hand_item = D.get("hand_item")
     if act == "chop" and D.get("holding") in (None, "wood", "log", "firewood", "tree"):
         # the axe: a haft from the joined hands up and back over the shoulder, a steel head at its end

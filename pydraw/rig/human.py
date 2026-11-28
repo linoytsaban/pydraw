@@ -169,13 +169,14 @@ ARMS = {
                   hands=("grip", "open"), spine=(-6, -14, 0)),
     "chop": dict(view=62, near_arm=("at", (.12, .1, -.13), (1, .3, .4)), far_arm=("at", (.0, .08, -.12), (1, .3, .4)),
                  hands=("grip", "grip"), spine=(-8, -10, 0), neck=(6, 0, 0)),
+    "leash": dict(near_arm=("dir", (.25, -.8, .55), .96, P_ELB), hands=("fist", None)),
     "staff": dict(near_arm=("at", (.13, -.24, .2), P_ELB), hands=("grip", None)),
     "cane": dict(near_arm=("dir", (.18, -1, .35), .93, P_ELB), hands=("grip", None)),
     "prop_up": dict(near_arm=("at", (.2, -.22, .22), P_ELB), hands=("grip", None)),             # sword / sceptre / torch
 }
 
 
-LEAD_ACTS = {"wave", "point", "reach_up", "hold_up", "hold", "feed", "drink", "hip", "staff", "cane", "prop_up", "throw"}
+LEAD_ACTS = {"leash", "wave", "point", "reach_up", "hold_up", "hold", "feed", "drink", "hip", "staff", "cane", "prop_up", "throw"}
 
 
 # ------------------------------------------------------------------------------------------------ skeleton + pose
@@ -666,7 +667,7 @@ def hand(B, s, wri, col, near, px=100.0):
         fd = unit(d * math.cos(curl * .8) + thick * math.sin(curl * .8))
         Rf = np.column_stack([side, fd, unit(np.cross(side, fd))])
         if kind == "open":
-            pr.append(ell("skin", col, base + fd * L * .22, (L * .27, L * .26, L * .08), Rf, tag=tag))
+            pr.append(ell("skin", col, base + fd * L * .26, (L * .3, L * .34, L * .09), Rf, tag=tag))
         else:
             pr.append(ell("skin", col, base + fd * L * .2, (L * .22, L * .25, L * .1), Rf, tag=tag))
     else:
