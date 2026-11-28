@@ -2507,3 +2507,18 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
   strokes, smudged tonal under-layer, toned paper, eraser lights.
 - Sheets (own prompts, 256 tiles): out/wave15_paint/r1_watercolor.png (old | new), r1_oil_gouache.png (old oil | oil | gouache),
   r1_pencil.png (old pencil | pencil | charcoal).
+## wave 15 paint lane, rounds 2-3 (critic7 19:40: watercolour + oil BETTER, pencil WORSE -> pencil ships default=False)
+- watercolour: charging (a second pigment mingling warm / cool in the washes); lost edges away from the eye (neighbouring washes run
+  together); clouds and the sun lifted, no pencil or hairline round them; the sky one wet wash (gbuf's sky bands gone); tiny wet areas
+  (< 0.4 % of the frame: reflection ripples, specks) do not pool - critic7's "map cells" on the lake; dry-brush sparkle on ground washes.
+- oil: shorter block-in strokes, each stroke at its own angle off the field (N(0, .12) rad on objects, .32 on backdrop) and a weaker forced
+  horizontal on sky / water / ground - the long horizontal bands read as scanlines; fine brushes also on subject detail (local contrast
+  in the focal half: log seams, windows, features) and on small lit things (windows at night, highlights); strokes follow G.fdir.
+- gouache: a flat lay-in under the strokes (no paper slivers between the hand-cut shapes), bigger brushes, chalky lighter mixes, firmer
+  posterised value plan, lit windows / highlights exempt from the posterise - it now reads apart from oil.
+- pencil (critic7's three asks): the contour proper is one continuous confident line on the subject (broken only away from the eye),
+  hatch layers darker + wider, hard pressure fills the tooth (no grey speckle cut-outs), a smoothed tonal under-layer, objects shaded
+  by the key light on the volume, values stretched to the sheet (night scenes are a full-range drawing), a horizon structure line
+  outdoors only, value-step contours for backdrop ridges / clouds / windows.
+- every paint medium keeps the scene's weather particles (G.layer 7) as a final lifted / dry-brushed pass (pencil: graphite marks).
+- Sheets: out/wave15_paint/r2_all_media.jpg, r3_all_media.jpg (cols watercolour | oil | gouache | pencil | charcoal; own prompts).
