@@ -2495,3 +2495,42 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
 - Baseline ANATOMY24: prop 2.69 pose 2.54 constr 2.12 silh 2.50 extr 1.98 keep 2.46. ILLUS96: medium 1.68 read 2.97 craft 1.76 keep 2.01
   (per medium keep: watercolor 2.06, ink+wash 1.53, oil 2.50, flat vector 2.62, pencil 2.00, linocut 1.34).
   Pixel QUALITY48 / 3D24 baseline = critic6's e9f12ac rows (identical code).
+## wave 15 paint lane, round 1: wet and opaque media painted from the G-buffer (pydraw/paint/, pydraw/media_paint.py)
+- Registered with gbuf's hook (style words -> medium; default stays pixel; knob media_<name>=0 = old styles.py filter):
+  watercolor, oil, gouache, impressionist, vangogh, pencil, charcoal. 512 px: 1-2 s watercolour / pencil, 2-4 s strokes (+ G-buffer 3-5 s).
+- pigment.py: Kubelka-Munk per RGB channel (opaque mix by K/S, Curtis' pigment fit from over-white/over-black, thin-layer R/T and optical
+  compositing) - yellow + blue -> green, glazes darken like paint. paper.py: value-noise fbm, cold-press, canvas weave, deckle vignette.
+- watercolor.py (light to dark, Curtis 1997 effects without the fluid sim): faint broken pencil underdrawing on object contours in focus;
+  reserved paper whites; first wash = each shape's LOCAL colour (objects two flat values, backdrop one graded wash); 3 shadow glazes with
+  per-object adaptive steps (flat shapes, hard edge in focus, lost edge away from it, leaning cool); per glaze edge darkening, uneven flow,
+  drying marks, granulation by paper height (more for dark / blue pigments); wet-in-wet sky incl. clouds with 1-2 blooms; region-boundary
+  pooling weighted by the value step across it (no k-means seams); raking-light paper tooth.
+  Lesson: quantising the TARGET value into fixed global steps gave airbrushed objects (all steps follow the silhouette); local colour first +
+  adaptive per-object shadow steps is what makes glaze shapes inside a form.
+- strokes.py (Hertzmann 1998 on the G-buffer): brushes 22/11/6/3 px; small brushes only in focus, on silhouettes / part edges and on lights
+  (sun, moon, lamps, flames); stroke direction = structure-tensor isophotes + the scene's direction (along the contour from the pseudo-normal,
+  horizontal sky / water / far ground, upward flicks for near grass, vertical bark / walls); reference blurred inside each object only (no
+  colour spill); fine strokes cut in (clipped to their own object); warm light / cool shadow from G.light key / sky; KM pickup of wet paint
+  only when it is near the stroke's colour (a full pickup turned sky + tree teal); bristle ripple; impasto height lit by a raking light.
+  Presets: oil (toned umber ground, canvas weave, impasto + glint), gouache (paper, posterised value plan per object, every stroke clipped
+  to a hand-cut shape, dry-brush stroke ends, matte), impressionist (short dabs, broken colour), vangogh (long curved strokes, swirl).
+- pencil.py: three hatch layers by value (per-object angle, ground flatter, sky paper), dashed strokes with pressure + taper, tooth-gated
+  graphite, stump in the darks, searching + proper contours (ids + value-step edges for the backdrop), vignetted study; charcoal = broad
+  strokes, smudged tonal under-layer, toned paper, eraser lights.
+- Sheets (own prompts, 256 tiles): out/wave15_paint/r1_watercolor.png (old | new), r1_oil_gouache.png (old oil | oil | gouache),
+  r1_pencil.png (old pencil | pencil | charcoal).
+## wave 15 paint lane, rounds 2-3 (critic7 19:40: watercolour + oil BETTER, pencil WORSE -> pencil ships default=False)
+- watercolour: charging (a second pigment mingling warm / cool in the washes); lost edges away from the eye (neighbouring washes run
+  together); clouds and the sun lifted, no pencil or hairline round them; the sky one wet wash (gbuf's sky bands gone); tiny wet areas
+  (< 0.4 % of the frame: reflection ripples, specks) do not pool - critic7's "map cells" on the lake; dry-brush sparkle on ground washes.
+- oil: shorter block-in strokes, each stroke at its own angle off the field (N(0, .12) rad on objects, .32 on backdrop) and a weaker forced
+  horizontal on sky / water / ground - the long horizontal bands read as scanlines; fine brushes also on subject detail (local contrast
+  in the focal half: log seams, windows, features) and on small lit things (windows at night, highlights); strokes follow G.fdir.
+- gouache: a flat lay-in under the strokes (no paper slivers between the hand-cut shapes), bigger brushes, chalky lighter mixes, firmer
+  posterised value plan, lit windows / highlights exempt from the posterise - it now reads apart from oil.
+- pencil (critic7's three asks): the contour proper is one continuous confident line on the subject (broken only away from the eye),
+  hatch layers darker + wider, hard pressure fills the tooth (no grey speckle cut-outs), a smoothed tonal under-layer, objects shaded
+  by the key light on the volume, values stretched to the sheet (night scenes are a full-range drawing), a horizon structure line
+  outdoors only, value-step contours for backdrop ridges / clouds / windows.
+- every paint medium keeps the scene's weather particles (G.layer 7) as a final lifted / dry-brushed pass (pencil: graphite marks).
+- Sheets: out/wave15_paint/r2_all_media.jpg, r3_all_media.jpg (cols watercolour | oil | gouache | pencil | charcoal; own prompts).
