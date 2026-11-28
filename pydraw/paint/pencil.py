@@ -94,6 +94,10 @@ def render(G, seed=0, trace=None, preset="pencil"):
         tone = smoothstep(0, .18, thr - V + noise_t)   # how far below this layer's threshold
         D = np.maximum(D, line * tone * (.62 + .14 * k)) + line * tone * .16
     D = np.clip(D, 0, 1)
+    # tonal under-layer: the side of the lead laid softly under the hatching so the values read at a distance
+    # (a hatch-only drawing reads half as dark as its plan once reduced)
+    ul = np.clip(1 - V - .12, 0, 1) * np.where(obj > 0, .55, .38)
+    D = 1 - (1 - D) * (1 - ul * (.6 + .4 * tooth))
     # blending stump: soft graphite in the darks
     sm = ndimage.gaussian_filter(np.clip(.62 - V, 0, 1) * 1.4, 2.5 * sc)
     D = 1 - (1 - D) * (1 - p["smudge"] * sm)
