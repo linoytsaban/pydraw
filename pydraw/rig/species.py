@@ -37,8 +37,8 @@ BASE = dict(L=1.0, depth=.48, wid=.55, belly=.4, croup=1.0, haunch=1.0, chest=1.
 
 sp("horse", L=1.08, depth=.44, wid=.46, belly=.45, croup=1.0, haunch=1.08, chest=1.0, legs="ungul", bone=.82,
    neck_len=.56, neck_ang=54, neck_r=.42, arch=16, head_len=.6, skull=.11, muz=.62, mr0=.8, mr1=.62, stop=.25, hang=55,
-   jaw=1.35, eye=.2, eye_fwd=.15, ears="horse", ear_len=1.05, ear_w=.42, ear_ang=-5, tail="hair", tail_len=.62,
-   tail_r=.06, tail_ang=72, coat=dict(base=(128, 76, 44), mane=(40, 28, 24), points=.22, pts_col=(46, 34, 30),
+   jaw=1.35, eye=.2, eye_fwd=.15, ears="horse", ear_len=1.05, ear_w=.42, ear_ang=-5, tail="hair", tail_len=.72,
+   tail_r=.085, tail_ang=74, coat=dict(base=(128, 76, 44), mane=(40, 28, 24), points=.22, pts_col=(46, 34, 30),
    hoof=(48, 40, 36), nose=(70, 52, 48)), fur="sleek")
 sp("pony", parent="horse", L=1.05, depth=.5, neck_len=.42, head_len=.55, legs="ungul", ear_len=1.0)
 sp("donkey", parent="horse", ears="long", ear_len=2.2, ear_w=.5, head_len=.62, neck_len=.4, neck_ang=40, tail="tuft",

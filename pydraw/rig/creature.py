@@ -65,7 +65,7 @@ LEG = {
 }
 LEG_R = {
     ("ungul", "f"): [.1, .085, .046, .045, .036], ("ungul", "h"): [.14, .1, .052, .045, .036],
-    ("digi", "f"): [.085, .065, .038, .036, .04], ("digi", "h"): [.12, .085, .04, .034, .04],
+    ("digi", "f"): [.095, .074, .044, .04, .044], ("digi", "h"): [.13, .095, .046, .039, .044],
     ("planti", "f"): [.1, .09, .075, .065, .06], ("planti", "h"): [.14, .11, .08, .065, .06],
 }
 
@@ -450,6 +450,7 @@ def _assemble(S, P, pose):
     legs = _legs(S, P, prims, pts, frames, Rb, mode)
     B = Built()
     B.prims, B.blend, B.attach, B.eyes = prims, blend, attach, eyes
+    B.toes = S.pop("_toes", [])
     B.Rb, B.mode, B.legs, B.closed = Rb, mode, legs, P["closed"]
     B.croup, B.withers = pts[0], W
     B.nb = nb
@@ -751,8 +752,11 @@ def _leg_prims(S, leg, J, prims, fore, key):
         pr = rr[4]
         pc = coat.get("paw", base)
         Rp = _look(fwd if np.linalg.norm(fwd) > .1 else V(0, 0, 1), V(1, 0, 0))
-        prims.append(ell("paw", pc, T + V(0, pr * .55, 0) + fwd * pr * .3, (pr * 1.05, pr * .72, pr * (1.5 if typ != "planti" else 1.35)),
-                         R=Rp, tag=tag, mark=("leg", 0, 0)))
+        pk = (pr * 1.05, pr * .72, pr * 1.5) if typ != "planti" else (pr * 1.1, pr * .85, pr * 1.2)
+        pcen = T + V(0, pr * .55, 0) + fwd * pr * .3
+        prims.append(ell("paw", pc, pcen, pk, R=Rp, tag=tag, mark=("leg", 0, 0)))
+        # toe grooves: the front of a paw splits into toes (drawn as features when the paw is big enough)
+        S.setdefault("_toes", []).append((pcen + fwd * pk[2] * .82 + V(0, pk[1] * .1, 0), Rp, pk))
 
 
 # ------------------------------------------------------------------------------------------------ paint
@@ -1145,6 +1149,18 @@ def _eyes(cv, ctx, inst, R, B, S, cam, z, pose):
     short downward arc; a catch-light when the eye is big enough"""
     s = cam.scale
     ec = S.get("eye_col")
+    for q, Rp, pk in getattr(B, "toes", []):
+        X, Y, Zs = cam.to_screen(q)
+        xi, yi = int(X) - R.x0, int(Y) - R.y0
+        w_px = pk[0] * s
+        if w_px < 2.2 or not (0 <= yi < z.shape[0] and 0 <= xi < z.shape[1]) or Zs < z[yi, xi] - max(2.0, w_px * .9):
+            continue
+        for k_ in (-1, 1):
+            a = q + Rp[:, 0] * pk[0] * .33 * k_
+            b = a - Rp[:, 2] * pk[2] * .35 + V(0, pk[1] * .25, 0)
+            Xa, Ya, _ = cam.to_screen(a)
+            Xb, Yb, _ = cam.to_screen(b)
+            cv.capsule(Xa, Ya, Xb, Yb, max(.35, w_px * .05), (40, 30, 28), .55)
     for q, nrm, r, sd in B.eyes:
         if sd == "nostril":
             X, Y, Zs = cam.to_screen(q)
