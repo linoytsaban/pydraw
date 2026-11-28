@@ -115,6 +115,21 @@ def render(G, seed=0, trace=None, opts=None):
     gm = np.hypot(*np.gradient(ndimage.gaussian_filter(m, 1.5 * sc))) * sc
     gm = ndimage.maximum_filter(gm, size=int(3 * sc) + 1)
     con = np.where(obj > 0, 1.0, smoothstep(.006, .03, gm))
+    # tiny wet areas (reflection ripples, specks) do not pool: a painter lays them inside one wash
+    big = np.zeros((H, W), bool)
+    amin = .004 * H * W
+    for l in np.unique(reg):
+        if l > 0 and l < 1_000_000:
+            big |= reg == l          # objects always keep their pooled edge
+            continue
+        lab, n = ndimage.label(reg == l)
+        if n:
+            sizes = ndimage.sum(np.ones_like(lab), lab, index=np.arange(1, n + 1))
+            ok = np.zeros(n + 1, bool)
+            ok[1:] = sizes >= amin
+            big |= ok[lab]
+    big = ndimage.binary_erosion(big, iterations=1) | (obj > 0)
+    con = con * ndimage.gaussian_filter(big.astype(np.float32), 1.5 * sc)
     Ereg = np.exp(-edist / (1.6 * sc)) * (1 - skyf) * (.35 + .65 * focal) * con
     R = np.broadcast_to(P.to_r(PAPER), (H, W, 3)).copy()
     # -- 1. pencil underdrawing

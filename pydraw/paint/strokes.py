@@ -71,7 +71,7 @@ def _scene_dir(G, H, W, rng):
     w[on] = np.clip(nl[on] * 1.4, 0, 1) * .8
     bg = obj == 0
     d[bg] = (1, 0)
-    w[bg] = .55
+    w[bg] = .4
     if "layer" in G:
         # walls / floors / room backdrops: no forced direction, the brush follows the light and varies
         st = bg & (G["layer"] == 2) & (G["depth"] < .97)
@@ -86,7 +86,7 @@ def _scene_dir(G, H, W, rng):
         w[vert] = .5
         flat = np.isin(m, [MAT["water"], MAT["sky"], MAT["ground"], MAT["grass"], MAT["sand"], MAT["snow"], MAT["soil"]])
         d[flat] = (1, 0)
-        w[flat] = np.maximum(w[flat], .7)
+        w[flat] = np.maximum(w[flat], .45)
         # near grass: short upward flicks leaning with the wind, not horizontal bands
         near = (m == MAT["grass"]) & (G["depth"] < .35)
         if near.any():
@@ -143,6 +143,9 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
     sdir, sw = _scene_dir(G, H, W, rng)
     Lc = lum(C)
     spark = ndimage.binary_dilation((Lc - ndimage.gaussian_filter(Lc, 6 * sc)) > .16, iterations=int(3 * sc) + 1)
+    # drawn detail on the subject (log seams, windows, features): local contrast in the focal half gets fine brushes too
+    detail = (np.abs(Lc - ndimage.gaussian_filter(Lc, 3 * sc)) > .07) & (focal > .3) & (obj > 0)
+    spark |= ndimage.binary_dilation(detail, iterations=int(2 * sc) + 1)
     if p.get("clip_bg"):
         from .common import bg_regions
         cmap = bg_regions(rgb, obj, float(G.get("horizon") or H / 2), k=6, seed=seed)
@@ -233,6 +236,9 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
         pdy = np.zeros(n, np.float32)
         oid0 = obj[sy, sx]
         sgn = np.where(rng.random(n) < .5, -1.0, 1.0).astype(np.float32)
+        # every stroke is laid at its own small angle off the field (a hand, not a scanline): wider on flat backdrop
+        jit = rng.normal(0, 1, n).astype(np.float32) * np.where(obj[sy, sx] > 0, .12, .32)
+        cj, sj = np.cos(jit), np.sin(jit)
         for st in range(1, maxl + 1):
             x, y = pts[st - 1, :, 0], pts[st - 1, :, 1]
             xi = np.clip(x.astype(int), 0, W - 1)
@@ -244,7 +250,8 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
                 if li_ >= 1:
                     stop |= obj[yi, xi] != oid0
                 alive &= ~stop
-            dx, dy = dfx[yi, xi], dfy[yi, xi]
+            dx0, dy0 = dfx[yi, xi], dfy[yi, xi]
+            dx, dy = dx0 * cj - dy0 * sj, dx0 * sj + dy0 * cj
             if st == 1:
                 dx, dy = dx * sgn, dy * sgn
             else:

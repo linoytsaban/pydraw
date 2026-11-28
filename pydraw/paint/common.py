@@ -86,3 +86,21 @@ def boundaries(reg, width=1):
 def smoothstep(e0, e1, x):
     t = np.clip((x - e0) / np.maximum(e1 - e0, 1e-6), 0, 1)
     return t * t * (3 - 2 * t)
+
+
+def weather(out, G, mono=None, alpha=.6):
+    """rain / snow / mist particles the scene drew (G.layer == 7) survive the medium: laid over the painting as quick
+    lifted or dry-brushed marks in their own colour (mono: graphite colour for drawings - a mark the value of the particle)"""
+    if "layer" not in G:
+        return out
+    m = (G["layer"] == 7) & (G["obj"] == 0)
+    if m.sum() < 20:
+        return out
+    a = ndimage.gaussian_filter(m.astype(np.float32), .5) * alpha
+    src = np.asarray(G["rgb"], np.float32)
+    if mono is not None:
+        # a drawing: the particle as a pencil mark (darker than paper by its contrast with the surroundings)
+        v = lum(src) / 255.0
+        d = np.abs(v - ndimage.gaussian_filter(v, 4)) * 2.5
+        src = out * (1 - np.clip(d, .2, .6)[..., None]) + np.asarray(mono, np.float32) * np.clip(d, .2, .6)[..., None]
+    return out * (1 - a[..., None]) + src * a[..., None]

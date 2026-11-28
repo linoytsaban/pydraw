@@ -21,7 +21,7 @@ from .common import lum, smoothstep, region_blur
 
 _EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
 
-PENCIL = dict(paper=(246, 243, 236), lead=(52, 54, 60), spacing=(4.0, 3.4, 2.6), thr=(.9, .68, .45), width=.42,
+PENCIL = dict(paper=(246, 243, 236), lead=(52, 54, 60), spacing=(4.0, 3.4, 2.6), thr=(.9, .68, .45), width=.5,
               dash=(14, 40), smudge=.35, grain=.55, contour=.85, charcoal=False)
 CHARCOAL = dict(paper=(226, 218, 200), lead=(28, 26, 26), spacing=(6, 5, 4), thr=(.88, .66, .44), width=.5,
                 dash=(10, 26), smudge=.85, grain=.7, contour=1.0, charcoal=True)
@@ -100,12 +100,13 @@ def render(G, seed=0, trace=None, preset="pencil"):
         line = np.clip(1 - np.abs(fr - .5) / (w * .5 + 1e-3), 0, 1)
         line = line * keep * press * (.35 + .65 * taper)
         tone = smoothstep(0, .18, thr - V + noise_t)   # how far below this layer's threshold
-        D = np.maximum(D, line * tone * (.62 + .14 * k)) + line * tone * .16
+        D = np.maximum(D, line * tone * (.75 + .12 * k)) + line * tone * .18
     D = np.clip(D, 0, 1)
     # tonal under-layer: the side of the lead laid softly under the hatching so the values read at a distance
     # (a hatch-only drawing reads half as dark as its plan once reduced)
     ul = np.clip(1 - V - .12, 0, 1) * np.where(obj > 0, .55, .25)
-    D = 1 - (1 - D) * (1 - ul * (.6 + .4 * tooth))
+    ul = ndimage.gaussian_filter(ul, 1.2 * sc)
+    D = 1 - (1 - D) * (1 - ul * (.8 + .2 * tooth))
     # blending stump: soft graphite in the darks
     sm = ndimage.gaussian_filter(np.clip(.62 - V, 0, 1) * 1.4, 2.5 * sc)
     D = 1 - (1 - D) * (1 - p["smudge"] * sm)
@@ -116,8 +117,18 @@ def render(G, seed=0, trace=None, preset="pencil"):
     # backdrop shapes (hills, clouds, sun, far houses) have no ids: their contours come from value steps
     L0 = ndimage.gaussian_filter(lum(rgb) / 255.0, 1.2 * sc)
     gm = np.hypot(*np.gradient(L0)) / sc
-    be = (gm > np.where(obj == 0, .03, .045)) & (gm >= ndimage.maximum_filter(gm, size=3) * .999)   # + windows, doors, markings inside objects
+    be = (gm > np.where(obj == 0, .02, .045)) & (gm >= ndimage.maximum_filter(gm, size=3) * .999)   # + windows, doors, markings inside objects
     E = E | be
+    # the horizon: one confident structure line across the open backdrop (a draughtsman's first line)
+    hy = int(round(hor))
+    outdoor = False
+    if "mat" in G and 4 < hy < H - 4:
+        from ..gbuf import MAT as _M
+        outdoor = np.isin(G["mat"][max(0, hy - 4)], [_M["sky"], _M["cloud"], _M["rock"]]).mean() > .3
+    if outdoor:
+        hl = np.zeros((H, W), bool)
+        hl[hy, :] = True
+        E = E | (hl & (obj == 0))
     Ed = ndimage.binary_dilation(E, iterations=1) & ~sky
     shadowside = smoothstep(.75, .35, V)
     for j, (amp, wgt) in enumerate(((2.2, .3), (1.0, .7))):
@@ -125,12 +136,16 @@ def render(G, seed=0, trace=None, preset="pencil"):
         dy = ((PP.fbm(H, W, 50 * sc, rng, 2) - .5) * amp * 2 * sc).astype(int)
         Es = E[np.clip(yy.astype(int) + dy, 0, H - 1), np.clip(xx.astype(int) + dx, 0, W - 1)]
         Es = ndimage.gaussian_filter(Es.astype(np.float32), (.6 if not p["charcoal"] else 1.1) * sc)
-        brk = PP.fbm(H, W, 12 * sc, rng, 2) > (.22 if j else .45)
-        wl = wgt * p["contour"] * np.where(obj > 0, .85 + .5 * np.maximum(focal, shadowside), .45 + .4 * focal)
+        brk = PP.fbm(H, W, (30 if j else 14) * sc, rng, 2) > (.16 if j else .45)
+        wl = wgt * p["contour"] * np.where(obj > 0, .95 + .5 * np.maximum(focal, shadowside), .55 + .4 * focal)
+        if j == 1:
+            # the contour proper is ONE confident line: continuous on the subject, broken only away from the eye
+            brk = brk | ((obj > 0) & (focal > .35)) | ndimage.binary_dilation(obj > 0, iterations=2)
+            Es = np.maximum(Es, ndimage.gaussian_filter(ndimage.binary_dilation(E & (focal > .3), iterations=1).astype(np.float32), .5 * sc) * .8)
         D = np.maximum(D, np.clip(Es * 3.4, 0, 1) * np.minimum(brk * wl, 1))
     del Ed
     # graphite marks only the tooth
-    D = D * (1 - p["grain"] + p["grain"] * tooth)
+    D = D * (1 - p["grain"] * (1 - .6 * D) + p["grain"] * (1 - .6 * D) * tooth)   # hard pressure fills the tooth
     if p["charcoal"]:
         # eraser-lifted lights on the subject's lit side
         lm = G["lightmap"] if "lightmap" in G else np.zeros((H, W))
