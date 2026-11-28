@@ -21,13 +21,20 @@ palette snap, no outline, no dither, no upscale), lit with the one-light pass as
     normal   float32 HxWx3         unit pseudo-normal, +z toward the viewer (formlight: silhouette tubes / boxes /
                                    slabs, creatures from craft.construct, rig normals from cv.nbuf); ground tilts up
                                    (-y) more toward the horizon; sky (0, 0, 1)
-    lightmap float32 HxW 0..1      key light N.L*.5+.5 (max with point lights) - the form light, no cast shadows
+    lightmap float32 HxW 0..1      key light N.L*.5+.5 (formlight; dimmed at night when a lamp is lit) screened with the
+                                   point-light pools - the form light, no cast shadows
     shadow   float32 HxW 0..1      contact / footprint darkening the light pass added (0 = none)
     focal    float32 HxW 0..1      1 on and around the subject group, falling off with distance (craft's detail budget)
+    fdir     float32 HxWx2         fur / feather / stroke direction (screen unit xy) where a rig painted cv.fdir, else 0
+    pointlight float32 HxW 0..1    the pool lamps / fires / candles throw (also folded into lightmap); G.lights lists them
+    region   int32   HxW           object id on objects; 100000 + k for the k-th backdrop region (wall, window, rug, hill:
+                                   the setting split where its drawn colour jumps)
+    bedge    uint8   HxW           1 on a backdrop colour edge / layer change (contours of the setting, for line media)
     edge     uint8   HxW           1 where obj / part differs from the right or lower neighbour (a cheap id contour)
   metadata:
     G.objects[id] = {concept, word, role (subject | figure | support | prop), material, color, pose, facing, bbox
                      (x0, y0, x1, y1), depth, plane, area, parts {k: name}, inst (the layout instance)}
+    G.lights = [{pos (x, y), radius, color, concept, oid, strength}] point lights in the frame
     G.light = {dir (unit xyz), key (rgb 0..1), sky (rgb), ambient, time, sun (x, y)}; G.horizon (y px); G.size;
     G.focus (x, y, r); G.scene; G.trace; G.text; G.seed
 
@@ -36,8 +43,8 @@ Medium renderers (ink, paint, ...):
     @gbuf.register("watercolor", phrases=("watercolour", "aquarelle"))
     def paint(G, seed, trace):            # -> HxWx3 array (float 0..255 or uint8) at G.size
         ...
-  plot(text, style=...) resolves the medium from the style= argument, then scene["art"], then scene["style"], then any
-  registered phrase found in the text; when a renderer is registered for it, plot builds the G-buffer at `size` and
+  plot(text, style=...) resolves the medium from the style= argument, then the longest registered phrase found in the
+  text, then scene["art"], then scene["style"]; when a renderer is registered for it, plot builds the G-buffer at `size` and
   returns the renderer's image. Modules named pydraw/media_*.py are imported on first use (they register on import).
   Knobs (PYDRAW_EXP): media=0 = never (old styles.py filters), media_<name>=0 = not for that medium.
 Speed: 512 px ~ 4-8 s, 1024 px ~ 15-30 s on one core (npcanvas fill). Never above 1024.
@@ -144,7 +151,7 @@ def material_of(it, tbl=None):
     tbl = tbl if tbl is not None else _mat_table()
     if c in tbl:
         return tbl[c]
-    if c == "person":
+    if c in ("person", "astronaut", "scarecrow"):
         return "cloth"
     info = getattr(it, "info", None) or {}
     if info.get("animal"):
@@ -152,6 +159,19 @@ def material_of(it, tbl=None):
     last = c.split(" ")[-1]
     if last in tbl:
         return tbl[last]
+    from .craft import SMOOTH_SKIN
+    if c in SMOOTH_SKIN:
+        return "skin" if c not in ("robot",) else "metal"
+    from . import formlight as _fl
+    k = _fl.kind_of(it, None) if not getattr(it, "form_kind", None) else it.form_kind
+    if k in ("bldg",):
+        return "stone"
+    if k in ("slab",):
+        return "metal"
+    if k == "round":
+        return "plastic"
+    if k == "flat":
+        return "paper"
     return "plastic" if (getattr(it, "color", None) and getattr(it, "color_explicit", False)) else "none"
 
 
@@ -274,8 +294,12 @@ def _build(text, scene, rng, trace, seed, size, ss=1, still=True):
     _depth_planes(G, cv)
     _normals_light(G, cv, NB)
     G.shadow = shadow
+    fd = getattr(cv, "fdir", None)
+    G.fdir = np.asarray(fd, np.float32) if fd is not None and np.shape(fd) == (H, W, 2) else np.zeros((H, W, 2), np.float32)
     _focal(G, cv)
+    _point_lights(G)
     G.edge = edges(G.obj, G.part)
+    _regions(G)
     trace.append("gbuf: %dx%d, %d objects, %d parts" % (W, H, len(G.objects), len(np.unique(G.part)) - 1))
     return G
 
@@ -434,9 +458,30 @@ def _depth_planes(G, cv):
     G.plane = P
 
 
+ORGANIC_MATS = {"fur", "feather", "scales", "skin", "fruit", "foliage", "plant", "flower", "food", "cloth", "hair",
+                "rubber", "ceramic", "wax", "ice"}
+
+
 def _normals_light(G, cv, NB):
     H, W = G.obj.shape
     N = NB.copy()
+    # objects formlight left flat (unknown kinds keep their drawn planes) but whose material is a rounded form get the
+    # silhouette's round normals (a dragon, an astronaut, a snowman), so media can model them
+    from .formlight import normals as _nrm
+    for oid, o in G.objects.items():
+        if o["material"] not in ORGANIC_MATS or o["area"] < 30:
+            continue
+        x0, y0, x1, y1 = o["bbox"]
+        sub = G.obj[y0:y1, x0:x1] == oid
+        cur = NB[y0:y1, x0:x1][sub]
+        flat = (np.abs(cur).sum(-1) == 0) | (cur[:, 2] > .97)
+        if flat.mean() < .7:
+            continue
+        nx, ny, nz = _nrm(sub, "round")
+        reg = N[y0:y1, x0:x1]
+        reg[sub] = np.stack([nx[sub], ny[sub], nz[sub]], -1)
+        if getattr(cv, "form_light", None) is not None:
+            cv.form_light[y0:y1, x0:x1][sub] = np.nan   # recomputed from the new normals below
     has = np.abs(N).sum(-1) > 0
     # backdrop / unlit objects: sky faces the viewer, ground tilts up (toward -y) more toward the horizon
     y0 = G.horizon
@@ -462,11 +507,23 @@ def _normals_light(G, cv, NB):
     G.lightmap = Lt.astype(np.float32)
 
 
+def _bound_to(it, main):
+    k = 0
+    while it is not None and k < 8:
+        it = getattr(it, "bound", None)
+        if it is main:
+            return True
+        k += 1
+    return False
+
+
 def _focal(G, cv):
     from .craft import _subject_ids, _interest, _budget_map
     H, W = G.obj.shape
     S_ids, main = _subject_ids(cv)
-    S = np.isin(G.obj, list(S_ids)) if S_ids else np.zeros((H, W), bool)
+    inst = getattr(cv, "id_inst", None) or {}
+    own = {oid for oid in S_ids if inst.get(oid) is main or _bound_to(inst.get(oid), main)}
+    S = np.isin(G.obj, list(own)) if own else np.zeros((H, W), bool)   # not the tree it sleeps under
     if main is None or S.sum() < 4:
         fx, fy, r0 = W / 2, H * .6, H * .15
         S = np.zeros((H, W), bool)
@@ -488,6 +545,83 @@ def _focal(G, cv):
     G.focus = (float(fx), float(fy), float(r0))
 
 
+LIGHT_SOURCES = {"lamp": (.42, (1.0, .78, .5)), "lantern": (.38, (1.0, .74, .45)), "candle": (.3, (1.0, .72, .42)),
+                 "campfire": (.6, (1.0, .62, .32)), "fire": (.6, (1.0, .62, .32)), "bonfire": (.7, (1.0, .6, .3)),
+                 "torch": (.35, (1.0, .66, .36)), "street lamp": (.4, (1.0, .82, .56)), "streetlight": (.4, (1.0, .82, .56)),
+                 "lamppost": (.4, (1.0, .82, .56)), "fireplace": (.62, (1.0, .64, .36)), "jack-o-lantern": (.3, (1.0, .6, .25)),
+                 "oil lamp": (.36, (1.0, .74, .45)), "fire pit": (.55, (1.0, .62, .32)), "floor lamp": (.45, (1.0, .8, .52)),
+                 "lightbulb": (.36, (1.0, .9, .7)), "light bulb": (.36, (1.0, .9, .7))}
+
+
+def _point_lights(G):
+    """lamps / fires / candles in the frame light the room: G.lights (pos, radius, colour, oid) and G.pointlight (HxW
+    0..1, the pool each throws on walls, floor and nearby objects; folded into G.lightmap with max). Fires are always
+    lit, lamps from dusk on (a day lamp throws a faint pool)."""
+    H, W = G.obj.shape
+    t = G.light.get("time", "day")
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    PL = np.zeros((H, W), np.float32)
+    lights = []
+    y0 = G.horizon
+    for oid, o in G.objects.items():
+        c = o["concept"]
+        if c not in LIGHT_SOURCES:
+            continue
+        rk, col = LIGHT_SOURCES[c]
+        fire = c in ("campfire", "fire", "bonfire", "fireplace", "fire pit", "candle", "torch")
+        k = 1.0 if (t in ("night", "sunset") or fire) else .35
+        x0, yt, x1, yb = o["bbox"]
+        lx = (x0 + x1) / 2
+        ly = yt + (yb - yt) * (.35 if not fire else .6)
+        r = W * rk
+        # on the floor (below the horizon) a pool is flattened by perspective; on a wall it is round
+        sy = np.where(yy > y0, 2.2, 1.0)
+        d = np.hypot(xx - lx, (yy - ly) * sy) / r
+        pool = np.clip(1 - d, 0, 1) ** 1.6 * k
+        PL = np.maximum(PL, pool)
+        lights.append({"pos": (float(lx), float(ly)), "radius": float(r), "color": col, "concept": c, "oid": oid,
+                       "strength": float(k)})
+    G.lights = lights
+    G.pointlight = PL
+    if lights:
+        # at night / dusk the key (moon, dim sky) is weak next to the lamp: the key map is dimmed, the pools screened on
+        kk = {"night": .55, "sunset": .8}.get(t, 1.0)
+        Lk = G.lightmap * kk
+        G.lightmap = np.clip(Lk + PL * (1 - Lk), 0, 1).astype(np.float32)
+
+
+def _regions(G):
+    """backdrop regions: the setting drawn without ids (walls, windows, hills, rugs) split where the drawn colour
+    jumps. G.bedge (uint8, 1 = a colour edge in the backdrop or a layer change) and G.region (int32: object id for
+    object pixels, 100000 + k for the k-th backdrop region)"""
+    from scipy import ndimage
+    H, W = G.obj.shape
+    A = G.albedo
+    bg = G.obj == 0
+    d = np.zeros((H, W), np.float32)
+    dx = np.abs(A[:, 1:] - A[:, :-1]).max(-1)
+    dy = np.abs(A[1:] - A[:-1]).max(-1)
+    d[:, :-1] = np.maximum(d[:, :-1], dx)
+    d[:-1] = np.maximum(d[:-1], dy)
+    lay = G.layer
+    lc = np.zeros((H, W), bool)
+    lc[:, :-1] |= lay[:, :-1] != lay[:, 1:]
+    lc[:-1] |= lay[:-1] != lay[1:]
+    E = bg & ((d > float(_EXP.get("gb_edge", 28))) | lc)
+    lab, n = ndimage.label(bg & ~E)
+    if n:   # edge pixels and specks (< 6 px) join their nearest region
+        sizes = ndimage.sum(np.ones((H, W)), lab, np.arange(1, n + 1))
+        small = np.isin(lab, np.nonzero(sizes < 6)[0] + 1)
+        lab[small] = 0
+        miss = bg & (lab == 0)
+        if miss.any() and (lab > 0).any():
+            _, (iy, ix) = ndimage.distance_transform_edt(lab == 0, return_indices=True)
+            lab[miss] = lab[iy[miss], ix[miss]]
+    R = np.where(bg, np.where(lab > 0, lab + 100000, 100000), G.obj).astype(np.int32)
+    G.region = R
+    G.bedge = (E & bg).astype(np.uint8)
+
+
 def _still(text, scene, trace, seed, size):
     """still lifes: the still-life painter already builds a real G-buffer (positions, normals, materials, ids); it
     hands it over through stilllife.CAPTURE when present"""
@@ -500,7 +634,9 @@ def _still(text, scene, trace, seed, size):
     _sl.CAPTURE.clear()
     _sl.CAPTURE["on"] = True
     try:
-        A = _sl.paint(scene, text, size, seed, "smooth", trace)
+        # the painter supersamples 2x internally: asking for size/2 gives its buffers at exactly `size` (and the same
+        # memory as plot() at this size - at R = size it held ~17 GB at 1024)
+        A = _sl.paint(scene, text, max(32, size // 2), seed, "smooth", trace)
     finally:
         _sl.CAPTURE.pop("on", None)
     if A is None or "GI" not in _sl.CAPTURE:
@@ -508,8 +644,139 @@ def _still(text, scene, trace, seed, size):
     return _from_still(text, scene, trace, seed, size, A, dict(_sl.CAPTURE))
 
 
+# the still-life painter's materials (stilllife.MATTE ... WOOD) -> ours
+_STILL_MAT = ["none", "fruit", "ceramic", "glass", "metal", "cloth", "paper", "flame", "water", "glass", "wax", "straw",
+              "wood"]
+
+
 def _from_still(text, scene, trace, seed, size, A, C):
-    return None   # round 2
+    """the still-life painter's world-space G-buffer (y up, z toward the front of the table) -> ours"""
+    H = W = size
+    SS = max(1, int(np.asarray(C["GI"]).shape[0]) // size)
+    sl = (slice(SS // 2, None, SS), slice(SS // 2, None, SS))
+
+    def down(X):
+        X = np.asarray(X)
+        return X.reshape(H, SS, W, SS, *X.shape[2:]).mean((1, 3)) if SS > 1 else X
+    GI = np.asarray(C["GI"])[sl].astype(np.int32)
+    GM = np.asarray(C["GM"])[sl]
+    sphi, cphi = C["sphi"], C["cphi"]
+
+    def to_screen(N):   # world (x right, y up, z to the table front) -> screen (x right, y down, z to the viewer)
+        return np.stack([N[..., 0], -(N[..., 1] * cphi - N[..., 2] * sphi), N[..., 1] * sphi + N[..., 2] * cphi], -1)
+    N = to_screen(down(np.asarray(C["GN"], np.float64)))
+    nn = np.linalg.norm(N, axis=-1, keepdims=True)
+    N = np.where(nn > 1e-6, N / np.maximum(nn, 1e-6), np.array([0, 0, 1.0]))
+    rgb = np.clip(down(np.asarray(C["A"], np.float64)), 0, 255).astype(np.float32)
+    G = GBuffer()
+    G.text, G.seed, G.size, G.scene, G.trace = text, seed, size, scene, trace
+    ot = np.asarray(C["on_table"])[sl]
+    rows = np.nonzero(ot.any(1))[0]
+    G.horizon = float(rows.min()) if len(rows) else H * .45
+    G.rgb = rgb
+    G.albedo = np.clip(down(np.asarray(C["GC"], np.float64)), 0, 255).astype(np.float32)
+    G.value = (rgb @ LUM) / 255.0
+    G.obj = GI
+    G.part = np.zeros((H, W), np.int16)
+    lay = np.full((H, W), 2, np.uint8)
+    lay[GI > 0] = 0
+    G.layer = lay
+    G.normal = N.astype(np.float32)
+    Ld = to_screen(np.asarray(C["Ld"], np.float64))
+    Ld = Ld / max(np.linalg.norm(Ld), 1e-6)
+    key = np.asarray(C.get("key", (1, 1, 1)), float)
+    G.light = {"dir": tuple(float(v) for v in Ld), "key": tuple(float(v) for v in key), "sky": (230.0, 220.0, 205.0),
+               "ambient": .45, "time": C.get("time", "day"), "sun": (W * (.1 if C.get("light_side", -1) < 0 else .9), 0.0)}
+    G.lightmap = np.clip((G.normal @ Ld.astype(np.float32)) * .5 + .5, 0, 1).astype(np.float32)
+    G.shadow = np.zeros((H, W), np.float32)
+    fl = C.get("flame")
+    if fl is not None and len(fl):   # every candle flame is a point light: its pool goes into the light map
+        cx_, cy_, s_, sp_, cp_ = C["proj"]
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        for X_, Y_, Z_ in np.asarray(fl, float):
+            fx_ = (cx_ + s_ * X_) / SS
+            fy_ = (cy_ - s_ * (Y_ * cp_ - Z_ * sp_)) / SS
+            rr = np.hypot(xx - fx_, yy - fy_) / (W * .45)
+            G.lightmap = np.maximum(G.lightmap, np.clip(1 - rr, 0, 1) ** 1.5)
+    # depth: the painter's view depth (bigger = nearer) -> 0 near .. 1 far over the picture's range
+    D = np.asarray(C["GD"])[sl].astype(np.float64)
+    ok = D > -1e8
+    lo, hi = (np.percentile(D[ok], 1), np.percentile(D[ok], 99)) if ok.any() else (0, 1)
+    G.depth = np.where(ok, np.clip((hi - D) / max(hi - lo, 1e-6), 0, 1), 1.0).astype(np.float32)
+    M = np.zeros((H, W), np.int16)
+    for k, nm in enumerate(_STILL_MAT):
+        M[GM == k] = MAT[nm]
+    M[(GI == 0) & ot] = MAT["wood"] if not (C["plan"] or {}).get("sill") else MAT["stone"]
+    M[(GI == 0) & ~ot] = MAT["wood"]   # the table's front face and below
+    M[(GI == 0) & np.asarray(C["on_wall"])[sl]] = MAT["wall"]
+    G.mat = M
+    kinds = dict(C["objs"])
+    plan_objs = (C["plan"] or {}).get("objects", [])
+    contents = {o.get("kind"): (o.get("contents") or {}).get("kind") for o in plan_objs}
+    objs = {}
+    big = 0
+    for oid in [int(v) for v in np.unique(GI) if v]:
+        ys, xs = np.nonzero(GI == oid)
+        if oid in kinds:
+            concept, role = kinds[oid], "prop"
+        elif oid == 1:
+            concept, role = "tablecloth", "support"
+        elif oid == 5:
+            concept, role = "pan", "prop"
+        else:
+            base = max([k for k in kinds if k <= oid] or [0])
+            concept, role = (contents.get(kinds.get(base)) or "%s item" % kinds.get(base, "thing")), "prop"
+        cm = _mat_table().get(concept) or _mat_table().get(concept.split(" ")[-1])
+        if cm:   # the concept's material where the painter only said "matte"
+            M[ys[M[ys, xs] == 0], xs[M[ys, xs] == 0]] = MAT[cm]
+        mm = np.bincount(M[ys, xs].astype(np.int64), minlength=len(MATERIALS)).argmax()
+        objs[oid] = {"concept": concept, "word": concept, "role": role, "material": MATERIALS[int(mm)], "color": None,
+                     "pose": None, "facing": None, "bbox": (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1),
+                     "area": int(len(ys)), "parts": {}, "inst": None, "main": False,
+                     "depth": float(np.median(G.depth[ys, xs]))}
+        if role != "support" and len(ys) > big:
+            big = len(ys)
+    # the subject: the biggest thing (and what is in / on it); everything on the table is the subject plane
+    first = plan_objs[0].get("kind") if plan_objs else None   # the first thing the prompt names, else the biggest
+    cand = [o for o in objs if o in kinds and kinds[o] == first] or [o for o in objs if objs[o]["role"] != "support"]
+    subj = max(cand, key=lambda o: objs[o]["area"], default=None)
+    if subj is not None:
+        objs[subj]["role"], objs[subj]["main"] = "subject", True
+        for o in objs:
+            same = o in kinds and kinds[o] == kinds.get(subj)   # "three candles": all three
+            inside = o not in kinds and o >= 10 and (o - 10) // 100 == (subj - 10) // 100   # the bowl's pears
+            if o != subj and (same or inside):
+                objs[o]["role"] = "subject"
+    P = np.full((H, W), 2, np.uint8)
+    P[GI > 0] = 3
+    P[(GI == 0) & np.asarray(C["on_wall"])[sl]] = 1
+    for o in objs.values():
+        o["plane"] = "subject" if o["role"] != "support" else "mid"
+    G.plane = P
+    G.objects = objs
+    S = np.isin(GI, [o for o in objs if objs[o]["role"] == "subject"])
+    if S.any():
+        ys, xs = np.nonzero(S)
+        fx, fy = xs.mean(), ys.mean()
+        r0 = max(H * .1, .3 * np.hypot(np.ptp(xs), np.ptp(ys)))
+    else:
+        fx, fy, r0 = W / 2, H * .6, H * .15
+    from .craft import _budget_map
+    B = _budget_map(H, W, fx, fy, r0, S, None)
+    G.focal = np.clip((B - B.min()) / max(1e-6, 1 - B.min()), 0, 1).astype(np.float32)
+    G.focus = (float(fx), float(fy), float(r0))
+    G.fdir = np.zeros((H, W, 2), np.float32)
+    G.pointlight = np.zeros((H, W), np.float32)
+    G.lights = []
+    if fl is not None and len(fl):
+        G.pointlight = np.clip(G.lightmap - np.clip((G.normal @ Ld.astype(np.float32)) * .5 + .5, 0, 1), 0, 1)
+        G.lights = [{"pos": (float((cx_ + s_ * X_) / SS), float((cy_ - s_ * (Y_ * cp_ - Z_ * sp_)) / SS)),
+                     "radius": W * .45, "color": (1.0, .72, .42), "concept": "candle", "oid": 0}
+                    for X_, Y_, Z_ in np.asarray(fl, float)]
+    G.edge = edges(G.obj, G.part)
+    _regions(G)
+    trace.append("gbuf: still-life painter's G-buffer, %d objects" % len(objs))
+    return G
 
 
 # --------------------------------------------------------------------------------------------- media registry
@@ -561,21 +828,18 @@ def medium_for(text, scene, style=None):
     _load_media()
     if not RENDERERS:
         return None
-    cands = []
-    if style and style not in ("pixel", "smooth"):
-        cands.append(style)
-    for k in ("art", "style"):
-        if scene.get(k):
-            cands.append(scene[k])
-    for c in cands:
-        if c in RENDERERS and _on(c):
-            return c
-    if PHRASES:
+    if style and style not in ("pixel", "smooth") and style in RENDERERS and _on(style):
+        return style
+    if PHRASES:   # a lane's own phrases are more specific than the parser's coarse style ("ink and wash" -> watercolor)
         import re
         low = " " + " ".join(re.findall(r"[a-z0-9]+", text.lower())) + " "
         for p in sorted(PHRASES, key=len, reverse=True):
             if (" " + p + " ") in low and _on(PHRASES[p]) and PHRASES[p] in RENDERERS:
                 return PHRASES[p]
+    for k in ("art", "style"):
+        c = scene.get(k)
+        if c and c in RENDERERS and _on(c):
+            return c
     return None
 
 
@@ -630,7 +894,8 @@ def tiles(G):
     plane = np.array([[120, 170, 240], [90, 110, 140], [150, 140, 90], [240, 200, 60], [230, 90, 70]], np.float32)[G.plane]
     return [("rgb", G.rgb), ("obj", obj), ("part", part), ("mat", mcol), ("depth", gray(1 - G.depth)),
             ("plane", plane), ("normal", ncol), ("light", gray(G.lightmap)), ("focal", gray(G.focal)),
-            ("edge", gray(1 - G.edge.astype(np.float32)))]
+            ("region", _idcolors(G.region.astype(np.int64) + 3, 13)),
+            ("edge", gray(1 - np.maximum(G.edge, G.get("bedge", G.edge) * .5).astype(np.float32)))]
 
 
 def visualize(G, path, tile=192, names=None):
