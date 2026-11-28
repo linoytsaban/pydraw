@@ -2490,8 +2490,24 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
   craft.fur_strokes follows cv.fdir (knob fur_fdir).
 - sheets (L = before is out/wave15_animals/r1_old.png, R = r1_new.png, 24 own prompts at 256): curled sleepers, sitting dogs,
   rearing horse, bear standing up, doe drinking, dog on its side, wolf howling, beagle / husky / white / black coats.
-- weak: rabbit sitting / ginger cat on a sill still go to the old character / perch drawers; gallop phase looks bunched; heads
-  of cow / deer could be more specific; no birds / fish yet (round 2).
+- birds (rig/bird.py): body egg + head ball + S-neck (goose, swan) + beak (hooked raptors, flat duck bill), feather groups as
+  cards (folded: shoulder coverts, greater-covert row with wing bar, secondaries, primaries crossing past the tail; open: arm with
+  secondaries hanging from the forearm, primaries fanned from the hand, fingered for raptors; wing beat by instance number so a
+  flock flaps), tail fan (forked swallow), tarsus + toes; perched / standing / walking / swimming (nothing drawn below the water
+  line, ripple ring) / flying. Species: songbird, robin (breast = the front, not only the belly), sparrow, bluebird, cardinal, canary,
+  crow, pigeon, swallow, parrot, gull, eagle, hawk, duck (mallard), goose, swan, chicken. Owls stay on the wave-14 front owl
+  (knob crig_owl=1 tries the rig owl; it reads worse). Open-vocabulary creatures (robin, crow, sparrow, hawk, parrot, stallion ...)
+  reach the rig from open_vocab's 3D-sprite drawer.
+- fish (rig/fish.py): laterally flat spindle on an S-bent spine, fin cards (forked / fan tail, dorsal, anal, pectoral), dark back /
+  pale belly, lateral stripe, trout spots, koi patches, clownfish bands, a faint scale lattice; in water it leaps (arched) over the
+  old ripple + splash.
+- close-ups ("portrait of a fox", "close-up of a horse"): head-and-shoulders, 3/4 face (near profile for long-faced horse / deer),
+  neck and chest run off the bottom (knob crig_portrait).
+- pydraw3d (knob crig3d, OFF): f_quadruped builds the same rig as SDF Parts (one per volume, blended like the pixel figure, belly
+  shells / points / tail tip colours) - galloping horse and drinking deer read better than the hand model; ~5x slower.
+- not rigged: toys / statues / baby birds (rubber, plush, duckling ...), held props (falls back), characters (attrs char).
+- weak: rabbit sitting / ginger cat on a sill still go to the old character / perch drawers; curled sleepers read as a ring with
+  the tail tip but the face hardly shows; heads of cow / deer could be more specific; horse head still a little sock-like.
 ## wave 15 gbuf, round 1: the G-buffer + the medium hook (foundation for ink / paint / people / animals)
 - pydraw/gbuf.py: `gbuffer(text, seed, size)` runs the same prepare / layout / compose as plot() at full size with crisp ids (no
   snap / outline / dither / upscale), lights it with formlight's smooth ramps + contact, and returns rgb, albedo, value, obj, part, mat,

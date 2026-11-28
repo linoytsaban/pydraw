@@ -97,10 +97,11 @@ def get(name):
 
 
 def lookup(concept, word):
-    w = (word or "").lower()
+    w = " %s " % " ".join((word or "").lower().split())
     r = None
     for k in sorted(SYN, key=len, reverse=True):
-        if k in w:
+        # whole words only ("beagle" is not an eagle); a plural s / es is allowed
+        if (" %s " % k) in w or (" %ss " % k) in w or (" %ses " % k) in w:
             r = SYN[k]
             break
     if r is None:
@@ -387,8 +388,8 @@ def draw(cv, ctx, inst):
             pose = "fly"     # a flying-kind bird placed up in the sky with nothing under it
         else:
             pose = "perch" if name not in ("duck", "goose", "swan", "gull", "chicken") else "stand"
-    if pose == "swim":
-        return False     # the old water birds keep their ripples (round 2: only out of the water)
+    if pose == "swim" and not on("crig_swim"):
+        return False
     k = getattr(inst, "k", 0) or 0
     prims, blend, attach, eyes, Rb, Rh = build(B, pose, k)
     f = -1 if getattr(inst, "facing", "right") == "left" else 1
@@ -416,8 +417,17 @@ def draw(cv, ctx, inst):
     cam = _cam(yaw, f, pitch, s, (inst.x - (x0 + x1) * .5 * s, oy))
     old = cv.clip_y
     cv.clip_y = None
+    clip = None
+    if pose == "swim":
+        # rule: a swimming bird sits IN the water - nothing below the water line, a ripple ring around it
+        clip = inst.y
+        try:
+            from ..concepts.animals2 import ripple
+            ripple(cv, ctx, inst, inst.x, inst.y, inst.w * .55)
+        except Exception:
+            pass
     try:
-        R = raster_sdf(prims, cam, SS=2, blend=blend, attach=attach)
+        R = raster_sdf(prims, cam, SS=2, blend=blend, attach=attach, clip_y=clip, rect=(0, 0, cv.w, cv.h))
         if R is None:
             return False
         from .creature import composite as _comp

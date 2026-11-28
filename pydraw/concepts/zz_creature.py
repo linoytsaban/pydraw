@@ -14,15 +14,28 @@ def _on(name, default="1"):
 # concepts the rig covers (the species table maps breed words inside them)
 COVER = ("horse", "dog", "cat", "fox", "wolf", "deer", "cow", "bear", "rabbit", "donkey", "polar bear")
 BIRDS = ("bird", "owl", "eagle", "duck", "goose", "swan", "chicken")
+FISH = ("fish",)
+
+
+# words that make the creature something else (a toy, a statue, a baby bird the rig has no proportions for)
+NOT_RIG = ("rubber", "toy", "plush", "stuffed", "teddy", "statue", "origami", "cartoon", "robot", "wooden", "paper",
+           "duckling", "gosling", "chick", "cygnet", "owlet", "lego", "inflatable", "balloon", "cookie", "cake")
+
+
+def _skip(inst):
+    w = (getattr(inst, "word", "") or "").lower()
+    return any(k in w for k in NOT_RIG) or getattr(inst, "material", None) is not None
 
 
 def _wrap(old, concept):
     def draw(cv, ctx, inst):
         if _on("crig") and _on("crig_" + concept.replace(" ", "_")) and not getattr(inst, "holding", None) \
+                and not _skip(inst) \
                 and not (getattr(inst, "attrs", None) or {}).get("char"):
-            from ..rig import creature, bird
+            from ..rig import creature, bird, fish
             try:
-                if (bird.draw if concept in BIRDS else creature.draw)(cv, ctx, inst):
+                fn = bird.draw if concept in BIRDS else fish.draw if concept in FISH else creature.draw
+                if fn(cv, ctx, inst):
                     return
             except Exception:
                 if os.environ.get("PYDRAW_RIG_DEBUG"):
@@ -34,11 +47,15 @@ def _wrap(old, concept):
 
 def rig_draw(cv, ctx, inst):
     """an open-vocabulary creature (pydraw/open_vocab.py): the rig draws it when its species table knows the word"""
-    if not _on("crig") or getattr(inst, "holding", None) or (getattr(inst, "attrs", None) or {}).get("char"):
+    if not _on("crig") or getattr(inst, "holding", None) or (getattr(inst, "attrs", None) or {}).get("char") \
+            or _skip(inst):
         return False
     from ..rig import creature, bird, species
     w = getattr(inst, "word", "") or inst.concept
     try:
+        from ..rig import fish as _fish
+        if any(k in w.split() for k in _fish.SYN) and _on("crig_fish"):
+            return _fish.draw(cv, ctx, inst)
         if bird.lookup(None, w) and _on("crig_bird"):
             return bird.draw(cv, ctx, inst)
         if species.lookup(None, w) in species.H and _on("crig_" + species.lookup(None, w).replace(" ", "_")):
@@ -49,6 +66,6 @@ def rig_draw(cv, ctx, inst):
     return False
 
 
-for _c in COVER + BIRDS:
+for _c in COVER + BIRDS + FISH:
     if _c in CONCEPTS and not hasattr(CONCEPTS[_c]["draw"], "__wrapped__"):
         CONCEPTS[_c]["draw"] = _wrap(CONCEPTS[_c]["draw"], _c)

@@ -396,7 +396,7 @@ def _assemble(S, P, pose):
         nang = -70 if S["neck_len"] > .4 else -58
         head_abs = -88
     if mode == "curl":
-        nang, head_abs = 4, -14
+        nang, head_abs = 25, -14
     if mode in ("lie",) and pose != "lie_sleep":
         nang = S["neck_ang"] + 4
     if mode == "upright" or mode == "rear":
@@ -428,7 +428,7 @@ def _assemble(S, P, pose):
     if mode in ("graze",):
         Rh = Rb @ rot_yaw(P["hyaw"]) @ rot_pitch(head_abs)
     if mode == "curl":
-        Rh = Rnk @ rot_yaw(-40) @ rot_pitch(-12) @ rot_roll(-20)
+        Rh = Rnk @ rot_yaw(0) @ rot_pitch(5) @ rot_roll(-20)
     eyes = []
     _head(S, P, prims, poll, Rh, eyes)
     P["_Rh"] = Rh
@@ -845,8 +845,8 @@ def paint(B, S, Pm, idx, Nm):
         cols = cols * (1 - wgt[:, None]) + sc * wgt[:, None]
     if coat.get("spots") is not None:
         spc = np.array(coat["spots"], float)
-        nz = _noise(Pm, 26, 5)
-        wgt = _sm(.66, .7, nz) * ((kind == "body") | (kind == "neck") | (kind == "head") | legm | tailm)
+        nz = _noise(Pm, 15, 5)
+        wgt = _sm(.62, .66, nz) * ((kind == "body") | (kind == "neck") | (kind == "head") | legm | tailm)
         cols = cols * (1 - wgt[:, None]) + spc * wgt[:, None]
     if coat.get("face") is not None:
         # rule: siamese points - the mask over the muzzle, darker ears, legs and tail
