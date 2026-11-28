@@ -886,12 +886,20 @@ PHRASES = {}
 _LOADED = [False]
 
 
-def register(name, phrases=(), scale=1.0):
+OFF_BY_DEFAULT = set()   # media registered with default=False: only with PYDRAW_EXP media_<name>=1 (or style=<name>)
+
+
+def register(name, phrases=(), scale=1.0, default=True):
     """decorator: fn(G, seed, trace) -> HxWx3 image paints the medium `name`. phrases: extra words / phrases in a
     prompt that pick this medium (matched on word boundaries, lower case). scale: draw the G-buffer at size*scale and
-    resize the result to size (e.g. .5 for a slow simulation)."""
+    resize the result to size (e.g. .5 for a slow simulation). default=False: the medium is registered but off
+    (the old filter keeps the word) until PYDRAW_EXP media_<name>=1, or plot(style=<name>) asks for it by name."""
     def deco(fn):
         RENDERERS[name] = (fn, float(scale))
+        if not default:
+            OFF_BY_DEFAULT.add(name)
+        else:
+            OFF_BY_DEFAULT.discard(name)
         for p in phrases:
             PHRASES[p.lower()] = name
         return fn
@@ -919,7 +927,7 @@ _ERRORS = []
 def _on(name):
     if _EXP.get("media", "1") == "0":
         return False
-    return _EXP.get("media_" + name, "1") != "0"
+    return _EXP.get("media_" + name, "0" if name in OFF_BY_DEFAULT else "1") != "0"
 
 
 def medium_for(text, scene, style=None):
@@ -929,7 +937,7 @@ def medium_for(text, scene, style=None):
     _load_media()
     if not RENDERERS:
         return None
-    if style and style not in ("pixel", "smooth") and style in RENDERERS and _on(style):
+    if style and style not in ("pixel", "smooth") and style in RENDERERS and _EXP.get("media_" + style, "1") != "0":
         return style
     if PHRASES:   # a lane's own phrases are more specific than the parser's coarse style ("ink and wash" -> watercolor)
         import re
