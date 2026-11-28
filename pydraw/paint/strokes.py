@@ -93,6 +93,13 @@ def _scene_dir(G, H, W, rng):
             a = np.pi / 2 + (PP.fbm(H, W, 30, rng, 2) - .5) * 1.2
             d[near, 0], d[near, 1] = np.cos(a)[near], np.sin(a)[near]
             w[near] = .6
+    fd = G.get("fdir")
+    if isinstance(fd, np.ndarray) and fd.ndim == 3:
+        # fur / feather / hair direction a rig wrote: strokes lie along the coat, as a painter lays them
+        fl = np.hypot(fd[..., 0], fd[..., 1])
+        has = fl > .3
+        d[has, 0], d[has, 1] = fd[has, 0] / fl[has], fd[has, 1] / fl[has]
+        w[has] = .9
     return d, w
 
 
