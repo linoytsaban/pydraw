@@ -25,6 +25,8 @@ palette snap, no outline, no dither, no upscale), lit with the one-light pass as
                                    point-light pools - the form light, no cast shadows
     shadow   float32 HxW 0..1      contact / footprint darkening the light pass added (0 = none)
     focal    float32 HxW 0..1      1 on and around the subject group, falling off with distance (craft's detail budget)
+    marks    float32 HxW -1..1     material marks the pixel finish would paint (wood grain, stone / brick courses, foliage
+                                   clumps, bark, straw, metal) as a value change: draw them as texture strokes / hatching
     zrel     float32 HxW           height toward the viewer inside an object (px) where a rig painted cv.zbuf, else 0
     fdir     float32 HxWx2         fur / feather / stroke direction (screen unit xy) where a rig painted cv.fdir, else 0
     pointlight float32 HxW 0..1    the pool lamps / fires / candles / day windows (pane, wall glow, floor patch) throw (also folded into lightmap); G.lights lists them
@@ -298,7 +300,16 @@ def _build(text, scene, rng, trace, seed, size, ss=1, still=True):
     else:
         shadow = np.zeros((H, W), np.float32)
     rgb = np.clip(A, 0, 255).astype(np.float32)
+    marks = np.zeros((H, W), np.float32)
+    if ss == 1 and _EXP.get("gb_marks", "1") != "0":
+        try:   # the pixel finish's material marks (wood grain, stone courses, foliage clumps, bark, straw) as a value map
+            from .matpx import paint_all
+            M_ = paint_all(cv, rgb.astype(np.float64).copy(), I, [])
+            marks = ((np.asarray(M_) - rgb) @ LUM / 255.0).astype(np.float32)
+        except Exception as ex:
+            trace.append("gbuf: marks failed (%s)" % str(ex)[:60])
     G = GBuffer()
+    G.marks = np.clip(marks, -1, 1)
     G.text, G.seed, G.size, G.scene, G.trace = text, seed, R, scene, trace
     G.horizon = float(y0)
     G.rgb, G.albedo = rgb, albedo
@@ -866,6 +877,7 @@ def _from_still(text, scene, trace, seed, size, A, C):
     G.focus = (float(fx), float(fy), float(r0))
     G.fdir = np.zeros((H, W, 2), np.float32)
     G.zrel = np.zeros((H, W), np.float32)
+    G.marks = np.zeros((H, W), np.float32)
     G.pointlight = np.zeros((H, W), np.float32)
     G.lights = []
     if fl is not None and len(fl):
@@ -1003,7 +1015,7 @@ def tiles(G):
     plane = np.array([[120, 170, 240], [90, 110, 140], [150, 140, 90], [240, 200, 60], [230, 90, 70]], np.float32)[G.plane]
     return [("rgb", G.rgb), ("obj", obj), ("part", part), ("mat", mcol), ("depth", gray(1 - G.depth)),
             ("plane", plane), ("normal", ncol), ("light", gray(G.lightmap)), ("focal", gray(G.focal)),
-            ("region", _idcolors(G.region.astype(np.int64) + 3, 13)), ("base", G.base),
+            ("marks", gray(.5 + G.marks * 2)), ("region", _idcolors(G.region.astype(np.int64) + 3, 13)), ("base", G.base),
             ("edge", gray(1 - np.maximum(G.edge, G.get("bedge", G.edge) * .5).astype(np.float32)))]
 
 
