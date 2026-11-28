@@ -2678,3 +2678,14 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   read the rig's parts / normals / fur direction - out/wave15_animals/R2_media.png. Curled cat in oil = a grey lump (cat stays off).
 - sheets: R2_pair_new.png (24 NEW prompts: other species / verbs / settings, L = old, R = rig with horse/cat/dog forced on),
   R2_pair_a.png, R2_pair_b.png, R2_pair_e.png, fx.png (retriever with collar + fur, gallop, beagle sitting).
+## wave 15 animals, round 3: owls that face you, far legs, 3D export sheet (after critic7 20:59)
+- horse grazing back to the old drawer (critic7: the old one is nicer); a bare "deer" is the antlered stag again, "doe" / "fawn" /
+  "hind" have none; a plain "fish" keeps the concept colour (it turned grey).
+- far-side legs and far ear a value darker (knob crig_farleg) so overlapping legs never merge into one stick in profile gaits.
+- owls on the rig (still OFF, crig_owl=1): face turned to the viewer, bigger head, eyes set on the facial disc - snowy owl reads
+  better than the old one, barn owl less cute; R3_owl.png.
+- gbuf part names: feather groups -> "... feather", paw -> hoof (horn), beak / horn / nose / eye keep their keyword materials;
+  body parts keep the object's material (fur on mammals, feather on birds).
+- 3D (crig3d=1, still OFF): R3_3d.png (L = hand models, R = rig): galloping horse, grazing deer, rearing horse clearly better; curled
+  fox, bear standing, sitting dog, howling wolf on par; cow unchanged (not a f_quadruped model). ~5x slower per animal (one SDF Part
+  per volume) - that is why it stays opt-in.
