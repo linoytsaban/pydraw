@@ -2483,3 +2483,9 @@ Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7
 - register(..., default=False): a medium can ship off (critic7: pencil) - media_<name>=1 or style=<name> turns it on.
 - speed: the sky gradient once per row and the prompt's words memoised (atmos.toks): G-buffer 512 ~2.3 s; plot() still bit-identical.
 - sheets: out/wave15_gbuf/s5_0.png (rooms / windows), s6_0.png (base column = flat shapes).
+## wave 15 gbuf, round 3: speed for 3D sprites, material marks
+- every 3D sprite (open-vocab families, physics composites) marches 1 sample / px while a G-buffer is captured (canvas.CAPTURE) = the
+  rays plot() spends at half size: fisherman with nets 21 s -> 4.5 s, turtle over a reef 49 s -> 13 s. Pixel path unchanged.
+- G.marks: the pixel finish's material marks (matpx: wood grain, stone / brick courses, bark, straw, foliage clumps) as a value change map,
+  so line / paint media can draw texture where the pixel art has it (knob gb_marks=0). Materials for simulated composites.
+- people's rig (prig=1) feeds part ids, true normals and cv.zbuf -> G.zrel through the G-buffer (out/wave15_people/gb_rig.png).
