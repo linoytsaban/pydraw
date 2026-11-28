@@ -72,6 +72,12 @@ def _scene_dir(G, H, W, rng):
     bg = obj == 0
     d[bg] = (1, 0)
     w[bg] = .55
+    if "layer" in G:
+        # walls / floors / room backdrops: no forced direction, the brush follows the light and varies
+        st = bg & (G["layer"] == 2) & (G["depth"] < .97)
+        a = (PP.fbm(H, W, 60, rng, 2) - .5) * 3.0 + .6
+        d[st, 0], d[st, 1] = np.cos(a)[st], np.sin(a)[st]
+        w[st] = .35
     if "mat" in G:
         from ..gbuf import MAT
         m = G["mat"]
@@ -188,7 +194,9 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
         sy, sx = sy[order], sx[order]
         col = ref[sy, sx].copy()
         # broken colour: per-stroke value + hue jitter; KM pickup of the wet paint under the stroke's start
-        col = col * (1 + rng.normal(0, p["jitter_v"], (n, 1))) + rng.normal(0, p["jitter_h"], (n, 3))
+        # (hue jitter scales with the local chroma: a grey wall stays grey, a red barn breaks into reds)
+        chrm = np.clip((col.max(-1) - col.min(-1)) * 2.5, .25, 1)[:, None]
+        col = col * (1 + rng.normal(0, p["jitter_v"], (n, 1))) + rng.normal(0, p["jitter_h"], (n, 3)) * chrm
         col = np.clip(col, 0, 1)
         if p["pickup"] > 0 and li_ > 0:
             # wet-into-wet: the brush picks up the paint under it, only where that paint is near its own colour
