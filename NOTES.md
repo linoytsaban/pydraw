@@ -2458,3 +2458,27 @@ z_r3e.png, z_sk4.png (studio 3 values), pp_* pre/post diagnostics in the scratch
   (windows, stars, their reflections) stay.
 - sunset light temperature softened (7 deg, chroma lift .12; was 10 / .18): less orange cast over golden-hour tiles.
 Sheets: pair_r7.png (26 night / fog / rain / room prompts, L = r6 without the r7 rules, R = r7), pp_q43* diagnostics.
+## wave 15 paint lane, round 1: wet and opaque media painted from the G-buffer (pydraw/paint/, pydraw/media_paint.py)
+- Registered with gbuf's hook (style words -> medium; default stays pixel; knob media_<name>=0 = old styles.py filter):
+  watercolor, oil, gouache, impressionist, vangogh, pencil, charcoal. 512 px: 1-2 s watercolour / pencil, 2-4 s strokes (+ G-buffer 3-5 s).
+- pigment.py: Kubelka-Munk per RGB channel (opaque mix by K/S, Curtis' pigment fit from over-white/over-black, thin-layer R/T and optical
+  compositing) - yellow + blue -> green, glazes darken like paint. paper.py: value-noise fbm, cold-press, canvas weave, deckle vignette.
+- watercolor.py (light to dark, Curtis 1997 effects without the fluid sim): faint broken pencil underdrawing on object contours in focus;
+  reserved paper whites; first wash = each shape's LOCAL colour (objects two flat values, backdrop one graded wash); 3 shadow glazes with
+  per-object adaptive steps (flat shapes, hard edge in focus, lost edge away from it, leaning cool); per glaze edge darkening, uneven flow,
+  drying marks, granulation by paper height (more for dark / blue pigments); wet-in-wet sky incl. clouds with 1-2 blooms; region-boundary
+  pooling weighted by the value step across it (no k-means seams); raking-light paper tooth.
+  Lesson: quantising the TARGET value into fixed global steps gave airbrushed objects (all steps follow the silhouette); local colour first +
+  adaptive per-object shadow steps is what makes glaze shapes inside a form.
+- strokes.py (Hertzmann 1998 on the G-buffer): brushes 22/11/6/3 px; small brushes only in focus, on silhouettes / part edges and on lights
+  (sun, moon, lamps, flames); stroke direction = structure-tensor isophotes + the scene's direction (along the contour from the pseudo-normal,
+  horizontal sky / water / far ground, upward flicks for near grass, vertical bark / walls); reference blurred inside each object only (no
+  colour spill); fine strokes cut in (clipped to their own object); warm light / cool shadow from G.light key / sky; KM pickup of wet paint
+  only when it is near the stroke's colour (a full pickup turned sky + tree teal); bristle ripple; impasto height lit by a raking light.
+  Presets: oil (toned umber ground, canvas weave, impasto + glint), gouache (paper, posterised value plan per object, every stroke clipped
+  to a hand-cut shape, dry-brush stroke ends, matte), impressionist (short dabs, broken colour), vangogh (long curved strokes, swirl).
+- pencil.py: three hatch layers by value (per-object angle, ground flatter, sky paper), dashed strokes with pressure + taper, tooth-gated
+  graphite, stump in the darks, searching + proper contours (ids + value-step edges for the backdrop), vignetted study; charcoal = broad
+  strokes, smudged tonal under-layer, toned paper, eraser lights.
+- Sheets (own prompts, 256 tiles): out/wave15_paint/r1_watercolor.png (old | new), r1_oil_gouache.png (old oil | oil | gouache),
+  r1_pencil.png (old pencil | pencil | charcoal).

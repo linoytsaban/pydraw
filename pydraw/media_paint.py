@@ -6,5 +6,45 @@ from . import gbuf
 @gbuf.register("watercolor", phrases=("watercolor", "watercolour", "watercolors", "watercolours", "aquarelle",
                                       "wet on wet", "watercolor painting", "watercolour painting"))
 def watercolor(G, seed, trace):
+    import re
+    if re.search(r"\b(gouache|tempera)\b", (G.get("text") or "").lower()):
+        return gouache(G, seed, trace)   # "gouache" parses to art watercolor; the phrase is more specific
     from .paint import watercolor as _wc
     return _wc.render(G, seed, trace)
+
+
+@gbuf.register("oil", phrases=("oil painting", "oil on canvas", "oils", "impasto", "palette knife", "acrylic painting"))
+def oil(G, seed, trace):
+    from .paint import strokes
+    return strokes.render(G, seed, trace, "oil")
+
+
+@gbuf.register("gouache", phrases=("gouache", "gouache painting", "poster paint", "tempera"))
+def gouache(G, seed, trace):
+    from .paint import strokes
+    return strokes.render(G, seed, trace, "gouache")
+
+
+@gbuf.register("pencil", phrases=("pencil", "pencil drawing", "pencil sketch", "graphite", "graphite drawing",
+                                  "sketch", "pencil sketched"))
+def pencil(G, seed, trace):
+    from .paint import pencil as _p
+    return _p.render(G, seed, trace, "pencil")
+
+
+@gbuf.register("charcoal", phrases=("charcoal", "charcoal drawing", "charcoal sketch", "conte crayon"))
+def charcoal(G, seed, trace):
+    from .paint import pencil as _p
+    return _p.render(G, seed, trace, "charcoal")
+
+
+@gbuf.register("impressionist", phrases=("impressionist", "impressionism", "plein air", "en plein air"))
+def impressionist(G, seed, trace):
+    from .paint import strokes
+    return strokes.render(G, seed, trace, "impressionist")
+
+
+@gbuf.register("vangogh", phrases=("van gogh", "post impressionist", "swirling brushstrokes"))
+def vangogh(G, seed, trace):
+    from .paint import strokes
+    return strokes.render(G, seed, trace, "vangogh")

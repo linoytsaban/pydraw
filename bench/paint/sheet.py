@@ -19,7 +19,7 @@ for f in sorted(glob.glob(os.path.join(gdir, "g*.pkl"))):
             from pydraw import plot, gbuf
             gbuf._EXP["media"] = "0"
             plot(p if oldw in p else p + ", " + oldw, seed=0, size=512).save(of)
-        gbuf._EXP["media"] = "1" if "gbuf" in dir() else None
+            gbuf._EXP["media"] = "1"
         cells.append(np.asarray(Image.open(of).convert("RGB").resize((t, t), Image.LANCZOS)))
     for m in meds:
         t0 = time.time()
