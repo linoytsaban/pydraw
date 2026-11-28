@@ -105,6 +105,7 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
     ctx = Ctx()
     ctx.time, ctx.place, ctx.season, ctx.y0 = scene["time"], scene["place"], scene["season"], y0
     ctx.W, ctx.H = W, H
+    ctx.scene = scene   # wave 15 (people): figures read their prompt's verbs while drawn (cv.scene is set after drawing)
     from .tether import spread as _tether_gap   # language shift 3: a tied thing steps back so its rope shows
     _tether_gap(insts, W, trace)
     # rule: the sun goes on the side the subject faces, so the subject's face is lit
