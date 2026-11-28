@@ -211,7 +211,9 @@ def build(S, pose, t=None):
         P["lift"] = G["bob"] * (1 if gname in ("gallop", "rotary") else .5)
         P["neck"] = {"walk": -6, "trot": -4, "canter": -8, "gallop": -16, "rotary": -18}[gname]
         if gname in ("gallop", "rotary"):
-            P["tail"] = 5 if S["tail"] not in ("curl", "stub", "pom") else None
+            # rule: a galloping tail streams out behind but its hair droops in a soft curve (a straight bar reads as a plank)
+            P["tail"] = (22 if S["tail"] == "hair" else 8) if S["tail"] not in ("curl", "stub", "pom") else None
+            P["tcurl"] = -25 if S["tail"] == "hair" else None
     elif pose in ("crouch", "crouch_sleep"):
         # rule: a rabbit at rest crouches - the long hind feet flat on the ground under the high haunch, short
         # forelegs straight, the back a rounded hump
