@@ -2735,3 +2735,7 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
 - horse body deeper (barrel / chest), galloping tails droop in a curve (were a straight bar), pony head at real proportion.
 - checked, not flipped: horse family gaits with crig_horse=1 (R4_horse.png, on par, trot finer on the old), dogs with crig_dog=1
   (R4_dog.png: retriever / dalmatian / lab better, fat corgi worse) - left to critic7.
+- WAVE-15 FINAL (critic7, master 1d3b0ce; renders out/wave15_critic7/f16_*, best pairs final_best.png):
+  ILLUS96 medium 1.68 -> 2.74, read 2.97 -> 3.03, craft 1.76 -> 2.41, keep 2.01 -> 2.61 (wc 2.06 -> 2.88, ink+wash 1.53 -> 2.81, oil 2.50 -> 2.56,
+  linocut 1.34 -> 2.78; flat + pencil stay on the old renders, default off). ANATOMY24 pose 2.54 -> 2.90, keep 2.46 -> 2.65, construction 2.12 -> 2.25,
+  extremities 1.98 -> 2.06. Pixel QUALITY48 mean7 2.99 -> 3.00 (fig 2.74 -> 2.80, keep 2.97 held); 3D24 2.70 -> 2.71 (crig3d horse).

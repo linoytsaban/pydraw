@@ -287,3 +287,99 @@ rev,style,idx,medium,read,craft,keep,note
 1740653,illus,93,2.0,3.5,2.5,3.0,identical to 292b17d (medium default off)
 1740653,illus,94,2.5,2.5,2.0,2.0,identical to 292b17d (medium default off)
 1740653,illus,95,3.0,2.5,2.5,2.5,ink linocut r1/r2
+1d3b0ce,illus,0,3.0,3.0,2.5,3.0,paint wc r3 (= r1 look)
+1d3b0ce,illus,1,2.5,2.5,2.0,2.0,ink lineandwash r2
+1d3b0ce,illus,2,2.5,3.0,2.0,2.5,paint oil r3
+1d3b0ce,illus,3,2.0,3.5,2.5,2.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,4,2.5,2.5,2.0,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,5,3.0,2.5,2.5,2.5,ink linocut r1/r2
+1d3b0ce,illus,6,3.0,3.0,2.5,2.5,paint wc r3 (= r1 look)
+1d3b0ce,illus,7,3.0,3.0,2.5,2.5,ink lineandwash r2
+1d3b0ce,illus,8,3.0,3.0,2.5,2.5,paint oil r3
+1d3b0ce,illus,9,2.0,3.5,2.5,2.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,10,2.5,2.5,2.0,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,11,3.0,3.0,2.5,2.5,ink linocut r1/r2
+1d3b0ce,illus,12,2.5,2.5,2.0,2.5,paint wc r3 (= r1 look)
+1d3b0ce,illus,13,3.0,2.5,2.5,2.5,ink lineandwash r2
+1d3b0ce,illus,14,3.0,2.5,2.5,2.5,paint oil r3
+1d3b0ce,illus,15,2.0,2.5,2.5,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,16,2.5,1.5,2.0,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,17,3.0,2.5,2.5,2.5,ink linocut r1/r2
+1d3b0ce,illus,18,3.0,3.0,2.5,3.0,paint wc r3 (= r1 look)
+1d3b0ce,illus,19,3.0,3.0,2.5,2.5,ink lineandwash r2
+1d3b0ce,illus,20,3.0,3.0,2.5,2.5,paint oil r3
+1d3b0ce,illus,21,2.0,3.5,2.5,2.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,22,2.5,2.5,2.0,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,23,3.0,2.5,2.5,2.5,ink linocut r1/r2
+1d3b0ce,illus,24,3.0,3.5,2.5,3.0,paint wc r3 (= r1 look)
+1d3b0ce,illus,25,3.0,3.5,2.5,3.0,ink lineandwash r2
+1d3b0ce,illus,26,2.5,2.5,2.0,2.0,paint oil r3
+1d3b0ce,illus,27,2.0,4.0,2.5,2.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,28,2.5,3.0,2.0,2.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,29,3.0,2.5,2.5,2.5,ink linocut r1/r2
+1d3b0ce,illus,30,2.5,2.5,2.0,2.5,paint wc r3 (= r1 look)
+1d3b0ce,illus,31,2.5,2.5,2.0,2.0,ink lineandwash r2
+1d3b0ce,illus,32,2.5,2.5,2.0,2.5,paint oil r3
+1d3b0ce,illus,33,2.0,3.0,2.5,2.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,34,2.5,2.0,2.0,1.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,35,3.0,2.0,2.0,2.0,ink linocut r1/r2
+1d3b0ce,illus,36,3,3,2.5,3,horse grazing back on the old drawer (animals r3)
+1d3b0ce,illus,37,3,3,2.5,3,horse grazing back on the old drawer (animals r3)
+1d3b0ce,illus,38,3,3,2.5,2.5,horse grazing back on the old drawer (animals r3)
+1d3b0ce,illus,39,2,3.5,2.5,2.5,horse grazing back on the old drawer (animals r3)
+1d3b0ce,illus,40,2.5,2.5,2,2,horse grazing back on the old drawer (animals r3)
+1d3b0ce,illus,41,3,3,3,3,horse grazing back on the old drawer (animals r3)
+1d3b0ce,illus,42,2.5,3.0,2.0,2.0,wc: hard horizon hairline through the owl (paint r4)
+1d3b0ce,illus,43,3.0,3.0,2.5,3.0,ink lineandwash r2
+1d3b0ce,illus,44,3.0,3.0,2.5,2.5,paint oil r3
+1d3b0ce,illus,45,2.0,3.5,2.5,2.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,46,2.5,2.0,2.0,1.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,47,3.5,3.0,3.0,3.0,ink linocut r1/r2
+1d3b0ce,illus,48,3.0,3.5,2.5,3.0,paint wc r3 (= r1 look)
+1d3b0ce,illus,49,3.0,3.5,2.5,3.0,ink lineandwash r2
+1d3b0ce,illus,50,3.0,3.0,2.5,2.5,paint oil r3
+1d3b0ce,illus,51,2.0,4.0,2.5,2.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,52,2.5,3.0,2.0,2.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,53,3.0,3.0,2.5,2.5,ink linocut r1/r2
+1d3b0ce,illus,54,3.5,3.5,3.0,3.5,paint wc r3 (= r1 look)
+1d3b0ce,illus,55,3.5,3.5,3.0,3.5,ink lineandwash r2
+1d3b0ce,illus,56,3.0,3.5,3.0,3.0,paint oil r3
+1d3b0ce,illus,57,2.0,4.0,2.5,3.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,58,2.5,3.0,2.0,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,59,3.5,3.5,3.0,3.5,ink linocut r1/r2
+1d3b0ce,illus,60,3.0,3.5,2.5,3.0,paint wc r3 (= r1 look)
+1d3b0ce,illus,61,3.0,3.5,2.5,3.0,ink lineandwash r2
+1d3b0ce,illus,62,3.0,3.5,2.5,3.0,paint oil r3
+1d3b0ce,illus,63,2.0,4.0,2.5,3.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,64,2.5,3.0,2.0,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,65,3.5,3.5,3.0,3.5,ink linocut r1/r2
+1d3b0ce,illus,66,3.0,3.0,2.5,3.0,paint wc r3 (= r1 look)
+1d3b0ce,illus,67,3.0,3.0,2.5,3.0,ink lineandwash r2
+1d3b0ce,illus,68,3.0,3.0,2.5,3.0,girl now holds the book (people); neutral
+1d3b0ce,illus,69,2.0,3.5,2.5,2.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,70,2.5,2.5,2.0,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,71,3.0,3.0,2.5,3.0,ink linocut r1/r2
+1d3b0ce,illus,72,3.0,3.5,2.5,3.0,paint wc r3 (= r1 look)
+1d3b0ce,illus,73,3.0,3.5,2.5,3.0,ink lineandwash r2
+1d3b0ce,illus,74,3.0,3.0,2.5,2.5,paint oil r3
+1d3b0ce,illus,75,2.5,4.0,2.5,3.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,76,2.5,3.0,2.0,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,77,3.0,3.0,2.5,3.0,ink linocut r1/r2
+1d3b0ce,illus,78,3.0,3.0,2.5,3.0,paint wc r3 (= r1 look)
+1d3b0ce,illus,79,3.0,3.0,2.5,3.0,ink lineandwash r2
+1d3b0ce,illus,80,3.0,3.0,2.5,2.5,paint oil r3
+1d3b0ce,illus,81,2.0,3.5,2.5,2.5,identical to 292b17d (medium default off)
+1d3b0ce,illus,82,2.5,2.5,2.0,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,83,3.0,3.0,2.5,3.0,ink linocut r1/r2
+1d3b0ce,illus,84,3.0,3.5,2.5,3.0,paint wc r3 (= r1 look)
+1d3b0ce,illus,85,3.0,3.5,2.5,3.0,ink lineandwash r2
+1d3b0ce,illus,86,3.0,3.0,2.5,2.5,paint oil r3
+1d3b0ce,illus,87,2.0,4.0,2.5,3.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,88,2.5,3.0,2.0,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,89,3.5,3.0,3.0,3.0,ink linocut r1/r2
+1d3b0ce,illus,90,2.5,3,2.0,3,wc: rain back as lifted streaks
+1d3b0ce,illus,91,3.0,3.0,2.5,3.0,ink lineandwash r2
+1d3b0ce,illus,92,3.0,3,2.5,2.5,oil: rain back
+1d3b0ce,illus,93,2.0,3.5,2.5,3.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,94,2.5,2.5,2.0,2.0,identical to 292b17d (medium default off)
+1d3b0ce,illus,95,3.0,2.5,2.5,2.5,ink linocut r1/r2
