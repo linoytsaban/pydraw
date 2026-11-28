@@ -2713,3 +2713,8 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   read the rig's parts / normals / fur direction - out/wave15_animals/R2_media.png. Curled cat in oil = a grey lump (cat stays off).
 - sheets: R2_pair_new.png (24 NEW prompts: other species / verbs / settings, L = old, R = rig with horse/cat/dog forced on),
   R2_pair_a.png, R2_pair_b.png, R2_pair_e.png, fx.png (retriever with collar + fur, gallop, beagle sitting).
+## wave 15 people, round 6: reaches and hugs on the rig
+- the layout's screen-space reach (inst.reach front / back: a dance partner's hand, round a friend, round a dog) is lifted into the
+  model at the shoulder's depth (Camera.R^T) and the lead / other hand goes there by 2-bone IK; hugs (inter kind hug) use the rig
+  (both arms forward and round, a slight bow; the hand on a friend's far shoulder is drawn after the friend, as before). A dancing
+  couple now joins hands (was one arm flung up). Sheet out/wave15_people/R8_0.png (L prig=0 | R default).
