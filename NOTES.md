@@ -2556,3 +2556,57 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   outdoors only, value-step contours for backdrop ridges / clouds / windows.
 - every paint medium keeps the scene's weather particles (G.layer 7) as a final lifted / dry-brushed pass (pencil: graphite marks).
 - Sheets: out/wave15_paint/r2_all_media.jpg, r3_all_media.jpg (cols watercolour | oil | gouache | pencil | charcoal; own prompts).
+## wave 15 people, round 1: the human rig (pydraw/rig; knob prig, OFF by default until critic7 sees it better)
+- rig/core.py (shared with animals): rotations, ik2 (2-bone IK with a pole), Prim masses (ellipsoid with an optional clip plane, tube =
+  tapered capsule swept as spheres, cone = a skirt / gown frustum with a hem disc), orthographic Camera (yaw toward the facing, pitch looks
+  down), a numpy z-buffer raster at 2x SS with a SOFT UNION (masses of one material blend their normals by depth proximity, so a deltoid
+  flows into the arm, rib cage into the waist), resolve (majority prim per pixel), inner_edges (depth-edge contours where a form overlaps
+  another group), composite (px lit by the scene Light, ids, parts, cv.nbuf TRUE normals for formlight / construct / the G-buffer) and
+  to_sdf (the same masses as pydraw3d Parts).
+- rig/human.py: canon (heads tall: man 7.6, woman 7.4, teen 7, child 5.5, toddler 4.4, elder 7.2 + stoop; landmark heights; widths in
+  head-heights by sex / age), a verb library (stand with contrapposto, walk, run, sit on a seat / the ground / cross-legged, kneel on one
+  knee, lie (supine, a knee up, hands behind the head), sleep (supine, hands on the belly), jump) + arm actions (wave, point, reach up,
+  cheer, hold up, hold, both hands (book), carry (box), knit, rod, feed, drink, reins, handlebar, dance, akimbo, scared, surprised, sad,
+  pockets, hand on hip, staff, cane, prop, garden, pray, throw); planted feet solved by IK and a stride pulls the pelvis down; the
+  lowest foot always rests on the ground. Masses: Loomis head (cranium + jaw + nose + ears), hair as a clipped shell over the skull +
+  hanging masses (long / pony / bun), beard volume, neck, trapezius slopes, rib cage, abdomen, pelvis, deltoid, tapered limbs with
+  calf / forearm swell, foot wedges, hands = palm + finger mass + thumb (separate fingers when >= 22 px long), skirts / gowns as cones
+  (draped per thigh when the knees part), coat skirt, vest, apron, tie / scarf / ruff.
+- rig/face.py: features on the head frame (eye line half-way, centre line, nose base, mouth) projected by the body's camera - three
+  detail levels as the pixel figures (dots / ovals + brows + mouth / portrait), far eye foreshortened, expressions, closed eyes asleep.
+- rig/person_px.py: one hook in people.draw_person after its appearance decisions; verbs from the parsed pose / action / prop / held thing,
+  plus prompt verbs the parser leaves unposed (reaching, feeding, throwing, praying, gardening, lying, asleep...) when the prompt has one
+  person (compose: ctx.scene). Hats, caps, hand props and held objects reuse the old drawers at the projected head / hand anchors.
+  Falls back to the old drawer for knights, ninjas, clown / eyepatch / goggles faces, chibi, shoulder rides, wheelchairs, guitar /
+  bubbles / lasso props, leaning, hugging, leashes, climbing / yoga / kicking / swimming (round 1: 96 of 138 figures in a 60-prompt
+  crash set drew with the rig, 0 errors).
+- tools: bench/rig_ab.py (L|R sheets), bench/rig_raw.py (the rig alone on a plain canvas), bench/rig_crash.py, tests/test_rig.py.
+## wave 15 people, round 2: pydraw3d from the same rig, toddlers, chopping, fuller hair, zbuf
+- p3rig (knob, OFF by default; PYDRAW_EXP p3rig=1): models_person.m_person hands its colours / garments / pose name / arm action to
+  rig/person3d.model -> the rig's masses as SDF parts (to_sdf, one smooth union per material, the hair cap's clip plane kept as a
+  half-space), an SDF face on the Loomis frame (eyes, brows, mouth; lid lines asleep), anchors (hand, hands, held, head, seat) from the
+  posed skeleton. Instruments / hugs / joined hands / props / characters keep the old 3D person. Sheet out/wave15_people/R3d_0.png
+  (L old | R rig). 3D crash 30 prompts: 0 errors.
+- toddler (prig on): "toddler" is no longer the lying baby drawer - the 4.4-head canon stands / walks.
+- chop: "chopping / splitting" = both hands joined high over the near shoulder, an axe haft + head drawn from the hands.
+- prigbulk (knob, 1.12): limb radii x1.12 - a pixel artist thickens limbs so they read at 40-120 px.
+- long / pony / bun hair: a fuller cap (x1.06) and side masses framing the face past the ears (was a swim cap).
+- prigbust: a figure much taller than the frame (bust / portrait crop) falls back to the old flat portrait drawer (z4.png: the turned
+  rig bust read worse).
+- gbuf ask: composite writes cv.zbuf (height toward the viewer in px, float32, NaN = none). Faces lit a little less frontally.
+## wave 15 people, round 3: critic7 19:49 acted on (faces, limb mass, kit, lead arm), capes, prig=2
+- lead arm: a one-handed action (hold up, hold, point, wave, feed, drink, cane, staff, prop, throw, reach up) uses the arm on the
+  FACING side - the far arm in 3D. The old 2D drawer's "front" arm was that one; the rig's near arm crossed the chest and the face
+  (kite / balloon boy faceless, sunflower hiding the girl). inst.hand = the lead hand.
+- heads turn back toward the viewer by (view - 18) x .55 deg (<= 30): walking / running figures keep a 3/4 face.
+- point / feed / throw / rod / chop read in a 60-62 deg view (the arm goes sideways on screen, not into the camera).
+- limb bulk by pixel size: x(1 + (170 - h) / 400), <= 1.28, on top of prigbulk - skeleton arms at 60-120 px were critic7's 2nd item.
+- kit kept: the picnic blanket (old rule copied), backpacks (a pack on the back), capes (a half cone hanging from the shoulders, clipped
+  to the back half; where the near wall is cut away the inside of the far wall shows = the lining), coat skirts to the knee (cone),
+  thighs / shins under a skirt / gown take the cloth colour (a knee through the cone reads as a fold, not a skin patch).
+- "lying / sleeping on a blanket / the grass" overrides a sitting pose that is not on a chair.
+- core: cones take a clip plane with the far-wall fallback.
+- prig modes: 0 off (default), 1 every figure the rig builds, 2 = critic7's proposal - only figures whose verb has a pose the old
+  drawer can't make (run, kneel, lie, sleep, sit on the ground, jump; reach, carry, dance, pray, garden, chop, feed, point, throw, read,
+  knit, hold up, cheer) and not hero figures (h > 70% of the frame).
+- sheets (own prompts, L old | R prig=1): out/wave15_people/R5_{0,1}.png, R4_{0,1}.png.
