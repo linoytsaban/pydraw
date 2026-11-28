@@ -1268,8 +1268,8 @@ def _eyes(cv, ctx, inst, R, B, S, cam, z, pose):
 
 
 # ------------------------------------------------------------------------------------------------ pydraw3d output
-RIG3D = {"horse", "pony", "dog", "puppy", "retriever", "labrador", "husky", "beagle", "dalmatian", "dachshund", "corgi",
-         "greyhound", "terrier", "bear", "polar bear"}
+# lead (critic7 21:49): horse only by default - dog / bear cost ~7x render time in 3D for a small gain (crig3d=1 = every species)
+RIG3D = {"horse", "pony"}
 
 
 def rig3d_default(inst):
