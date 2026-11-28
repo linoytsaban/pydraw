@@ -986,7 +986,7 @@ def draw(cv, ctx, inst):
     x0, y0, x1, y1 = _bbox2(B, cam)
     ground = inst.y
     clip = getattr(cv, "clip_y", None)
-    if clip is not None and pose in ("lie", "lie_sleep", "side", "curl", "sit", "howl"):
+    if clip is not None and pose in ("lie", "lie_sleep", "side", "curl", "sit", "howl", "crouch", "crouch_sleep"):
         ground = clip     # compose sank the old sprite into the ground; the rig lies ON the ground line
     if (y1 - y0) * s > inst.h * 1.25:
         # a rearing / upright animal is taller than its box: keep it inside (slightly bigger than the box)

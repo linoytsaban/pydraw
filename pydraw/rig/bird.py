@@ -416,6 +416,8 @@ def draw(cv, ctx, inst):
     sx0, sy0, sx1, sy1 = _bbox2(Bx, cam0)
     hgt = max(sy1 - min(sy0, 0), 1e-3)
     s = inst.h / hgt
+    if name in ("duckling", "gosling", "chick"):
+        s *= .72      # rule: a baby bird is drawn well inside its box (the old drawer's chick scale), smaller than mum
     bw = getattr(inst, "w", None) or inst.h * inst.info.get("aspect", 1.3)
     s = min(s, bw * 1.1 / max(sx1 - sx0, 1e-3))
     cam = _cam(yaw, f, pitch, s, (0, 0))
