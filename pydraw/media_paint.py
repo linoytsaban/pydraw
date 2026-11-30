@@ -33,12 +33,18 @@ def gouache(G, seed, trace):
 @gbuf.register("pencil", phrases=("pencil", "pencil drawing", "pencil sketch", "graphite", "graphite drawing",
                                   "sketch", "pencil sketched"), default=False)
 def pencil(G, seed, trace):
+    if gbuf.on16("pencil2"):   # wave 16 plan lane: light-to-dark layered form strokes (illustration.md rules 6-8)
+        from .paint import pencil2 as _p2
+        return _wx(_p2.render(G, seed, trace, "pencil"), G, (52, 54, 60))
     from .paint import pencil as _p
     return _wx(_p.render(G, seed, trace, "pencil"), G, (52, 54, 60))
 
 
 @gbuf.register("charcoal", phrases=("charcoal", "charcoal drawing", "charcoal sketch", "conte crayon"))
 def charcoal(G, seed, trace):
+    if gbuf.on16("pencil2"):   # wave 16: the same light-to-dark passes with the charcoal stick (no dashed contours)
+        from .paint import pencil2 as _p2
+        return _wx(_p2.render(G, seed, trace, "charcoal"), G, (28, 26, 26))
     from .paint import pencil as _p
     return _wx(_p.render(G, seed, trace, "charcoal"), G, (28, 26, 26))
 

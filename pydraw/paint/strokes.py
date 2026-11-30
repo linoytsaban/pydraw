@@ -112,6 +112,12 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
     trace = [] if trace is None else trace
     p = dict(PRESETS.get(preset, OIL))
     p.update(opts or {})
+    from ..gbuf import on16
+    clean = preset in ("oil", "impressionist", "vangogh") and on16("oil3")
+    if clean:
+        # wave 16 plan lane, illustration.md rule 11 (avoid mud): low pickup, a neutral toned ground (no ochre glow
+        # through thin passages), a smaller warm push, darks laid first and lights last, <= 3 pigments per mix
+        p.update(pickup=min(p["pickup"], .1), warm=p["warm"] * .55, ground=(128, 120, 110))
     rng = np.random.default_rng(seed * 7 + 31)
     rgb = np.asarray(G["rgb"], np.float32)
     H, W = rgb.shape[:2]
@@ -167,6 +173,7 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
     if p.get("underpaint"):
         # gouache: a thin flat lay-in of every shape first, so no paper sliver survives between hand-cut shapes
         canvas = canvas * .25 + region_blur(C, cmap, 4 * sc) * .75
+    pal = _palette(C, rng) if clean else None
     painted = np.zeros((H, W), np.float32)     # how much paint lies on each pixel (thin passages show the ground)
     height = np.zeros((H, W), np.float32)
     nstrokes = 0
@@ -215,6 +222,9 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
         n = len(sy)
         order = rng.permutation(n)
         sy, sx = sy[order], sx[order]
+        if clean and li_ < 2:   # block-in: thin darks first, opaque lights last (later stroke wins); fine brushes keep their order (features)
+            o2 = np.argsort(lum(ref[sy, sx]) + rng.normal(0, .04, n), kind="stable")
+            sy, sx = sy[o2], sx[o2]
         col = ref[sy, sx].copy()
         # broken colour: per-stroke value + hue jitter; KM pickup of the wet paint under the stroke's start
         # (hue jitter scales with the local chroma: a grey wall stays grey, a red barn breaks into reds)
@@ -226,6 +236,8 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
             under = canvas[sy, sx]
             amt = p["pickup"] * np.clip(1 - np.abs(under - col).sum(-1) / .45, 0, 1)
             col = P.to_rgb(P.mix2(P.to_r(col * 255), P.to_r(under * 255), amt)) / 255.0
+        if clean:
+            col = _three_pigments(col, pal, lightm[sy, sx])
         # -- trace all strokes at once
         maxl = int(p["max_len"][li_] * p["length_scale"])
         pts = np.zeros((maxl + 1, n, 2), np.float32)
@@ -399,3 +411,48 @@ def _raster(canvas, painted, height, pts, lens, col, R, p, rng, li_, H, W, tex, 
     hgt = ridge * (.5 + .9 * np.clip(lit - .4, 0, 1)) * (1 + .25 * li_) * np.sqrt(R) / 4
     height[hit] = height[hit] * .4 + hgt * alpha
     return canvas, painted, height
+
+
+def _palette(C, rng, k=12):
+    """the picture's pigments: k-means of the reference colours (the painter's laid-out palette) + white + a dark"""
+    X = C.reshape(-1, 3)[:: max(1, C.shape[0] * C.shape[1] // 6000)]
+    cen = X[rng.choice(len(X), k, replace=False)].copy()
+    for _ in range(10):
+        a = ((X[:, None] - cen[None]) ** 2).sum(-1).argmin(1)
+        for j in range(k):
+            if (a == j).any():
+                cen[j] = X[a == j].mean(0)
+    # push the pigments to full strength (a tube colour is purer than its mixes): more chroma, mid value
+    l_ = lum(cen)[:, None]
+    cen = np.clip(l_ + (cen - l_) * 1.25, 0, 1)
+    return np.vstack([cen, [[.96, .95, .92]], [[.12, .1, .14]]]).astype(np.float32)
+
+
+def _three_pigments(col, pal, lit):
+    """each stroke's colour re-mixed from at most 3 pigments of the palette (Kubelka-Munk): the 3 nearest pigments,
+    non-negative weights by least squares in reflectance; white is held back in the shadows (it chalks and cools)"""
+    n = len(col)
+    Rp = P.to_r(pal * 255)
+    Rc = P.to_r(col * 255)
+    d = ((Rc[:, None] - Rp[None]) ** 2).sum(-1)
+    white = len(pal) - 2
+    d[:, white] += np.where(lit < .5, 10.0, 0.0)
+    idx = np.argsort(d, 1)[:, :3]
+    A = Rp[idx]                                   # n x 3 pigments x 3 channels
+    # weights: solve min |w A - Rc| with sum w = 1 (augmented), then clip negatives and renormalise
+    M = np.concatenate([np.transpose(A, (0, 2, 1)), np.ones((n, 1, 3), np.float32) * .5], 1)   # n x 4 x 3
+    b = np.concatenate([Rc, np.full((n, 1), .5, np.float32)], 1)
+    MtM = np.einsum("nki,nkj->nij", M, M) + np.eye(3, dtype=np.float32) * 1e-4
+    Mtb = np.einsum("nki,nk->ni", M, b)
+    w = np.linalg.solve(MtM, Mtb[..., None])[..., 0]
+    w = np.clip(w, 0, None)
+    w = w / np.maximum(w.sum(1, keepdims=True), 1e-6)
+    q = (P.ks(A) * w[..., None]).sum(1)
+    mixed = P.to_rgb(P.r_inf(q)) / 255.0
+    # keep the stroke's value (the plan) and take the mix's hue: the pigments decide the colour, not the value
+    l0, l1 = lum(col)[:, None], lum(mixed)[:, None]
+    mixed = np.clip(mixed * (l0 / np.maximum(l1, 1e-3)), 0, 1)
+    # a colour the palette cannot mix cleanly (an accent: a red stripe, an orange fox) is a tube colour of its own
+    err = np.abs(mixed - col).sum(1, keepdims=True)
+    a = .7 * np.clip(1 - err / .18, 0, 1)
+    return np.clip(col + (mixed - col) * a, 0, 1)
