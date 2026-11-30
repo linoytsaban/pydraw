@@ -2739,3 +2739,41 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   ILLUS96 medium 1.68 -> 2.74, read 2.97 -> 3.03, craft 1.76 -> 2.41, keep 2.01 -> 2.61 (wc 2.06 -> 2.88, ink+wash 1.53 -> 2.81, oil 2.50 -> 2.56,
   linocut 1.34 -> 2.78; flat + pencil stay on the old renders, default off). ANATOMY24 pose 2.54 -> 2.90, keep 2.46 -> 2.65, construction 2.12 -> 2.25,
   extremities 1.98 -> 2.06. Pixel QUALITY48 mean7 2.99 -> 3.00 (fig 2.74 -> 2.80, keep 2.97 held); 3D24 2.70 -> 2.71 (crig3d horse).
+## wave 16 plan lane, round 1: decide the values, then lay the medium (docs/research16/illustration.md)
+All knobs default OFF; `PYDRAW_EXP plan16=1` turns on every medium rule below; `plan=1` turns on the four picture passes.
+- pydraw/plan.py (hook gbuf.plan_hook in render_medium, before every medium): rule 1 Loomis value plan (G.seg shapes grouped
+  into 3-4 tone masses by area-weighted 1-D k-means, masses pushed >= .17 OKLab L apart, shapes pulled to their mass keeping
+  .35 of their own offset (.7 for the subject's shapes), shading inside a shape compressed to .45 off focus / 1.1 at focus,
+  small shapes (< .4 % of frame: eyes, windows) ride on their object's shift, lights never darkened, subject pushed one step off
+  the dominant mass); rules 2+3 Gurney veil (lab -> haze + (lab - haze) exp(-.75 d) past the subject plane, haze = the sky just
+  above the horizon lightened, outdoor only); rule 4 G.hard edge hardness (|dL| x focal x atmos x .3 shadow-shadow, lost edges
+  blended); rule 5 gamut mask (scene's own 3 strongest hue families + prompt-named colours + subject hue as the primaries,
+  hull with neutral, a/b clamped, small overshoot at focus). Knobs plan_value / plan_veil / plan_edge / plan_gamut.
+  Lesson: on G.rgb the plan is subtle and mixed (it greys the yellow raincoat if the subject keeps < .7 of its offset; a fixed
+  mood triangle kills greens - the mask must be derived from the scene, as Gurney does).
+- gbuf._water_refine (gb_water): a backdrop region below the horizon is water when it repeats the sky's hue (or is neutral) and is
+  not grass / earth coloured - the place's one ground material had a lake's grass bank as "water" and an alpine lake as "grass".
+- paint/water.py + watercolor (wc_water, rule 9): the lake is ONE wash region (no k-means cells, no pooled seams, no glazes, even
+  flow), filled with the scene mirrored at the per-column waterline, x.88 and cooler, blurred vertically; a horizontal cut-mask
+  whose density grows with distance below the waterline gives way to the plain sky gradient; 3-8 tapered wet-on-dry ripples;
+  paper-white glints on the light path under the sun. Fixes critic7's "map cells".
+- inkmedia/gouge.py + linocut (lino_lens, rule 12): open ground / table / floor cut as tapered lenses on perspective rows (log
+  spacing, shorter and thinner toward the horizon, a slow wave), the open sky as a few long sweeping arcs round a far centre;
+  dark areas black with white cuts, light areas paper with standing black lenses; marks thin and drop out toward the subject.
+  No barcode. Walls / far scenery keep the wave-15 cutting.
+- paint/pencil2.py (pencil2, rules 6-8): 4 graded passes (H, HB, 2B, 4B) of strokes seeded where the target darkness passes each
+  pass's threshold, traced along the form (isophotes of the key light + the contour direction on objects, level on the ground and
+  sky, G.fdir on fur), log-uniform lengths, tapered pressure, tooth-gated less with every pass; the crossing layers (72, -38 deg)
+  only on forms; a light tonal under-layer; contrast accents where light meets dark; contours one continuous line weighted by
+  shadow side and focus; drawn edges (windows, clouds, ridges) as skeletonised value steps, kept only when long and sparse
+  (crowded edges = texture, not drawing). Charcoal = same passes, broad soft strokes, rubbed tone, eraser lights, toned paper.
+- inkmedia/flat2.py (flat2, rule 13): objects re-cut into flat shapes per part from G.albedo (k-means, compact small clusters
+  kept as features, strand clusters absorbed, majority filter); ~5 hue families pull shapes only within 40 deg; values in steps;
+  one cool Multiply shadow (form + cast); an 18 % Color-mode tint. Better on accents (raincoat, lighthouse stripes), still below
+  the old smooth render on fur subjects (fox) - stays a knob.
+- paint/strokes.py (oil3, rule 11): pickup .1, a neutral ground, block-in darks first / lights last, each stroke re-mixed from <= 3
+  pigments of a 12-colour palette (KM, white held back in shadow), falling back to the stroke's own colour when the palette
+  cannot mix it (accents). Subtle: cleaner fruit / house, no mud added.
+- Sheets (own prompts bench/plan_prompts.txt + bench/plan_water.txt; tool bench/plan_sheet.py): out/wave16_plan/R1_pencil.png,
+  R1_charcoal.png (old | wave-15 | pencil2), r1w_watercolor.png (water), R1_watercolor.png / R1_linocut.png (plan16 0 | 1),
+  r2f2_flat.png, r2o2_oil.png.
