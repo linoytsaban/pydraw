@@ -81,7 +81,7 @@ class Prim:
     clip: optional (n, d) in model space - only points with n.p >= d are solid (a hair cap above the hairline,
     a sleeve ending at the elbow). part: material part name (hair, skin, top, ...). col: rgb or fn(model point)->rgb.
     bias: added to depth in the z-test so a garment shell wins over the body it wraps (in model units)."""
-    __slots__ = ("kind", "c", "axes", "r", "a", "b", "ra", "rb", "clip", "part", "col", "bias", "tag", "mark")
+    __slots__ = ("kind", "c", "axes", "r", "a", "b", "ra", "rb", "clip", "part", "col", "bias", "tag", "mark", "fn", "sm")
 
     def __init__(self, kind, part, col, c=None, axes=None, r=None, a=None, b=None, ra=None, rb=None, clip=None, bias=0.0,
                  tag=None, mark=None):
@@ -92,6 +92,16 @@ class Prim:
         self.a = None if a is None else np.asarray(a, float)
         self.b = None if b is None else np.asarray(b, float)
         self.ra, self.rb, self.clip, self.bias, self.tag, self.mark = ra, rb, clip, bias, tag, mark
+        self.fn = None
+        self.sm = False      # (wave 16 form) a tube lit with its analytic round-cone normal (no swept-sphere rings)
+
+
+def sdfprim(part, col, fn, c, rad, **kw):
+    """(wave 16 form) a mass given by its signed distance fn(model points (n, 3)) -> (n,) model units, bounded by the
+    sphere (c, rad): sphere-traced only inside its own screen bbox, so smooth unions (the torso bean) cost little."""
+    p = Prim("sdf", part, col, c=c, r=(rad, rad, rad), **kw)
+    p.fn = fn
+    return p
 
 
 def ell(part, col, c, r, R=None, **kw):
@@ -142,7 +152,25 @@ def _spheres_of_tube(p, cam):
     step = max(.25, min(ra, rb) * .3)
     n = max(1, int(math.ceil(ln / step)))
     ts = np.linspace(0, 1, n + 1)
+    if p.sm:
+        return [(a + (b - a) * t, ra + (rb - ra) * t, (a, b, ra, rb)) for t in ts]
     return [(a + (b - a) * t, ra + (rb - ra) * t) for t in ts]
+
+
+def _cone_normal(XX, YY, z, ax):
+    """the outward normal of a round cone a->b (ra->rb) at view points: radial direction tilted by the taper"""
+    a, b, ra, rb = ax
+    d = b - a
+    ln = float(np.linalg.norm(d)) or 1e-9
+    u = d / ln
+    px, py, pz = XX - a[0], YY - a[1], z - a[2]
+    t = px * u[0] + py * u[1] + pz * u[2]
+    wx, wy, wz = px - u[0] * t, py - u[1] * t, pz - u[2] * t
+    wn = np.sqrt(wx * wx + wy * wy + wz * wz) + 1e-9
+    k = (rb - ra) / ln
+    nx, ny, nz = wx / wn - u[0] * k, wy / wn - u[1] * k, wz / wn - u[2] * k
+    nn = np.sqrt(nx * nx + ny * ny + nz * nz) + 1e-9
+    return nx / nn, ny / nn, nz / nn, t
 
 
 def raster(prims, cam, SS=2, pad=2, blend=0.0):
@@ -152,16 +180,21 @@ def raster(prims, cam, SS=2, pad=2, blend=0.0):
     shapes = []   # (prim index, kind, data, screen bbox)
     for i, p in enumerate(prims):
         if p.kind == "tube":
-            for c, r in _spheres_of_tube(p, cam):
+            for sp in _spheres_of_tube(p, cam):
+                c, r = sp[0], sp[1]
                 if r <= 0:
                     continue
-                shapes.append((i, "sph", (c, r), (c[0] - r, -c[1] - r, c[0] + r, -c[1] + r)))
+                shapes.append((i, "sph", sp, (c[0] - r, -c[1] - r, c[0] + r, -c[1] + r)))
         elif p.kind == "cone":
             a, b = cam.view(p.a) * s, cam.view(p.b) * s
             ra, rb = p.ra * s, p.rb * s
             rr = max(ra, rb)
             lo, hi = np.minimum(a, b) - rr, np.maximum(a, b) + rr
             shapes.append((i, "cone", (a, b, ra, rb), (lo[0], -hi[1], hi[0], -lo[1])))
+        elif p.kind == "sdf":
+            c = cam.view(p.c) * s
+            r = float(p.r[0]) * s
+            shapes.append((i, "sdf", (c, r), (c[0] - r, -c[1] - r, c[0] + r, -c[1] + r)))
         else:
             c = cam.view(p.c) * s
             A = (cam.R @ p.axes.T).T            # rows = the ellipsoid's axes in view space
@@ -197,7 +230,7 @@ def raster(prims, cam, SS=2, pad=2, blend=0.0):
         Y = -((np.arange(sy0, sy1) + .5) / SS + y0 - oy)
         XX, YY = np.meshgrid(X, Y)
         if kind == "sph":
-            c, r = data
+            c, r = data[0], data[1]
             dx, dy = XX - c[0], YY - c[1]
             q = r * r - dx * dx - dy * dy
             hit = q >= 0
@@ -206,10 +239,20 @@ def raster(prims, cam, SS=2, pad=2, blend=0.0):
             dz = np.sqrt(np.maximum(q, 0))
             z = c[2] + dz
             nx, ny, nz = dx / r, dy / r, dz / r
+            if len(data) > 2:
+                ax_ = data[2]
+                cx, cy, cz, tt = _cone_normal(XX, YY, z, ax_)
+                lnx = float(np.linalg.norm(ax_[1] - ax_[0]))
+                mid = (tt > 0) & (tt < lnx)    # the caps keep the sphere normal
+                nx, ny, nz = np.where(mid, cx, nx), np.where(mid, cy, ny), np.where(mid, cz, nz)
             if prim.clip is not None:
                 pts = _model_pts(cam, XX, YY, z)
                 ok = (pts @ np.asarray(prim.clip[0], float)) >= prim.clip[1]
                 hit &= ok
+        elif kind == "sdf":
+            z, nx, ny, nz, hit = _sdf_hit(prim, cam, XX, YY, *data)
+            if not hit.any():
+                continue
         elif kind == "cone":
             fo = prim.mark if isinstance(prim.mark, (int, float)) else 0
             z, nx, ny, nz, hit = _cone_hit(XX, YY, *data, folds=fo)
@@ -362,6 +405,49 @@ def _cone_hit(XX, YY, a, b, ra, rb, far=False, folds=0):
     return np.where(hit, best, 0), nxs, nys, nzs, hit
 
 
+def _sdf_hit(prim, cam, XX, YY, c, r, steps=48):
+    """sphere-trace orthographic rays (view px X, Y, along -z from the bound's near side) against prim.fn; the clip
+    half-space is intersected. Returns z (view px), the view normal (y up), hit."""
+    s = cam.scale
+    shp = XX.shape
+    vx, vy = XX.ravel() / s, YY.ravel() / s
+    zf, zb = (c[2] + r) / s, (c[2] - r) / s
+    rad = r / s
+    ok = (vx - c[0] / s) ** 2 + (vy - c[1] / s) ** 2 <= rad * rad
+    n = vx.size
+    t = np.zeros(n)
+    hit = np.zeros(n, bool)
+    alive = np.nonzero(ok)[0]
+    Rt = cam.R
+    fn = prim.fn
+    if prim.clip is not None:
+        cn, cd = np.asarray(prim.clip[0], float), float(prim.clip[1])
+        f0 = fn
+        fn = lambda q: np.maximum(f0(q), cd - q @ cn)
+    eps = .25 / s
+    for _ in range(steps):
+        if not len(alive):
+            break
+        v = np.stack([vx[alive], vy[alive], zf - t[alive]], -1)
+        d = fn(v @ Rt)
+        h = d < eps
+        hit[alive[h]] = True
+        t[alive] += np.maximum(d * .9, eps * .5)
+        alive = alive[~h & (zf - t[alive] > zb)]
+    z = np.zeros(n)
+    nx, ny, nz = np.zeros(n), np.zeros(n), np.ones(n)
+    if hit.any():
+        idx = np.nonzero(hit)[0]
+        pm = np.stack([vx[idx], vy[idx], zf - t[idx]], -1) @ Rt
+        e = max(.4 / s, 1e-4)
+        g = np.stack([fn(pm + dd) - fn(pm - dd) for dd in np.eye(3) * e], -1)
+        g /= np.linalg.norm(g, axis=-1, keepdims=True) + 1e-9
+        gv = g @ cam.R.T
+        z[idx] = (zf - t[idx]) * s
+        nx[idx], ny[idx], nz[idx] = gv[:, 0], gv[:, 1], gv[:, 2]
+    return z.reshape(shp), nx.reshape(shp), ny.reshape(shp), nz.reshape(shp), hit.reshape(shp)
+
+
 def cone(part, col, a, b, ra, rb, **kw):
     return Prim("cone", part, col, a=a, b=b, ra=ra, rb=rb, **kw)
 
@@ -428,6 +514,15 @@ def to_sdf(prims, scale=1.0, offset=(0, 0, 0)):
     out = []
     for p in prims:
         col = p.col if not callable(p.col) else p.col(None)
+        if p.kind == "sdf":
+            def fn(q, f0=p.fn, off=off, scale=scale, clip=p.clip):
+                m = ((q - off) / scale) @ flip      # flip is its own inverse
+                d = f0(m)
+                if clip is not None:
+                    d = np.maximum(d, float(clip[1]) - m @ np.asarray(clip[0], float))
+                return (d * scale).astype(np.float32)
+            out.append(Part(fn, col))
+            continue
         if p.kind in ("tube", "cone"):
             a = flip @ p.a * scale + off
             b = flip @ p.b * scale + off

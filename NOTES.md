@@ -2739,6 +2739,64 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   ILLUS96 medium 1.68 -> 2.74, read 2.97 -> 3.03, craft 1.76 -> 2.41, keep 2.01 -> 2.61 (wc 2.06 -> 2.88, ink+wash 1.53 -> 2.81, oil 2.50 -> 2.56,
   linocut 1.34 -> 2.78; flat + pencil stay on the old renders, default off). ANATOMY24 pose 2.54 -> 2.90, keep 2.46 -> 2.65, construction 2.12 -> 2.25,
   extremities 1.98 -> 2.06. Pixel QUALITY48 mean7 2.99 -> 3.00 (fig 2.74 -> 2.80, keep 2.97 held); 3D24 2.70 -> 2.71 (crig3d horse).
+## wave 16 gesture, round 1: the pose decided first (line of action, contrapposto, counters, extremes, balance, the critic)
+- pydraw/rig/pose.py (new; hooks in human.solve, knob master `gesture`): docs/research16/figures.md rules F10-F13, F16, F21, F22.
+  - gloa (F10): each verb / act has a line of action = a cubic Bezier (lean, C bow, S bend) in the side plane and optionally the
+    front plane; pelvis / chest / neck pitch (roll) are read off its tangents at the hip, chest and neck heights, and the planted feet
+    sit under the curve's base. FK legs keep their angle to the vertical when the curve re-tips the pelvis.
+  - gcontra (F13): a standing figure with a free leg: pelvis 9 deg up on the weight (far) leg, shoulders -6 deg absolute the other
+    way, head tilted back across, pelvis slid over the weight foot, the free foot out + forward with the heel up.
+  - gcounter (F16): a one-armed act's resting other arm becomes a counter (forward -> back, up -> down and out, elbow bent).
+  - gextreme (F21, F22): chop at the top of the backswing (back arched, hands over and behind the head, the axe hanging back), reach at
+    full extension (foot-to-fingertip line, tiptoe, free leg trailing, counter-arm back), carry (box: trunk leans back, knees bent,
+    load mass at the hands; NEW carry_side for bucket / pail / suitcase / handbag / toolbox / watering can: the arm plumb, the free
+    arm out), run (tipped line 20 deg, rear leg straight behind, front knee high), throw wound up, push leaning in, dance on a curve.
+  - gbal (F11, F12): centre of mass from Winter's segment fractions (after Dempster 1955; head .081, trunk .497, upper arm .028,
+    forearm .016, hand .006, thigh .1, shank .0465, foot .0145) + a load. Static verbs slide the trunk over the support hull (weight
+    support: the plumb line on the weight foot; the foot moves under it most); moving verbs tip about the support foot until the COM
+    is ahead of it (<= 12 deg).
+  - Body fields for the form lane: B.loa, B.bend[(elbow|knee, s)] = (deg, plane normal), B.tilt, B.twist, B.support, B.com, B.gesture.
+- pydraw/rig/check.py (new; knob gcheck; shared with tetrapod): F19 silhouette at ~72 px (limb protrusion outside the trunk's own
+  silhouette), F17 tangents (limb pixels in the 2-px band just outside the trunk), F11 balance; score() + a generic coordinate
+  search(); refine_human() nudges free arms out / up (one arm per figure: no twins) and the turn +-10 deg, keeps the best. ~0.2-0.6 s
+  per figure, only figures >= 40 px.
+- person_px: solve -> refine_human; holding bucket / pail / suitcase... -> carry_side.
+- tools: bench/gesture_raw.py (the rig alone by verb:act, A|B, with the line of action, COM plumb and support overlay),
+  bench/gesture_ab.py (A|B where each side renders in its OWN process: a second in-process plot() of the same prompt is not
+  byte-identical - some parse state leaks between calls, which made a rig_ab L|R pair differ for reasons not the knob).
+- sheets: out/wave16_gesture/r1_ab_{0,1}.png (own prompts, 192 canvas, L gesture=0 | R default), g4.png / g5.png (raw rig, overlays),
+  gchk.png (gcheck=0 | on).
+## wave 16 form, round 1: proportion / build tables, the bean, limbs with straight against curve, toy blocks (agent form)
+- pydraw/rig/body.py (new; knob form16, sub-knobs fprop / fbean / flimb / fsvc / fbow / ffoot / ftubenorm / fwin / ftoyhold):
+  - canon by age / sex / build (figures.md 1-5, 23): heads tall toddler 4.5 / child 6.0 (age-8 6.25, Loomis "under 10 a little
+    shorter, chubbier") / teen 7 / adult 7.5 (woman 7.4) / elder 7.1; hip joint .405 / .47 / .505 / .52; male widths from Loomis'
+    2 1/3 H shoulders, 1.5 H hips; female 2 H at the hips, 1 H waist, wider hip joints (oblique femur); toddler narrow shoulders, big
+    belly, short arms (fingertips at the crotch), head x1.06. Builds slim / chubby / heavyset / muscular as PER-REGION girth (belly
+    sphere, pelvis, thighs most; wrists, ankles least; head x.93 heavyset = the mountain). Words: cond_words from the parser (chubby,
+    plump, fat, stout, heavyset...) or the prompt text when it has one person (muscular, burly, skinny...).
+  - the bean (figures.md 6, 9): rib-cage egg (chest frame, wider on top) + abdomen + pelvis egg (pelvis frame) + glutes + belly
+    sphere, ONE smooth-union SDF mass (new rig.core Prim kind "sdf": sphere-traced only inside its bbox; to_sdf exports it, so 3D
+    gets it). The waistband is a clip plane through the same field (shirt piece / trouser piece). Tilt between chest and pelvis
+    pinches the side the chest leans to (tight join + a crease) and stretches the other (a long straight bridge).
+  - limbs (figures.md 6, 7, 15): each segment = a slim straight core on a BOWED bone (3-4.5% of its length, the sign alternating
+    thigh / shin, upper arm / forearm) + belly masses on ONE side, staggered (biceps front / triceps back high; extensor swell near
+    the elbow; quad high-front, outer sweep, the teardrop low-inside; calf high-back with the inner calf lower, the shin front
+    straight). At a bend the squash side grows, the stretch side flattens and gets a bony corner (knee cap, elbow point). Below
+    ~95 px the bellies are amplified (x1.8 at 47 px) and below 70 px only the main one per segment is kept (critic8's size rule).
+    Deltoid = a wedge into the outer upper arm. Children's / toddlers' contours softened (baby fat).
+  - wedge feet (figures.md 20): round heel block, a straight instep, a sole thinning to the toe.
+  - core tubes flagged sm get the analytic round-cone normal (the swept-sphere ring banding is gone on long limbs).
+- prig=2 routing (knob fwin): toddlers and heavyset / chubby / muscular builds go to the rig whatever the verb (the old drawer drew
+  "toddler" as a thin 10-year-old and has no build). A toddler's held thing shrinks with the child (ftoyhold).
+- toddler hidden by layout (pydraw/toyscale.py, knob toyscale; layout.py 1-line pre-pass hook + 3 lines in the in_front_of
+  branch): "blocks" (cube) next to a toddler / child are toy blocks (10 cm, fixed scale) on the floor in a row beside the
+  child's knees; "playing with blocks" sits the child down. imagine.py (knob littlekid): "a little boy / girl on a rug" is a
+  child, not a doll-sized person (the surreal-tiny rule shrank him to 18 cm and hid him behind the blocks).
+- sheets (L = form16=0,toyscale=0,littlekid=0 | R = round 1, own prompts): out/wave16_form/R1_{0,1}.png; raw rigs
+  r1_e.png / r1_f.png (top = wave 15 | bottom = round 1, 340 px), r1_std.png (studio zooms by build).
+- seen: heavyset / fat / chubby read heavier (fat chef = belly + mountain, fat old man on a bench); toddlers read as toddlers next to
+  their blocks and banana; plump woman in a rocking chair is neutral-to-worse (black skirt blob - the seated rig); straight against
+  curve is visible only on hero / raw sizes.
 ## wave 16 tetrapod, round 1: head units, gait tables, the silhouette test (agent tetrapod)
 Rules from docs/research16/animals.md, numbered as there. Knobs (PYDRAW_EXP name=0 turns each off): t16 (master), tprop, tgait,
 tframe, ttrunk, tscap, tlimb; t16_3d=1 (off) carries them into pydraw3d. They act only on the horse / dog / cat families in the
@@ -2838,3 +2896,41 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
 - big cats for head close-ups only: species lion (mane ruff: two ellipsoids behind and under the skull, darker than the face), lioness,
   tiger; zz_creature covers lion / tiger but routes only the head close-up (VERB_POSES {portrait}); a head close-up drops the leg prims
   (a near foreleg rose into the frame as a column). r4_bigcat.png, r4_head.png. Plush-looking but a lion face, not a small side-on lion.
+## wave 16 glyphs, round 1: faces and hands at the size they are drawn (pydraw/rig/glyphs.py; knob glyph, default 0)
+- LOD table (hands_faces_pixel.md rule 1): rows A-E keyed by figure height, each with its own symbols (eye 1x1 / 1x1 at 15% darker
+  than skin / 1x2 / 2x2 + catchlight / 2x2 under a 1 px lid; mouth 0-1 / 1 / 2 / 3 / 4 px; hand end px / 1 px mitt / 2x2 mitt / palm
+  2x2 + thumb). Our heads keep their canon size, so the row is also fitted to the head actually drawn (never shrink a symbol: step
+  to the row whose symbol fits; a big head on a short sitting figure steps up). Row E (head >= 19 px) keeps the portrait drawing.
+- grid fit + mirror (rule 2, idea 5): eye line / nose / mouth from the Slynyrd PB17 proportions (chibi rows: eyes at .55-.6 of the
+  head), rounded once, the left half mirrored about the eye-pair axis; the mouth is centred on the same axis. Rig heads turned past
+  ~50 deg keep only the near eye at its projected x (a mirrored far eye landed on the cheek edge).
+- CMU do/avoid table (rule 3) as one EXPR dict: friendly neutral = level brows (none at row C), mouth corners +1 px in a soft lip
+  tone; happy = an open grin (corners up, dark mouth; a closed 1 px smile did not read at 9-18 px heads); laughing = ^ ^ arches;
+  sad = inner brow up, frown, tear for crying; angry = inner brow down, clenched flat dark mouth (no corners up); surprised = brows
+  up without frown, white rim over the eyes, O mouth; scared = wide eyes + frown; disgusted = asymmetric brows.
+- face light (rule 4): tiny-eye colour 15% darker than the skin pixel under it (min 34 luma step, not black); catchlight on the lit
+  side from the 48 px row; dark skin gets a pale sclera pixel when there is no catchlight; fill floor: interior face pixels of the
+  darkest skin step take the next one (knob glyph_fill).
+- the glyphs are RECORDED while drawing (people._face call site, people arm(), rig face.draw, rig person_px hands) with the owner id +
+  part under each pixel, and RESTAMPED after pixelart.finish (pydraw/__init__.py, next to the text restamp) only where the final pixel
+  still has that owner and part (hair fringes, hat brims, held props, a friend in front all occlude). Colours come from the finished
+  skin (mode of interior skin pixels in the head box). The palm row may put its thumb pixel 1 px out into the background.
+- knobs: glyph (master, default 0), glyph_hand, glyph_fill, glyph_catch, glyph_eyek (.85). Default output byte-identical to ea30a53
+  (20 people prompts hashed).
+- sheets (own prompts; tile A | tile B | 8x face A | B | 8x hand A | B): out/wave16_glyphs/r1_{0..4}.png (mid / small figures),
+  r1h_0-1 (hands), r1d_0-2 (portraits / heroes = row E, unchanged). Wins: fisherman / farmer's wife / dog walker / old woman feeding
+  ducks went from no eyes or a brown blob to two eyes + mouth; jump-rope girl from a stern brow bar to a friendly face; the 33 px
+  pointing man's hand is a skin pixel at the arm end. Weak: hero hands (row E) unchanged - the pointing hand is still a box (round 2);
+  rig-turned heads only get one eye; the first render of a prompt in a process differs from later ones (a cache; not glyphs) -
+  bench/glyph_zoom.py warms each prompt up first.
+- round 1b (same branch): ggest (knob, default 0; figures.md 20 + rule 6 mitten method) - the old drawer's pointing hand at hero
+  size = three fingers curled into the palm + the index finger on its own, straight out (was a palm box: r2p_0.png, old man / woman
+  pointing). glyph_selout (default 0; rule 5): lit-side face outline = a dark skin step instead of the near-black rim, only where it
+  still separates face from backdrop better than the skin does - almost never fires on our sheets, so it stays off. glyphs.paw()
+  (knob glyph_paw under glyph): hoof = dark 1-2 px cap, paw toe splits from 4 px wide; for tetrapod to call from creature.py.
+  tests/test_glyphs.py (rows, mirrored eyes, occlusion-safe restamp, off by default, CMU avoid list).
+- round 1c: mouths the finish trims off a narrow 3/4 chin move up one row whole (never a half mouth); chibi rows put the mouth
+  closer under the eyes; row C frown = 3 px "^" in a dark lip tone (a 2 px flat line did not read sad); brows always keep a 1 px gap
+  over the eye at their lowest pixel (a touching brow read as a bigger eye). Emotion sheet (own prompts): out/wave16_glyphs/r2e_*.png -
+  the scared man in a dark cave (row D) went from a brown blob to wide eyes; the crying boy shows tears + frown; the sad old woman
+  (row C) a small frown; row E heroes unchanged.
