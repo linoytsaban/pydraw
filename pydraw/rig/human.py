@@ -206,12 +206,13 @@ ARMS = {
                    hands=("grip", "grip"), neck=(4, 0, 0)),                                      # both hands on the clay
     "work_at": dict(view=56, near_arm=("at", (.1, -.3, .36), P_ELB), far_arm=("at", (.12, -.38, .2), P_ELB),
                     hands=("grip", "open"), neck=(10, 0, 0)),                                    # at a grill / easel
+    "carry_hip": dict(view=30, near_arm=("at", (.27, -.47, .07), (1, 0, -.3)), hands=("grip", None)),  # a basket on the hip
     "carry_side": dict(near_arm=("dir", (.12, -1, 0), 1.0, P_ELB), hands=("grip", None)),         # a pail / bag at the side
 }
 
 
 LEAD_ACTS = {"leash", "wave", "point", "reach_up", "hold_up", "hold", "feed", "drink", "hip", "staff", "cane", "prop_up", "throw",
-             "violin"}
+             "violin", "carry_hip"}
 
 
 # ------------------------------------------------------------------------------------------------ skeleton + pose
