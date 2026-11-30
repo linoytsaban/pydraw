@@ -2905,3 +2905,50 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
 - tried and left OFF: fcrease (squash-side fold marks at elbows / knees / hip: read as stitches at 300 px), fvalue (a local-value
   clamp on the rig's shading: no effect - the tan came from the rim).
 - sheet out/wave16_form/R2_0.png (L = fl_rimthin=0,fl_rimalb=0,ftodwear=0 | R), r2_tod.png (toddler zooms).
+## wave 16 glyphs, round 2: glyph default ON (critic8 17:13), figure-local, row-E cues, elders, slanted brows
+- glyph is ON by default (critic8 17:13: BETTER - SHIP). PYDRAW_EXP glyph=0 = wave-15 faces.
+- figure-local (critic8 17:13 bug: non-figure pixels moved): the drawers now still draw their old face marks before the finish, so
+  the picture's palette / celbands are exactly the glyph=0 ones; the restamp first ERASES the marks (part FACE pixels in the head
+  box -> the most common neighbouring skin colour) and then writes the glyph. bench/glyph_local.py: 12 people prompts, 0 changed
+  pixels outside the figures' boxes (3-95 inside).
+- glyph_eexpr (on, under glyph): row E (the portrait drawing) gets the CMU cues its overlay lacked - laughing = eyes as ^ ^ arches
+  over a skin lid; sad / crying / scared = a straight brow rising to the inner end. Vectors drawn before the finish, so they also show
+  in the G-buffer media (watercolour laughing portrait: r4med_0.png). Sheets r4e_{0,1}.png (laughing old woman / laughing man read
+  laughing; the frightened girl's brows changed from an angry V to raised inner ends).
+- elders (research 2, critic8 17:13 grandmother): the neutral mouth of an old face is "warm" (corners up, full lip tone, not the soft
+  tone); the soft tone itself is a bit darker (.38 -> .5 toward the lip colour). r4o_0.png.
+- slanted brows (angry / sad / fear) are 3 px at rows D / D2 (a 2 px slant did not read; critic8: angry chef "not yet angry").
+- row E starts at a 22 px head (was 19): the old portrait branch at ry 9.5-11 is mush, the D2 glyph reads better there.
+- off-by-default extras, for critic8 to try: glyph_heads (rule 1 heads per row for the old drawer's adults: 4.6 heads at <= 30 px ->
+  6.1 at 140 px; r3h_*.png - small walkers get readable faces, mid figures barely change), glyph_efill (fill floor on row-E faces;
+  r3f_0.png - the elder's dark eye socket lifts, little else), ggest, glyph_selout.
+- glyph_grip (default 0, tried and NOT shipped): the near hand's finger mitten drawn after the held thing (the host's after_riders
+  hook) so the hand sits ON the prop. The hand point is the prop's top centre, so on a mug it painted a brown blob into the cup
+  (r5g_0.png, cup.png) - a grip needs the prop's own handle point; left for gesture's contact work.
+## wave 16 gesture, round 1: the pose decided first (line of action, contrapposto, counters, extremes, balance, the critic)
+- pydraw/rig/pose.py (new; hooks in human.solve, knob master `gesture`): docs/research16/figures.md rules F10-F13, F16, F21, F22.
+  - gloa (F10): each verb / act has a line of action = a cubic Bezier (lean, C bow, S bend) in the side plane and optionally the
+    front plane; pelvis / chest / neck pitch (roll) are read off its tangents at the hip, chest and neck heights, and the planted feet
+    sit under the curve's base. FK legs keep their angle to the vertical when the curve re-tips the pelvis.
+  - gcontra (F13): a standing figure with a free leg: pelvis 9 deg up on the weight (far) leg, shoulders -6 deg absolute the other
+    way, head tilted back across, pelvis slid over the weight foot, the free foot out + forward with the heel up.
+  - gcounter (F16): a one-armed act's resting other arm becomes a counter (forward -> back, up -> down and out, elbow bent).
+  - gextreme (F21, F22): chop at the top of the backswing (back arched, hands over and behind the head, the axe hanging back), reach at
+    full extension (foot-to-fingertip line, tiptoe, free leg trailing, counter-arm back), carry (box: trunk leans back, knees bent,
+    load mass at the hands; NEW carry_side for bucket / pail / suitcase / handbag / toolbox / watering can: the arm plumb, the free
+    arm out), run (tipped line 20 deg, rear leg straight behind, front knee high), throw wound up, push leaning in, dance on a curve.
+  - gbal (F11, F12): centre of mass from Winter's segment fractions (after Dempster 1955; head .081, trunk .497, upper arm .028,
+    forearm .016, hand .006, thigh .1, shank .0465, foot .0145) + a load. Static verbs slide the trunk over the support hull (weight
+    support: the plumb line on the weight foot; the foot moves under it most); moving verbs tip about the support foot until the COM
+    is ahead of it (<= 12 deg).
+  - Body fields for the form lane: B.loa, B.bend[(elbow|knee, s)] = (deg, plane normal), B.tilt, B.twist, B.support, B.com, B.gesture.
+- pydraw/rig/check.py (new; knob gcheck; shared with tetrapod): F19 silhouette at ~72 px (limb protrusion outside the trunk's own
+  silhouette), F17 tangents (limb pixels in the 2-px band just outside the trunk), F11 balance; score() + a generic coordinate
+  search(); refine_human() nudges free arms out / up (one arm per figure: no twins) and the turn +-10 deg, keeps the best. ~0.2-0.6 s
+  per figure, only figures >= 40 px.
+- person_px: solve -> refine_human; holding bucket / pail / suitcase... -> carry_side.
+- tools: bench/gesture_raw.py (the rig alone by verb:act, A|B, with the line of action, COM plumb and support overlay),
+  bench/gesture_ab.py (A|B where each side renders in its OWN process: a second in-process plot() of the same prompt is not
+  byte-identical - some parse state leaks between calls, which made a rig_ab L|R pair differ for reasons not the knob).
+- sheets: out/wave16_gesture/r1_ab_{0,1}.png (own prompts, 192 canvas, L gesture=0 | R default), g4.png / g5.png (raw rig, overlays),
+  gchk.png (gcheck=0 | on).

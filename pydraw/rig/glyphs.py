@@ -13,7 +13,8 @@ PB22, Tuts+ 28 px tutorial; research rule 1). This module is that level-of-detai
   inside the sleeve outline.
 The drawers RECORD a glyph while drawing (face(), hand()); restamp() writes them after pixelart.finish on the final grid,
 coloured from the finished skin under them, so the cel bands / orphan cleanup / palette cap cannot eat a 2x2 eye (the same
-reason writing is restamped). Pixel only; knob glyph (PYDRAW_EXP glyph=0 off), sub-knobs glyph_hand, glyph_fill, glyph_catch.
+reason writing is restamped). Pixel only; knob glyph (default on; PYDRAW_EXP glyph=0 off), sub-knobs glyph_hand, glyph_fill,
+glyph_catch, glyph_eexpr (on), glyph_heads, glyph_efill, glyph_selout, ggest (off).
 """
 import math
 from . import knob, knobf
@@ -31,7 +32,7 @@ ROWS = [
     ("C", 44, 3.5, 7.5, (1, 2), 2, 2, 1, 0, "mitt2"),
     ("D", 90, 5.0, 10.5, (2, 2), 2, 3, 1, 1, "palm"),
     ("D2", 140, 6.0, 15.5, (2, 3), 3, 4, 1, 1, "palm"),
-    ("E", 1e9, 6.5, 19.0, None, 0, 0, 0, 0, "built"),
+    ("E", 1e9, 6.5, 22.0, None, 0, 0, 0, 0, "built"),
 ]
 
 
@@ -39,7 +40,7 @@ def on(cv=None):
     """glyphs are pixel-grid symbols: never while a G-buffer is captured for the media (watercolour, ink...), which paint the
     portrait-row features from the buffers and have no restamp (a symbol there would be a sticker - critic8 16:30)"""
     from ..canvas import CAPTURE
-    return knob("glyph", "1") and not CAPTURE[0]   # lead (critic8 17:13): on by default
+    return knob("glyph", "1") and not CAPTURE[0]   # default ON (critic8 17:13: BETTER - SHIP)
 
 
 def lod(fig_h, head_h=None):
@@ -54,6 +55,26 @@ def lod(fig_h, head_h=None):
             i += 1
     r = ROWS[i]
     return dict(row=r[0], heads=r[2], eye=r[4], gap=r[5], mouth=r[6], brows=r[7], catch=r[8], hand=r[9], i=i)
+
+
+def head_k(fig_h, heads_now=6.1):
+    """rule 1 (pixnote / Slynyrd PB22: small sprites need bigger heads, "realistic proportions at that scale give a stick
+    figure"): the head enlargement of the old drawer's adult figure for its size, as a factor on its head radius. The table's
+    3-4 heads at 30-40 px is chibi; we go part of the way (critic8 16:30: the LOD heads only below row D, the age / build canon
+    above): 4.6 heads at <= 30 px, 5.2 at 60, 5.8 at 100, the canon (6.1) from 140 px. Knob glyph_heads (default 0)."""
+    if not knob("glyph_heads", "0"):
+        return 1.0
+    pts = [(30, 4.6), (60, 5.2), (100, 5.8), (140, heads_now)]
+    if fig_h <= pts[0][0]:
+        t = pts[0][1]
+    elif fig_h >= pts[-1][0]:
+        t = heads_now
+    else:
+        for (a, ha), (b, hb) in zip(pts, pts[1:]):
+            if a <= fig_h <= b:
+                t = ha + (hb - ha) * (fig_h - a) / (b - a)
+                break
+    return max(1.0, heads_now / t)
 
 
 # ---- rule 3: the CMU do / avoid table as parameters. brow_in / brow_out: px down (+) or up (-) at the inner / outer brow end;
@@ -139,6 +160,12 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
         return None
     row = lod(fig_h, 2 * ry)
     if row["row"] == "E":
+        if knob("glyph_efill", "0"):
+            # the portrait row keeps its drawing, but its finished skin still gets the face-light fill floor (rule 4)
+            oid, part = _owner(cv, int(hx), int(hy + ry * .3))
+            if oid and part in (SKIN, FACE):
+                _glist(cv).append(dict(kind="face", px=[(-1, -1, "none", oid, part)], row="E", box=(hx, hy, rx, ry),
+                                       expr=None, skin=skin, hair=hair, eye_c=eye_c, lit=1 if (getattr(cv, "light_dx", 0) or 0) >= 0 else -1, child=child))
         return None
     ename, E = expr_params(expr)
     if cx is None:
@@ -184,7 +211,9 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
         # keep a 1 px gap above the eye at the lowest brow pixel (a brow touching the eye reads as a bigger eye)
         by = ey - 2 - max(0, E["brow_in"], E["brow_out"]) + E["brow_lift"] - (1 if eye == "wide" and R not in ("A", "B") else 0)
         bw = max(2, ew)
-        if bw == 2 or ew == 1:
+        if R in ("D", "D2") and E["brow_in"] != E["brow_out"]:
+            bw = 3          # a slanted brow needs 3 px to read as a slant (critic8 17:13: the angry chef was not yet angry)
+        if bw == 2:
             # 2 px brow: the inner pixel (toward the centre line) takes brow_in, the outer brow_out
             bx_out, bx_in = ex - (1 if ew == 1 else 0), ex + ew - 1
             if ew == 1:
@@ -200,6 +229,8 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
     my = Lt["my"]
     M = []
     m = E["mouth"]
+    if m == "soft" and old:
+        m = "warm"      # research 2 (age table): an elderly face reads stern unless the mouth curves up on purpose
     if R == "A":
         mw = 0
     if R == "B":
@@ -224,7 +255,7 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
             n = len(xs)
             for k, xx in enumerate(xs if xs else ()):
                 corner = k in (0, n - 1) and n >= 3
-                if m in ("soft", "smile") and corner:
+                if m in ("soft", "smile", "warm") and corner:
                     M.append((xx, my - 1, "lip_soft" if m == "soft" else "lip"))
                 elif m in ("frown",) and corner:
                     M.append((xx, my + 1, "lip_dark" if R == "C" else "lip"))
@@ -274,6 +305,35 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
     _glist(cv).append(dict(kind="face", px=own, row=R, box=(hx, hy, rx, ry), expr=ename, skin=skin, hair=hair,
                            eye_c=eye_c, lit=lit, child=child))
     return row
+
+
+def face_e(cv, hx, hy, rx, ry, f, skin, hair, expr):
+    """row E (the portrait drawing, old drawer): the CMU cues its expression overlay lacks (critic8 17:13: h1 laughing needs
+    squinting eyes, h2 crying the inner brow up). Drawn as vectors before the finish (no restamp); eye geometry = people._face's."""
+    if not knob("glyph", "1") or not knob("glyph_eexpr"):
+        return      # vectors, not grid symbols: also in the G-buffer media (no restamp needed)
+    ename, E = expr_params(expr)
+    if ename not in ("laughing", "sad", "crying", "scared"):
+        return
+    fx, ey = hx + f * rx * .2, hy + ry * .14
+    dark = (38, 26, 24)
+    browc = tuple(v * .62 for v in hair) if sum(hair) < 560 else (150, 145, 145)
+    for e, k, sz in ((1, .34, 1.0), (-1, .36, .86)):
+        ex = fx + f * e * rx * k
+        ew, eh = rx * .17 * sz, ry * .12
+        if ename == "laughing":
+            # eyes as downward curves (^ ^): the open eye covered by the lid skin, an arch drawn over it
+            cv.ellipse(ex, ey, ew * 1.25, eh * 1.25, skin)
+            pts = [(ex - ew * 1.05, ey + eh * .45), (ex - ew * .45, ey - eh * .45), (ex + ew * .45, ey - eh * .45),
+                   (ex + ew * 1.05, ey + eh * .45)]
+            for a, b in zip(pts, pts[1:]):
+                cv.capsule(a[0], a[1], b[0], b[1], max(.55, ry * .035), dark)
+        else:
+            # inner brow end raised (sad / crying / fear): a straight brow rising toward the nose, over the old arch
+            inner = ex - f * e * ew * 1.05     # toward the face centre line
+            outer = ex + f * e * ew * 1.1
+            by = ey - eh * 2.1
+            cv.capsule(outer, by + eh * .2, inner, by - eh * .9, max(.6, ry * .055), browc)
 
 
 def _eye_px(axis2, ex, ey, ew, eh):
@@ -328,6 +388,37 @@ def hand(cv, x, y, fig_h, ar=None, col=None, up=(0, -1), front=1, kind=None):
     if own:
         _glist(cv).append(dict(kind="hand", px=own, row=row["row"], col=col))
     return row
+
+
+def grip(cv, L, inst, hand_pt, ar, skin, oid, part, f):
+    """figures.md 20 + rule 6 (hands explain the pose; Proko: grouped fingers = ONE mitten): a hand that holds a thing wraps
+    its fingers round the grip IN FRONT of it. The held thing is drawn after the person (compose places it in the hand), so
+    the finger mitten is drawn after it (the host's after_riders hook) in the person's skin and id: the hand reads ON the
+    prop instead of the prop swallowing the hand (critic8 HERO16: "mug with no hands"). Knob glyph_grip (under glyph)."""
+    if not knob("glyph", "1") or not knob("glyph_grip", "0"):
+        return
+    hx, hy = hand_pt
+    prev = inst.__dict__.get("after_riders")
+
+    def _fingers():
+        if prev:
+            prev()
+        from ..shading import lit_ellipse, lit_capsule
+        old_id, old_part = cv.cur_id, cv.cur_part
+        cv.cur_id = oid
+        cv.set_part(part)
+        r = max(.6, ar)
+        # the four fingers as one mitten across the grip (a little below the palm centre), the thumb over the top
+        lit_ellipse(cv, L, hx + f * r * .15, hy + r * .35, r * 1.05, r * .62, skin)
+        if r >= 1.6:
+            lit_capsule(cv, L, hx - f * r * .55, hy - r * .25, hx + f * r * .45, hy - r * .45, max(.5, r * .3), skin)
+            if r >= 2.6:   # the finger splits only once the mitten is big enough (rule 6: mitten first)
+                for k in (-.35, .3):
+                    cv.capsule(hx + f * r * k, hy + r * .05, hx + f * r * k, hy + r * .75, max(.45, r * .06),
+                               tuple(v * .8 for v in skin), alpha=.7)
+        cv.cur_id = old_id
+        cv.set_part(old_part)
+    inst.after_riders = _fingers
 
 
 def paw(cv, x, y, w, kind="paw", parts=(205, 206)):
@@ -386,7 +477,7 @@ def _skin_tone(A, I, P, box, oids):
     m = np.isin(I[y0:y1, x0:x1], list(oids)) & _interior(I, y0, y1, x0, x1)
     if P is not None:
         pp = P[y0:y1, x0:x1]
-        m &= (pp == SKIN) | (pp == FACE)
+        m &= pp == SKIN          # skin only: the face marks (part FACE) are not a shading step
     if m.sum() < 2:
         return None, None
     cols = A[y0:y1, x0:x1][m].astype(np.int64)
@@ -437,7 +528,7 @@ def _col(role, S, g, ramp, local=None):
     if role == "lip":
         return _mixc(S, (110, 36, 36), .75)
     if role == "lip_soft":
-        return _mixc(S, (130, 50, 48), .38)
+        return _mixc(S, (130, 50, 48), .5)
     if role == "lip_dark":
         return _mixc(S, (70, 28, 28), .75)
     if role == "open":
@@ -477,6 +568,8 @@ def restamp(cv, trace):
             continue
         for o in oids:
             faces[o] = (S, ramp)
+        if g["row"] != "E":
+            _erase_marks(A, I, P, g["box"], oids, S)
         if knob("glyph_fill"):
             _fill_floor(A, I, P, g["box"], oids, ramp)
         if knob("glyph_selout", "0"):
@@ -540,6 +633,31 @@ def restamp(cv, trace):
     trace.append("glyphs: restamped %d face / hand glyph pixels (%d glyphs)" % (n, len(G)))
 
 
+def _erase_marks(A, I, P, box, oids, S):
+    """the drawer's own face marks (part FACE) under a glyph face: back to the skin around them (most common skin colour of
+    the 8 neighbours, else the face's lit skin)"""
+    import numpy as np
+    if P is None:
+        return
+    hx, hy, rx, ry = box
+    y0, y1 = max(0, int(hy - ry * 1.1)), min(A.shape[0], int(hy + ry * 1.1) + 1)
+    x0, x1 = max(0, int(hx - rx * 1.2)), min(A.shape[1], int(hx + rx * 1.2) + 1)
+    todo = [(y, x) for y in range(y0, y1) for x in range(x0, x1) if P[y, x] == FACE and I[y, x] in oids]
+    for _ in range(3):
+        left = []
+        for y, x in todo:
+            nb = [tuple(A[yy, xx]) for yy in range(max(0, y - 1), min(A.shape[0], y + 2))
+                  for xx in range(max(0, x - 1), min(A.shape[1], x + 2)) if P[yy, xx] == SKIN and I[yy, xx] in oids]
+            if nb:
+                A[y, x] = max(set(nb), key=nb.count)
+                P[y, x] = SKIN
+            else:
+                left.append((y, x))
+        todo = left
+    for y, x in todo:
+        A[y, x] = S
+
+
 def _fill_floor(A, I, P, box, oids, ramp):
     """rule 4 fill floor: inside the face (not its silhouette edge) no skin pixel keeps the darkest skin step - it takes the
     next one up (the brow-ridge / socket / under-nose shadow reads as a stern or dirty face at small sizes)"""
@@ -555,7 +673,7 @@ def _fill_floor(A, I, P, box, oids, ramp):
     m = np.isin(I[y0:y1, x0:x1], list(oids)) & _interior(I, y0, y1, x0, x1) & (A[y0:y1, x0:x1] == d0).all(-1)
     if P is not None:
         pp = P[y0:y1, x0:x1]
-        m &= (pp == SKIN) | (pp == FACE)
+        m &= pp == SKIN          # skin only: the face marks (part FACE) are not a shading step
     sub = A[y0:y1, x0:x1]
     sub[m] = d1
 

@@ -50,10 +50,10 @@ def draw(cv, cam, B, look, expr=None, L=None):
         from . import glyphs
         hx_, hy_, _ = cam.to_screen(hc)
         cl = _p(cam, hc, Rh, hh, 0, -.08, .4)
-        if glyphs.face(cv, hx_, hy_, rx, ry, cam.f, s, expr=expr, cx=cl[0], skin=skin, hair=hair, eye_c=eye_c, old=old,
-                       fem=fem, ey=(eyes[0][1] + eyes[1][1]) * .5, my=my,
-                       near_only=max(eyes, key=lambda e: e[2])[0] if min(e[2] for e in eyes) < .62 else False):
-            return
+        # the old marks below are still drawn (the restamp erases them; the finish's palette stays as without glyphs)
+        glyphs.face(cv, hx_, hy_, rx, ry, cam.f, s, expr=expr, cx=cl[0], skin=skin, hair=hair, eye_c=eye_c, old=old,
+                    fem=fem, ey=(eyes[0][1] + eyes[1][1]) * .5, my=my,
+                    near_only=max(eyes, key=lambda e: e[2])[0] if min(e[2] for e in eyes) < .62 else False)
     if ry < 4.6:
         for sx, sy, v, e in eyes:
             if asleep:

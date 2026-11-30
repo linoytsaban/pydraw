@@ -1472,6 +1472,9 @@ def draw_person(cv, ctx, inst):
             style = "short"
         if not hand_item and not holding and inst.pose != "sitting":
             hand_item = "cane"
+    if age in ("adult", "teen", "old") and not chibi:
+        from ..rig.glyphs import head_k as _ghk   # wave 16 (glyphs): bigger heads on small pixel figures (knob glyph_heads)
+        headk *= _ghk(H * bodyk)
     if chibi:
         # rule (wave 12): chibi / cute = a head about a third of the height on a short body
         bodyk, headk, legk = .97, 2.3 if age != "child" else 2.1, .28
@@ -2336,6 +2339,9 @@ def draw_person(cv, ctx, inst):
         lit_ellipse(cv, L, fx_, fy_, ar * .95, ar * 1.05, far(skin) if role_name != "knight" else far(metal))
     skin_ids(True)
     inst.hand = near_hand
+    if holding and holding not in ("kite", "balloon") and not R.get("mittens") and role_name not in ("knight", "ninja"):
+        from ..rig import glyphs as _gly   # wave 16 (glyphs): the gripping fingers in front of the held thing
+        _gly.grip(cv, L, inst, near_hand, ar, skin, cv.cur_id, PARTS["skin"], f)
     dog_ = getattr(inst, "leash_to", None)
     if dog_ is not None and _night_on("leash"):
         # rule (night): the leash = a slack line from the walker's hand to the dog's collar (dog drawn first)
@@ -2426,12 +2432,11 @@ def draw_person(cv, ctx, inst):
         from ..rig import glyphs as _gly   # wave 16 (glyphs): a face symbol fitted to the grid below the portrait row
         _gl = _gly.face(cv, head_cx, head_cy, rx, ry, f, h, expr=getattr(inst, "expression", None), skin=skin, hair=hair,
                         eye_c=eye_c, old=age == "old", fem=fem, child=age == "child")
-        if not _gl:
-            _face(cv, L, head_cx, head_cy, rx, ry, f, skin, hair, eye_c, age == "old", fem,
-                  smile=face not in ("beard", "beard_long"), expr=getattr(inst, "expression", None))
-        if _gl:
-            pass
-        elif getattr(inst, "expression", None) in ("surprised", "scared") and ry >= 6 and _night_on("pexpr"):
+        # (the old marks are still drawn: the restamp erases them from the finished face before writing the glyph, so the
+        # picture's palette - and every non-figure pixel - stays exactly as without glyphs; critic8 17:13)
+        _face(cv, L, head_cx, head_cy, rx, ry, f, skin, hair, eye_c, age == "old", fem,
+              smile=face not in ("beard", "beard_long"), expr=getattr(inst, "expression", None))
+        if getattr(inst, "expression", None) in ("surprised", "scared") and ry >= 6 and _night_on("pexpr"):
             from ..character2d import person_expr   # night: eyes-first surprised / scared faces
             person_expr(cv, head_cx, head_cy, rx, ry, f, skin, hair, inst.expression)
         elif getattr(inst, "expression", None) and ry >= 4.6:
@@ -2439,6 +2444,8 @@ def draw_person(cv, ctx, inst):
             if inst.expression in ("sleepy", "winking", "asleep"):
                 from ..character2d import expression_extra   # wave 12
                 expression_extra(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
+        if not _gl and getattr(inst, "expression", None):
+            _gly.face_e(cv, head_cx, head_cy, rx, ry, f, skin, hair, inst.expression)   # wave 16 (glyphs): row E cues
         inst.head = (head_cx, head_cy, rx, ry, f)   # wave 12: anchor for worn hats / glasses / neckwear
         if h >= cv.h * .3 and _night_on("pfocal"):
             inst.focal = True   # (wave 14 figures2) the hero person: craft's focus / detail budget centres on inst.head
