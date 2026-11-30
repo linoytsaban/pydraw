@@ -364,6 +364,13 @@ def draw(cv, ctx, inst, D):
         cv.poly(_arc(hx - f * rx_ * .02, hy - ry_ * .2, rx_ * 1.08, ry_ * .9, math.pi, 2 * math.pi, 10),
                 lambda px, py: L.shade(capc, (px - hx) / (rx_ * 1.3), -.6, .8))
         cv.capsule(hx + f * rx_ * .2, hy - ry_ * .22, hx + f * rx_ * 1.45, hy - ry_ * .15, max(.6, ry_ * .14), scale(capc, .7))
+    from . import glyphs as _gly   # wave 16 (glyphs): hand symbols for the size row, restamped after the finish
+    for s_ in (1, -1):
+        if act in ("wave", "point") and s_ == B.lead_s or act == "pockets":
+            continue
+        pcs = B.wri[s_] + B.hand_dir[s_] * C["hand"] * .4
+        hx_s, hy_s, _ = cam.to_screen(pcs)
+        _gly.hand(cv, hx_s, hy_s, h, col=look.get("mittens"), front=f)
     # the near hand: palm centre
     wri = B.wri[B.lead_s]
     pc = wri + B.hand_dir[B.lead_s] * C["hand"] * .4
