@@ -1305,7 +1305,7 @@ def to_parts(inst, col=None):
 
     def mk(pr, k, colr, shell=None):
         def fn(q, pr=pr, shell=shell):
-            p = np.asarray(q, float) @ Mi.T
+            p = q @ Mi.T          # (wave 16: no np.asarray - a traced array must stay traced so the scene compiler can take it)
             d = prim_sdf(pr, p)
             if shell is not None:
                 n, d0 = shell
