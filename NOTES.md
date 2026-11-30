@@ -2770,3 +2770,13 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
 - seen: heavyset / fat / chubby read heavier (fat chef = belly + mountain, fat old man on a bench); toddlers read as toddlers next to
   their blocks and banana; plump woman in a rocking chair is neutral-to-worse (black skirt blob - the seated rig); straight against
   curve is visible only on hero / raw sizes.
+## wave 16 form, round 2: critic8 16:06 (h11 clothes gone, toddler girth)
+- root cause of "the heavyset man's clothes are gone" (any rig figure at sunset, not the build): formlight.sun_rim put a 3 px deep
+  warm rim on the sun side of every form; on a 5-6 px rig leg that lit more than half of it and dark trousers (40,40,46) became
+  tan after the palette. Fix in sun_rim: the rim reflects by albedo (dark cloth takes a dark warm rim; knob fl_rimalb) and the
+  2-3 px deep rim only where the form is >= 6 px wide (fl_rimthin). Every sunset tile with dark things changes a little.
+- toddlers (figures.md 4 "quite chubby" for <= 3): limbs +10%, belly .5 H, head x1.1; a toddler wears leggings / dungarees, not a
+  long skirt (knob ftodwear).
+- tried and left OFF: fcrease (squash-side fold marks at elbows / knees / hip: read as stitches at 300 px), fvalue (a local-value
+  clamp on the rig's shading: no effect - the tan came from the rim).
+- sheet out/wave16_form/R2_0.png (L = fl_rimthin=0,fl_rimalb=0,ftodwear=0 | R), r2_tod.png (toddler zooms).
