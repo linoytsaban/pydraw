@@ -116,11 +116,21 @@ def render_flat2(gb, seed=0, knobs=None):
     # -- detail marks on objects as small dark shapes of their own colour (faces, windows, doors)
     marks, _ = field_lines(gb, seed, weight=.62, lost=0, wobble=0, pressure=0, classes=(0, 1, 0), light_side=False)
     marks = marks * (obj > 0) * np.clip(.45 + .8 * gb["focal"], 0, 1)
+    # on skin only the strong marks (eyes, brows, mouth): a flat face is a few shapes, not a drawing (critic8: i3 busier)
+    marks = np.where(_skin(gb), np.where(marks > .55, marks, 0), marks)
     if "mat" in gb:   # flat design does not draw every brick: material courses / grain stay as the flat fill
         from ..gbuf import MAT
         marks = marks * ~np.isin(gb["mat"], [MAT[n] for n in ("stone", "brick", "rock", "bark", "wood", "straw")])
     dark_m = from_oklab(np.c_[lab2[:, 0] * .45, lab2[:, 1:] * 1.1])[inv]
     out = out * (1 - marks[..., None]) + dark_m * marks[..., None]
+    # small lit things (lit windows at night, lamps, a catchlight) keep their light: a flat illustrator cuts them as
+    # their own bright shapes (critic8 17:34: i87 lit windows lost)
+    tone = gb["tone"]
+    spark = (tone - ndimage.gaussian_filter(tone, 5 * sc)) > .14
+    spark &= ndimage.binary_opening(spark) | (ndimage.uniform_filter(spark.astype(np.float32), int(9 * sc) | 1) > .2)
+    if spark.any():
+        sc_col = np.asarray(gb["rgb"], np.float32)
+        out = np.where(spark[..., None], np.maximum(out, sc_col), out)
     # a whisper of print grain (vector prints are clean: very low)
     g = noise(S, S, seed + 81, 1.2 * sc, 1) * 3
     return np.clip(out + g[..., None], 0, 255)
@@ -141,9 +151,13 @@ def _object_shapes(gb, seed=0, maxk=5):
     lab = oklab(alb)
     part = np.asarray(G["part"], np.int64)
     op = obj.astype(np.int64) * 4096 + (part % 4096)
-    for opk in np.unique(op[obj > 0]):      # each part of each object on its own (a beard never joins the hat)
-        oid = opk // 4096
-        m = op == opk
+    units = [(op == opk, opk // 4096, opk) for opk in np.unique(op[obj > 0])]
+    if "mat" in gb:   # a lake / sea: its reflections are shapes too (critic8 17:34: lakes became one slab)
+        from ..gbuf import MAT
+        wat = (obj == 0) & (np.asarray(gb["mat"]) == MAT["water"])
+        if wat.sum() > 200:
+            units.append((wat, 900000, 900000 * 4096 + 1))
+    for m, oid, opk in units:      # each part of each object on its own (a beard never joins the hat)
         if m.sum() < 40:
             K[m] = (oid * 1024 + opk % 1024) * 1024
             continue
