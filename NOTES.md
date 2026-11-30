@@ -2801,3 +2801,8 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
 - shoulder ride: a rider no longer stops the carrier's hero framing (director: the group may hold the carrier's _carrier rider), so
   the pair is framed big (critic8 17:36 h15 nit).
 - sheets: out/wave16_gesture/r4_work_0.png (L workat=0 | R), r4_b_0.png (L potter=0,shoulders2=0 | R).
+## wave 16 gesture, round 5: the basket on the hip (critic8 a14 neutral twice: torso narrow, both arms behind the basket)
+- knob carryhip: holding a basket / laundry basket / hamper -> act carry_hip: the basket rides on the lead hip (hand at the hip, the
+  basket hung there by compose), the trunk leans away from it in the front plane (F11), the free arm out for balance (F11 / F16), a
+  small load in the COM (F22). The torso and both arms stay readable. Boxes keep the two-handed front carry.
+- sheet: out/wave16_gesture/r5_hip_0.png (L carryhip=0 | R).

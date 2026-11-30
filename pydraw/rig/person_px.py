@@ -96,6 +96,8 @@ def _verb(D, inst):
     elif holding in ("cup", "mug", "tea", "coffee", "glass", "teacup") and knob("gextreme") and knob("gesture") and (
             act == "drink" or _text_has(D.get("ctx"), ("drinking", "sipping", "drinks", "sips"))):
         act = "drink"
+    elif holding in ("basket", "laundry basket", "hamper") and knob("carryhip") and knob("gesture"):
+        act = "carry_hip"    # wave 16 F22: a basket rides on the hip, the free arm out (both arms vanished behind it)
     elif holding in ("box", "basket", "crate", "package", "parcel", "present", "gift", "baby", "puppy", "cat", "bowl"):
         act = "carry"
     elif holding in ("bucket", "pail", "suitcase", "handbag", "toolbox", "watering can", "briefcase") and knob("gextreme"):
@@ -242,8 +244,8 @@ def _reach_text(inst):
 
 
 POSED = {"run", "kneel", "lie", "sleep", "sit_ground", "cross_legged", "jump"}
-STRONG_ACTS = {"work_at", "potter", "shoulders", "violin", "drink", "carry", "carry_side", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
-POSED_ACTS = {"work_at", "potter", "shoulders", "violin", "drink", "hug", "push", "reach_up", "carry", "carry_side", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
+STRONG_ACTS = {"carry_hip", "work_at", "potter", "shoulders", "violin", "drink", "carry", "carry_side", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
+POSED_ACTS = {"carry_hip", "work_at", "potter", "shoulders", "violin", "drink", "hug", "push", "reach_up", "carry", "carry_side", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
 
 
 def _mode():
