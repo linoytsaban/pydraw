@@ -187,7 +187,9 @@ def render(G, seed=0, trace=None, preset="pencil"):
     T = 1 - V
     T = np.where(obj > 0, T, T * (.75 + .25 * focal) * (.6 + .4 * edge_fade))   # landscapes keep their darks (critic8 17:34)
     tday = (G.get("light") or {}).get("time", "day")
-    night = tday in ("night", "midnight") or (sky.any() and float(np.median(V[sky])) < .3)
+    wx = ((G.get("scene") or {}).get("weather") or "")
+    # only a night / storm sky is the dominant dark (critic8 18:16: sunny skies went dark in charcoal)
+    night = tday in ("night", "midnight") or "storm" in str(wx) or "storm" in (G.get("text") or "")
     # the sky stays mostly paper by day; at night it is the picture's dominant dark (Loomis plan, rule 1)
     T = np.where(sky, np.clip((1 - V) * .95, 0, .85) if night else np.clip(T - .12, 0, 1) * .55, T)
     # leave the brightest areas blank (rule 8): highlights are paper, zero strokes
