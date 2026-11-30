@@ -424,7 +424,7 @@ def reflections(A, I, cv, ctx, scene, trace, wr):
         if bb is None:
             continue
         gyi = int(round(min(gy, bb[1] + 1)))
-        for yd in range(gyi, min(int(yb), gyi + (gyi - bb[0]))):
+        for yd in range(gyi, min(int(yb), gyi + (gyi - bb[0]), water.shape[0])):   # lead: clip to the canvas (crash sweep 1718)
             dd = yd - gyi
             if dd % 4 == 3:
                 continue   # rule: a reflection is broken by ripple rows

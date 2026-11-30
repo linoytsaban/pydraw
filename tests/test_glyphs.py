@@ -42,8 +42,8 @@ def test_face_mirrored_and_restamped():
         os.environ["PYDRAW_EXP"] = ""
 
 
-def test_off_by_default():
-    os.environ["PYDRAW_EXP"] = ""
+def test_off_by_knob():
+    os.environ["PYDRAW_EXP"] = "glyph=0"   # lead: glyph=1 is the default since critic8 17:13
     cv = _cv()
     assert glyphs.face(cv, 32, 30, 9, 7, 1, 70) is None
     assert getattr(cv, "glyphs", None) is None
