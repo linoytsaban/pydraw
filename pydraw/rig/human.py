@@ -190,11 +190,16 @@ ARMS = {
     "staff": dict(near_arm=("at", (.13, -.24, .2), P_ELB), hands=("grip", None)),
     "cane": dict(near_arm=("dir", (.18, -1, .35), .93, P_ELB), hands=("grip", None)),
     "prop_up": dict(near_arm=("at", (.2, -.22, .22), P_ELB), hands=("grip", None)),             # sword / sceptre / torch
+    "violin": dict(view=48, near_arm=("at", (.07, -.03, .4), P_ELB), far_arm=("at", (.03, -.15, .22), (1, .2, -.3)),
+                   hands=("grip", "grip"), neck=(14, 0, 0)),                                       # fiddle under the chin
+    "shoulders": dict(view=34, near_arm=("at", (.11, -.06, .1), P_ELB), far_arm=("at", (.11, -.06, .1), P_ELB),
+                      hands=("grip", "grip")),                                                    # a child on the shoulders
     "carry_side": dict(near_arm=("dir", (.12, -1, 0), 1.0, P_ELB), hands=("grip", None)),         # a pail / bag at the side
 }
 
 
-LEAD_ACTS = {"leash", "wave", "point", "reach_up", "hold_up", "hold", "feed", "drink", "hip", "staff", "cane", "prop_up", "throw"}
+LEAD_ACTS = {"leash", "wave", "point", "reach_up", "hold_up", "hold", "feed", "drink", "hip", "staff", "cane", "prop_up", "throw",
+             "violin"}
 
 
 # ------------------------------------------------------------------------------------------------ skeleton + pose

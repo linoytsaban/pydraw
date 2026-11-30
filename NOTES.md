@@ -2766,3 +2766,16 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   byte-identical - some parse state leaks between calls, which made a rig_ab L|R pair differ for reasons not the knob).
 - sheets: out/wave16_gesture/r1_ab_{0,1}.png (own prompts, 192 canvas, L gesture=0 | R default), g4.png / g5.png (raw rig, overlays),
   gchk.png (gcheck=0 | on).
+## wave 16 gesture, round 2: contact verbs (hands end on the thing, F20 + F22) + the shoulder ride
+- violin / fiddle / viola held -> act "violin": the instrument under the chin (the held prop hangs at a point between the chin and
+  the fingering hand), the left hand out along its neck, the bow hand in front of the chest with the elbow up, the head bowed onto it.
+- drinking / sipping with a cup / mug / tea / coffee / glass -> act "drink": the cup at the lips in a 62 deg view (the cup in front of
+  the profile, not over the face), the other hand low with the saucer (a counter, F16), head tipped back a little.
+- shoulder ride (knob shoulders2): "a mother carrying her son on her shoulders" parses as (son, on, mother) - characters now stages it
+  like the 'holding' form; the director groups a rider with its carrier (_root follows it._carrier), so the hero framing scales the
+  pair, not the parent alone (the child was inside / above the parent); layout re-seats the rider after late passes. The carrier is
+  on the rig (act "shoulders"): both hands up at the shoulders holding the shins, knees soft, the child's mass high (F22).
+- carry view back to 36 deg (critic8 a14: the 46 deg turn made the torso narrow behind the basket).
+- B.spine_pts (pelvis -> lumbar -> rib -> neck base) for form's bean.
+- not done: "potter's wheel" parses as a cooking pot + a car wheel; there is no potter's wheel concept to put hands on (needs a drawer).
+- sheets: out/wave16_gesture/r2a_0.png (violin, tea), r2b_0.png (drink at 62 deg), r2_sh_0.png (shoulder ride, L gesture=0 | R).

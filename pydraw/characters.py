@@ -1082,6 +1082,10 @@ def apply(scene, trace):
                     for k_ in (a_, b_):
                         (ents[k_].get("attrs") or {}).pop("inter", None)
         for a_, r_, b_ in scene["relations"]:
+            if r_ == "on" and _night_on("shoulders2") and ents[a_]["concept"] == "person" and ents[b_]["concept"] == "person" \
+                    and set(toks) & {"shoulders", "shoulder"}:
+                a_, b_ = b_, a_   # wave 16 gesture: "a mother carrying her son on her shoulders" parses as (son, on, mother)
+                r_ = "holding"
             if r_ == "holding" and ents[a_]["concept"] == "person" and ents[b_]["concept"] == "person" and \
                     _night_on("shoulders") and set(toks) & {"shoulders", "shoulder"}:
                 # (night characters 3, shoulders): "a father carrying his daughter on his shoulders" = the child sits
@@ -1699,6 +1703,8 @@ def stage(scene, insts, W, H, trace):
         it.y = hold.y - hold.h * .83
         it.d = hold.d * 1.001
         it.shoulder_ride = True
+        if _night_on("shoulders2"):
+            it._carrier = hold   # wave 16 gesture: layout re-anchors the rider after later framing moves the carrier
         it.world_h = getattr(hold, "world_h", it.h) * it.h / max(hold.h, 1e-6)   # (3D: same depth as the carrier)
         it.held_by = None   # (compose would snap a held thing into the hand)
         # drawn BEFORE the carrier (his head in front of her body); the carrier redraws her near leg over his chest

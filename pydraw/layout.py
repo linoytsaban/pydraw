@@ -1012,6 +1012,28 @@ def layout(scene, W, H, rng, trace):
             trace.append("layout: %s skipped (%s)" % (_f.__module__, str(_ex)[:80]))
     from .perch import layout_rule as _perch
     _perch(insts, W, H, trace)
+    if _E.get("shoulders2", "1") != "0":
+        # wave 16 gesture: a shoulder rider was placed on its carrier in characters.stage, then the framing rescaled the
+        # carrier alone (the child ended inside the parent's body or above the frame). Re-seat it; if the child's head
+        # leaves the frame, scale the pair about the carrier's feet.
+        for it in insts:
+            hold = getattr(it, "_carrier", None)
+            if hold is None or not getattr(it, "shoulder_ride", False):
+                continue
+            top = hold.y - hold.h * (.83 + .9 * .75)
+            if top < H * .03:
+                kk = max(.4, (hold.y - H * .03) / max(1e-6, hold.h * (.83 + .9 * .75)))
+                hold.w *= kk
+                hold.h *= kk
+            k_ = hold.h * .9 / max(it.h, 1e-6)
+            it.h *= k_
+            it.w *= k_
+            fh = -1 if hold.facing == "left" else 1
+            it.x, it.y = hold.x - fh * hold.h * .05, hold.y - hold.h * .83
+            if getattr(hold, "reach", None):
+                hold.reach = {"front": (it.x + fh * hold.h * .08, hold.y - hold.h * .7),
+                              "back": (it.x - fh * hold.h * .03, hold.y - hold.h * .7)}
+            trace.append("layout: shoulder rider re-seated on its carrier")
     if _E.get("wornfix", "1") != "0":
         # (night characters 3, wornfix; critic C32): a wearer moved / rescaled after its worn things were anchored (a dog
         # put into the driver's seat of a car) takes them along - the sunglasses were left floating in the sky

@@ -70,7 +70,9 @@ def _verb(D, inst):
     if pose == "arms_up" and act is None:
         act = "cheer"
     # what the hands do
-    if D.get("handlebar"):
+    if getattr(inst, "_rider", None) is not None and knob("shoulders2") and knob("gesture"):
+        act = "shoulders"    # wave 16: the carrier of a shoulder rider holds the child's shins
+    elif D.get("handlebar"):
         act = "handlebar"
     elif D.get("astride"):
         act = "reins"
@@ -84,6 +86,11 @@ def _verb(D, inst):
         act = "hold_up"
     elif holding in ("book", "newspaper", "map", "letter", "phone", "tablet") or act == "read":
         act = "hands"
+    elif holding in ("violin", "fiddle", "viola") and knob("gextreme") and knob("gesture"):
+        act = "violin"       # wave 16 F20: the instrument in playing position (not held like a bag)
+    elif holding in ("cup", "mug", "tea", "coffee", "glass", "teacup") and knob("gextreme") and knob("gesture") and (
+            act == "drink" or _text_has(D.get("ctx"), ("drinking", "sipping", "drinks", "sips"))):
+        act = "drink"
     elif holding in ("box", "basket", "crate", "package", "parcel", "present", "gift", "baby", "puppy", "cat", "bowl"):
         act = "carry"
     elif holding in ("bucket", "pail", "suitcase", "handbag", "toolbox", "watering can", "briefcase") and knob("gextreme"):
@@ -144,6 +151,12 @@ def _verb(D, inst):
             k_ = (getattr(inst, "k", 0) * 2654435761 + int(inst.x * 7)) % 100
             act = "hip" if k_ < 18 else "pockets" if k_ < 34 else None
     return name, act, opts
+
+
+def _text_has(ctx, words):
+    sc = getattr(ctx, "scene", None) or {}
+    t = set((sc.get("text") or "").lower().replace(",", " ").split())
+    return bool(t & set(words))
 
 
 TEXT_VERBS = [("pushing", "push"), ("pulling", "push"), ("kneels", "kneel_garden"), ("chopping", "chop"), ("splitting", "chop"), ("reaching", "reach_up"), ("reaches", "reach_up"), ("picking", "reach_up"), ("feeding", "feed"), ("feeds", "feed"),
@@ -214,8 +227,8 @@ def _reach_text(inst):
 
 
 POSED = {"run", "kneel", "lie", "sleep", "sit_ground", "cross_legged", "jump"}
-STRONG_ACTS = {"carry", "carry_side", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
-POSED_ACTS = {"hug", "push", "reach_up", "carry", "carry_side", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
+STRONG_ACTS = {"shoulders", "violin", "drink", "carry", "carry_side", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
+POSED_ACTS = {"shoulders", "violin", "drink", "hug", "push", "reach_up", "carry", "carry_side", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
 
 
 def _mode():
@@ -304,7 +317,7 @@ def draw(cv, ctx, inst, D):
         cam.origin = (x, y)
         if B.P.get("lie") or name in ("sit_ground", "cross_legged", "kneel"):
             cam.origin = (x, y)
-    rch = (getattr(inst, "reach", None) or {}) if knob("inter") else {}
+    rch = (getattr(inst, "reach", None) or {}) if knob("inter") and act != "shoulders" else {}
     if rch:
         # a reach the layout gives in screen space (a partner's hand in a dance, round a friend / a dog in a hug): the
         # lead hand goes there by 2-bone IK - the target is lifted into the model at the shoulder's depth
@@ -345,6 +358,18 @@ def draw(cv, ctx, inst, D):
         lit_ellipse(cv, L, x, seat_px + h * .015, h * .085, h * .018, wc)
     hand_prims = [i for i, p in enumerate(prims) if p.tag == "arm%d" % B.lead_s and p.part == "skin" and _is_hand(p, B)]
     _composite(cv, L, prims, cam, D)
+    rl = getattr(getattr(inst, "_rider", None), "_ride_leg", None)
+    if rl is not None and act == "shoulders":
+        # the shoulder rider's near leg hangs over the carrier's chest (the old drawer's rule, kept for the rig)
+        from ..concepts.people import _taper, _shoe
+        hip_, knee_, foot_, lr_, col_, skc_, sc_, fu_, sho_, bt_ = rl
+        hip_ = (hip_[0] + (knee_[0] - hip_[0]) * .35, hip_[1] + (knee_[1] - hip_[1]) * .35)
+        _taper(cv, L, knee_[0], knee_[1], foot_[0], foot_[1], lr_ * (.8 if sho_ else .88), lr_ * (.62 if sho_ else .72),
+               skc_ if sho_ else col_)
+        _taper(cv, L, hip_[0], hip_[1], knee_[0], knee_[1], lr_ * 1.12, lr_ * .85, col_)
+        _shoe(cv, L, foot_[0], foot_[1], fu_, f, sc_, 1.0)
+        if hand_prims:
+            _composite(cv, L, [prims[i] for i in hand_prims], cam, D, edges=False)   # the hands hold the shin, over it
     # ---- face (Loomis features on the head frame)
     _pp(cv, "face")
     rface.draw(cv, cam, B, look, expr=("asleep" if name == "sleep" else getattr(inst, "expression", None)), L=L)
@@ -380,6 +405,12 @@ def draw(cv, ctx, inst, D):
         hxp, hyp = (hxp + x2) * .5, (hyp + y2) * .5
         if act == "carry":
             hyp -= h * .02
+    if act == "violin":
+        # the held fiddle is centred between the chin and the fingering hand (compose hangs it at inst.hand)
+        hc_, Rh_, hk_ = B.head_frame
+        cx_, cy_, _ = cam.to_screen(hc_ + Rh_ @ V(0, -.55 * hk_, .2 * hk_))
+        wx_, wy_, _ = cam.to_screen(B.wri[B.lead_s])
+        hxp, hyp = cx_ * .55 + wx_ * .45, cy_ * .55 + wy_ * .45 + h * .03
     inst.hand = (hxp, hyp)
     if act in ("hands", "knit") and not D.get("holding") and knob("priggrab"):
         _grab(cv, ctx, inst, hxp, hyp, h)
