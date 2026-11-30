@@ -133,12 +133,13 @@ def build(B, pose, k=0):
     prims, eyes = [], []
     blend = {"body": .05, "head": .03}
     attach = {"head": (.06, "body"), "neck": (.05, "body"), "legs": (.02, "body")}
-    fly = pose == "fly"
+    land = pose == "land"
+    fly = pose in ("fly", "land")
     post = B["post"] if pose in ("perch", "stand", "walk") else (5 if pose == "swim" else 0)
     if pose == "stand" and B["upright"]:
         post = B["post"]
     if fly:
-        post = -4
+        post = -4 if not land else 32     # rule 21: braking to land, the body tips up behind the spread wings
     Rb = rot_pitch(post)
     bl, bw, bh = B["bl"], B["bw"], B["bh"]
     # rule: a perched bird crouches - the belly feathers hang over short visible legs
@@ -206,7 +207,7 @@ def build(B, pose, k=0):
                          tag="comb", mark=("comb",)))
     # tail fan
     tb = C + Rb @ V(0, bh * .1, -bl * .45)
-    tang = B["tail_ang"] if not fly else -6
+    tang = B["tail_ang"] if not fly else (-6 if not land else 38)
     if pose == "swim":
         tang = 25
     Rt = Rb @ rot_yaw(180) @ rot_pitch(-tang)
@@ -214,7 +215,7 @@ def build(B, pose, k=0):
     nf = 5
     for i in range(nf):
         a = (i - (nf - 1) / 2) / ((nf - 1) / 2)
-        spread = (20 if fly else 9) * a
+        spread = (20 if fly else 9) * a * (1.8 if land else 1.0)   # rule 21: the tail fans and lowers when landing
         L = B["tail"] * (1 + (.35 * abs(a) if B["fork"] else -.1 * abs(a)))
         Rf = Rt @ rot_yaw(spread)
         R2 = Rf @ rot_roll(90 - 0)
@@ -222,11 +223,25 @@ def build(B, pose, k=0):
         prims.append(ell("feather", tc, c, (B["tail_w"] * .32, B["tail_w"] * .035 + .006, L * .5), R=Rf,
                          tag="tail%d" % (i % 2), mark=("tail",)))
     # wings
-    if fly:
+    if land:
+        _flap_wings(B, prims, C, Rb, k, phase=.02)      # wings high and fully spread, cupped against the air
+    elif fly and _flap_on():
+        _flap_wings(B, prims, C, Rb, k)
+    elif fly:
         _open_wings(B, prims, C, Rb, k)
     else:
         _folded_wings(B, prims, C, Rb, pose)
     # legs
+    if land:
+        # landing: legs swung forward and down, toes spread to grab
+        lc = B["legcol"]
+        for sd in (-1, 1):
+            a = C + Rb @ V(sd * bw * .18, -bh * .3, 0)
+            g = a + V(0, -B["leg"] * 1.1 - bh * .1, bl * .22)
+            prims.append(tube("leg", lc, a, g, .022, .014, tag="legs", mark=("leg",)))
+            for ang in (-30, 0, 30):
+                d = rot_yaw(ang) @ V(0, -.3, 1)
+                prims.append(tube("leg", lc, g, g + unit(d) * B["toe"], .013, .009, tag="toes", mark=("leg",)))
     if pose in ("perch", "stand", "walk"):
         lc = B["legcol"]
         for sd in (-1, 1):
@@ -277,6 +292,101 @@ def _folded_wings(B, prims, C, Rb, pose):
         for i in range(4):
             c = sh + Rw @ V(-sd * .006 * i, -bh * (.02 + .03 * i), bl * .5 + L * .5 - .02 * i)
             prims.append(_card("primary", pc, c, Rw @ rot_pitch(2 + 1.5 * i), L * .55, bh * .09 * (1.2 - .1 * i), tg + "p"))
+
+
+def _flap_on():
+    from .creature import on
+    return on("tflap", "0")
+
+
+# rule 21 (animals.md; corn-vanilla "bird flight", design.tutsplus "how to animate a flying bird"): the flap cycle.
+# Downstroke (phase 0 .. .58, slightly longer than the upstroke): the wing fully spread sweeps from top-back to
+# front-down, primary tips bent back by the air; upstroke (.58 .. 1): the wing folds at elbow and wrist (spread
+# 1 -> .4) and the feathers part. Most rotation is at the shoulder, the elbow is never fully straight. The body moves
+# opposite to the wings (wings up, body low). A flock shows different phases, never only the two extremes.
+FLAP_PHASES = (.08, .3, .72, .5, .9)
+
+
+def flap_state(ph):
+    """(elevation deg, spread 0..1, sweep deg) of the wing at flap phase ph"""
+    d = .58
+    if ph < d:
+        q = ph / d
+        elev = 42 - 72 * (1 - math.cos(math.pi * q)) * .5           # top -> bottom
+        spread = 1.0
+        sweep = 8 - 16 * q                                          # top-back -> front-down
+    else:
+        q = (ph - d) / (1 - d)
+        elev = -30 + 72 * (1 - math.cos(math.pi * q)) * .5
+        spread = 1.0 - .6 * math.sin(math.pi * q)                   # folds to .4 mid-upstroke
+        sweep = -8 + 16 * q
+    return elev, spread, sweep
+
+
+def _flap_wings(B, prims, C, Rb, k, phase=None):
+    """the wing as an arm (rule 20: humerus, forearm with the secondaries, hand with the primaries; coverts in rows over
+    the roots) posed by flap_state (rule 21)"""
+    col = B["col"]
+    base = col["base"]
+    wc = col.get("wing", _mixc(base, (0, 0, 0), .1))
+    pc = col.get("prim_col", _mixc(base, (0, 0, 0), .3))
+    bl, bw, bh = B["bl"], B["bw"], B["bh"]
+    span = B["wing"] * .9
+    ph = FLAP_PHASES[k % len(FLAP_PHASES)] if phase is None else phase
+    elev, spread, sweep = flap_state(ph)
+    if B["fingers"]:
+        elev, spread, sweep = elev * .35 + 6, max(spread, .85), sweep * .5   # big raptors: shallow beats
+    fold = 1.0 - spread
+    # rule 21: the body moves opposite to the wings (applied as a shift of every body prim before the wings go on)
+    dy = -.2 * math.sin(math.radians(elev)) * span * .5
+    for pr in prims:
+        if pr.kind == "ell":
+            pr.c = pr.c + V(0, dy, 0)
+        else:
+            pr.a, pr.b = pr.a + V(0, dy, 0), pr.b + V(0, dy, 0)
+    C = C + V(0, dy, 0)
+    for sd in (-1, 1):
+        sh = C + Rb @ V(sd * bw * .4, bh * .25, bl * .12)
+        D = rot_roll(sd * elev) @ rot_yaw(sd * sweep)
+        # humerus out and back; forearm out and FORWARD (the elbow folds back with `fold`, never straight); the hand out
+        # and back, folding back along the forearm on the upstroke
+        el = sh + D @ V(sd * span * .26 * (1 - .3 * fold), 0, -span * (.06 + .1 * fold))
+        wr = el + D @ V(sd * span * .3 * (1 - .55 * fold), 0, span * (.07 + .12 * fold))
+        hand = unit(V(sd * (1 - .75 * fold), 0, -.3 - 1.1 * fold))
+        tip = wr + D @ (hand * span * .38 * (1 - .35 * fold))
+        tg = "W%d" % sd
+        prims.append(tube("covert", wc, sh, el, bh * .16, bh * .12, tag=tg + "a", mark=("covert",)))
+        prims.append(tube("covert", wc, el, wr, bh * .12, bh * .08, tag=tg + "a", mark=("covert",)))
+        prims.append(tube("covert", wc, wr, tip, bh * .07, bh * .03, tag=tg + "a", mark=("covert",)))
+        back = V(0, 0, -1)
+        ns = 6
+        for i in range(ns):
+            t = (i + .5) / ns
+            a = sh + (wr - sh) * t
+            Lc = span * .3 * (1.0 - .2 * t) * (1 - .25 * fold)
+            # rule 20: vary feather lengths / spacing (even radiation reads as a fan) - a small alternation
+            Lc *= 1.0 + (.06 if i % 2 else -.04)
+            Rf = _look(D @ unit(back + V(sd * .05, 0, 0)), D @ V(0, 1, 0))
+            Rf = np.stack([Rf[:, 1], Rf[:, 0], Rf[:, 2]], 1)
+            prims.append(_card("secondary", wc, a + Rf[:, 2] * Lc * .45, Rf, Lc * .5, span * .06, tg + "s%d" % (i % 2), .12))
+        npf = 6
+        bend = 12 if ph < .58 else -4        # downstroke: primary tips bent back by the air
+        for i in range(npf):
+            t = i / (npf - 1)
+            ang = 15 + (70 - 40 * fold) * t + bend * (1 - t)
+            dirv = unit(D @ V(sd * math.cos(math.radians(ang)) * (1 - .5 * fold), 0, -math.sin(math.radians(ang)) - .6 * fold))
+            Lp = span * (.42 - .12 * t) * (1.1 if B["fingers"] and t < .5 else 1) * (1 + (.05 if i % 2 else -.03))
+            a = wr + (tip - wr) * (1 - t) * .5
+            Rf = _look(dirv, D @ V(0, 1, 0))
+            Rf = np.stack([Rf[:, 1], Rf[:, 0], Rf[:, 2]], 1)
+            # rule 21: on the upstroke the feathers part (narrower cards = gaps between them)
+            prims.append(_card("primary", pc, a + dirv * Lp * .45, Rf, Lp * .5,
+                               span * (.045 if B["fingers"] else .055) * (1 - .35 * fold), tg + "p%d" % (i % 2), .12))
+        # rule 20: coverts in two rows over the feather roots
+        for r_, (w_, o_) in enumerate(((.1, .0), (.07, -.035))):
+            prims.append(ell("covert", wc, (sh + wr) * .5 + D @ V(0, .01, -span * (.05 - o_)),
+                             (float(np.linalg.norm(wr - sh)) * .55, span * .02, span * w_), R=D, tag=tg + "c%d" % r_,
+                             mark=("covert",)))
 
 
 def _open_wings(B, prims, C, Rb, k):
@@ -407,6 +517,8 @@ def draw(cv, ctx, inst):
             pose = "fly"     # a flying-kind bird placed up in the sky with nothing under it
         else:
             pose = "perch" if name not in ("duck", "goose", "swan", "gull", "chicken") else "stand"
+    if on("tland") and _landing(ctx, inst):
+        pose = "land"
     if pose == "swim" and not on("crig_swim"):
         return False
     if pose == "fly" and B["fingers"] and not on("crig_soar", "0"):
@@ -414,8 +526,8 @@ def draw(cv, ctx, inst):
     k = getattr(inst, "k", 0) or 0
     prims, blend, attach, eyes, Rb, Rh = build(B, pose, k)
     f = -1 if getattr(inst, "facing", "right") == "left" else 1
-    yaw = 62 if pose != "fly" else 76
-    pitch = 8 if pose != "fly" else 14
+    yaw = 62 if pose not in ("fly", "land") else 76
+    pitch = 8 if pose not in ("fly", "land") else (14 if pose == "fly" else 6)
     if B["disc"]:
         yaw = 70
     cam0 = _cam(90, 1, 0, 1.0, (0, 0))
@@ -437,6 +549,8 @@ def draw(cv, ctx, inst):
     oy = inst.y + gref[1] * s
     if pose == "fly":
         oy = inst.y - inst.h * .5 + ((y0 + y1) * .5 - 0) * s
+    if pose == "land":
+        oy = inst.y - inst.h * .06 + y0 * s       # the spread toes just above what it lands on
     cam = _cam(yaw, f, pitch, s, (inst.x - (x0 + x1) * .5 * s, oy))
     old = cv.clip_y
     cv.clip_y = None
@@ -466,6 +580,22 @@ def draw(cv, ctx, inst):
     finally:
         cv.clip_y = old
     return True
+
+
+def _landing(ctx, inst):
+    """the bird is the subject of a "landing / lands / coming in to land" action in the prompt (critic8 16:26: a landing
+    bird was drawn perched with closed wings)"""
+    sc = getattr(ctx, "scene", None) or {}
+    ents = sc.get("entities") or []
+    w = (getattr(inst, "word", "") or "").lower()
+    for a in sc.get("actions") or []:
+        v = str(a.get("verb", ""))
+        if v.startswith("land") or v.startswith("touching down"):
+            i = a.get("subject")
+            if i is not None and 0 <= i < len(ents) and (ents[i].get("word") or "").lower() in (w, inst.concept):
+                return True
+    t = str(sc.get("text", "")).lower()
+    return (" landing" in t or " lands" in t or "coming in to land" in t) and w and w in t
 
 
 def _on_water(ctx, inst):

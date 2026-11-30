@@ -57,3 +57,13 @@ def test_silhouette_counts_legs_rule15():
     M, L, info = SI.mask(B.prims, cam)
     sc = SI.score(M, L, info, cam)
     assert max(sc["legs"]) >= 3 and sc["head"] > .5
+
+
+def test_flap_cycle_rule21():
+    from pydraw.rig import bird
+    sp = [bird.flap_state(i / 100)[1] for i in range(100)]
+    el = [bird.flap_state(i / 100)[0] for i in range(100)]
+    assert min(sp[:58]) == 1.0                       # downstroke fully spread
+    assert abs(min(sp) - .4) < .02                   # upstroke folds to .4
+    assert el[0] > 30 and min(el) < -25              # top-back to front-down
+    assert sum(1 for s in sp if s == 1.0) > 50       # the downstroke is the longer half

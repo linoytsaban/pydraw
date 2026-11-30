@@ -280,6 +280,16 @@ def _gait16(S, P, g, t):
     if not st:
         # in a flight phase nothing holds the body up: it rides high above the gathered / stretched legs
         P["lift"] += G["lift"] * .6
+        if g == "gallop" and c > 0 and on("tgather"):
+            # rule 13 (Muybridge): the transverse gallop's one flight is GATHERED - forelegs folded tight under the
+            # chest, hind legs swung forward under the belly, every hoof clearly off the ground (critic8 17:09: the
+            # shadow must detach for the frame to read as speed)
+            for i_, k_ in enumerate(("fn", "ff")):
+                # the hoof tucked up toward the elbow (the toe target, not only the fold: IK reaches the target)
+                P["legs"][k_].update(fold=1.0, y=.3 - .05 * i_, dz=-.02 - .12 * i_)
+            for i_, k_ in enumerate(("hn", "hf")):
+                P["legs"][k_].update(fold=.5, y=.12 + .05 * i_, dz=G["stride"] * (.28 - .2 * i_))
+            P["lift"] = hips + G["lift"] * .45       # a level body just above the reaching hind hooves (not a buck)
     # the flex bends the back about its middle (the chord croup -> withers stays where the balls put it), it does not
     # tip the whole body up or down
     P["pitch"] = math.degrees(math.atan2(chest - hips, max(S["L"], .3))) + P["flex"] * .5
@@ -304,6 +314,10 @@ def frame_ok(S, g, P, B):
         hind_out = all(j[-1][2] - j[0][2] < -.32 * hr for j in hj)
         if fore_out and hind_out:
             return False, 0.0
+        if not st and P.get("gather", 0) > 0 and on("tgather"):
+            # critic8 17:09: the gathered flight reads as speed when all four hooves are clearly up
+            lo = min(B.legs[k].j[-1][1] for k in ("fn", "ff", "hn", "hf"))
+            return True, (2.4 if lo > .06 else .6)
         if st == hind and len(hind) == 1:
             return True, 1.0
         if not st and P.get("gather", 0) > 0:
@@ -462,6 +476,11 @@ def build(S, pose, t=None):
         P["mode"] = "curl"
         P["closed"] = True
         P["lat"] = 130
+        if on("tbean", "0"):
+            # rule 18 (animals.md; easydrawingguides / chriswilsonstudio cats): a tightly curled sleeper is a kidney bean
+            # bending to a near-circle - curl 1 = ~300 deg of arc over back + neck (my estimate), the head laid on the
+            # hind flank, the tail one curve from above the rump wrapping round the outside to the nose
+            P["lat"], P["bean"] = 165, True
     elif pose == "rear":
         P["mode"] = "rear"
         P["pitch"], P["neck"] = 42, -18
@@ -619,7 +638,7 @@ def _assemble(S, P, pose):
         nang = -70 if S["neck_len"] > .4 else -58
         head_abs = -88
     if mode == "curl":
-        nang, head_abs = 25, -14
+        nang, head_abs = (25, -14) if not P.get("bean") else (6, -20)
     if mode in ("lie",) and pose != "lie_sleep":
         nang = S["neck_ang"] + 4
     if mode == "upright" or mode == "rear":
@@ -628,7 +647,7 @@ def _assemble(S, P, pose):
     neck_pts = [nb]
     nK = 3
     for i in range(nK):
-        R = R @ rot_pitch(-S["arch"] / nK * (1 if i else 0)) @ rot_yaw(-P["lat"] * (.5 if P["mode"] == "curl" else .35) / nK)
+        R = R @ rot_pitch(-S["arch"] / nK * (1 if i else 0)) @ rot_yaw(-P["lat"] * ((.5 if not P.get("bean") else .75) if P["mode"] == "curl" else .35) / nK)
         neck_pts.append(neck_pts[-1] + R[:, 2] * nlen / nK)
     Rnk = R
     r0 = S["neck_r"] * d * .62
@@ -651,7 +670,7 @@ def _assemble(S, P, pose):
     if mode in ("graze",):
         Rh = Rb @ rot_yaw(P["hyaw"]) @ rot_pitch(head_abs)
     if mode == "curl":
-        Rh = Rnk @ rot_yaw(60) @ rot_pitch(5) @ rot_roll(-20)
+        Rh = Rnk @ rot_yaw(60 if not P.get("bean") else 45) @ rot_pitch(5 if not P.get("bean") else -8) @ rot_roll(-20)
     eyes = []
     _head(S, P, prims, poll, Rh, eyes)
     P["_Rh"] = Rh
@@ -666,6 +685,12 @@ def _assemble(S, P, pose):
                               mark=("mane",)))
         prims.append(tube("mane", mc, poll + Rh @ V(0, .02, .02), poll + Rh @ V(0, -.03, .12), .02, .014, tag="mane",
                           mark=("mane",)))
+        if P.get("gait") in ("gallop", "canter") and _t16(S) and on("tgather"):
+            # critic8 17:09: at speed the mane streams back off the crest (locks lifted by the wind)
+            for i in range(4):
+                a = neck_pts[0] + (neck_pts[-1] - neck_pts[0]) * (.2 + .22 * i) + Rnk[:, 1] * r0 * .8
+                b = a - Rb[:, 2] * (.09 + .02 * (i % 2)) + V(0, .035 + .01 * i, 0)
+                prims.append(tube("mane", mc, a, b, .03, .008, tag="mane", mark=("mane",)))
     # ---- collar (rule kept from the old dogs: a pet dog wears a red collar; a red dog gets a blue one)
     if S.get("collar"):
         cc = (205, 40, 50) if _lum(base) > 60 and not (base[0] > 150 and base[1] < 110) else (40, 90, 200)
@@ -882,7 +907,7 @@ def _tail(S, P, prims, pts, frames, mode):
         # straight down beside the hind legs it reads as a fifth leg
         ang, curl, r = 24, -72, r * .7
     if mode == "curl":
-        ang, curl, lat = 12, 0, 230
+        ang, curl, lat = (12, 0, 230) if not P.get("bean") else (4, 0, 270)
     if mode in ("sit",):
         ang = max(ang, 70) if k not in ("curl", "stub", "pom") else ang
         lat = -60 if k not in ("curl", "stub", "pom") else 0
@@ -1213,7 +1238,7 @@ def _camera(B, S, pose, inst):
     sleepers seen from above"""
     yaw = {"walk": 78, "trot": 82, "canter": 84, "gallop": 86, "rotary": 86, "leap": 84, "stand": 66, "graze": 72,
            "sit": 52, "howl": 62, "lie": 58, "lie_sleep": 64, "side": 72, "curl": 40, "rear": 80, "upright": 50}.get(pose, 70)
-    pitch = {"curl": 38, "lie": 16, "side": 30, "sit": 10}.get(pose, 9)
+    pitch = {"curl": 38 if not on("tbean", "0") else 50, "lie": 16, "side": 30, "sit": 10}.get(pose, 9)
     if S["name"] in ("horse", "pony", "cow", "bull", "stag", "deer", "donkey"):
         pitch *= .6
     if S.get("hindfoot") and pose in ("upright", "crouch", "crouch_sleep"):
@@ -1314,8 +1339,14 @@ def draw(cv, ctx, inst, only_poses=None):
     if name is None or name not in SP.H:
         return False
     pose = pose_of(inst, SP.get(name))
+    parts = (getattr(inst, "attrs", None) or {}).get("parts") or {}
+    # wave 16 (critic8 16:26): "a horse's head", "a fox face close up" is a HEAD close-up - the old drawers drew the
+    # whole animal small; the rig frames the head (knob tportrait)
+    headshot = on("tportrait") and ("head" in parts or "face" in parts) and pose in ("stand", "sit", "lie", "walk")
+    if headshot:
+        pose = "stand"
     S = species_row(name, pose)
-    if only_poses is not None and pose not in only_poses:
+    if only_poses is not None and pose not in only_poses and not headshot:
         return False
     _prompt_colour(S, inst)
     B = build(S, pose)
@@ -1354,7 +1385,9 @@ def draw(cv, ctx, inst, only_poses=None):
     cam = _cam(yaw, f, pitch, s, (inst.x - ((x0 + x1) * .5) * s, oy))
     Hc = getattr(ctx, "H", None) or cv.h
     Wc = getattr(ctx, "W", None) or cv.w
-    if on("crig_portrait") and (inst.h >= .8 * Hc or inst.w >= .92 * Wc) and S["head_len"] <= .45 and pose in ("stand", "sit", "lie", "howl", "crouch"):
+    if headshot:
+        cam = _portrait(B, f, inst, cv, tight=True)
+    elif on("crig_portrait") and (inst.h >= .8 * Hc or inst.w >= .92 * Wc) and S["head_len"] <= .45 and pose in ("stand", "sit", "lie", "howl", "crouch"):
         # rule: an animal close-up is a head-and-shoulders portrait, like a pet portrait painter's: the face in 3/4
         # view filling the upper frame, the neck and chest running off the bottom edge
         cam = _portrait(B, f, inst, cv)
@@ -1368,14 +1401,39 @@ def draw(cv, ctx, inst, only_poses=None):
         if R is None:
             return False
         composite(cv, ctx, inst, R, B, S, cam, pose)
+        if pose in ("gallop", "rotary", "canter") and _t16(S) and on("tspeed"):
+            _speed_marks(cv, B, cam, f)
     finally:
         cv.clip_y = old_clip
     inst.form_skip = False
     return True
 
 
-def _portrait(B, f, inst, cv):
-    long_head = B.S["head_len"] > .45
+def _speed_marks(cv, B, cam, f):
+    """(night run2 rule, kept from the old drawers; critic8 17:09) speed lines streak behind a running animal and dust
+    kicks up behind the hind feet: pale strokes at three heights of the body, beyond the tail; puffs on the ground"""
+    sl = (236, 236, 230)
+    cx, cy, _ = cam.to_screen(B.croup)
+    wx, wy, _ = cam.to_screen(B.withers)
+    L = abs(wx - cx) + 1e-3
+    xs = []
+    for p in B.prims:
+        for q in ([p.c] if p.kind == "ell" else [p.a, p.b]):
+            xs.append(cam.to_screen(q)[0])
+    rear = min(xs) if f > 0 else max(xs)
+    bot = cam.to_screen(B.croup - V(0, B.S["depth"], 0))[1]
+    for k, v in enumerate((.35, .65, .95)):
+        y = cy + (bot - cy) * v
+        x0 = rear - f * L * (.08 + .06 * k)
+        cv.capsule(x0, y, x0 - f * L * (.36 - .08 * (k % 2)), y, max(.6, L * .012), sl, .75)
+    hz = min(float(B.legs[k].j[-1][2]) for k in ("hn", "hf"))
+    g = cam.to_screen(V(float(B.croup[0]), 0.0, hz - .12))
+    for du, r in ((0, .07), (-.2, .055), (-.38, .04)):
+        cv.ellipse(g[0] + f * du * L, g[1] - r * L * .4, r * L * 1.2, r * L * .8, (214, 200, 172), 0, .8)
+
+
+def _portrait(B, f, inst, cv, tight=False):
+    long_head = B.S["head_len"] > .45 or (tight and B.S["legs"] == "ungul")
     yaw, pitch = (60 if long_head else 38), 6     # a horse / deer portrait is nearly in profile (its long face)
     cam = _cam(yaw, f, pitch, 1.0, (0, 0))
     xs, ys = [], []
@@ -1389,8 +1447,14 @@ def _portrait(B, f, inst, cv):
                 ys += [v[1] - r, v[1] + r]
     nb = cam.R @ B.nb
     top, bot = max(ys), min(min(ys), nb[1])
-    s = cv.h * (.64 if B.S["neck_len"] >= .3 else .5) / max(top - bot, 1e-3)
     cx = (min(xs) + max(xs)) * .5
+    if tight:
+        # a head close-up: the head (ears to chin) fills ~2/3 of the frame height and its width fits, the throat
+        # running off the bottom edge
+        hb = min(ys)
+        s = min(cv.h * .66 / max(top - hb, 1e-3), cv.w * .86 / max(max(xs) - min(xs), 1e-3))
+        return _cam(yaw, f, pitch, s, (cv.w * .5 - cx * s, cv.h * .14 + top * s))
+    s = cv.h * (.64 if B.S["neck_len"] >= .3 else .5) / max(top - bot, 1e-3)
     return _cam(yaw, f, pitch, s, (cv.w * .5 - cx * s * 1.0 + f * cv.w * .06, cv.h * .1 + top * s))
 
 

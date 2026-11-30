@@ -2952,3 +2952,27 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
   byte-identical - some parse state leaks between calls, which made a rig_ab L|R pair differ for reasons not the knob).
 - sheets: out/wave16_gesture/r1_ab_{0,1}.png (own prompts, 192 canvas, L gesture=0 | R default), g4.png / g5.png (raw rig, overlays),
   gchk.png (gcheck=0 | on).
+## wave 16 tetrapod, round 2: head close-ups, the landing bird, flap cycle, bean curl
+- tportrait (ON; critic8 16:26: HERO16 head close-ups drew the whole animal): "close-up of a horse head", "a fox face close up" (the
+  parser's parts head / face) frame the rig's head - ears to chin ~2/3 of the frame, the throat off the bottom edge, long-faced
+  ungulates near profile. Also for the horse / dog / cat families whose stand pose is otherwise still the old drawer. r2_head.png.
+- tland (ON; critic8 16:26 + rule 21 "the tail fans and lowers when braking or landing"): a bird that is the subject of a landing
+  action (scene actions, the verb the relation parser keeps) brakes: body tipped up 32 deg, wings high and fully spread (flap phase
+  .02), the tail fanned 1.8x and lowered, legs swung forward with spread toes, placed just above what it lands on. r2_land.png.
+- tflap (OFF, for critic8): rule 21 flap cycle as a function of phase (flap_state: elevation 42 -> -30 on the downstroke, spread 1;
+  upstroke folds elbow + wrist to spread .4, feathers part; downstroke .58 of the cycle; body opposite the wings); flock members take
+  phases .08 / .3 / .72 / .5 / .9 (never only the extremes); rule 20 coverts in two rows, alternating feather lengths. r2_fly.png
+  (at 192 px the change is small; flocks show more varied wing shapes).
+- tbean (OFF, for critic8): rule 18 curl at ~300 deg (spine 165 + neck .75 of it), head laid on the flank, tail wrapped round the
+  outside, seen from higher (pitch 50). The fox reads as a ring with its brush; cats / wolf become compact lumps. r2_curl.png.
+- crash: 66 own prompts x (default, crig_horse/dog/cat=1 + tflap + tbean) = 132 renders, 0 errors (PYDRAW_RIG_DEBUG=1).
+## wave 16 tetrapod, round 3: critic8 17:09 flips + a gallop that reads
+- crig_dog ON by default (zz_creature DEFAULT_OFF = horse, cat): the dog family's stand / gaits are the wave-16 rig (crig_dog=0 = old).
+- crig3d default for dog breeds + bears (RIG3D) now that the rig parts compile (critic8 measured cold 1.8 -> 4.3 s retriever incl. gcc).
+- horse gallop (tgather, rule 13; critic8: the push-off frame read as a trot): the transverse gallop's gathered flight is built as
+  Muybridge shows it - forelegs folded tight (hoof targets up by the elbow; the fold alone was undone by the IK reaching a ground
+  target), hind legs swung forward under the belly and staggered in depth, the body level just above the hind hooves (a first try
+  lifted it .32 and read as a buck); frame_ok prefers it (2.4) when every hoof is > .06 off the ground. Mane locks stream back off the
+  crest at canter / gallop.
+- tspeed: speed lines beyond the tail at three body heights + dust puffs behind the hind hooves (the old drawers' night-run2 rule) on
+  rig gallops / canters. Sheet out/wave16_tetrapod/r3_gallop.png (L = default old drawer flying gallop, R = crig_horse=1).
