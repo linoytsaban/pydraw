@@ -53,3 +53,15 @@ def test_silhouette_critic():
     assert sil["reads"] >= 2 and sil["h"] > 50
     B2, rep = check.refine_human(human.canon(), "stand", "point", 1, {}, LOOK)
     assert rep["evals"] >= 1 and np.isfinite(rep["score"])
+
+
+def test_contact_parses():
+    import pydraw
+    tr = []
+    sc, _, _ = pydraw.prepare("a woman shaping a clay pot on a potter's wheel", 0, 1.0, tr)
+    cs = [e["concept"] for e in sc["entities"]]
+    assert "potter's wheel" in cs and "cooking pot" not in cs
+    assert not any(r == "on" and sc["entities"][a]["concept"] == "person" for a, r, b in sc["relations"])
+    tr = []
+    sc, _, _ = pydraw.prepare("a mother carrying her son on her shoulders", 0, 1.0, tr)
+    assert any((e.get("attrs") or {}).get("shoulder_ride") for e in sc["entities"])

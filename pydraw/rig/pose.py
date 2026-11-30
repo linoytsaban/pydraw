@@ -93,7 +93,7 @@ G_ACT = {
                      over=dict(near_arm=("dir", (.25, 1, .12), 1.0, (0, 0, -1)), far_arm=("dir", (.55, -.7, -.45), .9, (0, 0, -1)),
                                tiptoe=True, free_leg=("dir", (.3, -1, -.55), .97, (0, 0, 1)))),
     # F22: carry - the load hangs plumb / sits on the belly, the trunk leans back away from it, the knees bend, feet apart
-    "carry": dict(sag=(-9, -.02, .02), load=.12, bend_knees=.06, support="both", view=46,
+    "carry": dict(sag=(-9, -.02, .02), load=.12, bend_knees=.06, support="both", view=36,
                   over=dict(near_leg=("ground", (.05, .05), 0, (0, 0, 1)), far_leg=("ground", (.03, -.05), 0, (0, 0, 1)))),
     # one hand carrying a pail / bag at the side: the arm plumb, the trunk leans the other way, the free arm out (F11, F22)
     "carry_side": dict(sag=(0, 0, 0), front=(-8, -.05, 0), load=.1, bend_knees=.03, support="both",
@@ -112,6 +112,15 @@ G_ACT = {
     "push": dict(sag=(20, .04, 0), support="both",
                  over=dict(near_leg=("ground", (.03, .1), 0, (0, 0, 1)), far_leg=("ground", (.02, -.2), .02, (0, 0, 1), "toe"))),
     "garden": dict(sag=(22, -.05, 0)),
+    # F14 / F20: the potter on a low stool hunches over the wheel (a C), both hands down on the clay, the elbows braced
+    "potter": dict(sag=(18, -.07, 0), over=dict(near_leg=("fk", 70, 14, 80), far_leg=("fk", 74, 10, 92))),
+    # F22: a child on the shoulders - the load sits high on the carrier, the knees soften, the hands hold the shins
+    "shoulders": dict(sag=(-2, .02, 0), load=.12, bend_knees=.02, support="both"),
+    # F20 hands explain the pose: the cup at the lips, the other hand low with the saucer (a counter, not a dangling arm);
+    # the head tips back a little to drink
+    "drink": dict(sag=(-3, .02, 0), view=62, over=dict(near_arm=("at", (.03, .05, .2), (.2, -.3, -1)),far_arm=("at", (.12, -.36, .17), (.1, 0, -1)), hands=("grip", "open"))),
+    # the fiddle under the chin: the head bows onto it, the left hand out along the neck, the bow arm's elbow up and out
+    "violin": dict(sag=(2, .03, 0), front=(4, .03, 0)),
     "feed": dict(sag=(10, -.03, 0)),
     "point": dict(sag=(3, 0, 0), front=(4, .03, 0)),
     "wave": dict(front=(5, .04, 0)),
@@ -121,7 +130,7 @@ G_ACT = {
 }
 
 # acts whose arms are both set by the verb (no counter-move needed; the hands work together)
-TWO_HAND = {"hands", "carry", "knit", "rod", "reins", "handlebar", "push", "hug", "pray", "chop", "akimbo", "pockets", "scared",
+TWO_HAND = {"potter", "shoulders", "violin", "drink", "hands", "carry", "knit", "rod", "reins", "handlebar", "push", "hug", "pray", "chop", "akimbo", "pockets", "scared",
             "surprised", "cheer", "dance", "throw", "carry_side", "sad"}
 STATIC = {"stand", "sit", "sit_ground", "cross_legged", "kneel"}
 
@@ -503,3 +512,4 @@ def record(B, G):
     B.twist = math.degrees(math.atan2(Rrel[0, 2], Rrel[2, 2]))    # rib cage yaw vs the pelvis
     B.support = support_points(B)
     B.com = com(B)
+    B.spine_pts = [B.root, B.lumbar, B.rib, B.neck_base]    # pelvis -> neck (form bends the bean along it)

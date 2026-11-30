@@ -50,9 +50,9 @@ def _box(it):
 def _root(it):
     seen = set()
     b = it
-    while getattr(b, "bound", None) is not None and id(b) not in seen:
+    while (getattr(b, "bound", None) or getattr(b, "_carrier", None)) is not None and id(b) not in seen:
         seen.add(id(b))
-        b = b.bound
+        b = getattr(b, "bound", None) or b._carrier   # wave 16: a shoulder rider frames with its carrier
     return b
 
 

@@ -2871,3 +2871,27 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
   over the eye at their lowest pixel (a touching brow read as a bigger eye). Emotion sheet (own prompts): out/wave16_glyphs/r2e_*.png -
   the scared man in a dark cave (row D) went from a brown blob to wide eyes; the crying boy shows tears + frown; the sad old woman
   (row C) a small frown; row E heroes unchanged.
+## wave 16 gesture, round 2: contact verbs (hands end on the thing, F20 + F22) + the shoulder ride
+- violin / fiddle / viola held -> act "violin": the instrument under the chin (the held prop hangs at a point between the chin and
+  the fingering hand), the left hand out along its neck, the bow hand in front of the chest with the elbow up, the head bowed onto it.
+- drinking / sipping with a cup / mug / tea / coffee / glass -> act "drink": the cup at the lips in a 62 deg view (the cup in front of
+  the profile, not over the face), the other hand low with the saucer (a counter, F16), head tipped back a little.
+- shoulder ride (knob shoulders2): "a mother carrying her son on her shoulders" parses as (son, on, mother) - characters now stages it
+  like the 'holding' form; the director groups a rider with its carrier (_root follows it._carrier), so the hero framing scales the
+  pair, not the parent alone (the child was inside / above the parent); layout re-seats the rider after late passes. The carrier is
+  on the rig (act "shoulders"): both hands up at the shoulders holding the shins, knees soft, the child's mass high (F22).
+- carry view back to 36 deg (critic8 a14: the 46 deg turn made the torso narrow behind the basket).
+- B.spine_pts (pelvis -> lumbar -> rib -> neck base) for form's bean.
+- not done: "potter's wheel" parses as a cooking pot + a car wheel; there is no potter's wheel concept to put hands on (needs a drawer).
+- sheets: out/wave16_gesture/r2a_0.png (violin, tea), r2b_0.png (drink at 62 deg), r2_sh_0.png (shoulder ride, L gesture=0 | R).
+## wave 16 gesture, round 3: the potter at the wheel (F14 seated + F20 hands on the thing)
+- pydraw/concepts/pottery.py (new concept "potter's wheel"; pottery / potters / potter wheel): a low splash pan on a squat base, the
+  wheel head, a wet clay dome with throwing rings, seen a little from above.
+- characters.apply (knob potter): with potter / pottery / clay words or a potter's wheel, a parsed "wheel" is the potter's wheel, a
+  clay pot / vase / bowl on it is dropped (it IS the wheel's clay), "person on the wheel" becomes next to it (the potter stood on a car
+  wheel), "a potter at the wheel" gets its potter, and the person's action is potter.
+- rig act potter: on a low stool just behind the pan, facing the wheel, hunched forward on a C (sag 18), thighs apart, both hands on
+  the sides of the clay (2-bone IK to points the layout gives); when the wheel is drawn after (nearer) the hands are re-composited
+  over its clay (wheel.after_riders).
+- known: the rig's old men keep dark hair (rig-wide, not this round); "in his studio" gives a pink photo-studio backdrop (scene word).
+- sheets: out/wave16_gesture/r3_pot_0.png (192 canvas), r3_pot384_0.png (L potter=0 | R).
