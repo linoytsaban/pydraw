@@ -86,6 +86,8 @@ def _verb(D, inst):
         act = "hands"
     elif holding in ("box", "basket", "crate", "package", "parcel", "present", "gift", "baby", "puppy", "cat", "bowl"):
         act = "carry"
+    elif holding in ("bucket", "pail", "suitcase", "handbag", "toolbox", "watering can", "briefcase") and knob("gextreme"):
+        act = "carry_side"   # wave 16 F22: a heavy thing hangs plumb from one hand at the side
     elif holding:
         act = "hold"
     elif hand_item == "knitting":
@@ -212,8 +214,8 @@ def _reach_text(inst):
 
 
 POSED = {"run", "kneel", "lie", "sleep", "sit_ground", "cross_legged", "jump"}
-STRONG_ACTS = {"carry", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
-POSED_ACTS = {"hug", "push", "reach_up", "carry", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
+STRONG_ACTS = {"carry", "carry_side", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
+POSED_ACTS = {"hug", "push", "reach_up", "carry", "carry_side", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
 
 
 def _mode():
@@ -257,7 +259,6 @@ def draw(cv, ctx, inst, D):
         opts["seat_y"] = C["knee_y"] + .02 if not opts.get("astride") else .32
     if D.get("dress") in ("gown", "robe", "tutu"):
         opts["arm_out"] = .32   # the hands hang outside the flare of the skirt
-    B = human.solve(C, name, act, f, opts)
     # ---- the look: draw_person's colours + garments
     style = D.get("style") or "short"
     hat = D.get("hat")
@@ -282,6 +283,11 @@ def draw(cv, ctx, inst, D):
         if style in ("short", "cap_hair"):
             look["style"] = "short"
     look["px"] = h
+    from . import check as _chk
+    if h >= 40 and knob("gcheck") and knob("gesture"):
+        B, _ = _chk.refine_human(C, name, act, f, opts, look)   # wave 16 F19: draw, check the silhouette, nudge, keep
+    else:
+        B = human.solve(C, name, act, f, opts)
     prims = human.masses(B, look)
     if opts.get("astride"):
         # the mount hides the far leg below the hip (it is drawn first)
@@ -403,6 +409,8 @@ def draw(cv, ctx, inst, D):
         # the axe: a haft from the joined hands up and back over the shoulder, a steel head at its end
         _pp(cv, "prop")
         hd = B.Rc @ V(0, .75, -.5)
+        if knob("gextreme") and knob("gesture"):
+            hd = B.Rc @ V(0, -.3, -.95)   # wave 16 F21: the top of the backswing - the axe hangs back behind the head
         a0 = cam.to_screen(pc - hd * .05)
         a1 = cam.to_screen(pc + hd * .62)
         cv.capsule(a0[0], a0[1], a1[0], a1[1], max(.6, h * .011), (150, 105, 60))
