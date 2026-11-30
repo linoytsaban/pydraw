@@ -15,6 +15,11 @@ def _wrap(fn, name):
             return render_flat2(gb, seed, gbuf._EXP)
         out = fn(gb, seed, gbuf._EXP)
         trace.append("ink: %s painted from the G-buffer" % name)
+        if name in ("ink", "comicink", "manga", "lineart") and gbuf.on16("ink_wx"):
+            # wave 16 (critic8 16:30: comic / manga drop the storm): the scene's rain / snow survives as ink marks
+            import numpy as np
+            from .paint.common import weather
+            out = weather(np.asarray(out, np.float32), G, mono=(22, 20, 24))
         return out
     paint.__name__ = "paint_" + name
     return paint
