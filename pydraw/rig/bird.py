@@ -222,7 +222,9 @@ def build(B, pose, k=0):
         prims.append(ell("feather", tc, c, (B["tail_w"] * .32, B["tail_w"] * .035 + .006, L * .5), R=Rf,
                          tag="tail%d" % (i % 2), mark=("tail",)))
     # wings
-    if fly:
+    if fly and _flap_on():
+        _flap_wings(B, prims, C, Rb, k)
+    elif fly:
         _open_wings(B, prims, C, Rb, k)
     else:
         _folded_wings(B, prims, C, Rb, pose)
@@ -277,6 +279,101 @@ def _folded_wings(B, prims, C, Rb, pose):
         for i in range(4):
             c = sh + Rw @ V(-sd * .006 * i, -bh * (.02 + .03 * i), bl * .5 + L * .5 - .02 * i)
             prims.append(_card("primary", pc, c, Rw @ rot_pitch(2 + 1.5 * i), L * .55, bh * .09 * (1.2 - .1 * i), tg + "p"))
+
+
+def _flap_on():
+    from .creature import on
+    return on("tflap", "0")
+
+
+# rule 21 (animals.md; corn-vanilla "bird flight", design.tutsplus "how to animate a flying bird"): the flap cycle.
+# Downstroke (phase 0 .. .58, slightly longer than the upstroke): the wing fully spread sweeps from top-back to
+# front-down, primary tips bent back by the air; upstroke (.58 .. 1): the wing folds at elbow and wrist (spread
+# 1 -> .4) and the feathers part. Most rotation is at the shoulder, the elbow is never fully straight. The body moves
+# opposite to the wings (wings up, body low). A flock shows different phases, never only the two extremes.
+FLAP_PHASES = (.08, .3, .72, .5, .9)
+
+
+def flap_state(ph):
+    """(elevation deg, spread 0..1, sweep deg) of the wing at flap phase ph"""
+    d = .58
+    if ph < d:
+        q = ph / d
+        elev = 42 - 72 * (1 - math.cos(math.pi * q)) * .5           # top -> bottom
+        spread = 1.0
+        sweep = 8 - 16 * q                                          # top-back -> front-down
+    else:
+        q = (ph - d) / (1 - d)
+        elev = -30 + 72 * (1 - math.cos(math.pi * q)) * .5
+        spread = 1.0 - .6 * math.sin(math.pi * q)                   # folds to .4 mid-upstroke
+        sweep = -8 + 16 * q
+    return elev, spread, sweep
+
+
+def _flap_wings(B, prims, C, Rb, k):
+    """the wing as an arm (rule 20: humerus, forearm with the secondaries, hand with the primaries; coverts in rows over
+    the roots) posed by flap_state (rule 21)"""
+    col = B["col"]
+    base = col["base"]
+    wc = col.get("wing", _mixc(base, (0, 0, 0), .1))
+    pc = col.get("prim_col", _mixc(base, (0, 0, 0), .3))
+    bl, bw, bh = B["bl"], B["bw"], B["bh"]
+    span = B["wing"] * .9
+    ph = FLAP_PHASES[k % len(FLAP_PHASES)]
+    elev, spread, sweep = flap_state(ph)
+    if B["fingers"]:
+        elev, spread, sweep = elev * .35 + 6, max(spread, .85), sweep * .5   # big raptors: shallow beats
+    fold = 1.0 - spread
+    # rule 21: the body moves opposite to the wings (applied as a shift of every body prim before the wings go on)
+    dy = -.2 * math.sin(math.radians(elev)) * span * .5
+    for pr in prims:
+        if pr.kind == "ell":
+            pr.c = pr.c + V(0, dy, 0)
+        else:
+            pr.a, pr.b = pr.a + V(0, dy, 0), pr.b + V(0, dy, 0)
+    C = C + V(0, dy, 0)
+    for sd in (-1, 1):
+        sh = C + Rb @ V(sd * bw * .4, bh * .25, bl * .12)
+        D = rot_roll(sd * elev) @ rot_yaw(sd * sweep)
+        # humerus out and back; forearm out and FORWARD (the elbow folds back with `fold`, never straight); the hand out
+        # and back, folding back along the forearm on the upstroke
+        el = sh + D @ V(sd * span * .26 * (1 - .3 * fold), 0, -span * (.06 + .1 * fold))
+        wr = el + D @ V(sd * span * .3 * (1 - .55 * fold), 0, span * (.07 + .12 * fold))
+        hand = unit(V(sd * (1 - .75 * fold), 0, -.3 - 1.1 * fold))
+        tip = wr + D @ (hand * span * .38 * (1 - .35 * fold))
+        tg = "W%d" % sd
+        prims.append(tube("covert", wc, sh, el, bh * .16, bh * .12, tag=tg + "a", mark=("covert",)))
+        prims.append(tube("covert", wc, el, wr, bh * .12, bh * .08, tag=tg + "a", mark=("covert",)))
+        prims.append(tube("covert", wc, wr, tip, bh * .07, bh * .03, tag=tg + "a", mark=("covert",)))
+        back = V(0, 0, -1)
+        ns = 6
+        for i in range(ns):
+            t = (i + .5) / ns
+            a = sh + (wr - sh) * t
+            Lc = span * .3 * (1.0 - .2 * t) * (1 - .25 * fold)
+            # rule 20: vary feather lengths / spacing (even radiation reads as a fan) - a small alternation
+            Lc *= 1.0 + (.06 if i % 2 else -.04)
+            Rf = _look(D @ unit(back + V(sd * .05, 0, 0)), D @ V(0, 1, 0))
+            Rf = np.stack([Rf[:, 1], Rf[:, 0], Rf[:, 2]], 1)
+            prims.append(_card("secondary", wc, a + Rf[:, 2] * Lc * .45, Rf, Lc * .5, span * .06, tg + "s%d" % (i % 2), .12))
+        npf = 6
+        bend = 12 if ph < .58 else -4        # downstroke: primary tips bent back by the air
+        for i in range(npf):
+            t = i / (npf - 1)
+            ang = 15 + (70 - 40 * fold) * t + bend * (1 - t)
+            dirv = unit(D @ V(sd * math.cos(math.radians(ang)) * (1 - .5 * fold), 0, -math.sin(math.radians(ang)) - .6 * fold))
+            Lp = span * (.42 - .12 * t) * (1.1 if B["fingers"] and t < .5 else 1) * (1 + (.05 if i % 2 else -.03))
+            a = wr + (tip - wr) * (1 - t) * .5
+            Rf = _look(dirv, D @ V(0, 1, 0))
+            Rf = np.stack([Rf[:, 1], Rf[:, 0], Rf[:, 2]], 1)
+            # rule 21: on the upstroke the feathers part (narrower cards = gaps between them)
+            prims.append(_card("primary", pc, a + dirv * Lp * .45, Rf, Lp * .5,
+                               span * (.045 if B["fingers"] else .055) * (1 - .35 * fold), tg + "p%d" % (i % 2), .12))
+        # rule 20: coverts in two rows over the feather roots
+        for r_, (w_, o_) in enumerate(((.1, .0), (.07, -.035))):
+            prims.append(ell("covert", wc, (sh + wr) * .5 + D @ V(0, .01, -span * (.05 - o_)),
+                             (float(np.linalg.norm(wr - sh)) * .55, span * .02, span * w_), R=D, tag=tg + "c%d" % r_,
+                             mark=("covert",)))
 
 
 def _open_wings(B, prims, C, Rb, k):

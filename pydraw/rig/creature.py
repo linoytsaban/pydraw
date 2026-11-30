@@ -462,6 +462,11 @@ def build(S, pose, t=None):
         P["mode"] = "curl"
         P["closed"] = True
         P["lat"] = 130
+        if on("tbean", "0"):
+            # rule 18 (animals.md; easydrawingguides / chriswilsonstudio cats): a tightly curled sleeper is a kidney bean
+            # bending to a near-circle - curl 1 = ~300 deg of arc over back + neck (my estimate), the head laid on the
+            # hind flank, the tail one curve from above the rump wrapping round the outside to the nose
+            P["lat"], P["bean"] = 165, True
     elif pose == "rear":
         P["mode"] = "rear"
         P["pitch"], P["neck"] = 42, -18
@@ -619,7 +624,7 @@ def _assemble(S, P, pose):
         nang = -70 if S["neck_len"] > .4 else -58
         head_abs = -88
     if mode == "curl":
-        nang, head_abs = 25, -14
+        nang, head_abs = (25, -14) if not P.get("bean") else (6, -20)
     if mode in ("lie",) and pose != "lie_sleep":
         nang = S["neck_ang"] + 4
     if mode == "upright" or mode == "rear":
@@ -628,7 +633,7 @@ def _assemble(S, P, pose):
     neck_pts = [nb]
     nK = 3
     for i in range(nK):
-        R = R @ rot_pitch(-S["arch"] / nK * (1 if i else 0)) @ rot_yaw(-P["lat"] * (.5 if P["mode"] == "curl" else .35) / nK)
+        R = R @ rot_pitch(-S["arch"] / nK * (1 if i else 0)) @ rot_yaw(-P["lat"] * ((.5 if not P.get("bean") else .75) if P["mode"] == "curl" else .35) / nK)
         neck_pts.append(neck_pts[-1] + R[:, 2] * nlen / nK)
     Rnk = R
     r0 = S["neck_r"] * d * .62
@@ -651,7 +656,7 @@ def _assemble(S, P, pose):
     if mode in ("graze",):
         Rh = Rb @ rot_yaw(P["hyaw"]) @ rot_pitch(head_abs)
     if mode == "curl":
-        Rh = Rnk @ rot_yaw(60) @ rot_pitch(5) @ rot_roll(-20)
+        Rh = Rnk @ rot_yaw(60 if not P.get("bean") else 45) @ rot_pitch(5 if not P.get("bean") else -8) @ rot_roll(-20)
     eyes = []
     _head(S, P, prims, poll, Rh, eyes)
     P["_Rh"] = Rh
@@ -882,7 +887,7 @@ def _tail(S, P, prims, pts, frames, mode):
         # straight down beside the hind legs it reads as a fifth leg
         ang, curl, r = 24, -72, r * .7
     if mode == "curl":
-        ang, curl, lat = 12, 0, 230
+        ang, curl, lat = (12, 0, 230) if not P.get("bean") else (4, 0, 270)
     if mode in ("sit",):
         ang = max(ang, 70) if k not in ("curl", "stub", "pom") else ang
         lat = -60 if k not in ("curl", "stub", "pom") else 0
@@ -1213,7 +1218,7 @@ def _camera(B, S, pose, inst):
     sleepers seen from above"""
     yaw = {"walk": 78, "trot": 82, "canter": 84, "gallop": 86, "rotary": 86, "leap": 84, "stand": 66, "graze": 72,
            "sit": 52, "howl": 62, "lie": 58, "lie_sleep": 64, "side": 72, "curl": 40, "rear": 80, "upright": 50}.get(pose, 70)
-    pitch = {"curl": 38, "lie": 16, "side": 30, "sit": 10}.get(pose, 9)
+    pitch = {"curl": 38 if not on("tbean", "0") else 50, "lie": 16, "side": 30, "sit": 10}.get(pose, 9)
     if S["name"] in ("horse", "pony", "cow", "bull", "stag", "deer", "donkey"):
         pitch *= .6
     if S.get("hindfoot") and pose in ("upright", "crouch", "crouch_sleep"):
