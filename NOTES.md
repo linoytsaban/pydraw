@@ -2921,3 +2921,10 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
   over the eye at their lowest pixel (a touching brow read as a bigger eye). Emotion sheet (own prompts): out/wave16_glyphs/r2e_*.png -
   the scared man in a dark cave (row D) went from a brown blob to wide eyes; the crying boy shows tears + frown; the sad old woman
   (row C) a small frown; row E heroes unchanged.
+## wave 16 plan lane, round 3
+- ink_veil: only the refined sky (colour-matched G-buffer sky) is exempt - mountains the backdrop drew into the sky layer are veiled, a night
+  sky stays black; spotted blacks always get the full veil (a hard black on far mountains is rule 4's named error); a pure landscape (no
+  objects) is veiled at .45 instead of 1.1 so the peaks keep their read; manga gets the same veil. Sheets r3m4_ink.png, r3n4_ink.png, z_veil.png.
+- oil3 only for "oil": impressionist / van gogh keep their broken colour (r3o_impressionist.png: oil3 greyed them).
+- Not built: plan_px (value plan / edges for pixel art). The pixel path is pixelart.finish in hot files; the plan works on G.seg / G.focal
+  which the pixel canvas does not carry. Left for a later wave.
