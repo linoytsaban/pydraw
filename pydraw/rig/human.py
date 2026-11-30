@@ -463,8 +463,8 @@ def masses(B, look):
     rib_r = (W["rib"], hh * .9, W["ribd"])
     if not f16:
         prims.append(ell(torso_part, torso_col, B.rib, rib_r, Rc, tag="torso"))
-    # trapezius: the slope from the neck down to the shoulder points
-    for s in (1, -1):
+    # trapezius: the slope from the neck down to the shoulder points (wave 16 form, fshoulder: inside the bean's SDF)
+    for s in ((1, -1) if not (f16 and knob("fshoulder")) else ()):
         prims.append(tube(torso_part, torso_col, B.neck_base + Rc @ V(s * hh * .12, -hh * .02, -hh * .08),
                           B.sho[s] + Rc @ V(-s * hh * .2, -hh * .05, -hh * .03), W["neck"] * .85, W["ua"] * .62, tag="torso"))
     if fem and C["age"] in ("adult", "teen", "old"):

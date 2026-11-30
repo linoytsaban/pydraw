@@ -35,7 +35,7 @@ for p in prompts:
         y0, y1, x0, x1 = ys.min(), ys.max(), xs.min(), xs.max()
     else:
         y0, y1, x0, x1 = 0, size - 1, 0, size - 1
-    m = max(6, int((y1 - y0) * .12))
+    m = max(28, int(max(y1 - y0, x1 - x0) * .35))
     y0, y1, x0, x1 = max(0, y0 - m), min(size, y1 + m), max(0, x0 - m), min(size, x1 + m)
     k = max(1, TH // max(1, (y1 - y0)))
     crops = [Image.fromarray(a[y0:y1, x0:x1]).resize(((x1 - x0) * k, (y1 - y0) * k), Image.NEAREST) for a in ims]
