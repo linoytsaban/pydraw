@@ -261,6 +261,11 @@ MOODS = {
 }
 
 
+NAMED_HUES = {"red": 30, "crimson": 20, "scarlet": 32, "orange": 60, "ginger": 58, "golden": 80, "gold": 80, "yellow": 100,
+              "green": 140, "emerald": 155, "olive": 115, "teal": 190, "turquoise": 195, "cyan": 200, "blue": 255,
+              "navy": 262, "purple": 305, "violet": 300, "lavender": 295, "pink": 0, "magenta": 340, "brown": 55}
+
+
 def mood_of(G):
     t = (G.get("light") or {}).get("time", "day") or "day"
     txt = (G.get("text") or "").lower()
@@ -319,10 +324,19 @@ def scene_primaries(G, lab, mood):
     hist = np.bincount((h // 10).astype(int).ravel() % 36, w.ravel(), 36)
     hist = np.convolve(np.r_[hist[-1:], hist, hist[:1]], [.25, .5, .25], "valid")
     picks = []
+    # colours the prompt names are always inside the mask (critic8: a green dress, red roses must survive)
+    import re
+    for w in re.findall(r"[a-z]+", (G.get("text") or "").lower()):
+        if w in NAMED_HUES and len(picks) < 2:
+            j = int(NAMED_HUES[w] // 10) % 36
+            if all(min(abs(j - p), 36 - abs(j - p)) >= 3 for p in picks):
+                picks.append(j)
     subj = (G["obj"] > 0) & (G["focal"] > .6) & (C > .04)
     if subj.sum() > 30:
         hs = np.bincount((h[subj] // 10).astype(int) % 36, C[subj], 36)
-        picks.append(int(hs.argmax()))
+        j = int(hs.argmax())
+        if all(min(abs(j - p), 36 - abs(j - p)) >= 3 for p in picks):
+            picks.append(j)
     for j in np.argsort(hist)[::-1]:
         if len(picks) == 3 or hist[j] < hist.max() * .08:
             break

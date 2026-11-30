@@ -142,6 +142,22 @@ def _strokes(T, ang, obj, p, sc, rng, density=1.0):
     return np.clip(acc / 1.6, 0, 1)
 
 
+def _long(m, minlen):
+    """keep only the long connected runs of a 1-px line mask (a drawn edge), not short texture cells"""
+    try:
+        from skimage.morphology import skeletonize
+        m = skeletonize(m)
+    except Exception:
+        pass
+    lab, n = ndimage.label(m, structure=np.ones((3, 3)))
+    if not n:
+        return m
+    sz = ndimage.sum(np.ones_like(lab), lab, np.arange(1, n + 1))
+    ok = np.zeros(n + 1, bool)
+    ok[1:] = sz > minlen
+    return ok[lab]
+
+
 def render(G, seed=0, trace=None, preset="pencil"):
     trace = [] if trace is None else trace
     rng = np.random.default_rng(seed * 17 + 3)
@@ -216,11 +232,23 @@ def render(G, seed=0, trace=None, preset="pencil"):
     part = G.get("part")
     if part is not None:
         pe = boundaries(np.asarray(part, np.int64) + obj.astype(np.int64) * 1000, 1) & (obj > 0) & ~boundaries(obj, 1)
+        pe = _long(pe, 28 * sc)
         pf = ndimage.gaussian_filter(pe.astype(np.float32), .45 * sc)
         line = np.maximum(line, np.clip(pf * 1.8, 0, 1) * (.3 + .35 * focal))
     if "seg" in G:   # drawn shapes inside an object (windows, doors, markings, a collar): the flat-colour shape edges
         sg = np.asarray(G["seg"], np.int64)
         se = boundaries(sg, 1) & (obj > 0) & ~boundaries(obj, 1)
+        try:
+            from skimage.morphology import skeletonize as _sk
+            se = _sk(se)
+        except Exception:
+            pass
+        ls, ns = ndimage.label(se, structure=np.ones((3, 3)))
+        if ns:   # long shape edges only (a window, a collar); a mottled fruit skin is many short ones
+            szs = ndimage.sum(np.ones_like(ls), ls, np.arange(1, ns + 1))
+            ok_ = np.zeros(ns + 1, bool)
+            ok_[1:] = szs > 28 * sc
+            se = ok_[ls]
         sf = ndimage.gaussian_filter(se.astype(np.float32), .45 * sc)
         line = np.maximum(line, np.clip(sf * 1.6, 0, 1) * (.35 + .35 * focal))
     L0 = ndimage.gaussian_filter(lum(rgb) / 255.0, 1.5 * sc)
@@ -233,11 +261,17 @@ def render(G, seed=0, trace=None, preset="pencil"):
     # value-step edges: ridges / shore on the ground, clouds / the sun in the sky (lightly), windows / doors / markings
     # inside objects (a drawn shape inside a shape) - continuous lines, never dashes
     be = thin(((gm > .03) & (obj == 0) & ~sky) | ((gm > .012) & (obj > 0)) | ((gm > .035) & sky))
+    # texture is not drawing: where value edges crowd (fruit mottling, grass, fur cells) none of them is a drawn shape
+    dens_e = ndimage.uniform_filter(be.astype(np.float32), size=int(15 * sc) | 1)
+    be &= dens_e < 2.2 / (int(15 * sc) | 1)      # ~2 lines through a 15 px window is drawing; more is texture
     lab, nb = ndimage.label(be, structure=np.ones((3, 3)))
     if nb:
         sz = ndimage.sum(np.ones_like(lab), lab, np.arange(1, nb + 1))
         okl = np.zeros(nb + 1, bool)
         okl[1:] = sz > 12 * sc
+        # inside objects only long edges are drawn shapes (windows, doors); short ones are texture (fruit mottling)
+        ino = np.asarray(ndimage.maximum(obj > 0, lab, np.arange(1, nb + 1)), bool)
+        okl[1:] &= ~ino | (sz > 28 * sc)
         be = okl[lab]
     bw = np.where(obj > 0, .55 + .3 * focal, np.where(sky, .3, .45)) * np.where(obj > 0, 1, edge_fade)
     line = np.maximum(line, ndimage.gaussian_filter(be.astype(np.float32), .45 * sc) * 1.4 * bw)
