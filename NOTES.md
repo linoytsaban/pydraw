@@ -2739,3 +2739,39 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   ILLUS96 medium 1.68 -> 2.74, read 2.97 -> 3.03, craft 1.76 -> 2.41, keep 2.01 -> 2.61 (wc 2.06 -> 2.88, ink+wash 1.53 -> 2.81, oil 2.50 -> 2.56,
   linocut 1.34 -> 2.78; flat + pencil stay on the old renders, default off). ANATOMY24 pose 2.54 -> 2.90, keep 2.46 -> 2.65, construction 2.12 -> 2.25,
   extremities 1.98 -> 2.06. Pixel QUALITY48 mean7 2.99 -> 3.00 (fig 2.74 -> 2.80, keep 2.97 held); 3D24 2.70 -> 2.71 (crig3d horse).
+## wave 16 tetrapod, round 1: head units, gait tables, the silhouette test (agent tetrapod)
+Rules from docs/research16/animals.md, numbered as there. Knobs (PYDRAW_EXP name=0 turns each off): t16 (master), tprop, tgait,
+tframe, ttrunk, tscap, tlimb; t16_3d=1 (off) carries them into pydraw3d. They act only on the horse / dog / cat families in the
+poses the old drawers still own (stand + gaits), so the DEFAULT pixel output is byte-identical to master (15 animal prompts hashed);
+crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
+- crig3d cost (critic7 21:49: dog / bear 7x): the rig's 3D Parts called np.asarray on the point array, which made the scene
+  compiler's tracer give up and the whole animal fell back to numpy. Without it the parts trace into the C kernel: warm, rig horse
+  1.7 s vs hand 1.4 s, dog 1.8 vs 1.3, bear 1.6 vs 1.3 at res 192 (was 2-7x); a new pose / species pays one gcc compile (~1.5 s,
+  cached on disk). Same image (the compiler verifies every part against numpy).
+- rule 7 (tprop): species.HEADS = proportions in head units (horse sourced: withers = body length = 2.6 heads, girth 1.1, neck 1.05;
+  dog / cat my estimates from breed standards); creature.fit_heads measures the built standing skeleton (creature.measure) and
+  solves L / depth / neck_len by secant steps. The wave-15 horse was 1.38 withers long (rule: a square) - now 1.0. Hock raised to
+  just above the front knee (1.0 head). tests/test_tetrapod.py asserts rule 7 (square, girth, hock, elbow = stifle, buttock above
+  the shoulder joint) and rule 5 (lightning-bolt hind leg).
+- rules 8-12 (tgait): GAITS16 footfall tables with the research duty factors (walk .75, trot .45, canter hind .32, gallop .25,
+  rotary .21); swing legs fold early and open to reach. Rule 12 + 14: spine flex = gait amplitude x species flexibility (FLEX:
+  horse .3, dog .8, cat / greyhound 1) x how gathered the legs are (hind forward + fore back = flexed); the flex bends the back
+  about its middle instead of tipping the body; hips / chest / head bounce as three balls a quarter cycle apart; a flight phase
+  rides high. Tests: walk never airborne, trot pairs diagonal.
+- rules 13 + 15 (tframe): pydraw/rig/silhouette.py blacks in a candidate as a flat mask (ellipses + 2D capsules, ~64 px tall)
+  and counts the leg runs on two scanlines between the feet and the belly, the narrowest gap, and how much of the head / tail sticks
+  out of the trunk's hull. choose_view tries 16 phases x 2 yaws (70 / 78; three-quarter preferred) and keeps the best; frame_ok
+  bans the flying gallop for horses (fore toes out AND hind toes out) and prefers the single-hind push-off, then the gathered flight;
+  rotary gallopers prefer the extended flight; trot one diagonal pair down. Standing: the near / far pairs are staggered in depth
+  (stagger + yaw 58-74 chosen by the same test) so the far legs show. ~0.25 s per animal.
+- rule 1 + 16 (ttrunk): the trunk is a pelvis egg (tipped forward-down) + a rib cage deeper than wide + a lofted belly between them
+  that sags .04 of the torso length; the spine is the top line, so the back is one curve instead of three ball bumps.
+- rule 2 + 17 (tlimb): upper arm and thigh are masses of the trunk (the visible leg starts at elbow / stifle); forearm / gaskin stay
+  full for their upper half then taper to knee / hock. Horse tail leaves the croup in an arc and falls (it hung beside the hind legs
+  as a fifth leg) - rule 15.
+- rule 6 (tscap): one scapula per side swings +-12 deg (my number) with its foreleg and carries the shoulder joint forward / back.
+- tools: bench/tetra_sheet.py (L|R in one process), bench/tetra_grid.py, bench/tetra_strip.py (every phase as a mask with
+  frame_ok + score) - the strips are how the flying-gallop ban and the extended-flight preference were checked.
+- sheets: out/wave16_tetrapod/r1_vs_old.png + r1_mix.png (L = default = old drawers, R = crig_horse/dog/cat=1 with wave 16).
+  Dogs (labrador, black dog, dalmatian, retriever, trotting dog) read better on the rig; cats on par; horses mixed (trot / gallop
+  frames are right by the research, the old drawers' flying gallop is the pre-Muybridge one - but the old silhouettes are cleaner).

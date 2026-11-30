@@ -155,3 +155,39 @@ def lookup(concept, word):
         if k in w.split() or (len(k) > 4 and k in w):
             return SYN[k]
     return SYN.get(concept, concept if concept in H else None)
+
+
+# ------------------------------------------------------------------------------------------------ wave 16 (tetrapod)
+# rule (docs/research16/animals.md rule 7, artnerds "drawing horses general proportions"): proportions in HEAD units
+# (head = muzzle tip to the front of the ear). The rig is built in withers units, so creature.fit_heads() turns each row
+# into head_len / depth / L / neck_len by measuring the built standing skeleton (knob tprop). Keys:
+#   withers  withers height            body   point of the shoulder (brisket) -> point of the buttock
+#   girth    withers -> under the chest  neck   neck base -> poll
+# horse: everything sourced (withers = body length, 1 head each for neck and girth depth; body 2.5-3 heads -> 2.6).
+# dog / cat: my estimates from breed standards (Labrador / retriever "slightly longer than tall", chest to the elbow =
+# half the height; a cat's body ~1.5 x its shoulder height) - starting values, not sourced.
+HEADS = {
+    "horse": dict(withers=2.6, body=2.6, girth=1.1, neck=1.05),
+    "pony": dict(withers=2.4, body=2.5, girth=1.05, neck=.95),
+    "dog": dict(withers=2.4, body=2.65, girth=1.2),
+    "cat": dict(withers=2.95, body=4.4, girth=1.25),
+}
+# rows that inherit the parent's table (a breed that sets its own body length keeps it: dachshund, corgi ...)
+HEADS_INHERIT = {"retriever", "labrador", "husky", "beagle", "dalmatian", "kitten", "siamese", "tuxedo"}
+
+# rule (animals.md rules 12 + 14, vanat run/plate1 + gamedeveloper "Animating four-legged beasts"): spine flexibility is
+# the main thing that separates species in motion - carnivores lengthen the stride with the trunk, horses and cattle
+# keep a stiff back. 0 = rigid, 1 = a cat / greyhound (values my estimate)
+FLEX = {"horse": .3, "pony": .3, "donkey": .25, "deer": .45, "doe": .45, "stag": .4, "cow": .15, "bull": .12,
+        "dog": .8, "retriever": .75, "labrador": .75, "husky": .8, "beagle": .75, "dalmatian": .85, "dachshund": .5,
+        "corgi": .55, "greyhound": 1.0, "terrier": .7, "puppy": .7, "wolf": .85, "fox": .9, "cat": 1.0, "kitten": .9,
+        "siamese": 1.0, "tuxedo": 1.0, "bear": .4, "polar bear": .4, "rabbit": .7}
+
+
+def heads_row(name):
+    if name in HEADS:
+        return HEADS[name]
+    if name in HEADS_INHERIT:
+        par = H.get(name, {}).get("parent")
+        return HEADS.get(par)
+    return None

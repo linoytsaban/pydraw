@@ -78,6 +78,9 @@ class Leg:
         shape = list(LEG[(typ, fh)])
         if fh == "h" and S.get("hindfoot"):
             shape = [(0, 1), (.2, .7), (-.2, .2), (.12, .04), (.36, 0)]   # rule: a rabbit's long hind foot
+        if fh == "h" and typ == "ungul" and S.get("t16") and on("tprop"):
+            # rule (animals.md rule 7): the hock sits level with the chestnuts, just ABOVE the front knee (carpus)
+            shape[2] = (-.17, .46)
         self.shape = shape
         self.hr = hr
         self.rad = [r * S["bone"] for r in LEG_R[(typ, fh)]]
@@ -113,6 +116,75 @@ class Leg:
         return self.j
 
 
+# ------------------------------------------------------------------------------------------------ wave 16: head units
+def measure(B):
+    """the proportions an animal artist checks, measured on a built skeleton (withers units): withers height, body
+    length (brisket -> buttock), girth depth, neck (base -> poll), hock / stifle / elbow / carpus heights, the point of
+    the buttock and the shoulder joint"""
+    body = [p for p in B.prims if p.tag == "trunk" and p.kind == "ell" and p.mark == ("body",)]
+    zs, ys = [], []
+    for p in body:
+        ext = np.sqrt(((p.axes * p.r[:, None]) ** 2).sum(0))
+        zs += [p.c[2] - ext[2], p.c[2] + ext[2]]
+        ys.append(p.c[1] - ext[1])
+    w = float(B.withers[1])
+    h, f = B.legs["hn"].j, B.legs["fn"].j
+    return dict(withers=w, body=max(zs) - min(zs), girth=w - min(ys), neck=float(np.linalg.norm(B.poll - B.nb)),
+                hock=float(h[2][1]), stifle=float(h[1][1]), elbow=float(f[1][1]), carpus=float(f[2][1]),
+                shoulder=float(f[0][1]), buttock=float(body[0].c[1]), head=B.S["head_len"])
+
+
+_FIT = {}
+
+
+def fit_heads(S):
+    """rule (animals.md rule 7): set the row's head length, girth depth, body length and neck from its HEAD-unit table
+    (species.HEADS) by measuring the built standing skeleton (a few secant steps; cached per row)"""
+    T = SP.heads_row(S["name"])
+    if not T:
+        return S
+    key = (S["name"], S["L"], S["depth"], S["head_len"], S["neck_len"])
+    if key in _FIT:
+        S.update(_FIT[key])
+        return S
+    u = 1.0 / T["withers"]
+    sc = u / S["head_len"]
+    S["head_len"] = u
+    S["skull"] = S["skull"] * sc ** .5          # the cranium follows the face only halfway (a long face, not a big head)
+    for k, par in (("girth", "depth"), ("body", "L"), ("neck", "neck_len")):
+        if k not in T:
+            continue
+        tgt = T[k] * u
+        x0 = S[par]
+        m0 = measure(build(S, "stand"))[k]
+        x1 = x0 * tgt / max(m0, 1e-6)
+        for _ in range(4):
+            S[par] = x1
+            m1 = measure(build(S, "stand"))[k]
+            if abs(m1 - tgt) < 2e-3 or abs(m1 - m0) < 1e-9:
+                break
+            x0, m0, x1 = x1, m1, x1 + (tgt - m1) * (x1 - x0) / (m1 - m0)
+            x1 = min(max(x1, .3 * S[par]), 3 * S[par])
+    _FIT[key] = {k: S[k] for k in ("head_len", "skull", "depth", "L", "neck_len")}
+    return S
+
+
+T16_POSES = {"stand", "walk", "trot", "canter", "gallop", "rotary"}
+
+
+def species_row(name, pose=None):
+    """the species row the rig builds from. Wave 16 (knob t16): the horse / dog / cat families in the poses their old
+    drawers still own by default (stand + gaits) are built with the wave-16 rules (head-unit proportions, trunk,
+    limbs, scapula, gaits, silhouette frame); their rig verbs (sit, lie, curl ...) keep the wave-15 build critic7
+    judged until critic8 sees the new one. pose=None = the wave-16 build (dev / tests)."""
+    S = SP.get(name)
+    S["t16"] = bool(SP.heads_row(name)) and on("t16") and (pose is None or pose in T16_POSES)
+    if S["t16"] and on("tprop"):
+        fit_heads(S)
+    S["flex"] = SP.FLEX.get(name, .5)
+    return S
+
+
 # ------------------------------------------------------------------------------------------------ gaits
 # rule: footfall sequences (Muybridge): phase of each foot's touchdown in the stride, duty factor = stance fraction
 GAITS = {
@@ -139,6 +211,137 @@ def gait_leg(g, leg, t):
     lift = G["lift"] * math.sin(math.pi * q)
     fold = G["fold"] * math.sin(math.pi * min(1.0, q * 1.15)) ** .8
     return x, lift, fold
+
+
+# wave 16 (tetrapod): the gait tables from the research (docs/research16/animals.md rules 8-14). Per gait: the touchdown
+# phase of each foot (near = the lead side), the duty factor D (fraction of the stride a foot is on the ground), the
+# spine flex amplitude (deg at species flex 1) and the bounce of the three masses (amplitude in withers, bounces per
+# stride, phase of the hips' high point).
+#   walk   rule 8 + 9: lateral sequence LH .LF .RH .RF at 0 / .25 / .5 / .75, D = .75 (two or three feet down, never
+#          airborne); the body rises as one leg passes the other (two bounces a stride, high at the passing pose)
+#   trot   rule 8 + 10: diagonal pairs at 0 and .5, D = .5 less a short airborne moment (.45); dips when a pair lands
+#   canter rule 11 + 12: trailing hind, then the other hind with the diagonal fore, then the leading fore; hind D = .30
+#   gallop rule 12: transverse (horse): RH LH RF LF, one suspension after the leading fore lifts (legs GATHERED)
+#   rotary rule 12: dog / cat: RH LH, extended flight, LF RF, gathered flight; D = .20-.22 (fast gallop)
+GAITS16 = {
+    "walk": dict(ph=dict(hn=0, fn=.25, hf=.5, ff=.75), duty=.75, stride=.62, lift=.1, fold=.6, flex=4, bob=.012, nb=2, hi=.875,
+                 neck=-6),
+    "trot": dict(ph=dict(hn=0, ff=0, hf=.5, fn=.5), duty=.45, stride=.85, lift=.15, fold=.85, flex=5, bob=.025, nb=2,
+                 hi=.475, neck=-4),
+    "canter": dict(ph=dict(hf=0, hn=.3, ff=.3, fn=.6), duty=.32, stride=1.05, lift=.18, fold=.9, flex=14, bob=.04, nb=1,
+                   hi=.95, neck=-8),
+    "gallop": dict(ph=dict(hf=0, hn=.1, ff=.4, fn=.5), duty=.25, stride=1.3, lift=.2, fold=1.0, flex=18, bob=.05, nb=1,
+                   hi=.75, neck=-14),
+    "rotary": dict(ph=dict(hf=0, hn=.1, fn=.42, ff=.52), duty=.21, stride=1.45, lift=.2, fold=1.0, flex=34, bob=.06, nb=1,
+                   hi=.74, neck=-16),
+}
+
+
+def gait_leg16(G, leg, t):
+    """(dz, lift, fold, stance) of one foot at stride phase t: in stance the foot slides back under the body at a
+    constant rate; in swing it lifts, folds and swings forward along an eased arc (rule 14: paths are arcs, not lines)"""
+    s = (t - G["ph"][leg]) % 1.0
+    b, S = G["duty"], G["stride"]
+    if s < b:
+        return S * (.5 - s / b), 0.0, 0.0, True
+    q = (s - b) / (1 - b)
+    x = -S * .5 + S * (q * q * (3 - 2 * q))
+    # a leg folds as soon as it leaves the ground and opens again to reach for the next footfall (the fold peaks
+    # early in the swing, not in its middle: a dangling half-folded leg reads as limp)
+    qf = q ** (.6 if G["duty"] < .4 else 1.0)
+    return x, G["lift"] * math.sin(math.pi * qf), G["fold"] * math.sin(math.pi * min(1.0, qf * 1.1)) ** .8, False
+
+
+def _gait16(S, P, g, t):
+    G = GAITS16[g]
+    t = GAIT_T[g] if t is None else t
+    st = set()
+    for leg in ("fn", "ff", "hn", "hf"):
+        x, lift, fold, on_ground = gait_leg16(G, leg, t)
+        P["legs"][leg] = dict(dz=x, y=lift, fold=fold)
+        if on_ground:
+            st.add(leg)
+    P["stance"], P["t"], P["gait"] = st, t, g
+    # rule 12 (spine by phase x species flexibility): gathered (hind feet forward under the belly, fore feet back) =
+    # the back flexed / rounded; extended (hind feet pushed back, fore feet reaching) = the back extended / hollow
+    L_ = P["legs"]
+    c = ((L_["hn"]["dz"] + L_["hf"]["dz"]) - (L_["fn"]["dz"] + L_["ff"]["dz"])) * .5 / G["stride"]
+    P["gather"] = c
+    P["flex"] = G["flex"] * S.get("flex", .5) * max(-1.0, min(1.0, c))
+    # rule 14: hips, chest and head are three bouncing balls at one frequency, the chest a quarter cycle behind the hips
+    # and the head a quarter behind the chest (offsets my choice; the article gives none)
+    A, nb, hi = G["bob"], G["nb"], G["hi"]
+    w = 2 * math.pi * nb
+
+    def ball(lag):
+        return A * math.cos(w * (t - hi - lag / nb))
+    hips, chest, head = ball(0), ball(.25), ball(.5)
+    P["lift"] = hips + (G["bob"] if g in ("gallop", "rotary") else 0.0)
+    if not st:
+        # in a flight phase nothing holds the body up: it rides high above the gathered / stretched legs
+        P["lift"] += G["lift"] * .6
+    # the flex bends the back about its middle (the chord croup -> withers stays where the balls put it), it does not
+    # tip the whole body up or down
+    P["pitch"] = math.degrees(math.atan2(chest - hips, max(S["L"], .3))) + P["flex"] * .5
+    P["neck"] = G["neck"] + math.degrees(math.atan2(head - chest, max(S["neck_len"], .15))) - P["pitch"]
+    if g in ("gallop", "rotary"):
+        # rule (wave 15): a galloping tail streams out behind but its hair droops in a soft curve
+        P["tail"] = (22 if S["tail"] == "hair" else 8) if S["tail"] not in ("curl", "stub", "pom") else None
+        P["tcurl"] = -25 if S["tail"] == "hair" else None
+
+
+def frame_ok(S, g, P, B):
+    """the drawable frames of a gait (rule 13 + the readable frame an illustrator picks): (allowed, preference)"""
+    st = P.get("stance", set())
+    hind = {k for k in st if k[0] == "h"}
+    if g == "gallop":
+        # rule 13: never the "flying gallop" (all four legs stretched fore and aft): a horse is drawn in the gathered
+        # suspension (hooves under the belly) or pushing off from a single hind foot
+        fj = [B.legs[k].j for k in ("fn", "ff")]
+        hj = [B.legs[k].j for k in ("hn", "hf")]
+        hr = B.legs["fn"].hr
+        fore_out = all(j[-1][2] - j[0][2] > .22 * hr for j in fj)
+        hind_out = all(j[-1][2] - j[0][2] < -.32 * hr for j in hj)
+        if fore_out and hind_out:
+            return False, 0.0
+        if st == hind and len(hind) == 1:
+            return True, 1.0
+        if not st and P.get("gather", 0) > 0:
+            return True, .6
+        return True, -1.0
+    if g == "rotary":
+        # rule 12/13: both flights are valid for a rotary galloper; a flight reads as running
+        return True, ((1.2 if P.get("gather", 0) < 0 else .3) if not st else 0.0)
+    if g == "trot":
+        # rule 10: one diagonal pair down, the other swinging
+        return True, (.6 if st in ({"hn", "ff"}, {"hf", "fn"}) else 0.0)
+    if g == "canter":
+        return True, (.5 if len(st) == 1 else 0.0)
+    if g == "walk":
+        return True, (.3 if len(st) == 3 else 0.0)
+    return True, 0.0
+
+
+def choose_view(S, g, f=1, yaws=(70, 78), pitch=9.0, n=16):
+    """rule 15 (the silhouette test) + rule 13: try n phases of the stride and a few three-quarter yaws, black in each
+    candidate as a flat silhouette and keep the one whose legs, head and tail read best (pydraw/rig/silhouette.py),
+    preferring three-quarter over profile on ties. Returns (t, yaw, score)"""
+    from . import silhouette as SI
+    best = None
+    ts = [i / n for i in range(n)] if g in GAITS16 else [0.0, .05, .1, .15]
+    for t in ts:
+        B = build(S, g, t)
+        ok, pref = frame_ok(S, g, B.P, B)
+        if not ok:
+            continue
+        for k, yaw in enumerate(yaws):
+            cam = _cam(yaw, f, pitch, 1.0, (0, 0))
+            M, Lb, info = SI.mask(B.prims, cam)
+            sc = SI.score(M, Lb, info, cam)
+            tot = sc["total"] + pref - .15 * k
+            if best is None or tot > best[2]:
+                best = (t, yaw, tot)
+    return best
 
 
 # ------------------------------------------------------------------------------------------------ poses
@@ -197,7 +400,9 @@ def build(S, pose, t=None):
     P = dict(pitch=0.0, roll=0.0, lift=0.0, flex=0.0, lat=0.0, neck=0.0, head=None, hyaw=0.0, tail=None,
              tcurl=None, tlat=0.0, legs={}, closed=False, mode="stand", mouth=0.0)
     gname = pose if pose in GAITS else None
-    if gname:
+    if gname and _gait_on(S):
+        _gait16(S, P, gname, t)
+    elif gname:
         tt = GAIT_T[gname] if t is None else t
         G = GAITS[gname]
         for leg in ("fn", "ff", "hn", "hf"):
@@ -223,6 +428,10 @@ def build(S, pose, t=None):
     elif pose == "stand":
         P["legs"] = dict(fn=dict(dz=.05), ff=dict(dz=-.01), hn=dict(dz=.02), hf=dict(dz=-.06))
         P["hyaw"] = -14
+        if t is not None and _t16(S) and on("tframe"):
+            # rule 15: the legs are splayed in depth (near pair and far pair staggered) so the far legs show in the
+            # silhouette; t = the stagger chosen by the silhouette test
+            P["legs"] = dict(fn=dict(dz=.04 + t), ff=dict(dz=-.02 - t * .4), hn=dict(dz=.02 - t * .3), hf=dict(dz=-.05 - t))
     elif pose == "leap":
         P["pitch"], P["lift"], P["neck"] = 12, .45, -6
         P["legs"] = dict(fn=dict(dz=.55, y=.25, fold=.75), ff=dict(dz=.45, y=.2, fold=.9),
@@ -375,15 +584,26 @@ def _assemble(S, P, pose):
     bl = S["belly"]
     # ---- trunk masses (rule: rib cage barrel forward, a waist, the haunch behind; the underline tucks up to the
     # flank unless the species is barrel-bellied)
-    c, R = at(.1, (0, -.4 * d * hs, -.02))
-    prims.append(_ell_f("body", base, c, R, (w * .92 * hs, d * .47 * hs, d * .55 * hs), "trunk", ("body",)))
-    c, R = at(.45, (0, -.46 * d - .08 * d * bl, 0))
-    prims.append(_ell_f("body", base, c, R, (w * (.78 + .2 * bl), d * (.33 + .14 * bl), L * .3), "trunk", ("body",)))
-    c, R = at(.72, (0, -.5 * d, 0))
-    prims.append(_ell_f("body", base, c, R, (w * ch, d * .5 * ch, L * .27 + .05), "trunk", ("body",)))
+    if on("ttrunk") and _t16(S):
+        _trunk16(S, P, at, prims, base, d, w, L)
+    else:
+        c, R = at(.1, (0, -.4 * d * hs, -.02))
+        prims.append(_ell_f("body", base, c, R, (w * .92 * hs, d * .47 * hs, d * .55 * hs), "trunk", ("body",)))
+        c, R = at(.45, (0, -.46 * d - .08 * d * bl, 0))
+        prims.append(_ell_f("body", base, c, R, (w * (.78 + .2 * bl), d * (.33 + .14 * bl), L * .3), "trunk", ("body",)))
+        c, R = at(.72, (0, -.5 * d, 0))
+        prims.append(_ell_f("body", base, c, R, (w * ch, d * .5 * ch, L * .27 + .05), "trunk", ("body",)))
     # shoulder blade: slopes back from the point of the shoulder up to the withers
-    c, R = at(.92, (0, -.32 * d, -.02))
-    prims.append(_ell_f("body", base, c, R @ rot_pitch(-55), (w * .78, d * .22, d * .42), "trunk", ("body",)))
+    if on("tscap") and _t16(S):
+        # rule 6 (vanat plate3, sandyscottblog): no collarbone - each scapula lies flat on the side of the narrow
+        # thorax and swings with its own foreleg (+-12 deg, my number), which lengthens the stride
+        for key, sd in (("fn", -1), ("ff", 1)):
+            c, R = at(.92, (sd * w * .5, -.38 * d, -.02))
+            prims.append(_ell_f("body", base, c, R @ rot_pitch(-55 + _scap(S, P, key)), (w * .4, d * .18, d * .36), "trunk",
+                                ("body", "scapula")))
+    else:
+        c, R = at(.92, (0, -.32 * d, -.02))
+        prims.append(_ell_f("body", base, c, R @ rot_pitch(-55), (w * .78, d * .22, d * .42), "trunk", ("body",)))
     # brisket / breast
     c, R = at(1.0, (0, -.6 * d, .06 * d))
     prims.append(_ell_f("body", base, c, R, (w * .72 * ch, d * .34 * ch, d * .3), "trunk", ("body",)))
@@ -470,10 +690,60 @@ def _assemble(S, P, pose):
     B.Rb, B.mode, B.legs, B.closed = Rb, mode, legs, P["closed"]
     B.croup, B.withers = pts[0], W
     B.nb = nb
+    B.poll = poll
     B.S = S
     B.mouth = P["mouth"]
     B.Rh = P.get("_Rh", Rb)
+    B.P = P
     return B
+
+
+def _gait_on(S):
+    """wave-16 gaits (knob tgait): on for the horse / dog / cat families; tgait_all=1 also for every other species"""
+    return on("tgait") and (_t16(S) or on("tgait_all", "0"))
+
+
+def _scap(S, P, key):
+    """rule 6: the scapula's swing (deg, + = its lower end forward) in phase with its foreleg's reach in a gait"""
+    if not P.get("gait"):
+        return 0.0
+    G = GAITS16[P["gait"]]
+    dz = P["legs"].get(key, {}).get("dz", 0.0)
+    return 12.0 * max(-1.0, min(1.0, dz / (G["stride"] * .5)))
+
+
+def _t16(S):
+    """the wave-16 construction applies to the species with a head-unit table (horse, dog, cat families) - the rest
+    keep the wave-15 rig their defaults were judged on"""
+    return bool(S.get("t16"))
+
+
+def _trunk16(S, P, at, prims, base, d, w, L):
+    """rule 1 (animals.md; Clip Studio quadruped tutorial): the body is two masses, the PELVIS behind and the RIB CAGE
+    in front, joined by a lofted belly that hangs a few percent of the torso length below the line between their
+    centres; rule 16 (straight against curve): the back is ONE long gentle curve (the spine itself is the top line,
+    no bumps of separate balls on it), the underline is the straighter, tucked side"""
+    hs, ch, bl = S["haunch"], S["chest"], S["belly"]
+    # pelvis: an egg tipped forward-down into the hindquarters (rule 1: the pelvis tilts downward)
+    pc, R0 = at(.08, (0, -.4 * d * hs, -.03))
+    pr = (w * .9 * hs, d * .42 * hs, d * .56 * hs)
+    prims.append(_ell_f("body", base, pc, R0 @ rot_pitch(-12), pr, "trunk", ("body",)))
+    # rib cage: deeper than it is wide (rule 6: the thorax is flattened side to side), its top on the spine
+    rc, R1 = at(.74, (0, -.5 * d * ch, 0))
+    rr = (w * ch * .95, d * .5 * ch, L * .27 + .05)
+    prims.append(_ell_f("body", base, rc, R1, rr, "trunk", ("body",)))
+    # the loft between them: cross-sections interpolated along the spine; the top follows the back line, the bottom
+    # sags (rule 1) by .04 of the torso length - more for a barrel belly, tucked up for a lean one
+    n = 5
+    for i in range(1, n + 1):
+        u = .08 + (.74 - .08) * i / (n + 1)
+        f = i / (n + 1)
+        sp_, Ru = at(u, (0, 0, 0))
+        hd = (pr[1] * (1 - f) + rr[1] * f) * (.92 + .14 * bl - .1 * (1 - bl) * math.sin(math.pi * f))
+        sag = (.04 * L) * math.sin(math.pi * f) * (.4 + bl)
+        c = sp_ + Ru @ V(0, -hd - sag * .5, 0)
+        wd = (pr[0] * (1 - f) + rr[0] * f) * (.92 + .12 * bl)
+        prims.append(_ell_f("body", base, c, Ru, (wd, hd + sag * .5, L * .66 / (n + 1) * 1.6), "trunk", ("body",)))
 
 
 def _look(fwd, side_hint):
@@ -607,6 +877,10 @@ def _tail(S, P, prims, pts, frames, mode):
     ang = S["tail_ang"] if P["tail"] is None else P["tail"]
     curl = S["tail_curl"] if P["tcurl"] is None else P["tcurl"]
     lat = P["tlat"]
+    if k == "hair" and P["tail"] is None and _t16(S) and on("tlimb"):
+        # rule 15 (head and tail clear of the body): a horse's tail leaves the croup in an arc and then falls - hung
+        # straight down beside the hind legs it reads as a fifth leg
+        ang, curl, r = 24, -72, r * .7
     if mode == "curl":
         ang, curl, lat = 12, 0, 230
     if mode in ("sit",):
@@ -663,6 +937,11 @@ def _legs(S, P, prims, pts, frames, Rb, mode):
             hr = 1.0 - .56 * d
         else:
             hr = S["croup"] - .4 * d
+        if fore and on("tscap") and _t16(S):
+            # rule 6: the shoulder joint rides on the sliding scapula - it moves forward with a reaching foreleg and
+            # back with a pushing one (the scapula pivots near the withers, ~.35 of the chest depth above the joint)
+            a_ = math.radians(_scap(S, P, key))
+            root = root + R @ V(0, 0, math.sin(a_) * .35 * d)
         leg = Leg(key, S, root, hr, sd)
         spec = dict(P["legs"].get(key, {}))
         # rule: a leg steps along ITS part of the spine (a curled sleeper's forelegs follow the bent front half)
@@ -753,6 +1032,30 @@ def _leg_prims(S, leg, J, prims, fore, key):
     # rule: the forearm / gaskin carries the muscle: the tube swells just below the elbow / stifle then thins to the
     # bony lower leg (a stick of one width reads as a table leg)
     segs = [(0, 1, rr[0], rr[1] * 1.05), (1, 2, rr[1] * 1.1, rr[2]), (2, 3, rr[2] * .9, rr[3]), (3, 4, rr[3], rr[4] * .9)]
+    if on("tlimb") and _t16(S):
+        # rule 2 (animals.md; 3D World / vet pages): the upper arm and the thigh are INSIDE the body outline - drawn as
+        # masses of the trunk (they melt into it), so the visible leg starts at the elbow / stifle; rule 17 (big shapes
+        # first): the forearm / gaskin is a muscle mass that stays full for its upper half and then tapers to the bony
+        # knee / hock, not a straight cone
+        A, Bk = J[0], J[1]
+        ax = Bk - A
+        ln = float(np.linalg.norm(ax))
+        if ln > 1e-6:
+            Rl = _look(ax, V(1, 0, 0))
+            k = 2.1 if not fore else 1.75
+            prims.append(ell("body", base, A + ax * .42, (rr[0] * k * .8, rr[0] * k, ln * .62), R=Rl, tag="trunk",
+                             mark=("body", "limb")))
+        M = J[1] + (J[2] - J[1]) * .45
+        segs = [(0, 1, rr[0], rr[1] * 1.05), (1, None, rr[1] * 1.15, rr[1] * .95), (None, 2, rr[1] * .95, rr[2]),
+                (2, 3, rr[2] * .9, rr[3]), (3, 4, rr[3], rr[4] * .9)]
+        tfm = tf[1] + (tf[2] - tf[1]) * .45
+        for a, b, ra, rb in segs:
+            pa = M if a is None else J[a]
+            pb = M if b is None else J[b]
+            fa = tfm if a is None else tf[a]
+            fb = tfm if b is None else tf[b]
+            prims.append(tube("leg", base, pa, pb, ra, rb, tag=tag, mark=("leg", fa, fb)))
+        segs = []
     for a, b, ra, rb in segs:
         part = "leg"
         prims.append(tube(part, base, J[a], J[b], ra, rb, tag=tag, mark=("leg", tf[a], tf[b])))
@@ -1010,14 +1313,19 @@ def draw(cv, ctx, inst, only_poses=None):
     name = SP.lookup(inst.concept, getattr(inst, "word", ""))
     if name is None or name not in SP.H:
         return False
-    S = SP.get(name)
-    pose = pose_of(inst, S)
+    pose = pose_of(inst, SP.get(name))
+    S = species_row(name, pose)
     if only_poses is not None and pose not in only_poses:
         return False
     _prompt_colour(S, inst)
     B = build(S, pose)
     f = -1 if getattr(inst, "facing", "right") == "left" else 1
     yaw, pitch = _camera(B, S, pose, inst)
+    if (pose in GAITS16 and _gait_on(S) or pose == "stand" and _t16(S)) and on("tframe"):
+        # wave 16 (rules 13 + 15): the stride phase (or the stance stagger) and the three-quarter view chosen by the
+        # silhouette test
+        t_, yaw, _ = choose_view(S, pose, f, pitch=pitch, yaws=(70, 78) if pose != "stand" else (58, 66, 74))
+        B = build(S, pose, t_)
     # scale: the STANDING animal fills the layout box height (a lying animal keeps its body size)
     Bs = build(S, "stand") if pose != "stand" else B
     cam0 = _cam(90, 1, 0, 1.0, (0, 0))
@@ -1288,12 +1596,16 @@ def to_parts(inst, col=None):
     name = SP.lookup(getattr(inst, "concept", None), getattr(inst, "word", ""))
     if name is None or name not in SP.H:
         return None
-    S = SP.get(name)
+    # wave 16 rules in 3D only with t16_3d=1 until critic8 has seen them (the 3D horse default stays the wave-15 rig)
+    S = species_row(name, pose_of(inst, SP.get(name)) if on("t16_3d", "0") else "-")
     if getattr(inst, "color", None) and col is not None:
         inst_c = inst.color
         _prompt_colour(S, inst)
     pose = pose_of(inst, S)
-    B = build(S, pose)
+    t_ = None
+    if (pose in GAITS16 and _gait_on(S) or pose == "stand" and _t16(S)) and on("tframe"):
+        t_ = choose_view(S, pose, 1, yaws=(80,), pitch=6)[0]      # rules 13 + 15 (the 3D camera is near profile)
+    B = build(S, pose, t_)
     Bs = build(S, "stand")
     coat = S["coat"]
     M = np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]], float)      # rig (x left, y up, z fwd) -> 3D (x fwd, y up, z)
