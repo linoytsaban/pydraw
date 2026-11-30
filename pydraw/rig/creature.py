@@ -1438,10 +1438,31 @@ def draw(cv, ctx, inst, only_poses=None):
         composite(cv, ctx, inst, R, B, S, cam, pose)
         if pose in ("gallop", "rotary", "canter") and _t16(S) and on("tspeed"):
             _speed_marks(cv, B, cam, f)
+        if _t16(S) and on("tpaw") and not headshot:
+            _paw_glyphs(cv, B, S, cam)
     finally:
         cv.clip_y = old_clip
     inst.form_skip = False
     return True
+
+
+def _paw_glyphs(cv, B, S, cam):
+    """the glyphs lane's paw / hoof symbol (pydraw/rig/glyphs.py paw(), hands_faces_pixel.md rules 1 + 6) at each foot: a
+    hoof gets its dark cap at every size, a paw its toe splits once it is 4+ px wide; recorded now, restamped after the
+    pixel finish where the foot is still the visible owner"""
+    try:
+        from . import glyphs as GL
+    except Exception:
+        return
+    kind = "hoof" if S["legs"] == "ungul" else "paw"
+    for k, leg in B.legs.items():
+        toe = leg.j[-1]
+        X, Y, _ = cam.to_screen(toe)
+        w = 2 * leg.rad[4] * cam.scale * (1.2 if kind == "hoof" else 1.05)
+        try:
+            GL.paw(cv, X, Y, w, kind=kind)
+        except Exception:
+            return
 
 
 def _speed_marks(cv, B, cam, f):
