@@ -70,6 +70,9 @@ def _verb(D, inst):
     if pose == "arms_up" and act is None:
         act = "cheer"
     # what the hands do
+    if A.get("action") == "work_at" and knob("gesture") and _wheel(D.get("ctx"), inst, WORK_AT) is not None and \
+            pose in (None, "standing"):
+        return "stand", "work_at", opts   # wave 16 F20: standing at the grill / easel, the lead hand on it
     if A.get("action") == "potter" and knob("gesture") and _wheel(D.get("ctx"), inst) is not None:
         return "sit", "potter", opts   # wave 16 F20: on a low stool at the potter's wheel, both hands on the clay
     if getattr(inst, "_rider", None) is not None and knob("shoulders2") and knob("gesture"):
@@ -155,9 +158,13 @@ def _verb(D, inst):
     return name, act, opts
 
 
-def _wheel(ctx, inst):
-    """the potter's wheel this potter works at (the nearest one in the scene)"""
-    ws = [it for it in (getattr(ctx, "insts", None) or []) if getattr(it, "concept", None) == "potter's wheel" and hasattr(it, "x")]
+WORK_AT = {"grill", "barbecue", "oven", "sink", "easel", "chalkboard"}
+WORK_PT = {"easel": (.62, .0), "chalkboard": (.55, .0)}   # fraction of the height up, x offset (else the top surface)
+
+
+def _wheel(ctx, inst, kinds=("potter's wheel",)):
+    """the potter's wheel (or work surface) this person works at (the nearest one in the scene)"""
+    ws = [it for it in (getattr(ctx, "insts", None) or []) if getattr(it, "concept", None) in kinds and hasattr(it, "x")]
     return min(ws, key=lambda it: abs(it.x - inst.x)) if ws else None
 
 
@@ -235,8 +242,8 @@ def _reach_text(inst):
 
 
 POSED = {"run", "kneel", "lie", "sleep", "sit_ground", "cross_legged", "jump"}
-STRONG_ACTS = {"potter", "shoulders", "violin", "drink", "carry", "carry_side", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
-POSED_ACTS = {"potter", "shoulders", "violin", "drink", "hug", "push", "reach_up", "carry", "carry_side", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
+STRONG_ACTS = {"work_at", "potter", "shoulders", "violin", "drink", "carry", "carry_side", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
+POSED_ACTS = {"work_at", "potter", "shoulders", "violin", "drink", "hug", "push", "reach_up", "carry", "carry_side", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
 
 
 def _mode():
@@ -281,6 +288,14 @@ def draw(cv, ctx, inst, D):
                     it.w *= .7
     C = human.canon(cage, fem, px=h, build=_build(D, inst))
     wheel = _wheel(D.get("ctx"), inst) if act == "potter" else None
+    work = _wheel(D.get("ctx"), inst, WORK_AT) if act == "work_at" else None
+    if work is not None:
+        # stand at it, facing it, within arm's reach of its working point
+        f = D["f"] = 1 if work.x >= x else -1
+        inst.facing = "right" if f > 0 else "left"
+        gap = abs(work.x - x) - (work.w * .5 + h * .1)
+        if gap > 0 or abs(work.x - x) < work.w * .3:
+            x = D["x"] = inst.x = work.x - f * (work.w * .5 + h * .1)
     if wheel is not None:
         # the potter faces the wheel, sits on a low stool just behind its pan, knees under its rim
         f = D["f"] = 1 if wheel.x >= x else -1
@@ -348,6 +363,12 @@ def draw(cv, ctx, inst, D):
         if B.P.get("lie") or name in ("sit_ground", "cross_legged", "kneel"):
             cam.origin = (x, y)
     rch = (getattr(inst, "reach", None) or {}) if knob("inter") and act != "shoulders" else {}
+    if work is not None:
+        up, dx_ = WORK_PT.get(work.concept, (1.0, .0))
+        wy = work.y - work.h * up
+        rch = {"front": (work.x - f * work.w * .22, min(wy, y - h * .42))}
+        if work.concept not in WORK_PT:
+            rch["back"] = (work.x - f * work.w * .38, min(wy, y - h * .42) + h * .01)
     if wheel is not None:
         # both hands on the clay lump (its sides, a little below its top)
         cyc = wheel.y - wheel.h * .55 - wheel.h * .3 * .55

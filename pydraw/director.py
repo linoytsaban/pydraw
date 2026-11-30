@@ -427,7 +427,8 @@ def _hero(scene, placed, subj, W, H, y0, m, trace):
     pad = float((scene.get("_director") or {}).get("pad", 0.0)) if isinstance(scene.get("_director"), dict) else 0.0
     standing_person = r is subj and subj.concept == "person" and subj.pose in (None, "standing", "walking") \
         and not (subj.attrs or {}).get("chibi") and all(it is subj or getattr(it, "held_by", None) is not None
-                                                        or getattr(it, "worn_by", None) is not None for it in g)
+                                                        or getattr(it, "worn_by", None) is not None
+                                                        or getattr(it, "_carrier", None) is subj for it in g)
     full = False
     alive = subj.info.get("animal") or subj.concept == "person"
     if alive and r is not subj and r.info.get("row") == "back" and r.concept not in VEHICLES:
