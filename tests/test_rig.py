@@ -12,7 +12,7 @@ def test_ik2_reaches_and_keeps_lengths():
 
 
 def test_canon_ratios():
-    for age, nh in (("adult", 7.6), ("child", 5.5)):
+    for age, nh in (("adult", 7.5), ("child", 6.0), ("toddler", 4.5)):   # wave 16 form: figures.md 1, 4
         C = human.canon(age)
         assert abs(C["nh"] - nh) < 1e-6
         assert C["hip_y"] > C["knee_y"] > C["ankle_y"] > 0

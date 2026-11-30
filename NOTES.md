@@ -2739,6 +2739,100 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   ILLUS96 medium 1.68 -> 2.74, read 2.97 -> 3.03, craft 1.76 -> 2.41, keep 2.01 -> 2.61 (wc 2.06 -> 2.88, ink+wash 1.53 -> 2.81, oil 2.50 -> 2.56,
   linocut 1.34 -> 2.78; flat + pencil stay on the old renders, default off). ANATOMY24 pose 2.54 -> 2.90, keep 2.46 -> 2.65, construction 2.12 -> 2.25,
   extremities 1.98 -> 2.06. Pixel QUALITY48 mean7 2.99 -> 3.00 (fig 2.74 -> 2.80, keep 2.97 held); 3D24 2.70 -> 2.71 (crig3d horse).
+## wave 16 gesture, round 1: the pose decided first (line of action, contrapposto, counters, extremes, balance, the critic)
+- pydraw/rig/pose.py (new; hooks in human.solve, knob master `gesture`): docs/research16/figures.md rules F10-F13, F16, F21, F22.
+  - gloa (F10): each verb / act has a line of action = a cubic Bezier (lean, C bow, S bend) in the side plane and optionally the
+    front plane; pelvis / chest / neck pitch (roll) are read off its tangents at the hip, chest and neck heights, and the planted feet
+    sit under the curve's base. FK legs keep their angle to the vertical when the curve re-tips the pelvis.
+  - gcontra (F13): a standing figure with a free leg: pelvis 9 deg up on the weight (far) leg, shoulders -6 deg absolute the other
+    way, head tilted back across, pelvis slid over the weight foot, the free foot out + forward with the heel up.
+  - gcounter (F16): a one-armed act's resting other arm becomes a counter (forward -> back, up -> down and out, elbow bent).
+  - gextreme (F21, F22): chop at the top of the backswing (back arched, hands over and behind the head, the axe hanging back), reach at
+    full extension (foot-to-fingertip line, tiptoe, free leg trailing, counter-arm back), carry (box: trunk leans back, knees bent,
+    load mass at the hands; NEW carry_side for bucket / pail / suitcase / handbag / toolbox / watering can: the arm plumb, the free
+    arm out), run (tipped line 20 deg, rear leg straight behind, front knee high), throw wound up, push leaning in, dance on a curve.
+  - gbal (F11, F12): centre of mass from Winter's segment fractions (after Dempster 1955; head .081, trunk .497, upper arm .028,
+    forearm .016, hand .006, thigh .1, shank .0465, foot .0145) + a load. Static verbs slide the trunk over the support hull (weight
+    support: the plumb line on the weight foot; the foot moves under it most); moving verbs tip about the support foot until the COM
+    is ahead of it (<= 12 deg).
+  - Body fields for the form lane: B.loa, B.bend[(elbow|knee, s)] = (deg, plane normal), B.tilt, B.twist, B.support, B.com, B.gesture.
+- pydraw/rig/check.py (new; knob gcheck; shared with tetrapod): F19 silhouette at ~72 px (limb protrusion outside the trunk's own
+  silhouette), F17 tangents (limb pixels in the 2-px band just outside the trunk), F11 balance; score() + a generic coordinate
+  search(); refine_human() nudges free arms out / up (one arm per figure: no twins) and the turn +-10 deg, keeps the best. ~0.2-0.6 s
+  per figure, only figures >= 40 px.
+- person_px: solve -> refine_human; holding bucket / pail / suitcase... -> carry_side.
+- tools: bench/gesture_raw.py (the rig alone by verb:act, A|B, with the line of action, COM plumb and support overlay),
+  bench/gesture_ab.py (A|B where each side renders in its OWN process: a second in-process plot() of the same prompt is not
+  byte-identical - some parse state leaks between calls, which made a rig_ab L|R pair differ for reasons not the knob).
+- sheets: out/wave16_gesture/r1_ab_{0,1}.png (own prompts, 192 canvas, L gesture=0 | R default), g4.png / g5.png (raw rig, overlays),
+  gchk.png (gcheck=0 | on).
+## wave 16 form, round 1: proportion / build tables, the bean, limbs with straight against curve, toy blocks (agent form)
+- pydraw/rig/body.py (new; knob form16, sub-knobs fprop / fbean / flimb / fsvc / fbow / ffoot / ftubenorm / fwin / ftoyhold):
+  - canon by age / sex / build (figures.md 1-5, 23): heads tall toddler 4.5 / child 6.0 (age-8 6.25, Loomis "under 10 a little
+    shorter, chubbier") / teen 7 / adult 7.5 (woman 7.4) / elder 7.1; hip joint .405 / .47 / .505 / .52; male widths from Loomis'
+    2 1/3 H shoulders, 1.5 H hips; female 2 H at the hips, 1 H waist, wider hip joints (oblique femur); toddler narrow shoulders, big
+    belly, short arms (fingertips at the crotch), head x1.06. Builds slim / chubby / heavyset / muscular as PER-REGION girth (belly
+    sphere, pelvis, thighs most; wrists, ankles least; head x.93 heavyset = the mountain). Words: cond_words from the parser (chubby,
+    plump, fat, stout, heavyset...) or the prompt text when it has one person (muscular, burly, skinny...).
+  - the bean (figures.md 6, 9): rib-cage egg (chest frame, wider on top) + abdomen + pelvis egg (pelvis frame) + glutes + belly
+    sphere, ONE smooth-union SDF mass (new rig.core Prim kind "sdf": sphere-traced only inside its bbox; to_sdf exports it, so 3D
+    gets it). The waistband is a clip plane through the same field (shirt piece / trouser piece). Tilt between chest and pelvis
+    pinches the side the chest leans to (tight join + a crease) and stretches the other (a long straight bridge).
+  - limbs (figures.md 6, 7, 15): each segment = a slim straight core on a BOWED bone (3-4.5% of its length, the sign alternating
+    thigh / shin, upper arm / forearm) + belly masses on ONE side, staggered (biceps front / triceps back high; extensor swell near
+    the elbow; quad high-front, outer sweep, the teardrop low-inside; calf high-back with the inner calf lower, the shin front
+    straight). At a bend the squash side grows, the stretch side flattens and gets a bony corner (knee cap, elbow point). Below
+    ~95 px the bellies are amplified (x1.8 at 47 px) and below 70 px only the main one per segment is kept (critic8's size rule).
+    Deltoid = a wedge into the outer upper arm. Children's / toddlers' contours softened (baby fat).
+  - wedge feet (figures.md 20): round heel block, a straight instep, a sole thinning to the toe.
+  - core tubes flagged sm get the analytic round-cone normal (the swept-sphere ring banding is gone on long limbs).
+- prig=2 routing (knob fwin): toddlers and heavyset / chubby / muscular builds go to the rig whatever the verb (the old drawer drew
+  "toddler" as a thin 10-year-old and has no build). A toddler's held thing shrinks with the child (ftoyhold).
+- toddler hidden by layout (pydraw/toyscale.py, knob toyscale; layout.py 1-line pre-pass hook + 3 lines in the in_front_of
+  branch): "blocks" (cube) next to a toddler / child are toy blocks (10 cm, fixed scale) on the floor in a row beside the
+  child's knees; "playing with blocks" sits the child down. imagine.py (knob littlekid): "a little boy / girl on a rug" is a
+  child, not a doll-sized person (the surreal-tiny rule shrank him to 18 cm and hid him behind the blocks).
+- sheets (L = form16=0,toyscale=0,littlekid=0 | R = round 1, own prompts): out/wave16_form/R1_{0,1}.png; raw rigs
+  r1_e.png / r1_f.png (top = wave 15 | bottom = round 1, 340 px), r1_std.png (studio zooms by build).
+- seen: heavyset / fat / chubby read heavier (fat chef = belly + mountain, fat old man on a bench); toddlers read as toddlers next to
+  their blocks and banana; plump woman in a rocking chair is neutral-to-worse (black skirt blob - the seated rig); straight against
+  curve is visible only on hero / raw sizes.
+## wave 16 tetrapod, round 1: head units, gait tables, the silhouette test (agent tetrapod)
+Rules from docs/research16/animals.md, numbered as there. Knobs (PYDRAW_EXP name=0 turns each off): t16 (master), tprop, tgait,
+tframe, ttrunk, tscap, tlimb; t16_3d=1 (off) carries them into pydraw3d. They act only on the horse / dog / cat families in the
+poses the old drawers still own (stand + gaits), so the DEFAULT pixel output is byte-identical to master (15 animal prompts hashed);
+crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
+- crig3d cost (critic7 21:49: dog / bear 7x): the rig's 3D Parts called np.asarray on the point array, which made the scene
+  compiler's tracer give up and the whole animal fell back to numpy. Without it the parts trace into the C kernel: warm, rig horse
+  1.7 s vs hand 1.4 s, dog 1.8 vs 1.3, bear 1.6 vs 1.3 at res 192 (was 2-7x); a new pose / species pays one gcc compile (~1.5 s,
+  cached on disk). Same image (the compiler verifies every part against numpy).
+- rule 7 (tprop): species.HEADS = proportions in head units (horse sourced: withers = body length = 2.6 heads, girth 1.1, neck 1.05;
+  dog / cat my estimates from breed standards); creature.fit_heads measures the built standing skeleton (creature.measure) and
+  solves L / depth / neck_len by secant steps. The wave-15 horse was 1.38 withers long (rule: a square) - now 1.0. Hock raised to
+  just above the front knee (1.0 head). tests/test_tetrapod.py asserts rule 7 (square, girth, hock, elbow = stifle, buttock above
+  the shoulder joint) and rule 5 (lightning-bolt hind leg).
+- rules 8-12 (tgait): GAITS16 footfall tables with the research duty factors (walk .75, trot .45, canter hind .32, gallop .25,
+  rotary .21); swing legs fold early and open to reach. Rule 12 + 14: spine flex = gait amplitude x species flexibility (FLEX:
+  horse .3, dog .8, cat / greyhound 1) x how gathered the legs are (hind forward + fore back = flexed); the flex bends the back
+  about its middle instead of tipping the body; hips / chest / head bounce as three balls a quarter cycle apart; a flight phase
+  rides high. Tests: walk never airborne, trot pairs diagonal.
+- rules 13 + 15 (tframe): pydraw/rig/silhouette.py blacks in a candidate as a flat mask (ellipses + 2D capsules, ~64 px tall)
+  and counts the leg runs on two scanlines between the feet and the belly, the narrowest gap, and how much of the head / tail sticks
+  out of the trunk's hull. choose_view tries 16 phases x 2 yaws (70 / 78; three-quarter preferred) and keeps the best; frame_ok
+  bans the flying gallop for horses (fore toes out AND hind toes out) and prefers the single-hind push-off, then the gathered flight;
+  rotary gallopers prefer the extended flight; trot one diagonal pair down. Standing: the near / far pairs are staggered in depth
+  (stagger + yaw 58-74 chosen by the same test) so the far legs show. ~0.25 s per animal.
+- rule 1 + 16 (ttrunk): the trunk is a pelvis egg (tipped forward-down) + a rib cage deeper than wide + a lofted belly between them
+  that sags .04 of the torso length; the spine is the top line, so the back is one curve instead of three ball bumps.
+- rule 2 + 17 (tlimb): upper arm and thigh are masses of the trunk (the visible leg starts at elbow / stifle); forearm / gaskin stay
+  full for their upper half then taper to knee / hock. Horse tail leaves the croup in an arc and falls (it hung beside the hind legs
+  as a fifth leg) - rule 15.
+- rule 6 (tscap): one scapula per side swings +-12 deg (my number) with its foreleg and carries the shoulder joint forward / back.
+- tools: bench/tetra_sheet.py (L|R in one process), bench/tetra_grid.py, bench/tetra_strip.py (every phase as a mask with
+  frame_ok + score) - the strips are how the flying-gallop ban and the extended-flight preference were checked.
+- sheets: out/wave16_tetrapod/r1_vs_old.png + r1_mix.png (L = default = old drawers, R = crig_horse/dog/cat=1 with wave 16).
+  Dogs (labrador, black dog, dalmatian, retriever, trotting dog) read better on the rig; cats on par; horses mixed (trot / gallop
+  frames are right by the research, the old drawers' flying gallop is the pre-Muybridge one - but the old silhouettes are cleaner).
 ## wave 16 glyphs, round 1: faces and hands at the size they are drawn (pydraw/rig/glyphs.py; knob glyph, default 0)
 - LOD table (hands_faces_pixel.md rule 1): rows A-E keyed by figure height, each with its own symbols (eye 1x1 / 1x1 at 15% darker
   than skin / 1x2 / 2x2 + catchlight / 2x2 under a 1 px lid; mouth 0-1 / 1 / 2 / 3 / 4 px; hand end px / 1 px mitt / 2x2 mitt / palm
