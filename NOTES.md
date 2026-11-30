@@ -2931,3 +2931,8 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
   4 px with the upper teeth at D2, 2-3 rows); angry = CMU "teeth clenched" = a flat dark bar over a tooth row, never a corner up; angry
   brows take the full dark brow colour. D / D2 mouths sit no lower than .6 of the half-height (the Slynyrd .4 point landed on the
   trimmed 3/4 chin line). r7_angry.png (own prompts: an angry cook shouting, an angry farmer - was a red-cornered smile).
+- tried, not kept: glyph_mitten (rig hand(): relaxed hero hands as one finger mass, fingers split only for open / point; rule 6).
+  r8m_0.png: no visible change on 4 own rig prompts (rig hands are rarely >= 22 px long at 192 px), so human.py stays untouched.
+- looked, not fixed: mid-size faces in the G-buffer media (r9med_0.png: watercolour / gouache / comic / oil, figures 60-110 px) carry
+  almost no readable features - the media repaint over the drawer's small ovals. glyphs stay inert there by design (no restamp in the
+  media; critic8 16:30 sticker risk). A media-side feature pass (plan's gbuf) would be the place: next wave candidate.
