@@ -55,3 +55,15 @@ def test_expression_table_cmu():
     assert glyphs.EXPR["sad"]["mouth"] not in ("o", "laugh")
     assert glyphs.EXPR["surprised"]["brow_in"] <= 0 and glyphs.EXPR["surprised"]["brow_lift"] <= 0
     assert glyphs.EXPR["neutral"]["brow_in"] <= 0
+
+
+def test_not_in_gbuffer_capture():
+    from pydraw import canvas
+    os.environ["PYDRAW_EXP"] = "glyph=1"
+    canvas.CAPTURE[0] = True
+    try:
+        cv = _cv()
+        assert glyphs.face(cv, 32, 30, 9, 7, 1, 70) is None
+    finally:
+        canvas.CAPTURE[0] = False
+        os.environ["PYDRAW_EXP"] = ""

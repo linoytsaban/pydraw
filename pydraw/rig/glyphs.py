@@ -35,8 +35,11 @@ ROWS = [
 ]
 
 
-def on():
-    return knob("glyph", "0")
+def on(cv=None):
+    """glyphs are pixel-grid symbols: never while a G-buffer is captured for the media (watercolour, ink...), which paint the
+    portrait-row features from the buffers and have no restamp (a symbol there would be a sticker - critic8 16:30)"""
+    from ..canvas import CAPTURE
+    return knob("glyph", "0") and not CAPTURE[0]
 
 
 def lod(fig_h, head_h=None):
