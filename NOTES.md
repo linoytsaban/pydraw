@@ -2804,3 +2804,15 @@ All knobs default OFF; `PYDRAW_EXP plan16=1` turns on every medium rule below; `
   byte-identical - some parse state leaks between calls, which made a rig_ab L|R pair differ for reasons not the knob).
 - sheets: out/wave16_gesture/r1_ab_{0,1}.png (own prompts, 192 canvas, L gesture=0 | R default), g4.png / g5.png (raw rig, overlays),
   gchk.png (gcheck=0 | on).
+## wave 16 plan lane, round 2 (critic8 17:24 + 17:34)
+- Defaults (gbuf.ON16, critic8 SHIP): wc_water, gb_water, pencil2 (+ media_pencil ON: the pencil word now routes to the new pencil),
+  charcoal2, sumi2, oil3, ink_veil, lino_lens. OFF: plan=1 (veil washed mid-distance subjects; now gated: subjects / figures / focus are
+  never veiled - ask again), flat2 (reads below the old smooth render: lakes as one slab, lit windows lost).
+- gbuf.on16(name): explicit knob > plan16=0/1 (all plan-lane rules) > ON16 default.
+- Night is the dominant dark (Loomis, rule 1): ink_veil never veils the sky; lino_lens keeps a dark sky black with white cuts and never
+  carves the moon / stars / pale clouds / lit things; a dark river keeps its own value; pencil / charcoal skies at night are drawn dark.
+- charcoal: bigger smudged darks (rubbed at 3 px), rubbed tone in the shadows, eraser lifts from light .72 at the focus.
+- pencil: the backdrop keeps .75-1 of its darkness (landscapes were too pale).
+- flat2 (still off): sky as two flat bands; per-part colour clusters seeded at the farthest real colour (>= 1.5 % support); thin-network
+  clusters (mortar, grain, strands) absorbed; no brick / grain marks ("don't draw every brick").
+- ink_wx (off): ink / comic / manga / line art keep the scene's rain and snow as ink marks.
