@@ -232,8 +232,9 @@ def draw(cv, ctx, inst, D):
     if v is None:
         return False
     name, act, opts = v
-    if mode == "2" and not (name in POSED or act in POSED_ACTS) or (mode == "2" and D["h"] > cv.h * .7
-                                                                     and act not in STRONG_ACTS and name not in POSED):
+    formed = _formed(D, inst)
+    if mode == "2" and not formed and (not (name in POSED or act in POSED_ACTS) or (D["h"] > cv.h * .7
+                                                                     and act not in STRONG_ACTS and name not in POSED)):
         # prig=2 (critic7 19:49): the rig only where the verb has a pose the old drawer cannot make; plain standing /
         # walking / hero figures keep the old drawer until the rig beats it there
         return False
@@ -250,7 +251,14 @@ def draw(cv, ctx, inst, D):
     if D.get("toddler"):
         cage = "toddler"
         h = D["h"] = D["h"] * .78   # a toddler stands well below the box the layout gave a sitting baby
-    C = human.canon(cage, fem, px=h)
+        if knob("ftoyhold") and knob("form16"):
+            # (wave 16 form) what the toddler holds was sized to the layout's box: shrink it with the child (a banana
+            # as big as the toddler's torso, a teddy bear hiding the whole child)
+            for it in getattr(ctx, "insts", None) or []:
+                if getattr(it, "bound", None) is inst and getattr(it, "held_by", None) is not None and hasattr(it, "h"):
+                    it.h *= .7
+                    it.w *= .7
+    C = human.canon(cage, fem, px=h, build=_build(D, inst))
     # seats: the layout puts the seat surface at inst.y (the old drawer's hip line)
     seat_px = None
     if name == "sit" and (D.get("seated_on") or opts.get("astride")):
@@ -428,6 +436,30 @@ def draw(cv, ctx, inst, D):
     _pp(cv, None)
     inst.rig = dict(B=B, cam=cam, prims=prims)   # gbuf / pydraw3d / tests read the posed rig
     return True
+
+
+def _formed(D, inst):
+    """(wave 16 form, knob fwin) bodies the old drawer cannot make go to the rig at prig=2 whatever the verb: toddlers
+    (4.5 heads, chubby - the old drawer drew a thin 10-year-old) and non-normal builds (heavyset / chubby / muscular)"""
+    from .body import on
+    if not (on() and knob("fwin")):
+        return False
+    return bool(D.get("toddler")) or _build(D, inst) in ("heavyset", "chubby", "muscular")
+
+
+def _build(D, inst):
+    """(wave 16 form) the body build from the prompt's words (figures.md 23): chubby / heavyset / muscular / slim"""
+    if D.get("build"):
+        return D["build"]
+    from .body import build_of
+    A = getattr(inst, "attrs", None) or {}
+    b = build_of(A.get("cond_words") or [])
+    if b == "normal":
+        sc = getattr(D.get("ctx"), "scene", None) or {}
+        ppl = [e for e in sc.get("entities", []) if e.get("concept") == "person"]
+        if len(ppl) == 1:
+            b = build_of((sc.get("text") or "").lower().replace(",", " ").split())
+    return b
 
 
 def _is_hand(p, B):
