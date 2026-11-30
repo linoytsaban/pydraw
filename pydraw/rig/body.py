@@ -48,8 +48,8 @@ WID = {
     "f": dict(sh=.66, rib=.60, ribd=.45, waist=.48, pel=.80, hipj=.42, ua=.19, fa=.155, th=.38, cf=.215, neck=.205, wr=.105, an=.11),
     "child": dict(sh=.60, rib=.57, ribd=.49, waist=.56, pel=.60, hipj=.30, ua=.19, fa=.16, th=.30, cf=.205, neck=.19, wr=.115,
                   an=.12),
-    "toddler": dict(sh=.47, rib=.52, ribd=.5, waist=.56, pel=.55, hipj=.27, ua=.18, fa=.16, th=.3, cf=.22, neck=.17,
-                    wr=.125, an=.13),
+    "toddler": dict(sh=.47, rib=.54, ribd=.54, waist=.6, pel=.57, hipj=.27, ua=.2, fa=.18, th=.34, cf=.25, neck=.17,
+                    wr=.14, an=.145),
 }
 # rule 23 (Proko heavyset; Loomis plump children): per-region girth, never one global radius. The belly is a sphere
 # (radius in H, 0 = none); pelvis and belly scale most, wrists / ankles least, the head down -> a mountain silhouette.
@@ -63,7 +63,7 @@ BUILD = {
     "muscular": dict(sh=1.14, rib=1.12, ribd=1.1, waist=.98, ua=1.35, fa=1.25, th=1.2, cf=1.15, neck=1.25, mus=1.4),
 }
 # children's baby fat: a belly and softer muscle contours (rule 4 + 23: "babies and children are plump")
-AGE_BUILD = {"toddler": dict(belly=.4, soft=.45, head=1.06), "child": dict(belly=.2, soft=.65, head=1.02)}
+AGE_BUILD = {"toddler": dict(belly=.5, soft=.4, head=1.1), "child": dict(belly=.2, soft=.65, head=1.02)}
 BUILD_WORDS = {"chubby": "chubby", "plump": "chubby", "pudgy": "chubby", "podgy": "chubby", "tubby": "chubby", "roly": "chubby",
                "fat": "heavyset", "heavyset": "heavyset", "heavy": "heavyset", "stout": "heavyset", "portly": "heavyset",
                "rotund": "heavyset", "obese": "heavyset", "overweight": "heavyset", "big-bellied": "heavyset", "potbellied": "heavyset",

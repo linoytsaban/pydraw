@@ -508,11 +508,20 @@ def sun_rim(A, I, cv, trace):
         xs0, xs1 = max(0, -dx), min(W, W - dx)
         o[ys0:ys1, xs0:xs1] = I[ys0 + dy:ys1 + dy, xs0 + dx:xs1 + dx]
         return o
+    # (wave 16 form, knob fl_rimthin) the 2-3 px deep rim only where the form is wide enough to hold it: on a 5-6 px
+    # limb a 3 px rim lit more than half of it, and dark trousers read as bare tan legs (critic8 16:06 h11)
+    deep = (nb(0, -6 * sd) == I) if on("fl_rimthin") else np.ones((H, W), bool)
     for dy, dx, w in ((0, sd, 1), (-1, sd, 1), (0, 2 * sd, 2), (0, 3 * sd, 3), (-1, 0, 1), (-2, sd, 2)):
-        rim |= lit & (nb(dy, dx) < I)
+        rim |= lit & (nb(dy, dx) < I) & (deep if w > 1 else True)
     warm = np.array(getattr(getattr(cv, "light", None), "rim_col", (255, 196, 128.)), float)   # wave 14 (skies): dawn rim
     A = A.copy()
-    A[rim] = A[rim] * (1 - knob("fl_rim", .6)) + warm * knob("fl_rim", .6)
+    kr = knob("fl_rim", .6)
+    if on("fl_rimalb"):
+        # (wave 16 form) the rim reflects by the surface's albedo: dark cloth takes a dark warm rim, not a tan stripe
+        alb = np.clip((A[rim] @ LUM) / 150.0, .3, 1.0)[:, None]
+        A[rim] = A[rim] * (1 - kr) + warm * kr * alb
+    else:
+        A[rim] = A[rim] * (1 - kr) + warm * kr
     trace.append("formlight: warm sunset rim on %d px" % int(rim.sum()))
     return A
 
