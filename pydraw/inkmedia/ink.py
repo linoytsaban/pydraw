@@ -466,6 +466,14 @@ def render_linocut(gb, seed=0, knobs=None):
         ink = np.where(tufts > .5, 0.0, ink)     # grass tufts carved out of the black
     ink = np.where(D > .86, 1.0, ink)
     ink = np.where(D < .06, 0.0, ink)
+    from ..gbuf import on16
+    if on16("lino_lens"):
+        # wave 16 plan lane (illustration.md rule 12): the open backdrop carved as tapered lens gouges on a flow field
+        from .gouge import lenses
+        lk, M = lenses(gb, np.clip(D, 0, 1), seed, sp=7.0 * float(k.get("lino_sp", 1.0)))
+        ink = np.where(M, lk, ink)
+        if grassm.any():
+            ink = np.where(M & (tufts > .5), 0.0, ink)
     # the carver clears a white margin round the figures where the ground behind them is dark (they must read)
     things = obj > 0
     if things.any():
