@@ -50,12 +50,28 @@ def texture_marks(gb, k=None, amount=1.0):
     return (c * ~gb["sky"]).astype(np.float32)
 
 
+def veil_darkness(gb, D):
+    """wave 16 plan lane, illustration.md rules 2 + 3 (Gurney's veil): each step of distance halves a dark - far scenery
+    is never a solid black slab; the subject plane and everything nearer keep their darks"""
+    G = gb.get("G")
+    if G is None:
+        return D
+    dep = np.asarray(G["depth"], np.float32)
+    from ..plan import _subject_depth
+    d0 = _subject_depth(G)
+    dd = np.clip((dep - d0) / max(1 - d0, .2), 0, 1) * (gb["obj"] == 0)
+    return (D * np.exp(-1.1 * dd)).astype(np.float32)
+
+
 def render_ink(gb, seed=0, knobs=None):
     k = knobs or {}
     S = gb["obj"].shape[0]
     pap, tooth = paper(S, S, seed)
     D = darkness(gb, seed=seed)
     Dt = darkness(gb, seed=seed, form_k=0)   # local colour only: what is black in the scene, not what is in shadow
+    from ..gbuf import on16
+    if on16("ink_veil"):
+        D, Dt = veil_darkness(gb, D), veil_darkness(gb, Dt)
     lines, _ = field_lines(gb, seed, weight=float(k.get("ink_w", 1.0)))
     hat = hatch(gb, D, seed, spacing=float(k.get("ink_sp", 4.2)))
     spot = spot_blacks(gb, Dt) * float(k.get("ink_spot", 1.0))
