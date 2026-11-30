@@ -149,6 +149,11 @@ def _smin(a, b, k):
     return b * (1 - h) + a * h - k * h * (1 - h)
 
 
+def _round_cone(p, a, b, r1, r2):
+    from .sdfraster import round_cone
+    return round_cone(p, a, b, r1, r2)
+
+
 def _ortho(M):
     u, _, vt = np.linalg.svd(M)
     return u @ vt
@@ -175,6 +180,16 @@ def bean(B, look, top_part, top_col, bot_part, bot_col):
     belly = W.get("belly", 0.0)
     bel_c = waist_c + Rm @ V(0, -hh * .22, W["ribd"] * .42)
     bel_r = np.array([max(W["waist"], belly) * .95, belly * .95, belly])
+    # the shoulder girdle (fshoulder): trapezius slopes + deltoid caps melt into the rib cage, so the shoulder line flows
+    # from the neck over the deltoid into the arm (Loomis' masses wedge together; no shoulder-pad balls)
+    sh = []
+    if knob("fshoulder", "1"):
+        ua = W["ua"]
+        for s in (1, -1):
+            a_ = B.neck_base + Rc @ V(s * hh * .1, -hh * .03, -hh * .06)
+            b_ = B.sho[s] + Rc @ V(-s * hh * .12, -hh * .02, -hh * .03)
+            cap = B.sho[s] + Rc @ V(s * ua * .05, ua * .02, 0) + unit(B.elb[s] - B.sho[s]) * ua * .3
+            sh.append((a_, b_, W["neck"] * .8, ua * .7, cap, ua * .92))
     gl = [(B.root + Rp @ V(s * W["pel"] * .4, -hh * .2, -W["ribd"] * .4), np.array([W["pel"] * .44, hh * .4, W["ribd"] * .42]))
           for s in (1, -1)]
     # tilt / bend of the chest against the pelvis (gesture's B.tilt if given): the side the chest top leans toward is
@@ -192,7 +207,7 @@ def bean(B, look, top_part, top_col, bot_part, bot_col):
     y_m = Rm @ V(0, 1, 0)
 
     def fn(p, rib_c=rib_c, Rc=Rc, rib_r=rib_r, waist_c=waist_c, Rm=Rm, ab_r=ab_r, pel_c=pel_c, Rp=Rp, pel_r=pel_r,
-           belly=belly, bel_c=bel_c, bel_r=bel_r, gl=gl, a=a, pd=pd, kb=kb, wz=wz, egg=egg, pel_taper=pel_taper, y_m=y_m):
+           belly=belly, bel_c=bel_c, bel_r=bel_r, gl=gl, a=a, pd=pd, kb=kb, wz=wz, egg=egg, pel_taper=pel_taper, y_m=y_m, sh=sh):
         d_rib = _ell_sd(p, rib_c, Rc, rib_r, egg)
         d_ab = _ell_sd(p, waist_c, Rm, ab_r)
         d_pel = _ell_sd(p, pel_c, Rp, pel_r, pel_taper)
@@ -205,6 +220,10 @@ def bean(B, look, top_part, top_col, bot_part, bot_col):
             d = _smin(d, _ell_sd(p, c_, Rp, r_), kb * .35)
         if belly > 0:
             d = _smin(d, _ell_sd(p, bel_c, Rm, bel_r), kb * .6)
+        for a_, b_, r1, r2, cap, rc in sh:
+            ds = _round_cone(p, a_, b_, r1, r2)
+            ds = _smin(ds, np.sqrt(((p - cap) ** 2).sum(-1)) - rc, rc * .5)
+            d = _smin(d, ds, kb * .45)
         if a > 0:
             # the crease on the pinched side at the waist (Stanchfield: a bent / folded line is the squash)
             yl = rel @ y_m
@@ -212,6 +231,8 @@ def bean(B, look, top_part, top_col, bot_part, bot_col):
         return d
     cen = (rib_c + pel_c) * .5
     rad = float(np.linalg.norm(rib_c - pel_c)) * .5 + max(W["rib"], W["pel"], belly, hh * .9) * 1.25 + hh * .3
+    for a_, b_, r1, r2, cap, rc in sh:
+        rad = max(rad, float(np.linalg.norm(cap - cen)) + rc * 1.4, float(np.linalg.norm(a_ - cen)) + r1 * 1.4)
     out = []
     if bot_part is None:
         out.append(sdfprim(top_part, top_col, fn, cen, rad, tag="torso"))
@@ -320,7 +341,8 @@ def arm(B, s, prims, sleeve_part, sleeve_col, fa_part, fa_col, tag, px):
     cap = sho + B.Rc @ V(s * ua * .08, ua * .08, 0)
     ins = sho + ax * C["upper"] * .46 + lat * ua * .3
     prims.append(tube(sleeve_part, sleeve_col, cap, ins, ua * .98, ua * .5, tag=tag))
-    prims.append(ell(sleeve_part, sleeve_col, cap + ax * ua * .25, (ua * .95, ua * .92, ua * .92), B.Rc, tag=tag))
+    if not (knob("fshoulder", "1") and knob("fbean", "1")):
+        prims.append(ell(sleeve_part, sleeve_col, cap + ax * ua * .25, (ua * .95, ua * .92, ua * .92), B.Rc, tag=tag))
     _seg(prims, sleeve_part, sleeve_col, sho, elb, ua * 1.0, ua * .76, front, lat, "upper", bend, px, soft, tag)
     # the elbow point on the stretch side (an angle, not a round joint)
     if bend > .25 and knob("fsvc", "1"):

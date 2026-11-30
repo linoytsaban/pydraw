@@ -3077,3 +3077,13 @@ All knobs default OFF; `PYDRAW_EXP plan16=1` turns on every medium rule below; `
 - shoulder ride: a rider no longer stops the carrier's hero framing (director: the group may hold the carrier's _carrier rider), so
   the pair is framed big (critic8 17:36 h15 nit).
 - sheets: out/wave16_gesture/r4_work_0.png (L workat=0 | R), r4_b_0.png (L potter=0,shoulders2=0 | R).
+## wave 16 form, round 3: the shoulder girdle in the bean
+- fshoulder (figures.md 6, masses wedge together): the trapezius slopes and the deltoid caps are part of the torso's smooth-union SDF
+  (round cones neck base -> shoulder + a cap ball, melted into the rib cage), so the shoulder line flows from the neck over the
+  deltoid into the arm; the separate trapezius tubes and the deltoid ball go (the arm keeps its deltoid wedge into the outer upper
+  arm). Raw r3_sh.png (top fshoulder=0 | bottom): no shoulder-pad balls; with gesture's r1 poses r3_gest.png (top wave 15 | bottom).
+  Pixel zooms R3_z.png (L fshoulder=0 | R): small, smoother shoulders on dancing / carrying / reaching figures.
+- checked: a rig BUST (prigbust=1) still reads worse than the old flat portrait (small realistic head, arms hanging) even with the
+  smooth shoulders (r3_bust_0.png) - prigbust stays off.
+- Loomis landmarks asserted (tests/test_body.py): arms hanging, adult wrist at the crotch and elbow at the navel (figures.md 2).
+- merged master d99dec5 (gesture r1): my bean reads its chest / pelvis frames, so the line-of-action spine bends the bean as is.

@@ -44,3 +44,12 @@ def test_toy_blocks():
     pre(sc, [])
     cube = [e for e in sc["entities"] if e["concept"] == "cube"][0]
     assert cube["size"] < .5 and cube["attrs"]["fixed_scale"]
+
+
+def test_loomis_landmarks_adult():
+    """figures.md 2: arms hanging, the wrist sits near the crotch and the elbow near the navel"""
+    C = human.canon("adult")
+    B = human.solve(C, "stand", None, 1)
+    crotch = C["hip_y"] - C["hh"] * .35
+    assert abs(min(float(B.wri[1][1]), float(B.wri[-1][1])) - crotch) < C["hh"] * .3
+    assert abs(float(B.elb[1][1]) - (C["hip_y"] + C["hh"] * .75)) < C["hh"] * .4
