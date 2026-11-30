@@ -39,7 +39,7 @@ def on(cv=None):
     """glyphs are pixel-grid symbols: never while a G-buffer is captured for the media (watercolour, ink...), which paint the
     portrait-row features from the buffers and have no restamp (a symbol there would be a sticker - critic8 16:30)"""
     from ..canvas import CAPTURE
-    return knob("glyph", "0") and not CAPTURE[0]
+    return knob("glyph", "1") and not CAPTURE[0]   # lead (critic8 17:13): on by default
 
 
 def lod(fig_h, head_h=None):

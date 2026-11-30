@@ -28,7 +28,8 @@ def _skip(inst):
 
 
 # critic7 20:29: horse, cat and dog stay on the old drawers until the rig beats them (crig_horse=1 etc. turns it on)
-DEFAULT_OFF = {"horse", "cat", "dog"}
+# lead (critic8 17:09): the dog rig is on (rotary gallop, heavier dogs); horse and cat stay on the old drawers
+DEFAULT_OFF = {"horse", "cat"}
 FAMILY = {"pony": "horse", "donkey": "horse", "puppy": "dog", "retriever": "dog", "labrador": "dog", "husky": "dog",
           "beagle": "dog", "dalmatian": "dog", "dachshund": "dog", "corgi": "dog", "greyhound": "dog", "terrier": "dog",
           "kitten": "cat", "siamese": "cat", "tuxedo": "cat"}
