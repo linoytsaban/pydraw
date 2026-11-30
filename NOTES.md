@@ -2817,3 +2817,12 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   smooth shoulders (r3_bust_0.png) - prigbust stays off.
 - Loomis landmarks asserted (tests/test_body.py): arms hanging, adult wrist at the crotch and elbow at the navel (figures.md 2).
 - merged master d99dec5 (gesture r1): my bean reads its chest / pelvis frames, so the line-of-action spine bends the bean as is.
+## wave 16 form, round 4: straight against curve on the old drawer's torso
+- fsvc2d (figures.md 15 + 13; concepts/people.py torso profile): an idle contrapposto figure (pgest, the old drawer's small standing
+  figures) no longer has a mirrored hourglass torso: the weight side is the squash side (waist pinched x.9, hip out x1.06), the free
+  side the stretch side (one nearly straight line ribs -> hip). Small figures only (pgest is off for "big" ones), so 0-1 px: tiny.
+- bench/form_zoom.py now renders each env in its own sequential process (lead 17:01: in-process plot() leaks state - the barn in my
+  first R4 sheet changed between A and B for that reason, not the rule).
+- sheet out/wave16_form/R4_z.png (L fsvc2d=0 | R): two friends / farmer change by a pixel at the waist; lone figures unchanged.
+- checked, NOT proposed: the rig for big lone standing figures (prig=1) - R5_stand.png (L default | R prig=1): the old drawer's woman
+  in the park / girl in the yellow dress read better (hair, face, dress); standing heroes stay on the old drawer.
