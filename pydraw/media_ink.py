@@ -9,6 +9,10 @@ from .inkmedia import adapt, ink as _ink
 def _wrap(fn, name):
     def paint(G, seed, trace):
         gb = adapt.from_gbuf(G)
+        if name == "flat" and gbuf.on16("flat2"):   # wave 16 plan lane: illustration.md rule 13
+            from .inkmedia.flat2 import render_flat2
+            trace.append("ink: flat painted as shapes + 5 hue families + Multiply shadow (rule 13)")
+            return render_flat2(gb, seed, gbuf._EXP)
         out = fn(gb, seed, gbuf._EXP)
         trace.append("ink: %s painted from the G-buffer" % name)
         return out
