@@ -45,6 +45,15 @@ def draw(cv, cam, B, look, expr=None, L=None):
         sx, sy, sz = _p(cam, hc, Rh, hh, ex, ey, ez)
         eyes.append((sx, sy, max(.35, min(1.0, v * 1.25)), e))
     mx, my, _ = _p(cam, hc, Rh, hh, 0, -.37, .4)
+    if len(eyes) == 2 and not B.P.get("lie"):
+        # wave 16 (glyphs): below the portrait row the face is a grid-fitted symbol (rig/glyphs.py), restamped after the finish
+        from . import glyphs
+        hx_, hy_, _ = cam.to_screen(hc)
+        cl = _p(cam, hc, Rh, hh, 0, -.08, .4)
+        # the old marks below are still drawn (the restamp erases them; the finish's palette stays as without glyphs)
+        glyphs.face(cv, hx_, hy_, rx, ry, cam.f, s, expr=expr, cx=cl[0], skin=skin, hair=hair, eye_c=eye_c, old=old,
+                    fem=fem, ey=(eyes[0][1] + eyes[1][1]) * .5, my=my,
+                    near_only=max(eyes, key=lambda e: e[2])[0] if min(e[2] for e in eyes) < .62 else False)
     if ry < 4.6:
         for sx, sy, v, e in eyes:
             if asleep:

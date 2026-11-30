@@ -263,7 +263,12 @@ class _WarmShade:
         return self.ws if t < .55 else mix(self.ws, self.skin, .45)
 
 
-def _build_hand(cv, L, wri, ang, ar, col, side, front):
+def _gest_on():
+    from ..rig import knob
+    return knob("ggest", "0")   # wave 16 (glyphs): gesture hands in the old drawer; default off until critic8 agrees
+
+
+def _build_hand(cv, L, wri, ang, ar, col, side, front, gesture=None):
     """(wave 14 figures2, phand) a hand built like an illustrator's construction: a palm block hanging from the wrist,
     one finger mass beyond it (slightly curled), a thumb on the front edge, and a darker knuckle / finger-split line
     once the hand is big enough. Was a ball (reads as a fist or a stump at hero size)."""
@@ -275,7 +280,16 @@ def _build_hand(cv, L, wri, ang, ar, col, side, front):
     pc = at(ar * .62, 0)
     lit_ellipse(cv, L, pc[0], pc[1], ar * .78, ar * .74, col, rot=rot)                      # palm
     fa, fb = at(ar * .95, -side * ar * .05), at(ar * 1.55, -side * ar * .18)              # fingers curl in a little
-    lit_capsule(cv, L, fa[0], fa[1], fb[0], fb[1], ar * .52, col)
+    if gesture == "point":
+        # wave 16 (glyphs; figures.md 20 + hands_faces_pixel.md 6, Proko's mitten method): a pointing hand = the three
+        # grouped fingers curled into the palm (a short mitten) and the index finger drawn on its own, straight out,
+        # on the thumb side - a separated finger is the only one drawn separately
+        fc_ = at(ar * 1.05, -side * ar * .12)
+        lit_ellipse(cv, L, fc_[0], fc_[1], ar * .62, ar * .55, col, rot=rot)
+        ia, ib = at(ar * .9, side * ar * .22), at(ar * 2.25, side * ar * .2)
+        cv.capsule(ia[0], ia[1], ib[0], ib[1], max(.55, ar * .24), col)
+    else:
+        lit_capsule(cv, L, fa[0], fa[1], fb[0], fb[1], ar * .52, col)
     ta, tb = at(ar * .35, side * ar * .62), at(ar * 1.0, side * ar * .7)                  # thumb on the front edge
     lit_capsule(cv, L, ta[0], ta[1], tb[0], tb[1], max(.5, ar * .26), col)
     if ar >= 3.2:
@@ -284,7 +298,7 @@ def _build_hand(cv, L, wri, ang, ar, col, side, front):
         cv.capsule(k0[0], k0[1], k1[0], k1[1], max(.45, ar * .07), dk, alpha=.7)          # knuckle line
         t0, t1 = at(ar * .45, side * ar * .38), at(ar * .9, side * ar * .45)
         cv.capsule(t0[0], t0[1], t1[0], t1[1], max(.45, ar * .07), dk, alpha=.7)          # thumb split
-    if ar >= 4.5:
+    if ar >= 4.5 and gesture != "point":
         for v_ in (-.18, .12):
             a_, b_ = at(ar * 1.25, v_ * ar - side * ar * .1), at(ar * 1.62, v_ * ar - side * ar * .2)
             cv.capsule(a_[0], a_[1], b_[0], b_[1], max(.45, ar * .05), scale(col, .78), alpha=.6)
@@ -1458,6 +1472,9 @@ def draw_person(cv, ctx, inst):
             style = "short"
         if not hand_item and not holding and inst.pose != "sitting":
             hand_item = "cane"
+    if age in ("adult", "teen", "old") and not chibi:
+        from ..rig.glyphs import head_k as _ghk   # wave 16 (glyphs): bigger heads on small pixel figures (knob glyph_heads)
+        headk *= _ghk(H * bodyk)
     if chibi:
         # rule (wave 12): chibi / cute = a head about a third of the height on a short body
         bodyk, headk, legk = .97, 2.3 if age != "child" else 2.1, .28
@@ -2043,7 +2060,8 @@ def draw_person(cv, ctx, inst):
         built_ = ar >= 2.4 and _night_on("phand") and idle_ != "pockets" and not (front and act_ == "wave") \
             and not R.get("mittens") and role_name != "knight"
         if built_:
-            _build_hand(cv, L, wri, a2, ar, hand_c, f if front else -f, front)
+            _build_hand(cv, L, wri, a2, ar, hand_c, f if front else -f, front,
+                        gesture="point" if front and act_ == "point" and _gest_on() else None)
         elif idle_ != "pockets":
             lit_ellipse(cv, L, hx2, hy2, ar * 1.0, ar * 1.12, hand_c, rot=a2 * -.3)
         if front and act_ == "wave":
@@ -2052,6 +2070,9 @@ def draw_person(cv, ctx, inst):
                 ang = math.pi + k_ * .38
                 cv.capsule(hx2, hy2, hx2 + math.sin(ang) * ar * 1.9, hy2 + math.cos(ang) * ar * 1.9, max(.5, ar * .3), hand_c)
             cv.capsule(hx2, hy2, hx2 - f * ar * 1.4, hy2 - ar * .3, max(.5, ar * .3), hand_c)
+        if idle_ != "pockets" and not (front and act_ == "wave") and role_name not in ("knight", "ninja"):
+            from ..rig import glyphs as _gly   # wave 16 (glyphs): the hand symbol for its size row, restamped after the finish
+            _gly.hand(cv, hx2, hy2, h, ar, col=hand_c if R.get("mittens") else None, front=f if front else -f)
         if big and not built_:
             # rule: close up, the hand gets a thumb on the front edge
             tx_, ty_ = hx2 + f * ar * .75, hy2 - ar * .3
@@ -2318,6 +2339,9 @@ def draw_person(cv, ctx, inst):
         lit_ellipse(cv, L, fx_, fy_, ar * .95, ar * 1.05, far(skin) if role_name != "knight" else far(metal))
     skin_ids(True)
     inst.hand = near_hand
+    if holding and holding not in ("kite", "balloon") and not R.get("mittens") and role_name not in ("knight", "ninja"):
+        from ..rig import glyphs as _gly   # wave 16 (glyphs): the gripping fingers in front of the held thing
+        _gly.grip(cv, L, inst, near_hand, ar, skin, cv.cur_id, PARTS["skin"], f)
     dog_ = getattr(inst, "leash_to", None)
     if dog_ is not None and _night_on("leash"):
         # rule (night): the leash = a slack line from the walker's hand to the dog's collar (dog drawn first)
@@ -2405,6 +2429,11 @@ def draw_person(cv, ctx, inst):
             lit_ellipse(cv, L, head_cx - f * rx * .7, head_cy + ry * .02, rx * .36, ry * .32, hair)
         face = R.get("face")
         _pp(cv, "face")
+        from ..rig import glyphs as _gly   # wave 16 (glyphs): a face symbol fitted to the grid below the portrait row
+        _gl = _gly.face(cv, head_cx, head_cy, rx, ry, f, h, expr=getattr(inst, "expression", None), skin=skin, hair=hair,
+                        eye_c=eye_c, old=age == "old", fem=fem, child=age == "child")
+        # (the old marks are still drawn: the restamp erases them from the finished face before writing the glyph, so the
+        # picture's palette - and every non-figure pixel - stays exactly as without glyphs; critic8 17:13)
         _face(cv, L, head_cx, head_cy, rx, ry, f, skin, hair, eye_c, age == "old", fem,
               smile=face not in ("beard", "beard_long"), expr=getattr(inst, "expression", None))
         if getattr(inst, "expression", None) in ("surprised", "scared") and ry >= 6 and _night_on("pexpr"):
@@ -2415,6 +2444,8 @@ def draw_person(cv, ctx, inst):
             if inst.expression in ("sleepy", "winking", "asleep"):
                 from ..character2d import expression_extra   # wave 12
                 expression_extra(cv, head_cx, head_cy, rx, ry, f, skin, inst.expression)
+        if not _gl and getattr(inst, "expression", None):
+            _gly.face_e(cv, head_cx, head_cy, rx, ry, f, skin, hair, inst.expression)   # wave 16 (glyphs): row E cues
         inst.head = (head_cx, head_cy, rx, ry, f)   # wave 12: anchor for worn hats / glasses / neckwear
         if h >= cv.h * .3 and _night_on("pfocal"):
             inst.focal = True   # (wave 14 figures2) the hero person: craft's focus / detail budget centres on inst.head

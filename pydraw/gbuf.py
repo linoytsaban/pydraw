@@ -350,9 +350,61 @@ def _build(text, scene, rng, trace, seed, size, ss=1, still=True):
     G.pop("_windows", None)
     G.edge = edges(G.obj, G.part)
     _regions(G)
+    if on16("gb_water"):
+        _water_refine(G, scene)
     _flat_shapes(G)
     trace.append("gbuf: %dx%d, %d objects, %d parts" % (W, H, len(G.objects), len(np.unique(G.part)) - 1))
     return G
+
+
+def on16(name, default="0"):
+    """wave 16 plan lane knobs: each rule has its own knob; plan16=1 turns every plan-lane rule on at once"""
+    v = _EXP.get(name)
+    if v is not None:
+        return v != "0"
+    return _EXP.get("plan16", default) != "0"
+
+
+_WATER_WORDS = ("lake", "pond", "river", "sea", "ocean", "reflect", "reflected", "reflection", "harbor", "harbour",
+                "bay", "shore", "lagoon", "pool", "creek", "stream", "canal", "marina", "dock", "pier", "waterfall")
+
+
+def _water_refine(G, scene):
+    """wave 16: the backdrop's water by what water does - it repeats the sky's hue below the horizon - not by the place's
+    single ground material (a lake's grass bank was 'water', an alpine lake 'grass')"""
+    import re
+    words = set(re.findall(r"[a-z]+", (G.text or "").lower()))
+    if not (words & set(_WATER_WORDS) or scene.get("place") in ("water", "beach")):
+        return
+    from .inkmedia.common import oklab
+    H, W = G.obj.shape
+    y0 = float(G.horizon)
+    lab = oklab(G.rgb)
+    sky = G.layer == 1
+    if sky.sum() < 50:
+        return
+    sh = np.arctan2(*np.median(lab[sky][:, 2:0:-1], 0)[:2])
+    rows = np.arange(H)[:, None] * np.ones((1, W), int)
+    for r in np.unique(G.region[(G.obj == 0) & (rows > y0)]):
+        if r < 100000:
+            continue
+        m = (G.region == r) & (G.obj == 0)
+        ys = np.nonzero(m)[0]
+        if len(ys) < 30 or np.median(ys) <= y0:
+            continue
+        cur = MATERIALS[np.bincount(G.mat[m]).argmax()]
+        if cur not in ("water", "grass", "soil", "ground", "sand", "plant", "foliage", "snow", "rock"):
+            continue
+        L, a, b = np.median(lab[m], 0)
+        C = float(np.hypot(a, b))
+        h = np.arctan2(b, a)
+        dh = abs(np.angle(np.exp(1j * (h - sh))))
+        greenish = (np.deg2rad(95) < (h % (2 * np.pi)) < np.deg2rad(170)) and C > .045
+        earth = (np.deg2rad(40) < (h % (2 * np.pi)) < np.deg2rad(95)) and C > .05
+        if (dh < np.deg2rad(45) or C < .05) and not greenish and not earth and cur != "snow":
+            G.mat[m] = MAT["water"]
+        elif cur == "water":
+            G.mat[m] = MAT["grass"] if greenish else MAT["soil"] if earth else MAT["water"]
 
 
 def edges(obj, part=None):
@@ -975,10 +1027,23 @@ def render_medium(name, text, scene, rng, trace, seed, size):
     gs = int(min(MAX_SIZE, max(64, round(size * scale))))
     G = _build(text, scene, rng, trace, seed, gs)
     trace.append("gbuf: medium '%s' paints from the G-buffer (%d px)" % (name, gs))
+    plan_hook(G, name, trace)
     out = np.asarray(fn(G, seed, trace), np.float64)
     if out.shape[0] != size:
         out = _resize(out, size)
     return Image(np.clip(out, 0, 255), scene, trace)
+
+
+def plan_hook(G, name, trace):
+    """wave 16 plan lane: the picture-level value plan / veil / edges / gamut (pydraw/plan.py) before the medium paints"""
+    if _EXP.get("plan", "1") == "0":
+        return G
+    try:
+        from . import plan
+        return plan.apply(G, name, trace)
+    except Exception as ex:   # a planning pass must never take the picture down
+        trace.append("plan: failed (%s)" % str(ex)[:80])
+        return G
 
 
 def _resize(A, n):

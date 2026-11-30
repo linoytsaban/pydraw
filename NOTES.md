@@ -2766,6 +2766,111 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   byte-identical - some parse state leaks between calls, which made a rig_ab L|R pair differ for reasons not the knob).
 - sheets: out/wave16_gesture/r1_ab_{0,1}.png (own prompts, 192 canvas, L gesture=0 | R default), g4.png / g5.png (raw rig, overlays),
   gchk.png (gcheck=0 | on).
+## wave 16 form, round 1: proportion / build tables, the bean, limbs with straight against curve, toy blocks (agent form)
+- pydraw/rig/body.py (new; knob form16, sub-knobs fprop / fbean / flimb / fsvc / fbow / ffoot / ftubenorm / fwin / ftoyhold):
+  - canon by age / sex / build (figures.md 1-5, 23): heads tall toddler 4.5 / child 6.0 (age-8 6.25, Loomis "under 10 a little
+    shorter, chubbier") / teen 7 / adult 7.5 (woman 7.4) / elder 7.1; hip joint .405 / .47 / .505 / .52; male widths from Loomis'
+    2 1/3 H shoulders, 1.5 H hips; female 2 H at the hips, 1 H waist, wider hip joints (oblique femur); toddler narrow shoulders, big
+    belly, short arms (fingertips at the crotch), head x1.06. Builds slim / chubby / heavyset / muscular as PER-REGION girth (belly
+    sphere, pelvis, thighs most; wrists, ankles least; head x.93 heavyset = the mountain). Words: cond_words from the parser (chubby,
+    plump, fat, stout, heavyset...) or the prompt text when it has one person (muscular, burly, skinny...).
+  - the bean (figures.md 6, 9): rib-cage egg (chest frame, wider on top) + abdomen + pelvis egg (pelvis frame) + glutes + belly
+    sphere, ONE smooth-union SDF mass (new rig.core Prim kind "sdf": sphere-traced only inside its bbox; to_sdf exports it, so 3D
+    gets it). The waistband is a clip plane through the same field (shirt piece / trouser piece). Tilt between chest and pelvis
+    pinches the side the chest leans to (tight join + a crease) and stretches the other (a long straight bridge).
+  - limbs (figures.md 6, 7, 15): each segment = a slim straight core on a BOWED bone (3-4.5% of its length, the sign alternating
+    thigh / shin, upper arm / forearm) + belly masses on ONE side, staggered (biceps front / triceps back high; extensor swell near
+    the elbow; quad high-front, outer sweep, the teardrop low-inside; calf high-back with the inner calf lower, the shin front
+    straight). At a bend the squash side grows, the stretch side flattens and gets a bony corner (knee cap, elbow point). Below
+    ~95 px the bellies are amplified (x1.8 at 47 px) and below 70 px only the main one per segment is kept (critic8's size rule).
+    Deltoid = a wedge into the outer upper arm. Children's / toddlers' contours softened (baby fat).
+  - wedge feet (figures.md 20): round heel block, a straight instep, a sole thinning to the toe.
+  - core tubes flagged sm get the analytic round-cone normal (the swept-sphere ring banding is gone on long limbs).
+- prig=2 routing (knob fwin): toddlers and heavyset / chubby / muscular builds go to the rig whatever the verb (the old drawer drew
+  "toddler" as a thin 10-year-old and has no build). A toddler's held thing shrinks with the child (ftoyhold).
+- toddler hidden by layout (pydraw/toyscale.py, knob toyscale; layout.py 1-line pre-pass hook + 3 lines in the in_front_of
+  branch): "blocks" (cube) next to a toddler / child are toy blocks (10 cm, fixed scale) on the floor in a row beside the
+  child's knees; "playing with blocks" sits the child down. imagine.py (knob littlekid): "a little boy / girl on a rug" is a
+  child, not a doll-sized person (the surreal-tiny rule shrank him to 18 cm and hid him behind the blocks).
+- sheets (L = form16=0,toyscale=0,littlekid=0 | R = round 1, own prompts): out/wave16_form/R1_{0,1}.png; raw rigs
+  r1_e.png / r1_f.png (top = wave 15 | bottom = round 1, 340 px), r1_std.png (studio zooms by build).
+- seen: heavyset / fat / chubby read heavier (fat chef = belly + mountain, fat old man on a bench); toddlers read as toddlers next to
+  their blocks and banana; plump woman in a rocking chair is neutral-to-worse (black skirt blob - the seated rig); straight against
+  curve is visible only on hero / raw sizes.
+## wave 16 tetrapod, round 1: head units, gait tables, the silhouette test (agent tetrapod)
+Rules from docs/research16/animals.md, numbered as there. Knobs (PYDRAW_EXP name=0 turns each off): t16 (master), tprop, tgait,
+tframe, ttrunk, tscap, tlimb; t16_3d=1 (off) carries them into pydraw3d. They act only on the horse / dog / cat families in the
+poses the old drawers still own (stand + gaits), so the DEFAULT pixel output is byte-identical to master (15 animal prompts hashed);
+crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
+- crig3d cost (critic7 21:49: dog / bear 7x): the rig's 3D Parts called np.asarray on the point array, which made the scene
+  compiler's tracer give up and the whole animal fell back to numpy. Without it the parts trace into the C kernel: warm, rig horse
+  1.7 s vs hand 1.4 s, dog 1.8 vs 1.3, bear 1.6 vs 1.3 at res 192 (was 2-7x); a new pose / species pays one gcc compile (~1.5 s,
+  cached on disk). Same image (the compiler verifies every part against numpy).
+- rule 7 (tprop): species.HEADS = proportions in head units (horse sourced: withers = body length = 2.6 heads, girth 1.1, neck 1.05;
+  dog / cat my estimates from breed standards); creature.fit_heads measures the built standing skeleton (creature.measure) and
+  solves L / depth / neck_len by secant steps. The wave-15 horse was 1.38 withers long (rule: a square) - now 1.0. Hock raised to
+  just above the front knee (1.0 head). tests/test_tetrapod.py asserts rule 7 (square, girth, hock, elbow = stifle, buttock above
+  the shoulder joint) and rule 5 (lightning-bolt hind leg).
+- rules 8-12 (tgait): GAITS16 footfall tables with the research duty factors (walk .75, trot .45, canter hind .32, gallop .25,
+  rotary .21); swing legs fold early and open to reach. Rule 12 + 14: spine flex = gait amplitude x species flexibility (FLEX:
+  horse .3, dog .8, cat / greyhound 1) x how gathered the legs are (hind forward + fore back = flexed); the flex bends the back
+  about its middle instead of tipping the body; hips / chest / head bounce as three balls a quarter cycle apart; a flight phase
+  rides high. Tests: walk never airborne, trot pairs diagonal.
+- rules 13 + 15 (tframe): pydraw/rig/silhouette.py blacks in a candidate as a flat mask (ellipses + 2D capsules, ~64 px tall)
+  and counts the leg runs on two scanlines between the feet and the belly, the narrowest gap, and how much of the head / tail sticks
+  out of the trunk's hull. choose_view tries 16 phases x 2 yaws (70 / 78; three-quarter preferred) and keeps the best; frame_ok
+  bans the flying gallop for horses (fore toes out AND hind toes out) and prefers the single-hind push-off, then the gathered flight;
+  rotary gallopers prefer the extended flight; trot one diagonal pair down. Standing: the near / far pairs are staggered in depth
+  (stagger + yaw 58-74 chosen by the same test) so the far legs show. ~0.25 s per animal.
+- rule 1 + 16 (ttrunk): the trunk is a pelvis egg (tipped forward-down) + a rib cage deeper than wide + a lofted belly between them
+  that sags .04 of the torso length; the spine is the top line, so the back is one curve instead of three ball bumps.
+- rule 2 + 17 (tlimb): upper arm and thigh are masses of the trunk (the visible leg starts at elbow / stifle); forearm / gaskin stay
+  full for their upper half then taper to knee / hock. Horse tail leaves the croup in an arc and falls (it hung beside the hind legs
+  as a fifth leg) - rule 15.
+- rule 6 (tscap): one scapula per side swings +-12 deg (my number) with its foreleg and carries the shoulder joint forward / back.
+- tools: bench/tetra_sheet.py (L|R in one process), bench/tetra_grid.py, bench/tetra_strip.py (every phase as a mask with
+  frame_ok + score) - the strips are how the flying-gallop ban and the extended-flight preference were checked.
+- sheets: out/wave16_tetrapod/r1_vs_old.png + r1_mix.png (L = default = old drawers, R = crig_horse/dog/cat=1 with wave 16).
+  Dogs (labrador, black dog, dalmatian, retriever, trotting dog) read better on the rig; cats on par; horses mixed (trot / gallop
+  frames are right by the research, the old drawers' flying gallop is the pre-Muybridge one - but the old silhouettes are cleaner).
+## wave 16 glyphs, round 1: faces and hands at the size they are drawn (pydraw/rig/glyphs.py; knob glyph, default 0)
+- LOD table (hands_faces_pixel.md rule 1): rows A-E keyed by figure height, each with its own symbols (eye 1x1 / 1x1 at 15% darker
+  than skin / 1x2 / 2x2 + catchlight / 2x2 under a 1 px lid; mouth 0-1 / 1 / 2 / 3 / 4 px; hand end px / 1 px mitt / 2x2 mitt / palm
+  2x2 + thumb). Our heads keep their canon size, so the row is also fitted to the head actually drawn (never shrink a symbol: step
+  to the row whose symbol fits; a big head on a short sitting figure steps up). Row E (head >= 19 px) keeps the portrait drawing.
+- grid fit + mirror (rule 2, idea 5): eye line / nose / mouth from the Slynyrd PB17 proportions (chibi rows: eyes at .55-.6 of the
+  head), rounded once, the left half mirrored about the eye-pair axis; the mouth is centred on the same axis. Rig heads turned past
+  ~50 deg keep only the near eye at its projected x (a mirrored far eye landed on the cheek edge).
+- CMU do/avoid table (rule 3) as one EXPR dict: friendly neutral = level brows (none at row C), mouth corners +1 px in a soft lip
+  tone; happy = an open grin (corners up, dark mouth; a closed 1 px smile did not read at 9-18 px heads); laughing = ^ ^ arches;
+  sad = inner brow up, frown, tear for crying; angry = inner brow down, clenched flat dark mouth (no corners up); surprised = brows
+  up without frown, white rim over the eyes, O mouth; scared = wide eyes + frown; disgusted = asymmetric brows.
+- face light (rule 4): tiny-eye colour 15% darker than the skin pixel under it (min 34 luma step, not black); catchlight on the lit
+  side from the 48 px row; dark skin gets a pale sclera pixel when there is no catchlight; fill floor: interior face pixels of the
+  darkest skin step take the next one (knob glyph_fill).
+- the glyphs are RECORDED while drawing (people._face call site, people arm(), rig face.draw, rig person_px hands) with the owner id +
+  part under each pixel, and RESTAMPED after pixelart.finish (pydraw/__init__.py, next to the text restamp) only where the final pixel
+  still has that owner and part (hair fringes, hat brims, held props, a friend in front all occlude). Colours come from the finished
+  skin (mode of interior skin pixels in the head box). The palm row may put its thumb pixel 1 px out into the background.
+- knobs: glyph (master, default 0), glyph_hand, glyph_fill, glyph_catch, glyph_eyek (.85). Default output byte-identical to ea30a53
+  (20 people prompts hashed).
+- sheets (own prompts; tile A | tile B | 8x face A | B | 8x hand A | B): out/wave16_glyphs/r1_{0..4}.png (mid / small figures),
+  r1h_0-1 (hands), r1d_0-2 (portraits / heroes = row E, unchanged). Wins: fisherman / farmer's wife / dog walker / old woman feeding
+  ducks went from no eyes or a brown blob to two eyes + mouth; jump-rope girl from a stern brow bar to a friendly face; the 33 px
+  pointing man's hand is a skin pixel at the arm end. Weak: hero hands (row E) unchanged - the pointing hand is still a box (round 2);
+  rig-turned heads only get one eye; the first render of a prompt in a process differs from later ones (a cache; not glyphs) -
+  bench/glyph_zoom.py warms each prompt up first.
+- round 1b (same branch): ggest (knob, default 0; figures.md 20 + rule 6 mitten method) - the old drawer's pointing hand at hero
+  size = three fingers curled into the palm + the index finger on its own, straight out (was a palm box: r2p_0.png, old man / woman
+  pointing). glyph_selout (default 0; rule 5): lit-side face outline = a dark skin step instead of the near-black rim, only where it
+  still separates face from backdrop better than the skin does - almost never fires on our sheets, so it stays off. glyphs.paw()
+  (knob glyph_paw under glyph): hoof = dark 1-2 px cap, paw toe splits from 4 px wide; for tetrapod to call from creature.py.
+  tests/test_glyphs.py (rows, mirrored eyes, occlusion-safe restamp, off by default, CMU avoid list).
+- round 1c: mouths the finish trims off a narrow 3/4 chin move up one row whole (never a half mouth); chibi rows put the mouth
+  closer under the eyes; row C frown = 3 px "^" in a dark lip tone (a 2 px flat line did not read sad); brows always keep a 1 px gap
+  over the eye at their lowest pixel (a touching brow read as a bigger eye). Emotion sheet (own prompts): out/wave16_glyphs/r2e_*.png -
+  the scared man in a dark cave (row D) went from a brown blob to wide eyes; the crying boy shows tears + frown; the sad old woman
+  (row C) a small frown; row E heroes unchanged.
 ## wave 16 gesture, round 2: contact verbs (hands end on the thing, F20 + F22) + the shoulder ride
 - violin / fiddle / viola held -> act "violin": the instrument under the chin (the held prop hangs at a point between the chin and
   the fingering hand), the left hand out along its neck, the bow hand in front of the chest with the elbow up, the head bowed onto it.
@@ -2806,3 +2911,122 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   basket hung there by compose), the trunk leans away from it in the front plane (F11), the free arm out for balance (F11 / F16), a
   small load in the COM (F22). The torso and both arms stay readable. Boxes keep the two-handed front carry.
 - sheet: out/wave16_gesture/r5_hip_0.png (L carryhip=0 | R).
+## wave 16 form, round 2: critic8 16:06 (h11 clothes gone, toddler girth)
+- root cause of "the heavyset man's clothes are gone" (any rig figure at sunset, not the build): formlight.sun_rim put a 3 px deep
+  warm rim on the sun side of every form; on a 5-6 px rig leg that lit more than half of it and dark trousers (40,40,46) became
+  tan after the palette. Fix in sun_rim: the rim reflects by albedo (dark cloth takes a dark warm rim; knob fl_rimalb) and the
+  2-3 px deep rim only where the form is >= 6 px wide (fl_rimthin). Every sunset tile with dark things changes a little.
+- toddlers (figures.md 4 "quite chubby" for <= 3): limbs +10%, belly .5 H, head x1.1; a toddler wears leggings / dungarees, not a
+  long skirt (knob ftodwear).
+- tried and left OFF: fcrease (squash-side fold marks at elbows / knees / hip: read as stitches at 300 px), fvalue (a local-value
+  clamp on the rig's shading: no effect - the tan came from the rim).
+- sheet out/wave16_form/R2_0.png (L = fl_rimthin=0,fl_rimalb=0,ftodwear=0 | R), r2_tod.png (toddler zooms).
+## wave 16 glyphs, round 2: glyph default ON (critic8 17:13), figure-local, row-E cues, elders, slanted brows
+- glyph is ON by default (critic8 17:13: BETTER - SHIP). PYDRAW_EXP glyph=0 = wave-15 faces.
+- figure-local (critic8 17:13 bug: non-figure pixels moved): the drawers now still draw their old face marks before the finish, so
+  the picture's palette / celbands are exactly the glyph=0 ones; the restamp first ERASES the marks (part FACE pixels in the head
+  box -> the most common neighbouring skin colour) and then writes the glyph. bench/glyph_local.py: 12 people prompts, 0 changed
+  pixels outside the figures' boxes (3-95 inside).
+- glyph_eexpr (on, under glyph): row E (the portrait drawing) gets the CMU cues its overlay lacked - laughing = eyes as ^ ^ arches
+  over a skin lid; sad / crying / scared = a straight brow rising to the inner end. Vectors drawn before the finish, so they also show
+  in the G-buffer media (watercolour laughing portrait: r4med_0.png). Sheets r4e_{0,1}.png (laughing old woman / laughing man read
+  laughing; the frightened girl's brows changed from an angry V to raised inner ends).
+- elders (research 2, critic8 17:13 grandmother): the neutral mouth of an old face is "warm" (corners up, full lip tone, not the soft
+  tone); the soft tone itself is a bit darker (.38 -> .5 toward the lip colour). r4o_0.png.
+- slanted brows (angry / sad / fear) are 3 px at rows D / D2 (a 2 px slant did not read; critic8: angry chef "not yet angry").
+- row E starts at a 22 px head (was 19): the old portrait branch at ry 9.5-11 is mush, the D2 glyph reads better there.
+- off-by-default extras, for critic8 to try: glyph_heads (rule 1 heads per row for the old drawer's adults: 4.6 heads at <= 30 px ->
+  6.1 at 140 px; r3h_*.png - small walkers get readable faces, mid figures barely change), glyph_efill (fill floor on row-E faces;
+  r3f_0.png - the elder's dark eye socket lifts, little else), ggest, glyph_selout.
+- glyph_grip (default 0, tried and NOT shipped): the near hand's finger mitten drawn after the held thing (the host's after_riders
+  hook) so the hand sits ON the prop. The hand point is the prop's top centre, so on a mug it painted a brown blob into the cup
+  (r5g_0.png, cup.png) - a grip needs the prop's own handle point; left for gesture's contact work.
+## wave 16 gesture, round 1: the pose decided first (line of action, contrapposto, counters, extremes, balance, the critic)
+- pydraw/rig/pose.py (new; hooks in human.solve, knob master `gesture`): docs/research16/figures.md rules F10-F13, F16, F21, F22.
+  - gloa (F10): each verb / act has a line of action = a cubic Bezier (lean, C bow, S bend) in the side plane and optionally the
+    front plane; pelvis / chest / neck pitch (roll) are read off its tangents at the hip, chest and neck heights, and the planted feet
+    sit under the curve's base. FK legs keep their angle to the vertical when the curve re-tips the pelvis.
+  - gcontra (F13): a standing figure with a free leg: pelvis 9 deg up on the weight (far) leg, shoulders -6 deg absolute the other
+    way, head tilted back across, pelvis slid over the weight foot, the free foot out + forward with the heel up.
+  - gcounter (F16): a one-armed act's resting other arm becomes a counter (forward -> back, up -> down and out, elbow bent).
+  - gextreme (F21, F22): chop at the top of the backswing (back arched, hands over and behind the head, the axe hanging back), reach at
+    full extension (foot-to-fingertip line, tiptoe, free leg trailing, counter-arm back), carry (box: trunk leans back, knees bent,
+    load mass at the hands; NEW carry_side for bucket / pail / suitcase / handbag / toolbox / watering can: the arm plumb, the free
+    arm out), run (tipped line 20 deg, rear leg straight behind, front knee high), throw wound up, push leaning in, dance on a curve.
+  - gbal (F11, F12): centre of mass from Winter's segment fractions (after Dempster 1955; head .081, trunk .497, upper arm .028,
+    forearm .016, hand .006, thigh .1, shank .0465, foot .0145) + a load. Static verbs slide the trunk over the support hull (weight
+    support: the plumb line on the weight foot; the foot moves under it most); moving verbs tip about the support foot until the COM
+    is ahead of it (<= 12 deg).
+  - Body fields for the form lane: B.loa, B.bend[(elbow|knee, s)] = (deg, plane normal), B.tilt, B.twist, B.support, B.com, B.gesture.
+- pydraw/rig/check.py (new; knob gcheck; shared with tetrapod): F19 silhouette at ~72 px (limb protrusion outside the trunk's own
+  silhouette), F17 tangents (limb pixels in the 2-px band just outside the trunk), F11 balance; score() + a generic coordinate
+  search(); refine_human() nudges free arms out / up (one arm per figure: no twins) and the turn +-10 deg, keeps the best. ~0.2-0.6 s
+  per figure, only figures >= 40 px.
+- person_px: solve -> refine_human; holding bucket / pail / suitcase... -> carry_side.
+- tools: bench/gesture_raw.py (the rig alone by verb:act, A|B, with the line of action, COM plumb and support overlay),
+  bench/gesture_ab.py (A|B where each side renders in its OWN process: a second in-process plot() of the same prompt is not
+  byte-identical - some parse state leaks between calls, which made a rig_ab L|R pair differ for reasons not the knob).
+- sheets: out/wave16_gesture/r1_ab_{0,1}.png (own prompts, 192 canvas, L gesture=0 | R default), g4.png / g5.png (raw rig, overlays),
+  gchk.png (gcheck=0 | on).
+## wave 16 tetrapod, round 2: head close-ups, the landing bird, flap cycle, bean curl
+- tportrait (ON; critic8 16:26: HERO16 head close-ups drew the whole animal): "close-up of a horse head", "a fox face close up" (the
+  parser's parts head / face) frame the rig's head - ears to chin ~2/3 of the frame, the throat off the bottom edge, long-faced
+  ungulates near profile. Also for the horse / dog / cat families whose stand pose is otherwise still the old drawer. r2_head.png.
+- tland (ON; critic8 16:26 + rule 21 "the tail fans and lowers when braking or landing"): a bird that is the subject of a landing
+  action (scene actions, the verb the relation parser keeps) brakes: body tipped up 32 deg, wings high and fully spread (flap phase
+  .02), the tail fanned 1.8x and lowered, legs swung forward with spread toes, placed just above what it lands on. r2_land.png.
+- tflap (OFF, for critic8): rule 21 flap cycle as a function of phase (flap_state: elevation 42 -> -30 on the downstroke, spread 1;
+  upstroke folds elbow + wrist to spread .4, feathers part; downstroke .58 of the cycle; body opposite the wings); flock members take
+  phases .08 / .3 / .72 / .5 / .9 (never only the extremes); rule 20 coverts in two rows, alternating feather lengths. r2_fly.png
+  (at 192 px the change is small; flocks show more varied wing shapes).
+- tbean (OFF, for critic8): rule 18 curl at ~300 deg (spine 165 + neck .75 of it), head laid on the flank, tail wrapped round the
+  outside, seen from higher (pitch 50). The fox reads as a ring with its brush; cats / wolf become compact lumps. r2_curl.png.
+- crash: 66 own prompts x (default, crig_horse/dog/cat=1 + tflap + tbean) = 132 renders, 0 errors (PYDRAW_RIG_DEBUG=1).
+## wave 16 tetrapod, round 3: critic8 17:09 flips + a gallop that reads
+- crig_dog ON by default (zz_creature DEFAULT_OFF = horse, cat): the dog family's stand / gaits are the wave-16 rig (crig_dog=0 = old).
+- crig3d default for dog breeds + bears (RIG3D) now that the rig parts compile (critic8 measured cold 1.8 -> 4.3 s retriever incl. gcc).
+- horse gallop (tgather, rule 13; critic8: the push-off frame read as a trot): the transverse gallop's gathered flight is built as
+  Muybridge shows it - forelegs folded tight (hoof targets up by the elbow; the fold alone was undone by the IK reaching a ground
+  target), hind legs swung forward under the belly and staggered in depth, the body level just above the hind hooves (a first try
+  lifted it .32 and read as a buck); frame_ok prefers it (2.4) when every hoof is > .06 off the ground. Mane locks stream back off the
+  crest at canter / gallop.
+- tspeed: speed lines beyond the tail at three body heights + dust puffs behind the hind hooves (the old drawers' night-run2 rule) on
+  rig gallops / canters. Sheet out/wave16_tetrapod/r3_gallop.png (L = default old drawer flying gallop, R = crig_horse=1).
+## wave 16 plan lane, round 1: decide the values, then lay the medium (docs/research16/illustration.md)
+All knobs default OFF; `PYDRAW_EXP plan16=1` turns on every medium rule below; `plan=1` turns on the four picture passes.
+- pydraw/plan.py (hook gbuf.plan_hook in render_medium, before every medium): rule 1 Loomis value plan (G.seg shapes grouped
+  into 3-4 tone masses by area-weighted 1-D k-means, masses pushed >= .17 OKLab L apart, shapes pulled to their mass keeping
+  .35 of their own offset (.7 for the subject's shapes), shading inside a shape compressed to .45 off focus / 1.1 at focus,
+  small shapes (< .4 % of frame: eyes, windows) ride on their object's shift, lights never darkened, subject pushed one step off
+  the dominant mass); rules 2+3 Gurney veil (lab -> haze + (lab - haze) exp(-.75 d) past the subject plane, haze = the sky just
+  above the horizon lightened, outdoor only); rule 4 G.hard edge hardness (|dL| x focal x atmos x .3 shadow-shadow, lost edges
+  blended); rule 5 gamut mask (scene's own 3 strongest hue families + prompt-named colours + subject hue as the primaries,
+  hull with neutral, a/b clamped, small overshoot at focus). Knobs plan_value / plan_veil / plan_edge / plan_gamut.
+  Lesson: on G.rgb the plan is subtle and mixed (it greys the yellow raincoat if the subject keeps < .7 of its offset; a fixed
+  mood triangle kills greens - the mask must be derived from the scene, as Gurney does).
+- gbuf._water_refine (gb_water): a backdrop region below the horizon is water when it repeats the sky's hue (or is neutral) and is
+  not grass / earth coloured - the place's one ground material had a lake's grass bank as "water" and an alpine lake as "grass".
+- paint/water.py + watercolor (wc_water, rule 9): the lake is ONE wash region (no k-means cells, no pooled seams, no glazes, even
+  flow), filled with the scene mirrored at the per-column waterline, x.88 and cooler, blurred vertically; a horizontal cut-mask
+  whose density grows with distance below the waterline gives way to the plain sky gradient; 3-8 tapered wet-on-dry ripples;
+  paper-white glints on the light path under the sun. Fixes critic7's "map cells".
+- inkmedia/gouge.py + linocut (lino_lens, rule 12): open ground / table / floor cut as tapered lenses on perspective rows (log
+  spacing, shorter and thinner toward the horizon, a slow wave), the open sky as a few long sweeping arcs round a far centre;
+  dark areas black with white cuts, light areas paper with standing black lenses; marks thin and drop out toward the subject.
+  No barcode. Walls / far scenery keep the wave-15 cutting.
+- paint/pencil2.py (pencil2, rules 6-8): 4 graded passes (H, HB, 2B, 4B) of strokes seeded where the target darkness passes each
+  pass's threshold, traced along the form (isophotes of the key light + the contour direction on objects, level on the ground and
+  sky, G.fdir on fur), log-uniform lengths, tapered pressure, tooth-gated less with every pass; the crossing layers (72, -38 deg)
+  only on forms; a light tonal under-layer; contrast accents where light meets dark; contours one continuous line weighted by
+  shadow side and focus; drawn edges (windows, clouds, ridges) as skeletonised value steps, kept only when long and sparse
+  (crowded edges = texture, not drawing). Charcoal = same passes, broad soft strokes, rubbed tone, eraser lights, toned paper.
+- inkmedia/flat2.py (flat2, rule 13): objects re-cut into flat shapes per part from G.albedo (k-means, compact small clusters
+  kept as features, strand clusters absorbed, majority filter); ~5 hue families pull shapes only within 40 deg; values in steps;
+  one cool Multiply shadow (form + cast); an 18 % Color-mode tint. Better on accents (raincoat, lighthouse stripes), still below
+  the old smooth render on fur subjects (fox) - stays a knob.
+- paint/strokes.py (oil3, rule 11): pickup .1, a neutral ground, block-in darks first / lights last, each stroke re-mixed from <= 3
+  pigments of a 12-colour palette (KM, white held back in shadow), falling back to the stroke's own colour when the palette
+  cannot mix it (accents). Subtle: cleaner fruit / house, no mud added.
+- Sheets (own prompts bench/plan_prompts.txt + bench/plan_water.txt; tool bench/plan_sheet.py): out/wave16_plan/R1_pencil.png,
+  R1_charcoal.png (old | wave-15 | pencil2), r1w_watercolor.png (water), R1_watercolor.png / R1_linocut.png (plan16 0 | 1),
+  r2f2_flat.png, r2o2_oil.png.

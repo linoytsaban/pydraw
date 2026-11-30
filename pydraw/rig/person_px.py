@@ -262,8 +262,9 @@ def draw(cv, ctx, inst, D):
     if v is None:
         return False
     name, act, opts = v
-    if mode == "2" and not (name in POSED or act in POSED_ACTS) or (mode == "2" and D["h"] > cv.h * .7
-                                                                     and act not in STRONG_ACTS and name not in POSED):
+    formed = _formed(D, inst)
+    if mode == "2" and not formed and (not (name in POSED or act in POSED_ACTS) or (D["h"] > cv.h * .7
+                                                                     and act not in STRONG_ACTS and name not in POSED)):
         # prig=2 (critic7 19:49): the rig only where the verb has a pose the old drawer cannot make; plain standing /
         # walking / hero figures keep the old drawer until the rig beats it there
         return False
@@ -280,7 +281,14 @@ def draw(cv, ctx, inst, D):
     if D.get("toddler"):
         cage = "toddler"
         h = D["h"] = D["h"] * .78   # a toddler stands well below the box the layout gave a sitting baby
-    C = human.canon(cage, fem, px=h)
+        if knob("ftoyhold") and knob("form16"):
+            # (wave 16 form) what the toddler holds was sized to the layout's box: shrink it with the child (a banana
+            # as big as the toddler's torso, a teddy bear hiding the whole child)
+            for it in getattr(ctx, "insts", None) or []:
+                if getattr(it, "bound", None) is inst and getattr(it, "held_by", None) is not None and hasattr(it, "h"):
+                    it.h *= .7
+                    it.w *= .7
+    C = human.canon(cage, fem, px=h, build=_build(D, inst))
     wheel = _wheel(D.get("ctx"), inst) if act == "potter" else None
     work = _wheel(D.get("ctx"), inst, WORK_AT) if act == "work_at" else None
     if work is not None:
@@ -317,6 +325,12 @@ def draw(cv, ctx, inst, D):
                 belt=(40, 34, 32) if (D.get("R") or {}).get("belt") else None, fem=fem, old=age == "old",
                 eye=D.get("eye_c"), apron=(D.get("R") or {}).get("apron"), neck=(D.get("R") or {}).get("neck"), cape=D.get("cape"), backpack=_backpack(D), overalls=(D.get("R") or {}).get("overalls"),
                 tie_col=(180, 30, 40))
+    if cage == "toddler" and knob("form16") and knob("ftodwear") and not D.get("dress") and not (D.get("R") or {}).get("role"):
+        # (wave 16 form) a toddler's chubby legs are the read (figures.md 4): leggings / dungarees, not a long skirt that
+        # turns the child into a short schoolgirl
+        look["skirt"] = False
+        if (int(inst.x * 13) + getattr(inst, "k", 0)) % 3 == 0:
+            look["overalls"] = True
     if (D.get("R") or {}).get("apron") is True:
         look["apron"] = (248, 246, 240)
     face_kind = (D.get("R") or {}).get("face")
@@ -449,6 +463,13 @@ def draw(cv, ctx, inst, D):
         cv.poly(_arc(hx - f * rx_ * .02, hy - ry_ * .2, rx_ * 1.08, ry_ * .9, math.pi, 2 * math.pi, 10),
                 lambda px, py: L.shade(capc, (px - hx) / (rx_ * 1.3), -.6, .8))
         cv.capsule(hx + f * rx_ * .2, hy - ry_ * .22, hx + f * rx_ * 1.45, hy - ry_ * .15, max(.6, ry_ * .14), scale(capc, .7))
+    from . import glyphs as _gly   # wave 16 (glyphs): hand symbols for the size row, restamped after the finish
+    for s_ in (1, -1):
+        if act in ("wave", "point") and s_ == B.lead_s or act == "pockets":
+            continue
+        pcs = B.wri[s_] + B.hand_dir[s_] * C["hand"] * .4
+        hx_s, hy_s, _ = cam.to_screen(pcs)
+        _gly.hand(cv, hx_s, hy_s, h, col=look.get("mittens"), front=f)
     # the near hand: palm centre
     wri = B.wri[B.lead_s]
     pc = wri + B.hand_dir[B.lead_s] * C["hand"] * .4
@@ -515,12 +536,65 @@ def draw(cv, ctx, inst, D):
     return True
 
 
+def _formed(D, inst):
+    """(wave 16 form, knob fwin) bodies the old drawer cannot make go to the rig at prig=2 whatever the verb: toddlers
+    (4.5 heads, chubby - the old drawer drew a thin 10-year-old) and non-normal builds (heavyset / chubby / muscular)"""
+    from .body import on
+    if not (on() and knob("fwin")):
+        return False
+    return bool(D.get("toddler")) or _build(D, inst) in ("heavyset", "chubby", "muscular")
+
+
+def _build(D, inst):
+    """(wave 16 form) the body build from the prompt's words (figures.md 23): chubby / heavyset / muscular / slim"""
+    if D.get("build"):
+        return D["build"]
+    from .body import build_of
+    A = getattr(inst, "attrs", None) or {}
+    b = build_of(A.get("cond_words") or [])
+    if b == "normal":
+        sc = getattr(D.get("ctx"), "scene", None) or {}
+        ppl = [e for e in sc.get("entities", []) if e.get("concept") == "person"]
+        if len(ppl) == 1:
+            b = build_of((sc.get("text") or "").lower().replace(",", " ").split())
+    return b
+
+
 def _is_hand(p, B):
     return p.kind == "tube" and p.ra < B.C["W"]["fa"] * .7 or (p.kind == "ell" and p.r is not None and max(p.r) < B.C["hand"] * .45)
+
+
+class _ValueLight:
+    """(wave 16 form, knob fvalue) cloth and hair keep their LOCAL value under a strong coloured light: dark trousers in a
+    sunset stay dark (the lit side of a round rig limb took the light's tan and, after the palette, read as bare legs -
+    critic8 16:06 h11). Loomis / Gurney: light modulates a local value within a band; it does not turn dark cloth light.
+    Skin keeps the full light."""
+
+    def __init__(self, L, skin):
+        self.L, self.skin = L, skin
+
+    def __getattr__(self, k):
+        return getattr(self.L, k)
+
+    def shade(self, base, nx, ny, nz):
+        c = self.L.shade(base, nx, ny, nz)
+        sk = self.skin
+        if sk is not None and abs(base[0] - sk[0]) + abs(base[1] - sk[1]) + abs(base[2] - sk[2]) < 70 and \
+                abs((base[0] - base[2]) / (sk[0] - sk[2] + 1e-6) - 1) < .5:
+            return c
+        lb = .3 * base[0] + .59 * base[1] + .11 * base[2]
+        lc = .3 * c[0] + .59 * c[1] + .11 * c[2]
+        hi = lb * 1.45 + 14
+        if lc > hi and lc > 1:
+            k = hi / lc
+            return (c[0] * k, c[1] * k, c[2] * k)
+        return c
 
 
 def _composite(cv, L, prims, cam, D, edges=True):
     from ..concepts.people import PARTS
     from .core import composite
+    if knob("fvalue", "0"):   # off: round 2 showed no change (the tan came from formlight.sun_rim)
+        L = _ValueLight(L, D.get("skin"))
     composite(cv, L, prims, cam, PARTS, SS=2 if cv.ss == 1 else 3, blend=knobf("prigblend", .06),
               edges=edges and cam.scale >= 40 and knob("prigline"), soft_tags=("head",), normals=knob("prignorm"))

@@ -43,7 +43,16 @@ def render(G, seed=0, trace=None, opts=None):
     H, W = obj.shape
     sc = W / 512.0
     hor = float(G.get("horizon", None) or H * .5)
+    lake = None
+    from ..gbuf import on16
+    if on16("wc_water"):   # wave 16 plan lane, illustration.md rule 9: the lake as one mirrored wash
+        from . import water as _w
+        lake = _w.design(G, np.random.default_rng(seed + 77), sc)
+        if lake is not None:
+            rgb = lake[0]
     reg = bg_regions(rgb, obj, hor, seed=seed)
+    if lake is not None:
+        reg = np.where(lake[1], 3_000_000, reg)      # one wash region: no k-means cells, no pooled seams inside
     yy = np.arange(H)[:, None].repeat(W, 1)
     sky = (obj == 0) & (yy < hor)
     if "layer" in G:
@@ -106,11 +115,15 @@ def render(G, seed=0, trace=None, opts=None):
     w_obj = np.minimum(w_obj, m + .05)
     w_bg = region_blur(np.minimum(m, q50 + .5 * stp), reg, 4 * sc)
     w0 = np.where(isobj, w_obj, w_bg)
+    if lake is not None:   # the lake is laid in one go: the designed reflection IS the wash (no glazes cut it into cells)
+        w0 = np.where(lake[1], region_blur(m, reg, 1.0 * sc), w0)
     # lost edges: away from the eye neighbouring washes run into each other (painted wet against wet)
     lost = np.clip(1 - focal * 2.2, 0, 1) * (1 - skyf)
     w0 = w0 * (1 - lost) + ndimage.gaussian_filter(w0, 3.5 * sc) * lost
     hue = hue * (1 - lost[..., None]) + np.stack([ndimage.gaussian_filter(hue[..., c], 3.5 * sc) for c in range(3)], -1) * lost[..., None]
     r = np.maximum(m - w0, 0)
+    if lake is not None:
+        r = np.where(lake[1], 0, r)
     rn = np.where(isobj, r / stp, r / .2) * (1 - skyf)      # residual in glaze steps (objects: their own range)
     stp = np.where(isobj, stp, .2)
     paper_h = PP.cold_press(H, W, rng, scale=sc)
@@ -119,6 +132,9 @@ def render(G, seed=0, trace=None, opts=None):
     f_mid = PP.fbm(H, W, 22 * sc, rng, 3)
     flow = (.8 + .4 * PP.fbm(H, W, 80 * sc, rng, 3)) * (.78 + .44 * f_mid)
     flow *= 1 + .18 * smoothstep(.6, .63, PP.fbm(H, W, 40 * sc, rng, 4))
+    if lake is not None:   # one smooth wash on the lake: the brush's flow evens out (no drying marks, no patches)
+        lk = ndimage.gaussian_filter(lake[1].astype(np.float32), 2 * sc)
+        flow = flow * (1 - lk) + (.95 + .1 * PP.fbm(H, W, 120 * sc, rng, 2)) * lk
     # every wash region pools pigment along its own boundary (dry paper): a dark rim just inside each shape
     rb = boundaries(reg, 1)
     edist = ndimage.distance_transform_edt(~rb)
@@ -179,6 +195,8 @@ def render(G, seed=0, trace=None, opts=None):
     if knob("wc_dry", 1) > 0:
         # dry brush on the ground: a wash dragged quickly over rough paper skips the tooth's peaks (sparkle of white)
         grd = (obj == 0) & ~sky & (yy > hor)
+        if lake is not None:
+            grd &= ~lake[1]
         drag = smoothstep(.55, .75, PP.fbm(H, W, 45 * sc, rng, 3)) * (1 - focal) * grd
         x0 = x0 * (1 - drag * smoothstep(.62, .8, paper_h))
     if knob("wc_bloom", 1) > 0 and sky.mean() > .08:
@@ -190,6 +208,10 @@ def render(G, seed=0, trace=None, opts=None):
         warm = warm + ch[..., None] * np.array([-.35, .05, .3], np.float32) * (1 - .6 * focal)[..., None]
         warm = np.maximum(warm, .05)
     R = _glaze(R, warm, x0)
+    if lake is not None:
+        # ripples: a few darker wet-on-dry strokes (Rainey), in the lake's own cooled colour
+        rip = lake[2]["ripple"]
+        R = _glaze(R, hue * .9 + cool_h() * .1, rip * np.clip(m, .15, .6) * .7 * vig)
     # glazes
     nl = int(knob("wc_layers", 3))
     step = knob("wc_step", .24)
@@ -208,6 +230,10 @@ def render(G, seed=0, trace=None, opts=None):
         R = _glaze(R, hk, x)
         if _EXP.get("wc_debug"):
             DBG.append((r.copy(), Mb.copy(), s.copy(), x.copy()))
+    if lake is not None:
+        # glints: paper left white on the light path (Rainey: "leave paper white for glints")
+        g = (lake[2]["glint"] * vig)[..., None]
+        R = R * (1 - g) + P.to_r(PAPER) * g
     # -- paper tooth under raking light, pigment-dark valleys already from granulation
     R = R * PP.relief(paper_h, strength=1.3 * sc)[..., None]
     out = P.to_rgb(R)
@@ -216,6 +242,10 @@ def render(G, seed=0, trace=None, opts=None):
 
 
 DBG = []
+
+
+def cool_h():
+    return COOL / COOL.mean()
 
 
 def _glaze(R, hue, x):

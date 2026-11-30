@@ -109,7 +109,8 @@ def layout(scene, W, H, rng, trace):
     from .attach import relations as _attach_rel   # night (scene): flags on towers, signs on fronts, hanging things
     from .surface import mark as _surface_mark   # night (scene): "a cracked rock" -> entity surface state
     from .stage import pre as _stage_pre   # night (scene): "a knight facing a dragon" -> turned toward
-    for _f in (_attach_rel, _surface_mark, _stage_pre):
+    from .toyscale import pre as _toy_pre   # wave 16 form: toy blocks beside a toddler stay toy-sized
+    for _f in (_attach_rel, _surface_mark, _stage_pre, _toy_pre):
         try:
             _f(scene, trace)
         except Exception as _ex:   # a staging rule must never take the picture down
@@ -730,7 +731,10 @@ def layout(scene, W, H, rng, trace):
         elif it.rel in ("behind", "in_front_of") and it.bound is not None and hasattr(it.bound, "x"):
             b = it.bound
             sib = [o for o in ground if o.bound is b and o.rel == it.rel]
-            if len(sib) > 1:   # rule: several things in front of / behind one thing spread out in a row
+            if (it.attrs or {}).get("toy"):   # (wave 16 form, toyscale) toy blocks: a row on the floor beside the child's knees
+                j = sib.index(it)
+                it.x = b.x + (1 if b.facing != "left" else -1) * (b.w * .28 + (j + .5) * it.w * 1.08)
+            elif len(sib) > 1:   # rule: several things in front of / behind one thing spread out in a row
                 j = sib.index(it)
                 span = sum(o.w for o in sib) * 1.1
                 it.x = b.x - span / 2 + (j + .5) * span / len(sib)
