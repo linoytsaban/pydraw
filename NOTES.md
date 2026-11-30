@@ -2789,3 +2789,13 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
 - tbean (OFF, for critic8): rule 18 curl at ~300 deg (spine 165 + neck .75 of it), head laid on the flank, tail wrapped round the
   outside, seen from higher (pitch 50). The fox reads as a ring with its brush; cats / wolf become compact lumps. r2_curl.png.
 - crash: 66 own prompts x (default, crig_horse/dog/cat=1 + tflap + tbean) = 132 renders, 0 errors (PYDRAW_RIG_DEBUG=1).
+## wave 16 tetrapod, round 3: critic8 17:09 flips + a gallop that reads
+- crig_dog ON by default (zz_creature DEFAULT_OFF = horse, cat): the dog family's stand / gaits are the wave-16 rig (crig_dog=0 = old).
+- crig3d default for dog breeds + bears (RIG3D) now that the rig parts compile (critic8 measured cold 1.8 -> 4.3 s retriever incl. gcc).
+- horse gallop (tgather, rule 13; critic8: the push-off frame read as a trot): the transverse gallop's gathered flight is built as
+  Muybridge shows it - forelegs folded tight (hoof targets up by the elbow; the fold alone was undone by the IK reaching a ground
+  target), hind legs swung forward under the belly and staggered in depth, the body level just above the hind hooves (a first try
+  lifted it .32 and read as a buck); frame_ok prefers it (2.4) when every hoof is > .06 off the ground. Mane locks stream back off the
+  crest at canter / gallop.
+- tspeed: speed lines beyond the tail at three body heights + dust puffs behind the hind hooves (the old drawers' night-run2 rule) on
+  rig gallops / canters. Sheet out/wave16_tetrapod/r3_gallop.png (L = default old drawer flying gallop, R = crig_horse=1).

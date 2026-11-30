@@ -280,6 +280,16 @@ def _gait16(S, P, g, t):
     if not st:
         # in a flight phase nothing holds the body up: it rides high above the gathered / stretched legs
         P["lift"] += G["lift"] * .6
+        if g == "gallop" and c > 0 and on("tgather"):
+            # rule 13 (Muybridge): the transverse gallop's one flight is GATHERED - forelegs folded tight under the
+            # chest, hind legs swung forward under the belly, every hoof clearly off the ground (critic8 17:09: the
+            # shadow must detach for the frame to read as speed)
+            for i_, k_ in enumerate(("fn", "ff")):
+                # the hoof tucked up toward the elbow (the toe target, not only the fold: IK reaches the target)
+                P["legs"][k_].update(fold=1.0, y=.3 - .05 * i_, dz=-.02 - .12 * i_)
+            for i_, k_ in enumerate(("hn", "hf")):
+                P["legs"][k_].update(fold=.5, y=.12 + .05 * i_, dz=G["stride"] * (.28 - .2 * i_))
+            P["lift"] = hips + G["lift"] * .45       # a level body just above the reaching hind hooves (not a buck)
     # the flex bends the back about its middle (the chord croup -> withers stays where the balls put it), it does not
     # tip the whole body up or down
     P["pitch"] = math.degrees(math.atan2(chest - hips, max(S["L"], .3))) + P["flex"] * .5
@@ -304,6 +314,10 @@ def frame_ok(S, g, P, B):
         hind_out = all(j[-1][2] - j[0][2] < -.32 * hr for j in hj)
         if fore_out and hind_out:
             return False, 0.0
+        if not st and P.get("gather", 0) > 0 and on("tgather"):
+            # critic8 17:09: the gathered flight reads as speed when all four hooves are clearly up
+            lo = min(B.legs[k].j[-1][1] for k in ("fn", "ff", "hn", "hf"))
+            return True, (2.4 if lo > .06 else .6)
         if st == hind and len(hind) == 1:
             return True, 1.0
         if not st and P.get("gather", 0) > 0:
@@ -671,6 +685,12 @@ def _assemble(S, P, pose):
                               mark=("mane",)))
         prims.append(tube("mane", mc, poll + Rh @ V(0, .02, .02), poll + Rh @ V(0, -.03, .12), .02, .014, tag="mane",
                           mark=("mane",)))
+        if P.get("gait") in ("gallop", "canter") and _t16(S) and on("tgather"):
+            # critic8 17:09: at speed the mane streams back off the crest (locks lifted by the wind)
+            for i in range(4):
+                a = neck_pts[0] + (neck_pts[-1] - neck_pts[0]) * (.2 + .22 * i) + Rnk[:, 1] * r0 * .8
+                b = a - Rb[:, 2] * (.09 + .02 * (i % 2)) + V(0, .035 + .01 * i, 0)
+                prims.append(tube("mane", mc, a, b, .03, .008, tag="mane", mark=("mane",)))
     # ---- collar (rule kept from the old dogs: a pet dog wears a red collar; a red dog gets a blue one)
     if S.get("collar"):
         cc = (205, 40, 50) if _lum(base) > 60 and not (base[0] > 150 and base[1] < 110) else (40, 90, 200)
@@ -1381,10 +1401,35 @@ def draw(cv, ctx, inst, only_poses=None):
         if R is None:
             return False
         composite(cv, ctx, inst, R, B, S, cam, pose)
+        if pose in ("gallop", "rotary", "canter") and _t16(S) and on("tspeed"):
+            _speed_marks(cv, B, cam, f)
     finally:
         cv.clip_y = old_clip
     inst.form_skip = False
     return True
+
+
+def _speed_marks(cv, B, cam, f):
+    """(night run2 rule, kept from the old drawers; critic8 17:09) speed lines streak behind a running animal and dust
+    kicks up behind the hind feet: pale strokes at three heights of the body, beyond the tail; puffs on the ground"""
+    sl = (236, 236, 230)
+    cx, cy, _ = cam.to_screen(B.croup)
+    wx, wy, _ = cam.to_screen(B.withers)
+    L = abs(wx - cx) + 1e-3
+    xs = []
+    for p in B.prims:
+        for q in ([p.c] if p.kind == "ell" else [p.a, p.b]):
+            xs.append(cam.to_screen(q)[0])
+    rear = min(xs) if f > 0 else max(xs)
+    bot = cam.to_screen(B.croup - V(0, B.S["depth"], 0))[1]
+    for k, v in enumerate((.35, .65, .95)):
+        y = cy + (bot - cy) * v
+        x0 = rear - f * L * (.08 + .06 * k)
+        cv.capsule(x0, y, x0 - f * L * (.36 - .08 * (k % 2)), y, max(.6, L * .012), sl, .75)
+    hz = min(float(B.legs[k].j[-1][2]) for k in ("hn", "hf"))
+    g = cam.to_screen(V(float(B.croup[0]), 0.0, hz - .12))
+    for du, r in ((0, .07), (-.2, .055), (-.38, .04)):
+        cv.ellipse(g[0] + f * du * L, g[1] - r * L * .4, r * L * 1.2, r * L * .8, (214, 200, 172), 0, .8)
 
 
 def _portrait(B, f, inst, cv, tight=False):
@@ -1597,6 +1642,9 @@ def _eyes(cv, ctx, inst, R, B, S, cam, z, pose):
 # ------------------------------------------------------------------------------------------------ pydraw3d output
 # lead (critic7 21:49): horse only by default - dog / bear cost ~7x render time in 3D for a small gain (crig3d=1 = every species)
 RIG3D = {"horse", "pony"}
+# critic8 17:09 (wave 16): with the rig parts compiled (cost ~1.3x warm) dog breeds and bears are ON too
+RIG3D |= {"dog", "puppy", "retriever", "labrador", "husky", "beagle", "dalmatian", "dachshund", "corgi", "greyhound", "terrier",
+          "bear", "polar bear"}
 
 
 def rig3d_default(inst):

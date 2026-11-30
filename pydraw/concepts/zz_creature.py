@@ -28,7 +28,9 @@ def _skip(inst):
 
 
 # critic7 20:29: horse, cat and dog stay on the old drawers until the rig beats them (crig_horse=1 etc. turns it on)
-DEFAULT_OFF = {"horse", "cat", "dog"}
+# critic8 17:09 (wave 16): the dog family is ON (wave-16 gaits / stance read heavier and clearer than the old dogs);
+# crig_dog=0 restores them
+DEFAULT_OFF = {"horse", "cat"}
 FAMILY = {"pony": "horse", "donkey": "horse", "puppy": "dog", "retriever": "dog", "labrador": "dog", "husky": "dog",
           "beagle": "dog", "dalmatian": "dog", "dachshund": "dog", "corgi": "dog", "greyhound": "dog", "terrier": "dog",
           "kitten": "cat", "siamese": "cat", "tuxedo": "cat"}
