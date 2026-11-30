@@ -95,7 +95,8 @@ def lenses(gb, D, seed=0, sp=7.0, D_raw=None):
     if D_raw is not None and "mat" in gb:   # water keeps its own value (a dark river is not cleared like a field)
         from ..gbuf import MAT as _M
         wat = np.isin(gb["mat"], [_M["water"], _M["ice"]])
-        Ds = np.where(wat, ndimage.gaussian_filter(D_raw, 3 * sc), Ds)
+        # ... but a reflection is never one solid black mass: capped so the level cuts always break it (critic8 18:16)
+        Ds = np.where(wat, np.minimum(ndimage.gaussian_filter(D_raw, 3 * sc), .62), Ds)
     # a dark (night) sky stays black with white cuts; a day sky is paper with a few standing sweeps
     skyv = float(np.median(Ds[sky])) if sky.any() else 0
     night = (gb.get("scene") or {}).get("time") in ("night", "midnight") or skyv > .45

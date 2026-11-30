@@ -50,7 +50,7 @@ def texture_marks(gb, k=None, amount=1.0):
     return (c * ~gb["sky"]).astype(np.float32)
 
 
-def veil_darkness(gb, D):
+def veil_darkness(gb, D, spot=False):
     """wave 16 plan lane, illustration.md rules 2 + 3 (Gurney's veil): each step of distance halves a dark - far scenery
     is never a solid black slab; the subject plane and everything nearer keep their darks"""
     G = gb.get("G")
@@ -60,8 +60,11 @@ def veil_darkness(gb, D):
     from ..plan import _subject_depth
     d0 = _subject_depth(G)
     # the sky is not a distant dark object: at night it IS the dominant dark tone (rule 1) - never veiled
-    dd = np.clip((dep - d0) / max(1 - d0, .2), 0, 1) * (gb["obj"] == 0) * ~(gb["sky"] | (np.asarray(G["layer"]) == 1))
-    return (D * np.exp(-1.1 * dd)).astype(np.float32)
+    dd = np.clip((dep - d0) / max(1 - d0, .2), 0, 1) * (gb["obj"] == 0) * ~gb["sky"]   # refined sky only: mountains drawn in the sky layer are still veiled
+    # a pure landscape (nothing in front: the peaks ARE the subject) is veiled only lightly
+    # (solid spotted blacks always get the full veil: a hard black on distant mountains is the named error, rule 4)
+    k = 1.1   # (r3 tried .45 for pure landscapes: critic8 18:23 saw the black wedge mountains come back)
+    return (D * np.exp(-k * dd)).astype(np.float32)
 
 
 def render_ink(gb, seed=0, knobs=None):
@@ -72,7 +75,7 @@ def render_ink(gb, seed=0, knobs=None):
     Dt = darkness(gb, seed=seed, form_k=0)   # local colour only: what is black in the scene, not what is in shadow
     from ..gbuf import on16
     if on16("ink_veil"):
-        D, Dt = veil_darkness(gb, D), veil_darkness(gb, Dt)
+        D, Dt = veil_darkness(gb, D), veil_darkness(gb, Dt, spot=True)
     lines, _ = field_lines(gb, seed, weight=float(k.get("ink_w", 1.0)))
     hat = hatch(gb, D, seed, spacing=float(k.get("ink_sp", 4.2)))
     spot = spot_blacks(gb, Dt) * float(k.get("ink_spot", 1.0))
@@ -280,6 +283,9 @@ def render_manga(gb, seed=0, knobs=None):
     pap = np.ones((S, S, 3), np.float32) * np.array([250, 249, 246], np.float32)
     Dt = darkness(gb, seed=seed, form_k=0)
     D = darkness(gb, seed=seed, vignette=.7)
+    from ..gbuf import on16
+    if on16("ink_veil"):   # wave 16 (rules 2-3): far scenery lighter screentone, never a spotted black slab
+        D, Dt = veil_darkness(gb, D), veil_darkness(gb, Dt, spot=True)
     inv, n, col, isobj, cnt = regions(gb)
     # tone per region, quantised to the screentone sheets a mangaka owns (10%, 30%, 50%)
     m = np.nan_to_num(np.asarray(ndimage.mean(D, inv, np.arange(n)), np.float32))

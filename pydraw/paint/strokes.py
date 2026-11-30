@@ -113,7 +113,7 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
     p = dict(PRESETS.get(preset, OIL))
     p.update(opts or {})
     from ..gbuf import on16
-    clean = preset in ("oil", "impressionist", "vangogh") and on16("oil3")
+    clean = preset == "oil" and on16("oil3")   # impressionist / van gogh keep their broken colour (not judged by critic8)
     if clean:
         # wave 16 plan lane, illustration.md rule 11 (avoid mud): low pickup, a neutral toned ground (no ochre glow
         # through thin passages), a smaller warm push, darks laid first and lights last, <= 3 pigments per mix
