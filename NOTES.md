@@ -3209,3 +3209,12 @@ All knobs default OFF; `PYDRAW_EXP plan16=1` turns on every medium rule below; `
   split line and bigger amber eyes.
 - tpaw: rig feet record the glyphs lane's paw / hoof symbol (glyphs.paw: hoof cap / toe splits from 4 px, restamped after the finish);
   marginal at 192 px (the rig already draws toe grooves), visible as darker toe splits at hero size.
+- tried, not kept: glyph_mitten (rig hand(): relaxed hero hands as one finger mass, fingers split only for open / point; rule 6).
+  r8m_0.png: no visible change on 4 own rig prompts (rig hands are rarely >= 22 px long at 192 px), so human.py stays untouched.
+- looked, not fixed: mid-size faces in the G-buffer media (r9med_0.png: watercolour / gouache / comic / oil, figures 60-110 px) carry
+  almost no readable features - the media repaint over the drawer's small ovals. glyphs stay inert there by design (no restamp in the
+  media; critic8 16:30 sticker risk). A media-side feature pass (plan's gbuf) would be the place: next wave candidate.
+## wave 16 glyphs, round 4: the shouting mouth survives the trimmed 3/4 chin (critic8 18:06)
+- a 60 px angry chef's face is D2 with only ~6 px between the eye line and the finish-trimmed chin: the 3-row shout mouth fell on the
+  chin. Shout = 2 rows now (the upper teeth row + an open row), D/D2 mouth line capped at .58 of the half-height; row C gets its own
+  shout (2 x 2 open) and clench (3 px dark bar). r10_shout.png (own prompt: an angry cook shouting in a kitchen).

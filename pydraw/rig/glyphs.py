@@ -145,7 +145,7 @@ def _layout_face(cx, hy, ry, rx, row, ey=None, my=None):
     if row["row"] in ("D", "D2"):
         # the 3/4 jaw tapers and the finish trims the chin: a mouth at the Slynyrd .4 point sat ON the chin line (an
         # angry farmer's clenched mouth read as a jaw); our heads' mouth line is at .6 of the half-height (people._face)
-        my = min(my, hy + ry * .6)
+        my = min(my, hy + ry * .58)
     if row["row"] in ("B", "C"):
         my = min(my, y0 + eh + max(1, int(ry * .3)))   # chibi rows: the mouth sits close under the eyes (Clip Studio)
     my = int(math.floor(my + .5))
@@ -244,12 +244,17 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
             # shouting (critic8 17:39, angry chef at 60 px): a wide open dark mouth, the upper teeth showing at D2
             xs = _span(axis2, 3 if R == "D" else 4)
             M = [(xx, my - 1, "teeth" if R == "D2" and 0 < k < len(xs) - 1 else "open") for k, xx in enumerate(xs)]
-            M += [(xx, my, "open") for xx in xs] + [(xx, my + 1, "open") for xx in xs[1:-1]]
+            M += [(xx, my, "open") for xx in xs[1:-1]]     # 2 rows: the 3/4 chin below is often trimmed by the finish
         elif m == "clench" and R in ("D", "D2"):
             # angry (CMU "teeth clenched"): a flat dark bar over a row of teeth, never a corner up
             xs = _span(axis2, 3 if R == "D" else 4)
             M = [(xx, my - 1, "lip_dark") for xx in xs] + [(xx, my, "teeth" if 0 < k < len(xs) - 1 else "lip_dark")
                                                            for k, xx in enumerate(xs)]
+        elif m == "o" and ename == "shouting" and R == "C":
+            # shouting at row C (critic8 18:06: the 60 px angry chef lands here): a 2 x 2 open dark mouth
+            M = [(xx, my + j, "open") for xx in _span(axis2, 2) for j in range(2)]
+        elif m == "clench" and R == "C":
+            M = [(xx, my, "lip_dark") for xx in _span(axis2, 3)]
         elif m in ("o", "ofrown"):
             w_ = 1 if R in ("B", "C") else 2
             h_ = 1 if R == "B" else 2
