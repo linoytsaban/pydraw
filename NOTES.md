@@ -2777,3 +2777,23 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   over the eye at their lowest pixel (a touching brow read as a bigger eye). Emotion sheet (own prompts): out/wave16_glyphs/r2e_*.png -
   the scared man in a dark cave (row D) went from a brown blob to wide eyes; the crying boy shows tears + frown; the sad old woman
   (row C) a small frown; row E heroes unchanged.
+## wave 16 glyphs, round 2: glyph default ON (critic8 17:13), figure-local, row-E cues, elders, slanted brows
+- glyph is ON by default (critic8 17:13: BETTER - SHIP). PYDRAW_EXP glyph=0 = wave-15 faces.
+- figure-local (critic8 17:13 bug: non-figure pixels moved): the drawers now still draw their old face marks before the finish, so
+  the picture's palette / celbands are exactly the glyph=0 ones; the restamp first ERASES the marks (part FACE pixels in the head
+  box -> the most common neighbouring skin colour) and then writes the glyph. bench/glyph_local.py: 12 people prompts, 0 changed
+  pixels outside the figures' boxes (3-95 inside).
+- glyph_eexpr (on, under glyph): row E (the portrait drawing) gets the CMU cues its overlay lacked - laughing = eyes as ^ ^ arches
+  over a skin lid; sad / crying / scared = a straight brow rising to the inner end. Vectors drawn before the finish, so they also show
+  in the G-buffer media (watercolour laughing portrait: r4med_0.png). Sheets r4e_{0,1}.png (laughing old woman / laughing man read
+  laughing; the frightened girl's brows changed from an angry V to raised inner ends).
+- elders (research 2, critic8 17:13 grandmother): the neutral mouth of an old face is "warm" (corners up, full lip tone, not the soft
+  tone); the soft tone itself is a bit darker (.38 -> .5 toward the lip colour). r4o_0.png.
+- slanted brows (angry / sad / fear) are 3 px at rows D / D2 (a 2 px slant did not read; critic8: angry chef "not yet angry").
+- row E starts at a 22 px head (was 19): the old portrait branch at ry 9.5-11 is mush, the D2 glyph reads better there.
+- off-by-default extras, for critic8 to try: glyph_heads (rule 1 heads per row for the old drawer's adults: 4.6 heads at <= 30 px ->
+  6.1 at 140 px; r3h_*.png - small walkers get readable faces, mid figures barely change), glyph_efill (fill floor on row-E faces;
+  r3f_0.png - the elder's dark eye socket lifts, little else), ggest, glyph_selout.
+- glyph_grip (default 0, tried and NOT shipped): the near hand's finger mitten drawn after the held thing (the host's after_riders
+  hook) so the hand sits ON the prop. The hand point is the prop's top centre, so on a mug it painted a brown blob into the cup
+  (r5g_0.png, cup.png) - a grip needs the prop's own handle point; left for gesture's contact work.
