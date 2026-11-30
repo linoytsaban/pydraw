@@ -11,6 +11,11 @@ from .core import V
 DARK = (38, 26, 24)
 
 
+def _eexpr():
+    from . import knob
+    return knob("glyph", "1") and knob("glyph_eexpr")
+
+
 def _p(cam, hc, Rh, hh, x, y, z):
     return cam.to_screen(hc + Rh @ V(x * hh, y * hh, z * hh))
 
@@ -122,7 +127,7 @@ def draw(cv, cam, B, look, expr=None, L=None):
         bx0, bx1 = sx - ew * 1.05, sx + ew * 1.1
         by = sy - eh * 2.1 - (eh * .6 if expr == "surprised" else 0)
         bw = max(.6, ry * (.045 if fem else .06))
-        inner = {"angry": eh * .7, "sad": -eh * .6, "crying": -eh * .6}.get(expr, 0)
+        inner = {"angry": eh * .7, "sad": -eh * .6, "crying": -eh * .6, **({"scared": -eh * .6} if _eexpr() else {})}.get(expr, 0)
         ib, ob = (bx1, bx0) if e * cam.f > 0 else (bx0, bx1)
         cv.capsule(ob, by + eh * .3, (bx0 + bx1) / 2, by - eh * .2, bw, browc)
         cv.capsule((bx0 + bx1) / 2, by - eh * .2, ib, by + eh * .25 + inner, bw * .85, browc)
@@ -134,6 +139,12 @@ def draw(cv, cam, B, look, expr=None, L=None):
     cv.ellipse(nx_ - cam.f * rx * .05, ny_ + ry * .02, rx * .1, ry * .05, scale(skin, .8), alpha=.8)
     cv.ellipse(nx_ + cam.f * rx * .02, ny_ - ry * .04, rx * .05, ry * .035, mix(skin, (255, 255, 255), .35), alpha=.7)
     _mouth(cv, mx, my, rx, ry, skin, expr, small=False, fem=fem)
+    if expr == "laughing" and eyes:
+        # wave 16 (glyphs; CMU: happy = eyes as downward curves ^ ^): a laughing portrait squints - stamped by the restamp
+        from . import glyphs
+        hx_, hy_, _ = cam.to_screen(hc)
+        glyphs.face_e(cv, hx_, hy_, rx, ry, cam.f, skin, hair, expr,
+                      eyes=[(sx, sy, rx * .17 * v, ry * .12, 0) for sx, sy, v, e in eyes])
     for e in (1, -1):
         cx_, cy_, _ = _p(cam, hc, Rh, hh, e * .25, -.26, .36)
         if _vis(cam, Rh, e * .6, -.25, .8) > .2:

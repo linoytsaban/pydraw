@@ -3053,3 +3053,16 @@ All knobs default OFF; `PYDRAW_EXP plan16=1` turns on every medium rule below; `
 - flat2 (still off): sky as two flat bands; per-part colour clusters seeded at the farthest real colour (>= 1.5 % support); thin-network
   clusters (mortar, grain, strands) absorbed; no brick / grain marks ("don't draw every brick").
 - ink_wx (off): ink / comic / manga / line art keep the scene's rain and snow as ink marks.
+## wave 16 glyphs, round 3: row-E cues as stamps (figure-local), rig portraits too
+- the row-E CMU cues (laughing ^ ^, inner brow up for sad / crying / scared) drawn as vectors before the finish re-shaded the whole
+  skin band (a laughing rig face went near-white: r7_laugh_rig.png left vs the r2 attempt). They are now rasterised to grid stamps
+  (capsule distance <= width at pixel centres; the covered eye = an erase list) and written by the restamp like every other glyph;
+  only the G-buffer media still get them as vectors. glyph_local: laughing grandfather 690 -> 30 changed pixels, 0 outside the figure.
+- the rig's portrait faces (face.py) get the laughing stamp and the scared inner-brow-up too (knob glyph_eexpr).
+- the fill floor no longer touches row-E faces unless glyph_efill.
+- sheets: r7_laugh_portrait.png (old drawer bust), r7_laugh_rig.png (rig hero dancing), r7_cry_fear.png (frightened girl: inner brow ends
+  up over the old arch; the crying boy's brows are under his cap).
+- angry / shouting at rows D / D2 (critic8 17:39: the chef still not ANGRY at 60 px): shouting = a wide open dark mouth (3 px at D,
+  4 px with the upper teeth at D2, 2-3 rows); angry = CMU "teeth clenched" = a flat dark bar over a tooth row, never a corner up; angry
+  brows take the full dark brow colour. D / D2 mouths sit no lower than .6 of the half-height (the Slynyrd .4 point landed on the
+  trimmed 3/4 chin line). r7_angry.png (own prompts: an angry cook shouting, an angry farmer - was a red-cornered smile).

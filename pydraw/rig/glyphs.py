@@ -142,6 +142,10 @@ def _layout_face(cx, hy, ry, rx, row, ey=None, my=None):
     my = ny + .4 * (chin - ny)
     if my_in is not None:
         my = my_in
+    if row["row"] in ("D", "D2"):
+        # the 3/4 jaw tapers and the finish trims the chin: a mouth at the Slynyrd .4 point sat ON the chin line (an
+        # angry farmer's clenched mouth read as a jaw); our heads' mouth line is at .6 of the half-height (people._face)
+        my = min(my, hy + ry * .6)
     if row["row"] in ("B", "C"):
         my = min(my, y0 + eh + max(1, int(ry * .3)))   # chibi rows: the mouth sits close under the eyes (Clip Studio)
     my = int(math.floor(my + .5))
@@ -164,7 +168,7 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
             # the portrait row keeps its drawing, but its finished skin still gets the face-light fill floor (rule 4)
             oid, part = _owner(cv, int(hx), int(hy + ry * .3))
             if oid and part in (SKIN, FACE):
-                _glist(cv).append(dict(kind="face", px=[(-1, -1, "none", oid, part)], row="E", box=(hx, hy, rx, ry),
+                _glist(cv).append(dict(kind="face", efill=True, px=[(-1, -1, "none", oid, part)], row="E", box=(hx, hy, rx, ry),
                                        expr=None, skin=skin, hair=hair, eye_c=eye_c, lit=1 if (getattr(cv, "light_dx", 0) or 0) >= 0 else -1, child=child))
         return None
     ename, E = expr_params(expr)
@@ -236,7 +240,17 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
     if R == "B":
         mw = 1 if m in ("o", "laugh", "frown", "smile") else 0
     if mw:
-        if m in ("o", "ofrown"):
+        if m == "o" and ename == "shouting" and R in ("D", "D2"):
+            # shouting (critic8 17:39, angry chef at 60 px): a wide open dark mouth, the upper teeth showing at D2
+            xs = _span(axis2, 3 if R == "D" else 4)
+            M = [(xx, my - 1, "teeth" if R == "D2" and 0 < k < len(xs) - 1 else "open") for k, xx in enumerate(xs)]
+            M += [(xx, my, "open") for xx in xs] + [(xx, my + 1, "open") for xx in xs[1:-1]]
+        elif m == "clench" and R in ("D", "D2"):
+            # angry (CMU "teeth clenched"): a flat dark bar over a row of teeth, never a corner up
+            xs = _span(axis2, 3 if R == "D" else 4)
+            M = [(xx, my - 1, "lip_dark") for xx in xs] + [(xx, my, "teeth" if 0 < k < len(xs) - 1 else "lip_dark")
+                                                           for k, xx in enumerate(xs)]
+        elif m in ("o", "ofrown"):
             w_ = 1 if R in ("B", "C") else 2
             h_ = 1 if R == "B" else 2
             M = [(xx, my + j, "open") for xx in _span(axis2, w_) for j in range(h_)]
@@ -307,33 +321,63 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
     return row
 
 
-def face_e(cv, hx, hy, rx, ry, f, skin, hair, expr):
-    """row E (the portrait drawing, old drawer): the CMU cues its expression overlay lacks (critic8 17:13: h1 laughing needs
-    squinting eyes, h2 crying the inner brow up). Drawn as vectors before the finish (no restamp); eye geometry = people._face's."""
+def face_e(cv, hx, hy, rx, ry, f, skin, hair, expr, eyes=None):
+    """row E (the portrait drawing): the CMU cues its expression overlay lacks (critic8 17:13: h1 laughing needs squinting
+    eyes, h2 crying the inner brow up). eyes = [(x, y, half width, half height, inner direction)] (default: people._face's
+    geometry). In the pixel path the cues are grid stamps written by the restamp (drawn before the finish they re-shaded the
+    whole skin band: a laughing rig face went white); in the G-buffer media they are vectors."""
     if not knob("glyph", "1") or not knob("glyph_eexpr"):
-        return      # vectors, not grid symbols: also in the G-buffer media (no restamp needed)
+        return
     ename, E = expr_params(expr)
     if ename not in ("laughing", "sad", "crying", "scared"):
         return
-    fx, ey = hx + f * rx * .2, hy + ry * .14
+    if eyes is None:
+        fx, ey = hx + f * rx * .2, hy + ry * .14
+        eyes = [(fx + f * e * rx * k, ey, rx * .17 * sz, ry * .12, -f * e) for e, k, sz in ((1, .34, 1.0), (-1, .36, .86))]
     dark = (38, 26, 24)
     browc = tuple(v * .62 for v in hair) if sum(hair) < 560 else (150, 145, 145)
-    for e, k, sz in ((1, .34, 1.0), (-1, .36, .86)):
-        ex = fx + f * e * rx * k
-        ew, eh = rx * .17 * sz, ry * .12
+    lw = max(.55, ry * .035)
+    covers, lines = [], []
+    for ex, ey, ew, eh, inn in eyes:
         if ename == "laughing":
-            # eyes as downward curves (^ ^): the open eye covered by the lid skin, an arch drawn over it
-            cv.ellipse(ex, ey, ew * 1.25, eh * 1.25, skin)
+            # eyes as downward curves (^ ^): the open eye covered by the lid skin, an arch over it
+            covers.append((ex, ey, ew * 1.25, eh * 1.25))
             pts = [(ex - ew * 1.05, ey + eh * .45), (ex - ew * .45, ey - eh * .45), (ex + ew * .45, ey - eh * .45),
                    (ex + ew * 1.05, ey + eh * .45)]
-            for a, b in zip(pts, pts[1:]):
-                cv.capsule(a[0], a[1], b[0], b[1], max(.55, ry * .035), dark)
+            lines += [(a, b, lw, "lid") for a, b in zip(pts, pts[1:])]
         else:
             # inner brow end raised (sad / crying / fear): a straight brow rising toward the nose, over the old arch
-            inner = ex - f * e * ew * 1.05     # toward the face centre line
-            outer = ex + f * e * ew * 1.1
-            by = ey - eh * 2.1
-            cv.capsule(outer, by + eh * .2, inner, by - eh * .9, max(.6, ry * .055), browc)
+            inner, outer, by = ex + inn * ew * 1.05, ex - inn * ew * 1.1, ey - eh * 2.1
+            lines.append(((outer, by + eh * .2), (inner, by - eh * .9), max(.6, ry * .055), "brow"))
+    if not on() or getattr(cv, "ss", 1) != 1:
+        for cx_, cy_, a_, b_ in covers:
+            cv.ellipse(cx_, cy_, a_, b_, skin)
+        for a, b, w, r in lines:
+            cv.capsule(a[0], a[1], b[0], b[1], w, dark if r == "lid" else browc)
+        return
+    erase, pts = [], {}
+    for cx_, cy_, a_, b_ in covers:
+        for y in range(int(cy_ - b_) - 1, int(cy_ + b_) + 2):
+            for x in range(int(cx_ - a_) - 1, int(cx_ + a_) + 2):
+                if ((x + .5 - cx_) / a_) ** 2 + ((y + .5 - cy_) / b_) ** 2 <= 1:
+                    erase.append((x, y))
+    for (ax, ay), (bx, by), w, r in lines:
+        for y in range(int(min(ay, by) - w) - 1, int(max(ay, by) + w) + 2):
+            for x in range(int(min(ax, bx) - w) - 1, int(max(ax, bx) + w) + 2):
+                px_, py_ = x + .5, y + .5
+                dx, dy = bx - ax, by - ay
+                t = max(0.0, min(1.0, ((px_ - ax) * dx + (py_ - ay) * dy) / max(1e-9, dx * dx + dy * dy)))
+                if math.hypot(px_ - ax - t * dx, py_ - ay - t * dy) <= max(.6, w):
+                    pts[(x, y)] = r
+    own = []
+    for (x, y), r in pts.items():
+        oid, part = _owner(cv, x, y)
+        if oid and part in (SKIN, FACE):
+            own.append((x, y, r, oid, part))
+    era = [(x, y) for x, y in erase if _owner(cv, x, y)[1] in (SKIN, FACE)]
+    if own:
+        _glist(cv).append(dict(kind="face", px=own, row="E", box=(hx, hy, rx, ry), expr=ename, skin=skin, hair=hair,
+                               eye_c=None, lit=1, child=False, erase=era))
 
 
 def _eye_px(axis2, ex, ey, ew, eh):
@@ -521,7 +565,7 @@ def _col(role, S, g, ramp, local=None):
         h = g.get("hair") or (60, 45, 35)
         c = tuple(v * .7 for v in h) if sum(h) < 560 else (150, 145, 145)
         # brows a touch softer than the eyes (a black bar over the eye is the "stern" cue) - never lighter than skin - 30
-        c = _mixc(c, S, .2)
+        c = _mixc(c, S, .2 if g.get("expr") not in ("angry", "shouting") else 0)   # angry: the full dark brow
         if ls - _lum(c) < 30:
             c = tuple(v * .6 for v in S)
         return c
@@ -570,7 +614,9 @@ def restamp(cv, trace):
             faces[o] = (S, ramp)
         if g["row"] != "E":
             _erase_marks(A, I, P, g["box"], oids, S)
-        if knob("glyph_fill"):
+        elif g.get("erase"):
+            _erase_marks(A, I, P, g["box"], oids, S, only=set(g["erase"]))
+        if knob("glyph_fill") and (g["row"] != "E" or g.get("efill")):
             _fill_floor(A, I, P, g["box"], oids, ramp)
         if knob("glyph_selout", "0"):
             _selout(A, I, P, g["box"], oids, ramp, g["lit"])
@@ -633,7 +679,7 @@ def restamp(cv, trace):
     trace.append("glyphs: restamped %d face / hand glyph pixels (%d glyphs)" % (n, len(G)))
 
 
-def _erase_marks(A, I, P, box, oids, S):
+def _erase_marks(A, I, P, box, oids, S, only=None):
     """the drawer's own face marks (part FACE) under a glyph face: back to the skin around them (most common skin colour of
     the 8 neighbours, else the face's lit skin)"""
     import numpy as np
@@ -642,7 +688,8 @@ def _erase_marks(A, I, P, box, oids, S):
     hx, hy, rx, ry = box
     y0, y1 = max(0, int(hy - ry * 1.1)), min(A.shape[0], int(hy + ry * 1.1) + 1)
     x0, x1 = max(0, int(hx - rx * 1.2)), min(A.shape[1], int(hx + rx * 1.2) + 1)
-    todo = [(y, x) for y in range(y0, y1) for x in range(x0, x1) if P[y, x] == FACE and I[y, x] in oids]
+    todo = [(y, x) for y in range(y0, y1) for x in range(x0, x1) if P[y, x] == FACE and I[y, x] in oids
+            and (only is None or (x, y) in only)]
     for _ in range(3):
         left = []
         for y, x in todo:
