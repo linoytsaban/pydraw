@@ -2093,8 +2093,21 @@ def draw_person(cv, ctx, inst):
         prof[:5] = [(-h * .03, rx * .44), (-h * .02, sw * .55), (-h * .004, sw * .78), (h * .022, sw * .95), (h * .055, sw)]
     if age == "child":
         prof[-2] = ((waist_y - sh_y), tw * 1.02)
-    right = [(tcx(sh_y + dy) + w, sh_y + dy) for dy, w in prof]
-    left = [(tcx(sh_y + dy) - w, sh_y + dy) for dy, w in prof][::-1]
+    prof_r, prof_l = prof, prof
+    if cp and _night_on("fsvc2d") and len(prof) >= 8:
+        # (wave 16 form, figures.md 15 straight against curve + 13 contrapposto) the weight side is the SQUASH side: the hip
+        # rises toward the ribs, the waist pinches in and the hip swings out (a curve); the free side is STRETCHED: one
+        # nearly straight line from the ribs down to the hip (a mirrored hourglass is the mannequin tell)
+        sq = [(d, w) for d, w in prof]
+        st = [(d, w) for d, w in prof]
+        sq[-2] = (prof[-2][0], prof[-2][1] * .9)
+        sq[-1] = (prof[-1][0], prof[-1][1] * 1.06)
+        st[-2] = (prof[-2][0], (prof[-3][1] + prof[-1][1]) * .5 * .99)
+        st[-1] = (prof[-1][0], prof[-1][1] * .97)
+        ws = -f                                   # the weight leg is the far one (pgest): screen side -f
+        prof_r, prof_l = (sq, st) if ws > 0 else (st, sq)
+    right = [(tcx(sh_y + dy) + w, sh_y + dy) for dy, w in prof_r]
+    left = [(tcx(sh_y + dy) - w, sh_y + dy) for dy, w in prof_l][::-1]
     t_pts = right + left
     if cp:
         # contrapposto: shoulder line tilts down toward the weight leg, hip line up toward it (counter-tilt)
