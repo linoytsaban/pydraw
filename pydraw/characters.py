@@ -675,6 +675,32 @@ def apply(scene, trace):
     toks = _toks(scene.get("text", ""))
     tset = set(toks)
     pos = _locate(toks, ents)
+    if _night_on("potter") and (tset & {"potter", "potters", "pottery", "clay"} or
+                                any(e["concept"] == "potter's wheel" for e in ents)):
+        # (wave 16 gesture, F20 hands on the thing): "a potter at the wheel" / "shaping a clay pot on a potter's wheel" -
+        # the wheel is a potter's wheel, the potter SITS AT it with both hands on the clay (the potter stood on top of
+        # a car wheel), and the clay pot is the clay on the wheel head, not a cooking pot beside it
+        from .physics import _drop
+        wi = [i for i, e in enumerate(ents) if e["concept"] in ("wheel", "potter's wheel")]
+        if wi and "potter's wheel" in CONCEPTS:
+            w_ = wi[0]
+            ents[w_]["concept"] = "potter's wheel"
+            for i in [i for i, e in enumerate(ents) if e["concept"] in ("cooking pot", "pot", "vase", "bowl")][::-1]:
+                if any(b == w_ for a, r, b in scene["relations"] if a == i) or "clay" in tset:
+                    _drop(scene, i)
+                    w_ = w_ - (w_ > i)
+            scene["relations"] = [(a, ("next_to" if (r == "on" and b == w_ and ents[a]["concept"] == "person") else r), b)
+                                  for a, r, b in scene["relations"]]
+            if not any(e["concept"] == "person" for e in ents) and tset & {"potter", "potters"}:
+                ne = dict(ents[w_], concept="person", word="potter", size=1.0, attrs={})   # "a potter at the wheel"
+                ents.append(ne)
+            for i, e in enumerate(ents):
+                if e["concept"] == "person":
+                    e.setdefault("attrs", {})["action"] = "potter"
+                    if not any(a == i and b == w_ for a, r, b in scene["relations"]):
+                        scene["relations"].append((i, "next_to", w_))
+                    break
+            trace.append("characters: the potter sits at the potter's wheel, hands on the clay")
     if _night_on("horseback") and set(toks) & {"horseback", "horse-back"} and not any(e["concept"] == "horse" for e in ents):
         # (night characters 3, horseback; critic4): "a knight on horseback", "a cowboy on horseback in the desert" - the
         # rider gets a horse to ride (there was no horse: "horseback" was an unknown word)

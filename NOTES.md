@@ -2779,3 +2779,14 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
 - B.spine_pts (pelvis -> lumbar -> rib -> neck base) for form's bean.
 - not done: "potter's wheel" parses as a cooking pot + a car wheel; there is no potter's wheel concept to put hands on (needs a drawer).
 - sheets: out/wave16_gesture/r2a_0.png (violin, tea), r2b_0.png (drink at 62 deg), r2_sh_0.png (shoulder ride, L gesture=0 | R).
+## wave 16 gesture, round 3: the potter at the wheel (F14 seated + F20 hands on the thing)
+- pydraw/concepts/pottery.py (new concept "potter's wheel"; pottery / potters / potter wheel): a low splash pan on a squat base, the
+  wheel head, a wet clay dome with throwing rings, seen a little from above.
+- characters.apply (knob potter): with potter / pottery / clay words or a potter's wheel, a parsed "wheel" is the potter's wheel, a
+  clay pot / vase / bowl on it is dropped (it IS the wheel's clay), "person on the wheel" becomes next to it (the potter stood on a car
+  wheel), "a potter at the wheel" gets its potter, and the person's action is potter.
+- rig act potter: on a low stool just behind the pan, facing the wheel, hunched forward on a C (sag 18), thighs apart, both hands on
+  the sides of the clay (2-bone IK to points the layout gives); when the wheel is drawn after (nearer) the hands are re-composited
+  over its clay (wheel.after_riders).
+- known: the rig's old men keep dark hair (rig-wide, not this round); "in his studio" gives a pink photo-studio backdrop (scene word).
+- sheets: out/wave16_gesture/r3_pot_0.png (192 canvas), r3_pot384_0.png (L potter=0 | R).

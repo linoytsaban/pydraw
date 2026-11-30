@@ -112,6 +112,8 @@ G_ACT = {
     "push": dict(sag=(20, .04, 0), support="both",
                  over=dict(near_leg=("ground", (.03, .1), 0, (0, 0, 1)), far_leg=("ground", (.02, -.2), .02, (0, 0, 1), "toe"))),
     "garden": dict(sag=(22, -.05, 0)),
+    # F14 / F20: the potter on a low stool hunches over the wheel (a C), both hands down on the clay, the elbows braced
+    "potter": dict(sag=(18, -.07, 0), over=dict(near_leg=("fk", 70, 14, 80), far_leg=("fk", 74, 10, 92))),
     # F22: a child on the shoulders - the load sits high on the carrier, the knees soften, the hands hold the shins
     "shoulders": dict(sag=(-2, .02, 0), load=.12, bend_knees=.02, support="both"),
     # F20 hands explain the pose: the cup at the lips, the other hand low with the saucer (a counter, not a dangling arm);
@@ -128,7 +130,7 @@ G_ACT = {
 }
 
 # acts whose arms are both set by the verb (no counter-move needed; the hands work together)
-TWO_HAND = {"shoulders", "violin", "drink", "hands", "carry", "knit", "rod", "reins", "handlebar", "push", "hug", "pray", "chop", "akimbo", "pockets", "scared",
+TWO_HAND = {"potter", "shoulders", "violin", "drink", "hands", "carry", "knit", "rod", "reins", "handlebar", "push", "hug", "pray", "chop", "akimbo", "pockets", "scared",
             "surprised", "cheer", "dance", "throw", "carry_side", "sad"}
 STATIC = {"stand", "sit", "sit_ground", "cross_legged", "kneel"}
 

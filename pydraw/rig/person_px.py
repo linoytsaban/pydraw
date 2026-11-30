@@ -70,6 +70,8 @@ def _verb(D, inst):
     if pose == "arms_up" and act is None:
         act = "cheer"
     # what the hands do
+    if A.get("action") == "potter" and knob("gesture") and _wheel(D.get("ctx"), inst) is not None:
+        return "sit", "potter", opts   # wave 16 F20: on a low stool at the potter's wheel, both hands on the clay
     if getattr(inst, "_rider", None) is not None and knob("shoulders2") and knob("gesture"):
         act = "shoulders"    # wave 16: the carrier of a shoulder rider holds the child's shins
     elif D.get("handlebar"):
@@ -153,6 +155,12 @@ def _verb(D, inst):
     return name, act, opts
 
 
+def _wheel(ctx, inst):
+    """the potter's wheel this potter works at (the nearest one in the scene)"""
+    ws = [it for it in (getattr(ctx, "insts", None) or []) if getattr(it, "concept", None) == "potter's wheel" and hasattr(it, "x")]
+    return min(ws, key=lambda it: abs(it.x - inst.x)) if ws else None
+
+
 def _text_has(ctx, words):
     sc = getattr(ctx, "scene", None) or {}
     t = set((sc.get("text") or "").lower().replace(",", " ").split())
@@ -227,8 +235,8 @@ def _reach_text(inst):
 
 
 POSED = {"run", "kneel", "lie", "sleep", "sit_ground", "cross_legged", "jump"}
-STRONG_ACTS = {"shoulders", "violin", "drink", "carry", "carry_side", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
-POSED_ACTS = {"shoulders", "violin", "drink", "hug", "push", "reach_up", "carry", "carry_side", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
+STRONG_ACTS = {"potter", "shoulders", "violin", "drink", "carry", "carry_side", "chop", "reach_up", "dance", "pray", "garden", "feed", "throw", "push"}   # rig at any size (critic7 20:00 a)
+POSED_ACTS = {"potter", "shoulders", "violin", "drink", "hug", "push", "reach_up", "carry", "carry_side", "dance", "pray", "garden", "chop", "feed", "point", "throw", "hands", "knit", "hold_up", "cheer"}
 
 
 def _mode():
@@ -264,9 +272,17 @@ def draw(cv, ctx, inst, D):
         cage = "toddler"
         h = D["h"] = D["h"] * .78   # a toddler stands well below the box the layout gave a sitting baby
     C = human.canon(cage, fem, px=h)
+    wheel = _wheel(D.get("ctx"), inst) if act == "potter" else None
+    if wheel is not None:
+        # the potter faces the wheel, sits on a low stool just behind its pan, knees under its rim
+        f = D["f"] = 1 if wheel.x >= x else -1
+        inst.facing = "right" if f > 0 else "left"
+        x = D["x"] = inst.x = wheel.x - f * (wheel.w * .44 + h * .14)
+        y = D["y"] = inst.y = max(y, wheel.y)
+        D["stool"] = True
     # seats: the layout puts the seat surface at inst.y (the old drawer's hip line)
     seat_px = None
-    if name == "sit" and (D.get("seated_on") or opts.get("astride")):
+    if name == "sit" and (D.get("seated_on") or opts.get("astride") or wheel is not None):
         stool = D.get("stool")
         seat_px = y - h * .27 if stool else y
         opts["seat_y"] = C["knee_y"] + .02 if not opts.get("astride") else .32
@@ -318,6 +334,10 @@ def draw(cv, ctx, inst, D):
         if B.P.get("lie") or name in ("sit_ground", "cross_legged", "kneel"):
             cam.origin = (x, y)
     rch = (getattr(inst, "reach", None) or {}) if knob("inter") and act != "shoulders" else {}
+    if wheel is not None:
+        # both hands on the clay lump (its sides, a little below its top)
+        cyc = wheel.y - wheel.h * .55 - wheel.h * .3 * .55
+        rch = {"front": (wheel.x + f * wheel.w * .02, cyc), "back": (wheel.x - f * wheel.w * .1, cyc + wheel.h * .04)}
     if rch:
         # a reach the layout gives in screen space (a partner's hand in a dance, round a friend / a dog in a hug): the
         # lead hand goes there by 2-bone IK - the target is lifted into the model at the shoulder's depth
@@ -358,6 +378,17 @@ def draw(cv, ctx, inst, D):
         lit_ellipse(cv, L, x, seat_px + h * .015, h * .085, h * .018, wc)
     hand_prims = [i for i, p in enumerate(prims) if p.tag == "arm%d" % B.lead_s and p.part == "skin" and _is_hand(p, B)]
     _composite(cv, L, prims, cam, D)
+    if wheel is not None and id(wheel) not in set(id(v) for v in (getattr(cv, "id_inst", None) or {}).values()):
+        # the wheel is drawn after (nearer): the hands go back on over its clay
+        hp_ = [p for p in prims if p.tag in ("arm1", "arm-1") and p.part == "skin" and _is_hand(p, B)]
+        cid_ = cv.cur_id
+
+        def _hands_on(hp_=hp_, cam=cam, cid_=cid_):
+            old_ = cv.cur_id
+            cv.cur_id = cid_
+            _composite(cv, L, hp_, cam, D, edges=False)
+            cv.cur_id = old_
+        wheel.after_riders = _hands_on
     rl = getattr(getattr(inst, "_rider", None), "_ride_leg", None)
     if rl is not None and act == "shoulders":
         # the shoulder rider's near leg hangs over the carrier's chest (the old drawer's rule, kept for the rig)
