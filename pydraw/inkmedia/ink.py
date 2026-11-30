@@ -63,7 +63,7 @@ def veil_darkness(gb, D, spot=False):
     dd = np.clip((dep - d0) / max(1 - d0, .2), 0, 1) * (gb["obj"] == 0) * ~gb["sky"]   # refined sky only: mountains drawn in the sky layer are still veiled
     # a pure landscape (nothing in front: the peaks ARE the subject) is veiled only lightly
     # (solid spotted blacks always get the full veil: a hard black on distant mountains is the named error, rule 4)
-    k = 1.1 if (spot or (gb["obj"] > 0).mean() > .01) else .45
+    k = 1.1   # (r3 tried .45 for pure landscapes: critic8 18:23 saw the black wedge mountains come back)
     return (D * np.exp(-k * dd)).astype(np.float32)
 
 
