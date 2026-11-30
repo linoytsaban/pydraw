@@ -2772,3 +2772,8 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   still separates face from backdrop better than the skin does - almost never fires on our sheets, so it stays off. glyphs.paw()
   (knob glyph_paw under glyph): hoof = dark 1-2 px cap, paw toe splits from 4 px wide; for tetrapod to call from creature.py.
   tests/test_glyphs.py (rows, mirrored eyes, occlusion-safe restamp, off by default, CMU avoid list).
+- round 1c: mouths the finish trims off a narrow 3/4 chin move up one row whole (never a half mouth); chibi rows put the mouth
+  closer under the eyes; row C frown = 3 px "^" in a dark lip tone (a 2 px flat line did not read sad); brows always keep a 1 px gap
+  over the eye at their lowest pixel (a touching brow read as a bigger eye). Emotion sheet (own prompts): out/wave16_glyphs/r2e_*.png -
+  the scared man in a dark cave (row D) went from a brown blob to wide eyes; the crying boy shows tears + frown; the sad old woman
+  (row C) a small frown; row E heroes unchanged.

@@ -19,6 +19,7 @@ import math
 from . import knob, knobf
 
 SKIN, FACE, HAIR, HAT, PROP, ARM, TOP, COAT = 14, 100, 1, 11, 9, 15, 2, 8
+MOUTH = ("lip", "lip_soft", "lip_dark", "open", "teeth")
 
 # ---- rule 1: the level-of-detail table. (row, max figure height px, heads tall the guides use at that size, symbols)
 # Our figures keep their own head size (the body canon is form's), so the SYMBOL is also fitted to the head actually drawn:
@@ -118,7 +119,7 @@ def _layout_face(cx, hy, ry, rx, row, ey=None, my=None):
     if my_in is not None:
         my = my_in
     if row["row"] in ("B", "C"):
-        my = min(my, y0 + eh + max(1, int(ry * .45)))
+        my = min(my, y0 + eh + max(1, int(ry * .3)))   # chibi rows: the mouth sits close under the eyes (Clip Studio)
     my = int(math.floor(my + .5))
     return dict(eyes=eyes, ew=ew, eh=eh, axis2=axis2, my=my, ny=int(math.floor(ny + .5)), x0=x0, total=total)
 
@@ -177,7 +178,8 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
                 P.append((ex + i, ey - 1, "white"))
     # brows (rows C+; at C only when the expression needs them - a small dark bar over a dot reads as a frown)
     if row["brows"] and (R != "C" or ename not in ("neutral", "happy", "sleepy", "asleep")):
-        by = ey - 2 + E["brow_lift"] - (1 if eye == "wide" and R not in ("A", "B") else 0)
+        # keep a 1 px gap above the eye at the lowest brow pixel (a brow touching the eye reads as a bigger eye)
+        by = ey - 2 - max(0, E["brow_in"], E["brow_out"]) + E["brow_lift"] - (1 if eye == "wide" and R not in ("A", "B") else 0)
         bw = max(2, ew)
         if bw == 2 or ew == 1:
             # 2 px brow: the inner pixel (toward the centre line) takes brow_in, the outer brow_out
@@ -209,7 +211,7 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
             xs = _span(axis2, w_ + (0 if R in ("C",) else 1))
             M = [(xx, my, "teeth" if R == "D2" else "open") for xx in xs] + [(xx, my + 1, "open") for xx in xs[1:-1] or xs]
         else:
-            w_ = mw + (1 if m == "smile" and R != "C" else 0)
+            w_ = mw + (1 if m == "smile" and R != "C" or m == "frown" and R == "C" else 0)
             xs = _span(axis2, max(2, w_))
             if m == "smile" and R in ("C", "D", "D2") and len(xs) >= 3:
                 # CMU: happy = a grin. Below the portrait rows a closed 1 px smile is too faint to read: corners up, an open
@@ -222,9 +224,10 @@ def face(cv, hx, hy, rx, ry, f, fig_h, expr=None, cx=None, skin=None, hair=None,
                 if m in ("soft", "smile") and corner:
                     M.append((xx, my - 1, "lip_soft" if m == "soft" else "lip"))
                 elif m in ("frown",) and corner:
-                    M.append((xx, my + 1, "lip"))
+                    M.append((xx, my + 1, "lip_dark" if R == "C" else "lip"))
                 else:
-                    M.append((xx, my, "lip_dark" if m == "clench" else ("lip_soft" if m in ("flat",) else "lip")))
+                    M.append((xx, my, "lip_dark" if m == "clench" or (R == "C" and m == "frown")
+                              else ("lip_soft" if m in ("flat",) else "lip")))
             if m == "soft" and n == 2 and xs:
                 M = [(xx, my, "lip_soft") for xx in xs]
     # tear (crying): under the outer corner of the near-light eye
@@ -475,10 +478,19 @@ def restamp(cv, trace):
             _fill_floor(A, I, P, g["box"], oids, ramp)
         if knob("glyph_selout", "0"):
             _selout(A, I, P, g["box"], oids, ramp, g["lit"])
-        for x, y, r, o, pt in g["px"]:
-            if not (0 <= x < W and 0 <= y < H) or I[y, x] != o:
-                continue
-            if P is not None and P[y, x] not in (SKIN, FACE):
+        def ok(x, y, o):
+            return 0 <= x < W and 0 <= y < H and I[y, x] == o and (P is None or P[y, x] in (SKIN, FACE))
+        px_ = list(g["px"])
+        mouth = [e for e in px_ if e[2] in MOUTH]
+        if mouth and not all(ok(e[0], e[1], e[3]) for e in mouth):
+            # the finish trimmed the chin under the mouth (silhouette cleanup): move the whole mouth up one row rather
+            # than leave a broken half mouth
+            up = [(x, y - 1, r, o, pt) for x, y, r, o, pt in mouth]
+            taken = {(e[0], e[1]) for e in px_ if e[2] not in MOUTH}
+            if all(ok(e[0], e[1], e[3]) and (e[0], e[1]) not in taken for e in up):
+                px_ = [e for e in px_ if e[2] not in MOUTH] + up
+        for x, y, r, o, pt in px_:
+            if not ok(x, y, o):
                 continue
             A[y, x] = _col(r, S, g, ramp, local=tuple(A[y, x]))
             n += 1
