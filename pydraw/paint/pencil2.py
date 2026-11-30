@@ -186,7 +186,10 @@ def render(G, seed=0, trace=None, preset="pencil"):
     edge_fade = np.clip(np.minimum(np.minimum(xx, W - xx), np.minimum(yy, H - yy)) / (W * .14), 0, 1)
     T = 1 - V
     T = np.where(obj > 0, T, T * (.55 + .3 * focal) * (.35 + .65 * edge_fade))
-    T = np.where(sky, np.clip(T - .12, 0, 1) * .55, T)   # the sky stays mostly paper
+    tday = (G.get("light") or {}).get("time", "day")
+    night = tday in ("night", "midnight") or (sky.any() and float(np.median(V[sky])) < .3)
+    # the sky stays mostly paper by day; at night it is the picture's dominant dark (Loomis plan, rule 1)
+    T = np.where(sky, np.clip((1 - V) * .95, 0, .85) if night else np.clip(T - .12, 0, 1) * .55, T)
     # leave the brightest areas blank (rule 8): highlights are paper, zero strokes
     T = np.where(T < .1, 0, T)
     ang = _field(G, V, sc, rng)
@@ -211,9 +214,9 @@ def render(G, seed=0, trace=None, preset="pencil"):
     ul = ndimage.gaussian_filter(np.clip(T - .25, 0, 1), 1.5 * sc) * np.where(obj > 0, .35, .18)
     D = 1 - (1 - D) * (1 - ul * (.7 + .3 * tooth))
     if char:   # powder rubbed into a soft tone with the side of the hand, then lights lifted with the eraser
-        D = .55 * D + .45 * ndimage.gaussian_filter(D, 2.2 * sc)
-        D = 1 - (1 - D) * (1 - .3 * ndimage.gaussian_filter(np.clip(T - .5, 0, 1), 4 * sc))
-        lift = smoothstep(.82, .95, lm) * (obj > 0) * focal
+        D = .45 * D + .55 * ndimage.gaussian_filter(D, 3.0 * sc)   # charcoal: big soft smudged darks
+        D = 1 - (1 - D) * (1 - .5 * ndimage.gaussian_filter(np.clip(T - .45, 0, 1) * 1.4, 5 * sc))
+        lift = smoothstep(.72, .92, lm) * (obj > 0) * np.clip(focal * 1.3, 0, 1)
         D = D * (1 - .75 * lift)
     # sharpen contrast where light and dark meet (rule 8): a darker accent on the dark side of a strong value step
     Vs = ndimage.gaussian_filter(V, 1.0 * sc)

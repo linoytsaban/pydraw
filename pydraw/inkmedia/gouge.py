@@ -59,7 +59,7 @@ def _marks(S, cx, cy, dx, dy, L, w, K=None):
     return px[keep], py[keep], rad[keep]
 
 
-def lenses(gb, D, seed=0, sp=7.0):
+def lenses(gb, D, seed=0, sp=7.0, D_raw=None):
     obj = gb["obj"]
     S = obj.shape[0]
     sc = S / 512.0
@@ -77,6 +77,14 @@ def lenses(gb, D, seed=0, sp=7.0):
         scene = gb.get("scene") or {}
         if scene.get("place") == "studio" or scene.get("framing") == "close" or scene.get("shot") == "close":
             ground = ground & ~np.isin(mat, [MAT["floor"], MAT["wood"]])   # a portrait's backdrop is a wall, not a floor
+    if "mat" in gb:   # the moon, the sun, lamps: never carved over (the old cut keeps them)
+        from ..gbuf import MAT as _M2
+        dark_sky = (gb.get("scene") or {}).get("time") in ("night", "midnight") or (sky.any() and float(np.median(D[sky])) > .45)
+        lit = np.isin(gb["mat"], [_M2["light"], _M2["flame"]])
+        if dark_sky:
+            lit |= (gb["tone"] > .62) & (obj == 0) & (np.arange(S)[:, None] < hz)
+        lit = ndimage.binary_dilation(lit, iterations=max(1, int(3 * sc)))   # + stars, a crescent, pale clouds
+        sky, ground = sky & ~lit, ground & ~lit
     bg = sky | ground
     things = obj > 0
     dsub = ndimage.distance_transform_edt(~things) if things.any() else np.full((S, S), 1e3, np.float32)
@@ -84,7 +92,17 @@ def lenses(gb, D, seed=0, sp=7.0):
     Ds = ndimage.gaussian_filter(D, 3 * sc)
     # an open sky is paper with a few long standing sweeps; an open ground at least a light field of cuts (a carver
     # never leaves a big area un-worked: "lines sweeping across an open sky")
-    Ds = np.where(sky, np.clip(Ds, .1, .38), np.where(ground, np.maximum(Ds, .1), Ds))
+    if D_raw is not None and "mat" in gb:   # water keeps its own value (a dark river is not cleared like a field)
+        from ..gbuf import MAT as _M
+        wat = np.isin(gb["mat"], [_M["water"], _M["ice"]])
+        Ds = np.where(wat, ndimage.gaussian_filter(D_raw, 3 * sc), Ds)
+    # a dark (night) sky stays black with white cuts; a day sky is paper with a few standing sweeps
+    skyv = float(np.median(Ds[sky])) if sky.any() else 0
+    night = (gb.get("scene") or {}).get("time") in ("night", "midnight") or skyv > .45
+    if night:
+        Ds = np.where(sky, np.maximum(Ds, .6), np.where(ground, np.maximum(Ds, .1), Ds))
+    else:
+        Ds = np.where(sky, np.clip(Ds, .1, .38), np.where(ground, np.maximum(Ds, .1), Ds))
     blackL = [np.zeros(0)] * 3
     whiteL = [np.zeros(0)] * 3
     sp = sp * sc
