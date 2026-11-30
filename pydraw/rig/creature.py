@@ -1319,8 +1319,14 @@ def draw(cv, ctx, inst, only_poses=None):
     if name is None or name not in SP.H:
         return False
     pose = pose_of(inst, SP.get(name))
+    parts = (getattr(inst, "attrs", None) or {}).get("parts") or {}
+    # wave 16 (critic8 16:26): "a horse's head", "a fox face close up" is a HEAD close-up - the old drawers drew the
+    # whole animal small; the rig frames the head (knob tportrait)
+    headshot = on("tportrait") and ("head" in parts or "face" in parts) and pose in ("stand", "sit", "lie", "walk")
+    if headshot:
+        pose = "stand"
     S = species_row(name, pose)
-    if only_poses is not None and pose not in only_poses:
+    if only_poses is not None and pose not in only_poses and not headshot:
         return False
     _prompt_colour(S, inst)
     B = build(S, pose)
@@ -1359,7 +1365,9 @@ def draw(cv, ctx, inst, only_poses=None):
     cam = _cam(yaw, f, pitch, s, (inst.x - ((x0 + x1) * .5) * s, oy))
     Hc = getattr(ctx, "H", None) or cv.h
     Wc = getattr(ctx, "W", None) or cv.w
-    if on("crig_portrait") and (inst.h >= .8 * Hc or inst.w >= .92 * Wc) and S["head_len"] <= .45 and pose in ("stand", "sit", "lie", "howl", "crouch"):
+    if headshot:
+        cam = _portrait(B, f, inst, cv, tight=True)
+    elif on("crig_portrait") and (inst.h >= .8 * Hc or inst.w >= .92 * Wc) and S["head_len"] <= .45 and pose in ("stand", "sit", "lie", "howl", "crouch"):
         # rule: an animal close-up is a head-and-shoulders portrait, like a pet portrait painter's: the face in 3/4
         # view filling the upper frame, the neck and chest running off the bottom edge
         cam = _portrait(B, f, inst, cv)
@@ -1379,8 +1387,8 @@ def draw(cv, ctx, inst, only_poses=None):
     return True
 
 
-def _portrait(B, f, inst, cv):
-    long_head = B.S["head_len"] > .45
+def _portrait(B, f, inst, cv, tight=False):
+    long_head = B.S["head_len"] > .45 or (tight and B.S["legs"] == "ungul")
     yaw, pitch = (60 if long_head else 38), 6     # a horse / deer portrait is nearly in profile (its long face)
     cam = _cam(yaw, f, pitch, 1.0, (0, 0))
     xs, ys = [], []
@@ -1394,8 +1402,14 @@ def _portrait(B, f, inst, cv):
                 ys += [v[1] - r, v[1] + r]
     nb = cam.R @ B.nb
     top, bot = max(ys), min(min(ys), nb[1])
-    s = cv.h * (.64 if B.S["neck_len"] >= .3 else .5) / max(top - bot, 1e-3)
     cx = (min(xs) + max(xs)) * .5
+    if tight:
+        # a head close-up: the head (ears to chin) fills ~2/3 of the frame height and its width fits, the throat
+        # running off the bottom edge
+        hb = min(ys)
+        s = min(cv.h * .66 / max(top - hb, 1e-3), cv.w * .86 / max(max(xs) - min(xs), 1e-3))
+        return _cam(yaw, f, pitch, s, (cv.w * .5 - cx * s, cv.h * .14 + top * s))
+    s = cv.h * (.64 if B.S["neck_len"] >= .3 else .5) / max(top - bot, 1e-3)
     return _cam(yaw, f, pitch, s, (cv.w * .5 - cx * s * 1.0 + f * cv.w * .06, cv.h * .1 + top * s))
 
 

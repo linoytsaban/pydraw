@@ -2775,3 +2775,17 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
 - sheets: out/wave16_tetrapod/r1_vs_old.png + r1_mix.png (L = default = old drawers, R = crig_horse/dog/cat=1 with wave 16).
   Dogs (labrador, black dog, dalmatian, retriever, trotting dog) read better on the rig; cats on par; horses mixed (trot / gallop
   frames are right by the research, the old drawers' flying gallop is the pre-Muybridge one - but the old silhouettes are cleaner).
+## wave 16 tetrapod, round 2: head close-ups, the landing bird, flap cycle, bean curl
+- tportrait (ON; critic8 16:26: HERO16 head close-ups drew the whole animal): "close-up of a horse head", "a fox face close up" (the
+  parser's parts head / face) frame the rig's head - ears to chin ~2/3 of the frame, the throat off the bottom edge, long-faced
+  ungulates near profile. Also for the horse / dog / cat families whose stand pose is otherwise still the old drawer. r2_head.png.
+- tland (ON; critic8 16:26 + rule 21 "the tail fans and lowers when braking or landing"): a bird that is the subject of a landing
+  action (scene actions, the verb the relation parser keeps) brakes: body tipped up 32 deg, wings high and fully spread (flap phase
+  .02), the tail fanned 1.8x and lowered, legs swung forward with spread toes, placed just above what it lands on. r2_land.png.
+- tflap (OFF, for critic8): rule 21 flap cycle as a function of phase (flap_state: elevation 42 -> -30 on the downstroke, spread 1;
+  upstroke folds elbow + wrist to spread .4, feathers part; downstroke .58 of the cycle; body opposite the wings); flock members take
+  phases .08 / .3 / .72 / .5 / .9 (never only the extremes); rule 20 coverts in two rows, alternating feather lengths. r2_fly.png
+  (at 192 px the change is small; flocks show more varied wing shapes).
+- tbean (OFF, for critic8): rule 18 curl at ~300 deg (spine 165 + neck .75 of it), head laid on the flank, tail wrapped round the
+  outside, seen from higher (pitch 50). The fox reads as a ring with its brush; cats / wolf become compact lumps. r2_curl.png.
+- crash: 66 own prompts x (default, crig_horse/dog/cat=1 + tflap + tbean) = 132 renders, 0 errors (PYDRAW_RIG_DEBUG=1).
