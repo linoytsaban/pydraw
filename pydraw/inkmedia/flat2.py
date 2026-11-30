@@ -116,6 +116,9 @@ def render_flat2(gb, seed=0, knobs=None):
     # -- detail marks on objects as small dark shapes of their own colour (faces, windows, doors)
     marks, _ = field_lines(gb, seed, weight=.62, lost=0, wobble=0, pressure=0, classes=(0, 1, 0), light_side=False)
     marks = marks * (obj > 0) * np.clip(.45 + .8 * gb["focal"], 0, 1)
+    if "mat" in gb:   # flat design does not draw every brick: material courses / grain stay as the flat fill
+        from ..gbuf import MAT
+        marks = marks * ~np.isin(gb["mat"], [MAT[n] for n in ("stone", "brick", "rock", "bark", "wood", "straw")])
     dark_m = from_oklab(np.c_[lab2[:, 0] * .45, lab2[:, 1:] * 1.1])[inv]
     out = out * (1 - marks[..., None]) + dark_m * marks[..., None]
     # a whisper of print grain (vector prints are clean: very low)
@@ -163,7 +166,17 @@ def _object_shapes(gb, seed=0, maxk=5):
             mj[idx_m[0][lbl == j], idx_m[1][lbl == j]] = True
             lj, nj = ndimage.label(mj)
             if nj and np.bincount(lj.ravel())[1:].max() > .6 * mj.sum() and mj.sum() > 30 * sc * sc:
-                big[j] = True
+                # ... and a solid shape, not a thin network (mortar lines, fur strands, wood grain)
+                if ndimage.distance_transform_edt(mj).max() >= 2.5 * sc:
+                    big[j] = True
+        # any cluster that is only a thin network (mortar, grain, strands) is texture, whatever its size
+        for j in np.nonzero(big)[0]:
+            if j == fr.argmax():
+                continue
+            mj = np.zeros(obj.shape, bool)
+            mj[idx_m[0][lbl == j], idx_m[1][lbl == j]] = True
+            if ndimage.distance_transform_edt(ndimage.binary_opening(mj)).max() < 2.0 * sc:
+                big[j] = False
         if big.any() and not big.all():
             cb = cen[big]
             remap = np.where(big, np.arange(len(cen)), np.nonzero(big)[0][((cen[:, None] - cb[None]) ** 2).sum(-1).argmin(1)])
