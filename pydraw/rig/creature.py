@@ -183,7 +183,9 @@ def species_row(name, pose=None):
         fit_heads(S)
     if S["t16"] and S["ears"] == "horse" and on("tears"):
         # critic8 17:49: one forward-pointing ear read as a unicorn horn - a horse's ears sit apart and turn up / back
-        S["ear_ang"], S["ear_splay"] = 24, .75
+        # the ear direction is in the HEAD frame, which hangs `hang` deg nose-down: compensate so the ears stand up / back
+        # in the world (critic8 18:19: the near ear still pointed forward like a horn)
+        S["ear_ang"], S["ear_splay"] = S["hang"] * .8 + 12, .75
     S["flex"] = SP.FLEX.get(name, .5)
     return S
 
@@ -845,12 +847,31 @@ def _head(S, P, prims, poll, Rh, eyes):
         prims.append(ell("nose", nc, M1 + Rh @ V(0, mr1 * .3, mr1 * .82), (mr1 * .5, mr1 * .38, mr1 * .32), R=Rh,
                          tag="nose", mark=("nose",)))
     if S.get("ruff") and on("tportrait"):
-        # a lion's mane: a thick ruff round the skull and down the neck behind the face (the face mask sits in front)
+        # a lion's mane (critic8 18:19: a disc reads as an otter in a plate): tufted LOCKS radiating from behind the face,
+        # longer below and behind, alternating two tones, over a core mass behind the skull
         mc = coat.get("mane", base)
-        prims.append(ell("mane", mc, C + Rh @ V(0, -.2 * s, -1.0 * s), (s * 1.45, s * 1.55, s * .9), R=Rh, tag="mane",
+        mc2 = _mixc(mc, (60, 36, 20), .35)
+        prims.append(ell("mane", mc, C + Rh @ V(0, -.5 * s, -1.05 * s), (s * 1.2, s * 1.35, s * .9), R=Rh, tag="mane",
                          mark=("mane",)))
-        prims.append(ell("mane", mc, C + Rh @ V(0, -1.25 * s, -1.1 * s), (s * 1.25, s * 1.35, s * 1.0), R=Rh, tag="mane",
-                         mark=("mane",)))
+        nt = 22
+        for i in range(nt):
+            a = 2 * math.pi * (i + .5) / nt
+            ca, sa = math.cos(a), math.sin(a)
+            ln = s * (.7 + .4 * max(0.0, -sa) + .12 * (i % 2))          # longer under the chin / down the neck
+            root = C + Rh @ V(ca * s * .75, sa * s * .8 - .25 * s, -.55 * s)
+            tip = root + Rh @ V(ca * ln, sa * ln - .25 * ln * max(0.0, -sa), -.45 * ln)
+            prims.append(tube("mane", mc if i % 2 else mc2, root, tip, s * .5, s * .22, tag="mane", mark=("mane",)))
+    if S.get("ruff") is not None and on("tportrait"):
+        # big-cat face cues (critic8 18:19): a heavy brow over wide-set eyes, a broad flat nose pad, the muzzle split
+        prims.append(ell("head", base, C + Rh @ V(0, .42 * s, .62 * s), (s * .78, s * .22, s * .3), R=Rh, tag="head",
+                         mark=("head",)))
+        nc_ = coat.get("nose", (90, 60, 56))
+        M1_ = poll + Rh @ V(0, -S["stop"] * s - .25 * S["mr1"] * s, HL - S["mr1"] * s)
+        r1_ = S["mr1"] * s
+        prims.append(ell("nose", nc_, M1_ + Rh @ V(0, r1_ * .32, r1_ * .78), (r1_ * .62, r1_ * .34, r1_ * .3), R=Rh, tag="nose",
+                         mark=("nose",)))
+        prims.append(tube("nose", (60, 40, 36), M1_ + Rh @ V(0, r1_ * .05, r1_ * .95), M1_ + Rh @ V(0, -r1_ * .55, r1_ * .85),
+                          r1_ * .07, r1_ * .06, tag="nose", mark=("nose",)))
     # ears
     _ears(S, prims, C, Rh, s)
     # horns / antlers

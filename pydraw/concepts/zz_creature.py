@@ -29,7 +29,8 @@ def _skip(inst):
 
 # critic7 20:29: horse, cat and dog stay on the old drawers until the rig beats them (crig_horse=1 etc. turns it on)
 # lead (critic8 17:09): the dog rig is on (rotary gallop, heavier dogs); horse and cat stay on the old drawers
-DEFAULT_OFF = {"horse", "cat", "lion", "tiger"}     # (lion / tiger: wave 16 tetrapod - head close-ups only)
+# critic8 18:19 (wave 16): the horse rig is ON too (gallop reads as galloping, heavier and better built; grazing better)
+DEFAULT_OFF = {"cat", "lion", "tiger"}     # (lion / tiger: wave 16 tetrapod - head close-ups only)
 FAMILY = {"pony": "horse", "donkey": "horse", "puppy": "dog", "retriever": "dog", "labrador": "dog", "husky": "dog",
           "beagle": "dog", "dalmatian": "dog", "dachshund": "dog", "corgi": "dog", "greyhound": "dog", "terrier": "dog",
           "kitten": "cat", "siamese": "cat", "tuxedo": "cat", "lioness": "lion"}

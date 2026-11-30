@@ -2934,3 +2934,13 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
   over the eye at their lowest pixel (a touching brow read as a bigger eye). Emotion sheet (own prompts): out/wave16_glyphs/r2e_*.png -
   the scared man in a dark cave (row D) went from a brown blob to wide eyes; the crying boy shows tears + frown; the sad old woman
   (row C) a small frown; row E heroes unchanged.
+## wave 16 tetrapod, round 5: horses on the rig (critic8 18:19), big-cat face cues, ears, paws
+- crig_horse ON by default (zz_creature DEFAULT_OFF = cat, lion, tiger): every horse / pony / donkey pose is the rig; stand + gaits are
+  the wave-16 build (head-unit square body, push-off gallop, silhouette-chosen frames). crig_horse=0 = the old drawers.
+- horse ears: the ear direction lives in the head frame that hangs `hang` deg nose-down, so the ear angle now adds .8 x hang (the
+  near ear stood forward like a horn in the close-up).
+- big-cat faces (critic8: "an otter in a plate"): the lion mane is 22 tufted locks radiating from behind the face in two tones, longer
+  under the chin, over a core mass (no disc); lion / lioness / tiger get a heavy brow ridge, a broad flat dark nose pad, the muzzle
+  split line and bigger amber eyes.
+- tpaw: rig feet record the glyphs lane's paw / hoof symbol (glyphs.paw: hoof cap / toe splits from 4 px, restamped after the finish);
+  marginal at 192 px (the rig already draws toe grooves), visible as darker toe splits at hero size.
