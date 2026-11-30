@@ -1641,10 +1641,9 @@ def _eyes(cv, ctx, inst, R, B, S, cam, z, pose):
 
 # ------------------------------------------------------------------------------------------------ pydraw3d output
 # lead (critic7 21:49): horse only by default - dog / bear cost ~7x render time in 3D for a small gain (crig3d=1 = every species)
-RIG3D = {"horse", "pony"}
-# critic8 17:09 (wave 16): with the rig parts compiled (cost ~1.3x warm) dog breeds and bears are ON too
-RIG3D |= {"dog", "puppy", "retriever", "labrador", "husky", "beagle", "dalmatian", "dachshund", "corgi", "greyhound", "terrier",
-          "bear", "polar bear"}
+# lead (critic8 17:09): dog breeds and bear too - tetrapod r1 cut the cost to ~2x (retriever 1.8 -> 4.3 s, bear 2.0 -> 4.0 s cold)
+RIG3D = {"horse", "pony", "dog", "retriever", "labrador", "husky", "beagle", "dalmatian", "dachshund", "corgi", "greyhound", "terrier",
+         "puppy", "bear"}
 
 
 def rig3d_default(inst):
