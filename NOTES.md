@@ -2845,6 +2845,69 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
 - sheets: out/wave16_tetrapod/r1_vs_old.png + r1_mix.png (L = default = old drawers, R = crig_horse/dog/cat=1 with wave 16).
   Dogs (labrador, black dog, dalmatian, retriever, trotting dog) read better on the rig; cats on par; horses mixed (trot / gallop
   frames are right by the research, the old drawers' flying gallop is the pre-Muybridge one - but the old silhouettes are cleaner).
+## wave 16 tetrapod, round 2: head close-ups, the landing bird, flap cycle, bean curl
+- tportrait (ON; critic8 16:26: HERO16 head close-ups drew the whole animal): "close-up of a horse head", "a fox face close up" (the
+  parser's parts head / face) frame the rig's head - ears to chin ~2/3 of the frame, the throat off the bottom edge, long-faced
+  ungulates near profile. Also for the horse / dog / cat families whose stand pose is otherwise still the old drawer. r2_head.png.
+- tland (ON; critic8 16:26 + rule 21 "the tail fans and lowers when braking or landing"): a bird that is the subject of a landing
+  action (scene actions, the verb the relation parser keeps) brakes: body tipped up 32 deg, wings high and fully spread (flap phase
+  .02), the tail fanned 1.8x and lowered, legs swung forward with spread toes, placed just above what it lands on. r2_land.png.
+- tflap (OFF, for critic8): rule 21 flap cycle as a function of phase (flap_state: elevation 42 -> -30 on the downstroke, spread 1;
+  upstroke folds elbow + wrist to spread .4, feathers part; downstroke .58 of the cycle; body opposite the wings); flock members take
+  phases .08 / .3 / .72 / .5 / .9 (never only the extremes); rule 20 coverts in two rows, alternating feather lengths. r2_fly.png
+  (at 192 px the change is small; flocks show more varied wing shapes).
+- tbean (OFF, for critic8): rule 18 curl at ~300 deg (spine 165 + neck .75 of it), head laid on the flank, tail wrapped round the
+  outside, seen from higher (pitch 50). The fox reads as a ring with its brush; cats / wolf become compact lumps. r2_curl.png.
+- crash: 66 own prompts x (default, crig_horse/dog/cat=1 + tflap + tbean) = 132 renders, 0 errors (PYDRAW_RIG_DEBUG=1).
+## wave 16 tetrapod, round 3: critic8 17:09 flips + a gallop that reads
+- crig_dog ON by default (zz_creature DEFAULT_OFF = horse, cat): the dog family's stand / gaits are the wave-16 rig (crig_dog=0 = old).
+- crig3d default for dog breeds + bears (RIG3D) now that the rig parts compile (critic8 measured cold 1.8 -> 4.3 s retriever incl. gcc).
+- horse gallop (tgather, rule 13; critic8: the push-off frame read as a trot): the transverse gallop's gathered flight is built as
+  Muybridge shows it - forelegs folded tight (hoof targets up by the elbow; the fold alone was undone by the IK reaching a ground
+  target), hind legs swung forward under the belly and staggered in depth, the body level just above the hind hooves (a first try
+  lifted it .32 and read as a buck); frame_ok prefers it (2.4) when every hoof is > .06 off the ground. Mane locks stream back off the
+  crest at canter / gallop.
+- tspeed: speed lines beyond the tail at three body heights + dust puffs behind the hind hooves (the old drawers' night-run2 rule) on
+  rig gallops / canters. Sheet out/wave16_tetrapod/r3_gallop.png (L = default old drawer flying gallop, R = crig_horse=1).
+## wave 16 gesture, round 1: the pose decided first (line of action, contrapposto, counters, extremes, balance, the critic)
+- pydraw/rig/pose.py (new; hooks in human.solve, knob master `gesture`): docs/research16/figures.md rules F10-F13, F16, F21, F22.
+  - gloa (F10): each verb / act has a line of action = a cubic Bezier (lean, C bow, S bend) in the side plane and optionally the
+    front plane; pelvis / chest / neck pitch (roll) are read off its tangents at the hip, chest and neck heights, and the planted feet
+    sit under the curve's base. FK legs keep their angle to the vertical when the curve re-tips the pelvis.
+  - gcontra (F13): a standing figure with a free leg: pelvis 9 deg up on the weight (far) leg, shoulders -6 deg absolute the other
+    way, head tilted back across, pelvis slid over the weight foot, the free foot out + forward with the heel up.
+  - gcounter (F16): a one-armed act's resting other arm becomes a counter (forward -> back, up -> down and out, elbow bent).
+  - gextreme (F21, F22): chop at the top of the backswing (back arched, hands over and behind the head, the axe hanging back), reach at
+    full extension (foot-to-fingertip line, tiptoe, free leg trailing, counter-arm back), carry (box: trunk leans back, knees bent,
+    load mass at the hands; NEW carry_side for bucket / pail / suitcase / handbag / toolbox / watering can: the arm plumb, the free
+    arm out), run (tipped line 20 deg, rear leg straight behind, front knee high), throw wound up, push leaning in, dance on a curve.
+  - gbal (F11, F12): centre of mass from Winter's segment fractions (after Dempster 1955; head .081, trunk .497, upper arm .028,
+    forearm .016, hand .006, thigh .1, shank .0465, foot .0145) + a load. Static verbs slide the trunk over the support hull (weight
+    support: the plumb line on the weight foot; the foot moves under it most); moving verbs tip about the support foot until the COM
+    is ahead of it (<= 12 deg).
+  - Body fields for the form lane: B.loa, B.bend[(elbow|knee, s)] = (deg, plane normal), B.tilt, B.twist, B.support, B.com, B.gesture.
+- pydraw/rig/check.py (new; knob gcheck; shared with tetrapod): F19 silhouette at ~72 px (limb protrusion outside the trunk's own
+  silhouette), F17 tangents (limb pixels in the 2-px band just outside the trunk), F11 balance; score() + a generic coordinate
+  search(); refine_human() nudges free arms out / up (one arm per figure: no twins) and the turn +-10 deg, keeps the best. ~0.2-0.6 s
+  per figure, only figures >= 40 px.
+- person_px: solve -> refine_human; holding bucket / pail / suitcase... -> carry_side.
+- tools: bench/gesture_raw.py (the rig alone by verb:act, A|B, with the line of action, COM plumb and support overlay),
+  bench/gesture_ab.py (A|B where each side renders in its OWN process: a second in-process plot() of the same prompt is not
+  byte-identical - some parse state leaks between calls, which made a rig_ab L|R pair differ for reasons not the knob).
+- sheets: out/wave16_gesture/r1_ab_{0,1}.png (own prompts, 192 canvas, L gesture=0 | R default), g4.png / g5.png (raw rig, overlays),
+  gchk.png (gcheck=0 | on).
+## wave 16 tetrapod, round 4: acting on critic8 17:49
+- tcheck: choose_view re-ranks its best 4 candidates with the gesture lane's shared critic pydraw/rig/check.py (limb protrusion minus
+  tangents at 72 px; animals.md rule 15 = figures.md F17 / F19); ~.1 s more per animal; on my probes it agreed with the mask score.
+- tpush (rule 13 single-hind push-off + rule 14 "a controlled fall"): the flying-gallop ban now bans only an all-stretched FLIGHT; the
+  frame with one hind hoof on the ground extended back and the forelegs reaching is preferred (2.8) over the gathered flight (critic8:
+  folded forelegs + a vertical hind leg read as a buck); the galloping horse leans 5 deg nose-down. r4_gallop.png. Test updated.
+- tears: horse ears sit apart and turn back / up (ear_ang 24, splay .75) and a head close-up turns to yaw 46 (long faces) / 30 so both
+  ears show (critic8: one forward ear read as a unicorn horn).
+- landing owls: tland routes an owl that is landing to the rig bird (the old front owl has no open wings); other owls unchanged.
+- big cats for head close-ups only: species lion (mane ruff: two ellipsoids behind and under the skull, darker than the face), lioness,
+  tiger; zz_creature covers lion / tiger but routes only the head close-up (VERB_POSES {portrait}); a head close-up drops the leg prims
+  (a near foreleg rose into the frame as a column). r4_bigcat.png, r4_head.png. Plush-looking but a lion face, not a small side-on lion.
 ## wave 16 glyphs, round 1: faces and hands at the size they are drawn (pydraw/rig/glyphs.py; knob glyph, default 0)
 - LOD table (hands_faces_pixel.md rule 1): rows A-E keyed by figure height, each with its own symbols (eye 1x1 / 1x1 at 15% darker
   than skin / 1x2 / 2x2 + catchlight / 2x2 under a 1 px lid; mouth 0-1 / 1 / 2 / 3 / 4 px; hand end px / 1 px mitt / 2x2 mitt / palm
@@ -3120,3 +3183,13 @@ All knobs default OFF; `PYDRAW_EXP plan16=1` turns on every medium rule below; `
 - sheet out/wave16_form/R4_z.png (L fsvc2d=0 | R): two friends / farmer change by a pixel at the waist; lone figures unchanged.
 - checked, NOT proposed: the rig for big lone standing figures (prig=1) - R5_stand.png (L default | R prig=1): the old drawer's woman
   in the park / girl in the yellow dress read better (hair, face, dress); standing heroes stay on the old drawer.
+## wave 16 tetrapod, round 5: horses on the rig (critic8 18:19), big-cat face cues, ears, paws
+- crig_horse ON by default (zz_creature DEFAULT_OFF = cat, lion, tiger): every horse / pony / donkey pose is the rig; stand + gaits are
+  the wave-16 build (head-unit square body, push-off gallop, silhouette-chosen frames). crig_horse=0 = the old drawers.
+- horse ears: the ear direction lives in the head frame that hangs `hang` deg nose-down, so the ear angle now adds .8 x hang (the
+  near ear stood forward like a horn in the close-up).
+- big-cat faces (critic8: "an otter in a plate"): the lion mane is 22 tufted locks radiating from behind the face in two tones, longer
+  under the chin, over a core mass (no disc); lion / lioness / tiger get a heavy brow ridge, a broad flat dark nose pad, the muzzle
+  split line and bigger amber eyes.
+- tpaw: rig feet record the glyphs lane's paw / hoof symbol (glyphs.paw: hoof cap / toe splits from 4 px, restamped after the finish);
+  marginal at 192 px (the rig already draws toe grooves), visible as darker toe splits at hero size.

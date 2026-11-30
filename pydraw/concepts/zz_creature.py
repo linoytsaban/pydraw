@@ -12,7 +12,7 @@ def _on(name, default="1"):
 
 
 # concepts the rig covers (the species table maps breed words inside them)
-COVER = ("horse", "dog", "cat", "fox", "wolf", "deer", "cow", "bear", "rabbit", "donkey", "polar bear")
+COVER = ("horse", "dog", "cat", "fox", "wolf", "deer", "cow", "bear", "rabbit", "donkey", "polar bear", "lion", "tiger")
 BIRDS = ("bird", "owl", "eagle", "duck", "goose", "swan", "chicken")
 FISH = ("fish",)
 
@@ -29,17 +29,19 @@ def _skip(inst):
 
 # critic7 20:29: horse, cat and dog stay on the old drawers until the rig beats them (crig_horse=1 etc. turns it on)
 # lead (critic8 17:09): the dog rig is on (rotary gallop, heavier dogs); horse and cat stay on the old drawers
-DEFAULT_OFF = {"horse", "cat"}
+# critic8 18:19 (wave 16): the horse rig is ON too (gallop reads as galloping, heavier and better built; grazing better)
+DEFAULT_OFF = {"cat", "lion", "tiger"}     # (lion / tiger: wave 16 tetrapod - head close-ups only)
 FAMILY = {"pony": "horse", "donkey": "horse", "puppy": "dog", "retriever": "dog", "labrador": "dog", "husky": "dog",
           "beagle": "dog", "dalmatian": "dog", "dachshund": "dog", "corgi": "dog", "greyhound": "dog", "terrier": "dog",
-          "kitten": "cat", "siamese": "cat", "tuxedo": "cat"}
+          "kitten": "cat", "siamese": "cat", "tuxedo": "cat", "lioness": "lion"}
 
 
 # for those three the rig still draws the VERBS the old drawers cannot (the pose did not match the verb): rearing,
 # standing up, grazing / drinking, sitting (dogs), lying, lying on the side, sleeping, howling (knob crig_verbs)
 VERB_POSES = {"horse": {"rear", "lie", "lie_sleep", "side"},      # (critic7 20:59: the old grazing horse is nicer)
               "dog": {"sit", "lie", "side", "curl", "howl", "graze", "upright"},
-              "cat": {"curl", "lie", "side", "graze"}}
+              "cat": {"curl", "lie", "side", "graze"},
+              "lion": {"portrait"}, "tiger": {"portrait"}}     # never a real pose: only the head close-up reaches the rig
 
 
 def _species_on(name):

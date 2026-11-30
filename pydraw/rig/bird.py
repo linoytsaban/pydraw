@@ -115,8 +115,9 @@ def lookup(concept, word):
              "chicken": "chicken"}.get(concept)
     if r == "parrot" and not on("crig_parrot", "0"):
         return None     # the old parrot (big, bright, front-on) reads better than the rig's small 3/4 parrot
-    if r in ("owl", "barn owl", "snowy owl") and not on("crig_owl", "0"):
+    if r in ("owl", "barn owl", "snowy owl") and not on("crig_owl", "0") and not _LANDING[0]:
         return None     # the front-facing owl drawer (wave 14 qowl) still reads better than the rig's 3/4 owl
+                        # (a LANDING owl is the rig's: the old drawer has no open wings - critic8 17:49)
     return r
 
 
@@ -494,8 +495,15 @@ def paint(B, Bd, prims, Pm, idx, Nm, Rb, Rh, hd_c):
     return np.clip(cols, 0, 255)
 
 
+_LANDING = [False]
+
+
 def draw(cv, ctx, inst):
-    name = lookup(inst.concept, getattr(inst, "word", ""))
+    _LANDING[0] = on("tland") and _landing(ctx, inst)
+    try:
+        name = lookup(inst.concept, getattr(inst, "word", ""))
+    finally:
+        _LANDING[0] = False
     if name is None:
         return False
     B = get(name)

@@ -46,7 +46,8 @@ def test_no_flying_gallop_for_horses_rule13():
     hr = B.legs["fn"].hr
     fore_out = all(B.legs[k].j[-1][2] - B.legs[k].j[0][2] > .22 * hr for k in ("fn", "ff"))
     hind_out = all(B.legs[k].j[-1][2] - B.legs[k].j[0][2] < -.32 * hr for k in ("hn", "hf"))
-    assert not (fore_out and hind_out)
+    # rule 13: never all four stretched IN THE AIR; a stretched frame must be the single-hind push-off
+    assert not (fore_out and hind_out) or len(B.P["stance"]) == 1
 
 
 def test_silhouette_counts_legs_rule15():

@@ -181,6 +181,11 @@ def species_row(name, pose=None):
     S["t16"] = bool(SP.heads_row(name)) and on("t16") and (pose is None or pose in T16_POSES)
     if S["t16"] and on("tprop"):
         fit_heads(S)
+    if S["t16"] and S["ears"] == "horse" and on("tears"):
+        # critic8 17:49: one forward-pointing ear read as a unicorn horn - a horse's ears sit apart and turn up / back
+        # the ear direction is in the HEAD frame, which hangs `hang` deg nose-down: compensate so the ears stand up / back
+        # in the world (critic8 18:19: the near ear still pointed forward like a horn)
+        S["ear_ang"], S["ear_splay"] = S["hang"] * .8 + 12, .75
     S["flex"] = SP.FLEX.get(name, .5)
     return S
 
@@ -277,6 +282,8 @@ def _gait16(S, P, g, t):
         return A * math.cos(w * (t - hi - lag / nb))
     hips, chest, head = ball(0), ball(.25), ball(.5)
     P["lift"] = hips + (G["bob"] if g in ("gallop", "rotary") else 0.0)
+    if g == "gallop" and on("tpush"):
+        P["pitch"] -= 5      # critic8 17:49: a galloping horse leans slightly nose-down (forward motion is a controlled fall, rule 14)
     if not st:
         # in a flight phase nothing holds the body up: it rides high above the gathered / stretched legs
         P["lift"] += G["lift"] * .6
@@ -312,8 +319,14 @@ def frame_ok(S, g, P, B):
         hr = B.legs["fn"].hr
         fore_out = all(j[-1][2] - j[0][2] > .22 * hr for j in fj)
         hind_out = all(j[-1][2] - j[0][2] < -.32 * hr for j in hj)
-        if fore_out and hind_out:
+        if fore_out and hind_out and (not st or not on("tpush")):
             return False, 0.0
+        if on("tpush") and st == hind and len(hind) == 1:
+            # critic8 17:49 + rule 13 (the single-hind push-off frame): the stance hind leg extended BACK (pushing off),
+            # the forelegs reaching / folding in the air - reads as speed where the gathered flight read as a buck
+            k_ = next(iter(hind))
+            back = B.legs[k_].j[-1][2] - B.legs[k_].j[0][2]
+            return True, (2.8 if back < -.18 * hr else 1.0)
         if not st and P.get("gather", 0) > 0 and on("tgather"):
             # critic8 17:09: the gathered flight reads as speed when all four hooves are clearly up
             lo = min(B.legs[k].j[-1][1] for k in ("fn", "ff", "hn", "hf"))
@@ -342,6 +355,7 @@ def choose_view(S, g, f=1, yaws=(70, 78), pitch=9.0, n=16):
     preferring three-quarter over profile on ties. Returns (t, yaw, score)"""
     from . import silhouette as SI
     best = None
+    cands = []
     ts = [i / n for i in range(n)] if g in GAITS16 else [0.0, .05, .1, .15]
     for t in ts:
         B = build(S, g, t)
@@ -353,8 +367,22 @@ def choose_view(S, g, f=1, yaws=(70, 78), pitch=9.0, n=16):
             M, Lb, info = SI.mask(B.prims, cam)
             sc = SI.score(M, Lb, info, cam)
             tot = sc["total"] + pref - .15 * k
+            cands.append((tot, t, yaw, B, cam))
             if best is None or tot > best[2]:
                 best = (t, yaw, tot)
+    if on("tcheck") and cands:
+        # the shared in-renderer critic (gesture lane, pydraw/rig/check.py: figures.md F17 / F19 = animals.md rule 15):
+        # re-rank the best few by limb protrusion minus TANGENTS (a leg running along the belly line, a tail along the
+        # rump), at ~72 px like the figure we ship
+        from . import check as CK
+        cands.sort(key=lambda c: -c[0])
+        limbs = ("leg_fn", "leg_ff", "leg_hn", "leg_hf", "head", "tail")
+        best = None
+        for tot, t, yaw, B, cam in cands[:4]:
+            sil = CK.silhouette(B.prims, cam, ("trunk", "collar", "mane"), limbs, px=72)
+            v = tot + .5 * CK.score(sil)
+            if best is None or v > best[2]:
+                best = (t, yaw, v)
     return best
 
 
@@ -818,6 +846,32 @@ def _head(S, P, prims, poll, Rh, eyes):
     else:
         prims.append(ell("nose", nc, M1 + Rh @ V(0, mr1 * .3, mr1 * .82), (mr1 * .5, mr1 * .38, mr1 * .32), R=Rh,
                          tag="nose", mark=("nose",)))
+    if S.get("ruff") and on("tportrait"):
+        # a lion's mane (critic8 18:19: a disc reads as an otter in a plate): tufted LOCKS radiating from behind the face,
+        # longer below and behind, alternating two tones, over a core mass behind the skull
+        mc = coat.get("mane", base)
+        mc2 = _mixc(mc, (60, 36, 20), .35)
+        prims.append(ell("mane", mc, C + Rh @ V(0, -.5 * s, -1.05 * s), (s * 1.2, s * 1.35, s * .9), R=Rh, tag="mane",
+                         mark=("mane",)))
+        nt = 22
+        for i in range(nt):
+            a = 2 * math.pi * (i + .5) / nt
+            ca, sa = math.cos(a), math.sin(a)
+            ln = s * (.7 + .4 * max(0.0, -sa) + .12 * (i % 2))          # longer under the chin / down the neck
+            root = C + Rh @ V(ca * s * .75, sa * s * .8 - .25 * s, -.55 * s)
+            tip = root + Rh @ V(ca * ln, sa * ln - .25 * ln * max(0.0, -sa), -.45 * ln)
+            prims.append(tube("mane", mc if i % 2 else mc2, root, tip, s * .5, s * .22, tag="mane", mark=("mane",)))
+    if S.get("ruff") is not None and on("tportrait"):
+        # big-cat face cues (critic8 18:19): a heavy brow over wide-set eyes, a broad flat nose pad, the muzzle split
+        prims.append(ell("head", base, C + Rh @ V(0, .42 * s, .62 * s), (s * .78, s * .22, s * .3), R=Rh, tag="head",
+                         mark=("head",)))
+        nc_ = coat.get("nose", (90, 60, 56))
+        M1_ = poll + Rh @ V(0, -S["stop"] * s - .25 * S["mr1"] * s, HL - S["mr1"] * s)
+        r1_ = S["mr1"] * s
+        prims.append(ell("nose", nc_, M1_ + Rh @ V(0, r1_ * .32, r1_ * .78), (r1_ * .62, r1_ * .34, r1_ * .3), R=Rh, tag="nose",
+                         mark=("nose",)))
+        prims.append(tube("nose", (60, 40, 36), M1_ + Rh @ V(0, r1_ * .05, r1_ * .95), M1_ + Rh @ V(0, -r1_ * .55, r1_ * .85),
+                          r1_ * .07, r1_ * .06, tag="nose", mark=("nose",)))
     # ears
     _ears(S, prims, C, Rh, s)
     # horns / antlers
@@ -866,7 +920,7 @@ def _ears(S, prims, C, Rh, s):
             # rule: an ear is a cone split down its length - the back half is the furry shell, the cut face is the
             # opening that faces forward (painted pale / pink); a round cone reads as a horn
             b = C + Rh @ V(sd * s * .48, s * .62, -s * .12)
-            dirv = unit(Rh @ V(sd * (.32 if k != "long" else .18), math.cos(a), -math.sin(a)))
+            dirv = unit(Rh @ V(sd * S.get("ear_splay", .32 if k != "long" else .18), math.cos(a), -math.sin(a)))
             n = unit(-(Rh[:, 2] - dirv * float(Rh[:, 2] @ dirv)) + Rh[:, 0] * sd * .25)
             prims.append(tube("ear", ec, b, b + dirv * L, Wd * .5, Wd * .07, tag="ear%d" % sd, mark=("ear", 0, 1),
                               clip=(n, float(n @ b) - Wd * .14)))
@@ -1387,6 +1441,8 @@ def draw(cv, ctx, inst, only_poses=None):
     Wc = getattr(ctx, "W", None) or cv.w
     if headshot:
         cam = _portrait(B, f, inst, cv, tight=True)
+        # a head close-up never shows the legs (a near foreleg rose into the bottom of the frame as a column)
+        B.prims = [p for p in B.prims if not str(p.tag).startswith("leg_")]
     elif on("crig_portrait") and (inst.h >= .8 * Hc or inst.w >= .92 * Wc) and S["head_len"] <= .45 and pose in ("stand", "sit", "lie", "howl", "crouch"):
         # rule: an animal close-up is a head-and-shoulders portrait, like a pet portrait painter's: the face in 3/4
         # view filling the upper frame, the neck and chest running off the bottom edge
@@ -1403,10 +1459,31 @@ def draw(cv, ctx, inst, only_poses=None):
         composite(cv, ctx, inst, R, B, S, cam, pose)
         if pose in ("gallop", "rotary", "canter") and _t16(S) and on("tspeed"):
             _speed_marks(cv, B, cam, f)
+        if _t16(S) and on("tpaw") and not headshot:
+            _paw_glyphs(cv, B, S, cam)
     finally:
         cv.clip_y = old_clip
     inst.form_skip = False
     return True
+
+
+def _paw_glyphs(cv, B, S, cam):
+    """the glyphs lane's paw / hoof symbol (pydraw/rig/glyphs.py paw(), hands_faces_pixel.md rules 1 + 6) at each foot: a
+    hoof gets its dark cap at every size, a paw its toe splits once it is 4+ px wide; recorded now, restamped after the
+    pixel finish where the foot is still the visible owner"""
+    try:
+        from . import glyphs as GL
+    except Exception:
+        return
+    kind = "hoof" if S["legs"] == "ungul" else "paw"
+    for k, leg in B.legs.items():
+        toe = leg.j[-1]
+        X, Y, _ = cam.to_screen(toe)
+        w = 2 * leg.rad[4] * cam.scale * (1.2 if kind == "hoof" else 1.05)
+        try:
+            GL.paw(cv, X, Y, w, kind=kind)
+        except Exception:
+            return
 
 
 def _speed_marks(cv, B, cam, f):
@@ -1435,6 +1512,10 @@ def _speed_marks(cv, B, cam, f):
 def _portrait(B, f, inst, cv, tight=False):
     long_head = B.S["head_len"] > .45 or (tight and B.S["legs"] == "ungul")
     yaw, pitch = (60 if long_head else 38), 6     # a horse / deer portrait is nearly in profile (its long face)
+    if tight and on("tears"):
+        # critic8 17:49: a head close-up turns further toward us so BOTH ears show (in near profile the far ear hides
+        # behind the near one and that one reads as a horn)
+        yaw = 46 if long_head else 30
     cam = _cam(yaw, f, pitch, 1.0, (0, 0))
     xs, ys = [], []
     for p in B.prims:
