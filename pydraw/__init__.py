@@ -122,6 +122,9 @@ def _render(text, scene, rng, pstyle, trace, seed, size, style, res):
                 it.pose, it.bound, it.rel = "flying", None, None
         cv, outline_ids = compose(scene, insts, y0, R, R, rng, trace, ss=1)
         pixelart.finish(cv, outline_ids if EXP.get("outline", "1") == "1" else set(), trace, dither=float(EXP.get("dither", 12.0)))
+        if getattr(cv, "glyphs", None):   # wave 16 (glyphs): face / hand symbols written on the finished grid
+            from .rig.glyphs import restamp as _gly_restamp
+            _gly_restamp(cv, trace)
         if getattr(cv, "text_stamps", None):   # rule (wave 12): writing survives the pixel finish untouched
             from .typography.draw2d import restamp
             restamp(cv, trace)

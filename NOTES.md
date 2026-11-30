@@ -2833,3 +2833,41 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
 - sheets: out/wave16_tetrapod/r1_vs_old.png + r1_mix.png (L = default = old drawers, R = crig_horse/dog/cat=1 with wave 16).
   Dogs (labrador, black dog, dalmatian, retriever, trotting dog) read better on the rig; cats on par; horses mixed (trot / gallop
   frames are right by the research, the old drawers' flying gallop is the pre-Muybridge one - but the old silhouettes are cleaner).
+## wave 16 glyphs, round 1: faces and hands at the size they are drawn (pydraw/rig/glyphs.py; knob glyph, default 0)
+- LOD table (hands_faces_pixel.md rule 1): rows A-E keyed by figure height, each with its own symbols (eye 1x1 / 1x1 at 15% darker
+  than skin / 1x2 / 2x2 + catchlight / 2x2 under a 1 px lid; mouth 0-1 / 1 / 2 / 3 / 4 px; hand end px / 1 px mitt / 2x2 mitt / palm
+  2x2 + thumb). Our heads keep their canon size, so the row is also fitted to the head actually drawn (never shrink a symbol: step
+  to the row whose symbol fits; a big head on a short sitting figure steps up). Row E (head >= 19 px) keeps the portrait drawing.
+- grid fit + mirror (rule 2, idea 5): eye line / nose / mouth from the Slynyrd PB17 proportions (chibi rows: eyes at .55-.6 of the
+  head), rounded once, the left half mirrored about the eye-pair axis; the mouth is centred on the same axis. Rig heads turned past
+  ~50 deg keep only the near eye at its projected x (a mirrored far eye landed on the cheek edge).
+- CMU do/avoid table (rule 3) as one EXPR dict: friendly neutral = level brows (none at row C), mouth corners +1 px in a soft lip
+  tone; happy = an open grin (corners up, dark mouth; a closed 1 px smile did not read at 9-18 px heads); laughing = ^ ^ arches;
+  sad = inner brow up, frown, tear for crying; angry = inner brow down, clenched flat dark mouth (no corners up); surprised = brows
+  up without frown, white rim over the eyes, O mouth; scared = wide eyes + frown; disgusted = asymmetric brows.
+- face light (rule 4): tiny-eye colour 15% darker than the skin pixel under it (min 34 luma step, not black); catchlight on the lit
+  side from the 48 px row; dark skin gets a pale sclera pixel when there is no catchlight; fill floor: interior face pixels of the
+  darkest skin step take the next one (knob glyph_fill).
+- the glyphs are RECORDED while drawing (people._face call site, people arm(), rig face.draw, rig person_px hands) with the owner id +
+  part under each pixel, and RESTAMPED after pixelart.finish (pydraw/__init__.py, next to the text restamp) only where the final pixel
+  still has that owner and part (hair fringes, hat brims, held props, a friend in front all occlude). Colours come from the finished
+  skin (mode of interior skin pixels in the head box). The palm row may put its thumb pixel 1 px out into the background.
+- knobs: glyph (master, default 0), glyph_hand, glyph_fill, glyph_catch, glyph_eyek (.85). Default output byte-identical to ea30a53
+  (20 people prompts hashed).
+- sheets (own prompts; tile A | tile B | 8x face A | B | 8x hand A | B): out/wave16_glyphs/r1_{0..4}.png (mid / small figures),
+  r1h_0-1 (hands), r1d_0-2 (portraits / heroes = row E, unchanged). Wins: fisherman / farmer's wife / dog walker / old woman feeding
+  ducks went from no eyes or a brown blob to two eyes + mouth; jump-rope girl from a stern brow bar to a friendly face; the 33 px
+  pointing man's hand is a skin pixel at the arm end. Weak: hero hands (row E) unchanged - the pointing hand is still a box (round 2);
+  rig-turned heads only get one eye; the first render of a prompt in a process differs from later ones (a cache; not glyphs) -
+  bench/glyph_zoom.py warms each prompt up first.
+- round 1b (same branch): ggest (knob, default 0; figures.md 20 + rule 6 mitten method) - the old drawer's pointing hand at hero
+  size = three fingers curled into the palm + the index finger on its own, straight out (was a palm box: r2p_0.png, old man / woman
+  pointing). glyph_selout (default 0; rule 5): lit-side face outline = a dark skin step instead of the near-black rim, only where it
+  still separates face from backdrop better than the skin does - almost never fires on our sheets, so it stays off. glyphs.paw()
+  (knob glyph_paw under glyph): hoof = dark 1-2 px cap, paw toe splits from 4 px wide; for tetrapod to call from creature.py.
+  tests/test_glyphs.py (rows, mirrored eyes, occlusion-safe restamp, off by default, CMU avoid list).
+- round 1c: mouths the finish trims off a narrow 3/4 chin move up one row whole (never a half mouth); chibi rows put the mouth
+  closer under the eyes; row C frown = 3 px "^" in a dark lip tone (a 2 px flat line did not read sad); brows always keep a 1 px gap
+  over the eye at their lowest pixel (a touching brow read as a bigger eye). Emotion sheet (own prompts): out/wave16_glyphs/r2e_*.png -
+  the scared man in a dark cave (row D) went from a brown blob to wide eyes; the crying boy shows tears + frown; the sad old woman
+  (row C) a small frown; row E heroes unchanged.
