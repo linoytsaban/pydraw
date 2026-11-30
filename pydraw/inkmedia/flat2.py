@@ -86,6 +86,19 @@ def render_flat2(gb, seed=0, knobs=None):
     lab2[:, 1:] = lab2[:, 1:] * (1 - a_t * .5) + tint * a_t * .5
     base = from_oklab(lab2)
     out = base[inv]
+    # -- the sky: two flat bands (a lighter one toward the horizon), as a flat illustrator cuts it
+    sky = gb["sky"]
+    if sky.any():
+        hz = gb.get("horizon", S * .5)
+        yy = np.arange(S, dtype=np.float32)[:, None] * np.ones((1, S), np.float32)
+        sl = oklab(np.median(gb["rgb"][sky & (yy < hz * .5)], 0)[None]) if (sky & (yy < hz * .5)).any() else oklab(np.median(gb["rgb"][sky], 0)[None])
+        top = from_oklab(sl)[0]
+        sl2 = sl.copy()
+        sl2[0, 0] = min(.97, sl2[0, 0] + .07)
+        sl2[0, 1:] *= .8
+        low = from_oklab(sl2)[0]
+        band = yy > hz * .6
+        out = np.where((sky & band)[..., None], low, np.where(sky[..., None], top, out))
     # -- one Multiply shadow per object, in one cool colour; the same Multiply on cast / contact shadows
     mul = np.array([.7, .74, .9], np.float32) if t not in ("sunset", "dusk", "sunrise", "dawn") else np.array([.72, .66, .86], np.float32)
     rank = _rank(gb)
@@ -132,7 +145,7 @@ def _object_shapes(gb, seed=0, maxk=5):
             K[m] = (oid * 1024 + opk % 1024) * 1024
             continue
         X = lab[m]
-        cen, a = _kmeans(X[:: max(1, len(X) // 3000)].astype(np.float32), maxk, seed=seed)
+        cen = _kmeans_fp(X[:: max(1, len(X) // 3000)].astype(np.float32), maxk)
         # merge clusters closer than a just-noticeable step for a flat palette
         keep = []
         for c in cen:
@@ -168,3 +181,29 @@ def _object_shapes(gb, seed=0, maxk=5):
         # face / eye parts keep their own shapes (features must survive)
         K[m] = (oid * 1024 + opk % 1024) * 1024 + out[m] + 1
     return K
+
+
+def _kmeans_fp(X, k, iters=12):
+    """k-means with farthest-point seeding: a small distinct colour (a yellow cushion on a grey sofa) gets its own centre"""
+    C = [X[np.argmin(((X - X.mean(0)) ** 2).sum(1))]]
+    for _ in range(1, min(k, len(X))):
+        d = np.min(((X[:, None] - np.array(C)[None]) ** 2).sum(-1), 1)
+        # the farthest colour that is a real colour (>= 1.5 % of the pixels near it), not an outlier pixel
+        order = np.argsort(-d)
+        pick = None
+        for i in order[:: max(1, len(order) // 400)]:
+            if d[i] < .04 ** 2:
+                break
+            if (((X - X[i]) ** 2).sum(1) < .045 ** 2).mean() >= .015:
+                pick = i
+                break
+        if pick is None:
+            break
+        C.append(X[pick])
+    C = np.array(C, np.float32)
+    for _ in range(iters):
+        a = ((X[:, None] - C[None]) ** 2).sum(-1).argmin(1)
+        for j in range(len(C)):
+            if (a == j).any():
+                C[j] = X[a == j].mean(0)
+    return C
