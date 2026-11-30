@@ -42,7 +42,7 @@ def pencil(G, seed, trace):
 
 @gbuf.register("charcoal", phrases=("charcoal", "charcoal drawing", "charcoal sketch", "conte crayon"))
 def charcoal(G, seed, trace):
-    if gbuf.on16("pencil2"):   # wave 16: the same light-to-dark passes with the charcoal stick (no dashed contours)
+    if gbuf.on16("charcoal2"):   # wave 16: the same light-to-dark passes with the charcoal stick (no dashed contours)
         from .paint import pencil2 as _p2
         return _wx(_p2.render(G, seed, trace, "charcoal"), G, (28, 26, 26))
     from .paint import pencil as _p

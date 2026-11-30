@@ -116,7 +116,12 @@ def veil(G, lab, k=1.0):
     dep = G["depth"].astype(np.float32)
     d0 = _subject_depth(G)
     dd = np.clip((dep - d0) / max(1 - d0, .2), 0, 1)
-    dd = dd * (1 - _sky(G)) * (1 - .7 * G["focal"])
+    # the focal subject keeps its range wherever it stands (critic8 17:34): subjects / figures are never veiled
+    subj = np.zeros(G["obj"].shape, bool)
+    for oid, o in G["objects"].items():
+        if o.get("role") in ("subject", "figure"):
+            subj |= G["obj"] == oid
+    dd = dd * (1 - _sky(G)) * (1 - np.clip(G["focal"] * 1.5, 0, 1)) * ~subj
     t = np.exp(-.75 * k * dd)[..., None]       # far plane keeps ~47 % of its difference from the haze
     h = haze_colour(G, lab)
     out = h + (lab - h) * t
@@ -177,7 +182,11 @@ def value_plan(G, lab, k=1.0, ntone=None, gap=.17):
     # shapes keep some of their own value inside the mass: background shapes little, the subject's shapes more (its
     # local colours are the picture's accents: a yellow raincoat must stay yellow)
     keep = np.where(isobj & (foc > .5), .7, .35)
-    tgt = t[a] + (mL - c[a]) * keep
+    # the masses are pushed apart only where it separates THINGS; backdrop shapes are only grouped (compressed toward
+    # their mass), never pulled apart - what the old render merged on purpose stays merged (critic8 17:34: a night
+    # skyline appeared behind the owl)
+    tt = np.where(isobj, t[a], c[a])
+    tgt = tt + (mL - c[a]) * keep
     if subj.any():
         sa = np.bincount(a[subj], area[subj], ntone).argmax()
         if sa == dom:

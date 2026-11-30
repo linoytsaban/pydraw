@@ -3014,3 +3014,42 @@ All knobs default OFF; `PYDRAW_EXP plan16=1` turns on every medium rule below; `
 - Sheets (own prompts bench/plan_prompts.txt + bench/plan_water.txt; tool bench/plan_sheet.py): out/wave16_plan/R1_pencil.png,
   R1_charcoal.png (old | wave-15 | pencil2), r1w_watercolor.png (water), R1_watercolor.png / R1_linocut.png (plan16 0 | 1),
   r2f2_flat.png, r2o2_oil.png.
+## wave 16 gesture, round 1: the pose decided first (line of action, contrapposto, counters, extremes, balance, the critic)
+- pydraw/rig/pose.py (new; hooks in human.solve, knob master `gesture`): docs/research16/figures.md rules F10-F13, F16, F21, F22.
+  - gloa (F10): each verb / act has a line of action = a cubic Bezier (lean, C bow, S bend) in the side plane and optionally the
+    front plane; pelvis / chest / neck pitch (roll) are read off its tangents at the hip, chest and neck heights, and the planted feet
+    sit under the curve's base. FK legs keep their angle to the vertical when the curve re-tips the pelvis.
+  - gcontra (F13): a standing figure with a free leg: pelvis 9 deg up on the weight (far) leg, shoulders -6 deg absolute the other
+    way, head tilted back across, pelvis slid over the weight foot, the free foot out + forward with the heel up.
+  - gcounter (F16): a one-armed act's resting other arm becomes a counter (forward -> back, up -> down and out, elbow bent).
+  - gextreme (F21, F22): chop at the top of the backswing (back arched, hands over and behind the head, the axe hanging back), reach at
+    full extension (foot-to-fingertip line, tiptoe, free leg trailing, counter-arm back), carry (box: trunk leans back, knees bent,
+    load mass at the hands; NEW carry_side for bucket / pail / suitcase / handbag / toolbox / watering can: the arm plumb, the free
+    arm out), run (tipped line 20 deg, rear leg straight behind, front knee high), throw wound up, push leaning in, dance on a curve.
+  - gbal (F11, F12): centre of mass from Winter's segment fractions (after Dempster 1955; head .081, trunk .497, upper arm .028,
+    forearm .016, hand .006, thigh .1, shank .0465, foot .0145) + a load. Static verbs slide the trunk over the support hull (weight
+    support: the plumb line on the weight foot; the foot moves under it most); moving verbs tip about the support foot until the COM
+    is ahead of it (<= 12 deg).
+  - Body fields for the form lane: B.loa, B.bend[(elbow|knee, s)] = (deg, plane normal), B.tilt, B.twist, B.support, B.com, B.gesture.
+- pydraw/rig/check.py (new; knob gcheck; shared with tetrapod): F19 silhouette at ~72 px (limb protrusion outside the trunk's own
+  silhouette), F17 tangents (limb pixels in the 2-px band just outside the trunk), F11 balance; score() + a generic coordinate
+  search(); refine_human() nudges free arms out / up (one arm per figure: no twins) and the turn +-10 deg, keeps the best. ~0.2-0.6 s
+  per figure, only figures >= 40 px.
+- person_px: solve -> refine_human; holding bucket / pail / suitcase... -> carry_side.
+- tools: bench/gesture_raw.py (the rig alone by verb:act, A|B, with the line of action, COM plumb and support overlay),
+  bench/gesture_ab.py (A|B where each side renders in its OWN process: a second in-process plot() of the same prompt is not
+  byte-identical - some parse state leaks between calls, which made a rig_ab L|R pair differ for reasons not the knob).
+- sheets: out/wave16_gesture/r1_ab_{0,1}.png (own prompts, 192 canvas, L gesture=0 | R default), g4.png / g5.png (raw rig, overlays),
+  gchk.png (gcheck=0 | on).
+## wave 16 plan lane, round 2 (critic8 17:24 + 17:34)
+- Defaults (gbuf.ON16, critic8 SHIP): wc_water, gb_water, pencil2 (+ media_pencil ON: the pencil word now routes to the new pencil),
+  charcoal2, sumi2, oil3, ink_veil, lino_lens. OFF: plan=1 (veil washed mid-distance subjects; now gated: subjects / figures / focus are
+  never veiled - ask again), flat2 (reads below the old smooth render: lakes as one slab, lit windows lost).
+- gbuf.on16(name): explicit knob > plan16=0/1 (all plan-lane rules) > ON16 default.
+- Night is the dominant dark (Loomis, rule 1): ink_veil never veils the sky; lino_lens keeps a dark sky black with white cuts and never
+  carves the moon / stars / pale clouds / lit things; a dark river keeps its own value; pencil / charcoal skies at night are drawn dark.
+- charcoal: bigger smudged darks (rubbed at 3 px), rubbed tone in the shadows, eraser lifts from light .72 at the focus.
+- pencil: the backdrop keeps .75-1 of its darkness (landscapes were too pale).
+- flat2 (still off): sky as two flat bands; per-part colour clusters seeded at the farthest real colour (>= 1.5 % support); thin-network
+  clusters (mortar, grain, strands) absorbed; no brick / grain marks ("don't draw every brick").
+- ink_wx (off): ink / comic / manga / line art keep the scene's rain and snow as ink marks.

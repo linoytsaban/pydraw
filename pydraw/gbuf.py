@@ -357,12 +357,21 @@ def _build(text, scene, rng, trace, seed, size, ss=1, still=True):
     return G
 
 
-def on16(name, default="0"):
-    """wave 16 plan lane knobs: each rule has its own knob; plan16=1 turns every plan-lane rule on at once"""
+# wave 16 plan-lane rules critic8 reviewed as BETTER (on by default; PYDRAW_EXP <name>=0 turns one off)
+ON16 = {"wc_water", "gb_water", "charcoal2", "sumi2", "oil3", "pencil2", "ink_veil", "lino_lens"}   # critic8 17:24 + 17:34
+
+
+def on16(name, default=None):
+    """wave 16 plan lane knobs: each rule has its own knob (explicit value wins); plan16=1 / plan16=0 turns every
+    plan-lane rule on / off at once; otherwise the rule's default (ON16)"""
     v = _EXP.get(name)
     if v is not None:
         return v != "0"
-    return _EXP.get("plan16", default) != "0"
+    if "plan16" in _EXP:
+        return _EXP["plan16"] != "0"
+    if default is not None:
+        return default != "0"
+    return name in ON16
 
 
 _WATER_WORDS = ("lake", "pond", "river", "sea", "ocean", "reflect", "reflected", "reflection", "harbor", "harbour",

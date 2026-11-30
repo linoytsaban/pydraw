@@ -59,7 +59,8 @@ def veil_darkness(gb, D):
     dep = np.asarray(G["depth"], np.float32)
     from ..plan import _subject_depth
     d0 = _subject_depth(G)
-    dd = np.clip((dep - d0) / max(1 - d0, .2), 0, 1) * (gb["obj"] == 0)
+    # the sky is not a distant dark object: at night it IS the dominant dark tone (rule 1) - never veiled
+    dd = np.clip((dep - d0) / max(1 - d0, .2), 0, 1) * (gb["obj"] == 0) * ~(gb["sky"] | (np.asarray(G["layer"]) == 1))
     return (D * np.exp(-1.1 * dd)).astype(np.float32)
 
 
@@ -437,6 +438,7 @@ def render_linocut(gb, seed=0, knobs=None):
     obj, height = gb["obj"], gb["height"]
     # open ground is cut lighter than the things on it (a carver leaves the field mostly white, a few long gouges)
     from .hatch import _open_mask
+    D_raw = D
     D = np.where(_open_mask(gb) & ~gb["sky"], D * float(k.get("lino_ground", .45)), D)
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     rng = np.random.default_rng(seed + 91)
@@ -486,7 +488,7 @@ def render_linocut(gb, seed=0, knobs=None):
     if on16("lino_lens"):
         # wave 16 plan lane (illustration.md rule 12): the open backdrop carved as tapered lens gouges on a flow field
         from .gouge import lenses
-        lk, M = lenses(gb, np.clip(D, 0, 1), seed, sp=7.0 * float(k.get("lino_sp", 1.0)))
+        lk, M = lenses(gb, np.clip(D, 0, 1), seed, sp=7.0 * float(k.get("lino_sp", 1.0)), D_raw=np.clip(D_raw, 0, 1))
         ink = np.where(M, lk, ink)
         if grassm.any():
             ink = np.where(M & (tufts > .5), 0.0, ink)
