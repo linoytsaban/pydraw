@@ -342,6 +342,7 @@ def choose_view(S, g, f=1, yaws=(70, 78), pitch=9.0, n=16):
     preferring three-quarter over profile on ties. Returns (t, yaw, score)"""
     from . import silhouette as SI
     best = None
+    cands = []
     ts = [i / n for i in range(n)] if g in GAITS16 else [0.0, .05, .1, .15]
     for t in ts:
         B = build(S, g, t)
@@ -353,8 +354,22 @@ def choose_view(S, g, f=1, yaws=(70, 78), pitch=9.0, n=16):
             M, Lb, info = SI.mask(B.prims, cam)
             sc = SI.score(M, Lb, info, cam)
             tot = sc["total"] + pref - .15 * k
+            cands.append((tot, t, yaw, B, cam))
             if best is None or tot > best[2]:
                 best = (t, yaw, tot)
+    if on("tcheck") and cands:
+        # the shared in-renderer critic (gesture lane, pydraw/rig/check.py: figures.md F17 / F19 = animals.md rule 15):
+        # re-rank the best few by limb protrusion minus TANGENTS (a leg running along the belly line, a tail along the
+        # rump), at ~72 px like the figure we ship
+        from . import check as CK
+        cands.sort(key=lambda c: -c[0])
+        limbs = ("leg_fn", "leg_ff", "leg_hn", "leg_hf", "head", "tail")
+        best = None
+        for tot, t, yaw, B, cam in cands[:4]:
+            sil = CK.silhouette(B.prims, cam, ("trunk", "collar", "mane"), limbs, px=72)
+            v = tot + .5 * CK.score(sil)
+            if best is None or v > best[2]:
+                best = (t, yaw, v)
     return best
 
 
