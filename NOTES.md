@@ -2928,3 +2928,8 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
 - oil3 only for "oil": impressionist / van gogh keep their broken colour (r3o_impressionist.png: oil3 greyed them).
 - Not built: plan_px (value plan / edges for pixel art). The pixel path is pixelart.finish in hot files; the plan works on G.seg / G.focal
   which the pixel canvas does not carry. Left for a later wave.
+## wave 16 plan lane, round 4 + FINAL
+- critic8 18:23: the r3 ".45 veil for pure landscapes" brought the black wedge mountains back on pen-and-ink -> reverted to 1.1 everywhere
+  (the refined-sky exemption stays: night skies black, mountains in the sky layer veiled). r4i_ink.png.
+- Open for a later wave: plan=1 picture passes (value plan / veil / edges / gamut) and flat2 stay OFF; plan_px not built; linocut boat-own
+  reflections (obj > 0) still cut as a black mass; i17 lake reflection blobs at 256 px.
