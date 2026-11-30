@@ -179,14 +179,26 @@ def render(G, seed=0, trace=None, preset="pencil"):
     D = np.zeros((H, W), np.float32)
     npass = int(_knob("p2_passes", 4))
     dens = _knob("p2_density", 1.0)
+    char = preset == "charcoal"
+    if char:   # charcoal: the stick's side - broader, longer strokes, the darks go deeper, the grain shows more
+        T = np.clip(T * 1.0, 0, 1)
     for p in PASSES[:npass]:
+        if char:
+            p = dict(p, sp=p["sp"] * 1.5, L=(p["L"][0] * 1.4, p["L"][1] * 1.3), dark=p["dark"] * 1.15, gate=min(.9, p["gate"] + .15))
         C = _strokes(T, ang, obj, p, sc, rng, dens)
+        if char:   # a charcoal line is broad and soft (powder): widen the 1-px stroke
+            C = np.clip(ndimage.gaussian_filter(C, .9 * sc) * 2.2, 0, 1)
         # early light passes catch only the tooth's peaks; late soft passes fill the valleys (rule 8, Sibley)
         g = 1 - p["gate"] * (1 - tooth)
         D = 1 - (1 - D) * (1 - np.clip(C * g * p["dark"] * 2.0, 0, 1))
     # a soft tonal layer under the strokes (the side of the lead, even light pressure) so values read at a distance
     ul = ndimage.gaussian_filter(np.clip(T - .25, 0, 1), 1.5 * sc) * np.where(obj > 0, .35, .18)
     D = 1 - (1 - D) * (1 - ul * (.7 + .3 * tooth))
+    if char:   # powder rubbed into a soft tone with the side of the hand, then lights lifted with the eraser
+        D = .55 * D + .45 * ndimage.gaussian_filter(D, 2.2 * sc)
+        D = 1 - (1 - D) * (1 - .3 * ndimage.gaussian_filter(np.clip(T - .5, 0, 1), 4 * sc))
+        lift = smoothstep(.82, .95, lm) * (obj > 0) * focal
+        D = D * (1 - .75 * lift)
     # sharpen contrast where light and dark meet (rule 8): a darker accent on the dark side of a strong value step
     Vs = ndimage.gaussian_filter(V, 1.0 * sc)
     loc = Vs - ndimage.gaussian_filter(Vs, 4 * sc)
@@ -233,11 +245,13 @@ def render(G, seed=0, trace=None, preset="pencil"):
     Lr = lum(rgb) / 255.0
     dark = ((ndimage.gaussian_filter(Lr, 2.5 * sc) - Lr) > .09) & (obj > 0) & (focal > .25)
     line = np.maximum(line, ndimage.gaussian_filter(dark.astype(np.float32), .5 * sc) * .8)
+    if char:   # the stick draws a broader, softer contour
+        line = np.clip(ndimage.gaussian_filter(line, .8 * sc) * 1.8, 0, 1)
     D = 1 - (1 - D) * (1 - np.clip(line, 0, 1) * (.75 + .25 * tooth))
-    paper = np.array((246, 243, 236), np.float32) / 255
-    lead = np.array((48, 50, 57), np.float32) / 255
+    paper = np.array((226, 218, 200) if char else (246, 243, 236), np.float32) / 255
+    lead = np.array((26, 24, 25) if char else (48, 50, 57), np.float32) / 255
     sheet = paper[None, None] * (1 + (grain[..., None] - .5) * .05)
     out = sheet * (1 - D[..., None]) + lead[None, None] * D[..., None]
-    trace.append("paint: pencil drawn light to dark (4 graded passes of form-following strokes, tooth-gated; "
+    trace.append("paint: " + preset + " drawn light to dark (4 graded passes of form-following strokes, tooth-gated; "
                  "contours weighted by light side; illustration.md rules 6-8)")
     return np.clip(out * 255, 0, 255)
