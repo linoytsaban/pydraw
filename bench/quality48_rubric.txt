@@ -37,3 +37,25 @@ idx = 6 * prompt_row + medium; rendered at 512, tiles 256 px; --set illus; bench
  craft   the medium used with intent: value plan, edge control, detail where the eye lands, simplification elsewhere.
  keep    overall, as above.
 Never tune on these prompts verbatim (WAVE15.md): use your own prompts of the same kind.
+
+critic8 wave 16 sets (frozen at 313f83e; ea30a53 has the same code; before any wave-16 lane tuned). Same 1-5 anchors as above.
+HERO16 (bench/hero16.txt, pixel default 192 px, python bench/quality48.py <cmd> --set hero; bench/hero16_scores.csv):
+ people and animals at hero size: close portrait, named emotions (smiling, laughing, crying, angry, surprised, frightened),
+ hands holding / using things (mug, clay, violin, knitting), child, toddler, elderly, heavyset, two-figure carry, lion and
+ horse head close-ups, owl landing.
+ face    the face / head reads at this size AND the named emotion is right (CMU do/avoid list: a "neutral" that reads angry
+         or stern is wrong); animals: the species head reads (muzzle, eyes, ears, mane, beak).
+ hands   hands (or paws / hooves / talons / wings) read and DO the task: hold the mug, shape the clay, bow the violin;
+         '-' when the prompt shows none.
+ mass    bodies have mass (bean torso, limbs as volumes, age and build right: toddler chubby, heavyset a mountain, elder
+         slumped), not thin sticks or capsules.
+ pose    gesture: line of action, contrapposto / balance, the extreme moment of the verb, head turned or tilted, not a
+         symmetric snowman.
+ keep    overall, as above.
+ILLUSX (bench/illusx96.txt = the same 16 ILLUS prompts x 6 more media appended as ", pen and ink drawing / comic book
+illustration / manga illustration / sumi-e ink painting / gouache painting / charcoal drawing"; idx = 6 * prompt_row +
+medium; rendered at 512, tiles 256 px; --set illusx; bench/illusx_scores.csv). Dims and anchors as ILLUS: medium / read /
+craft / keep (pen and ink = line weight + hatching that follows form; comic = bold inks + spotted blacks + flat colour;
+manga = black and white line + screentone; sumi-e = brush ink, few strokes, wet/dry gradation, empty paper; gouache = opaque
+matte flat-ish strokes; charcoal = soft smudged darks, paper tooth, lifted lights).
+Never tune on these prompts verbatim (WAVE16.md): use your own prompts of the same kind.
