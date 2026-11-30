@@ -74,6 +74,9 @@ def lenses(gb, D, seed=0, sp=7.0):
         mat, lay = gb["mat"], gb["layer"]
         sky = sky & ((lay == 1) | np.isin(mat, [MAT["sky"], MAT["cloud"]]))
         ground = ground & np.isin(mat, [MAT[n] for n in ("grass", "soil", "sand", "snow", "water", "ice", "road", "ground", "floor", "wood")])
+        scene = gb.get("scene") or {}
+        if scene.get("place") == "studio" or scene.get("framing") == "close" or scene.get("shot") == "close":
+            ground = ground & ~np.isin(mat, [MAT["floor"], MAT["wood"]])   # a portrait's backdrop is a wall, not a floor
     bg = sky | ground
     things = obj > 0
     dsub = ndimage.distance_transform_edt(~things) if things.any() else np.full((S, S), 1e3, np.float32)
