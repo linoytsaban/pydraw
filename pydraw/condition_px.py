@@ -99,6 +99,13 @@ def _lum(A):
 def apply(cv, oid, conds, snap, inst, trace, seed=0):
     if not conds:
         return
+    rig = getattr(inst, "rig", None)
+    if isinstance(rig, dict) and rig.get("B") is not None and (rig["B"].C.get("build") or "normal") != "normal":
+        # (wave 16 form) the rig already built the body chubby / heavyset / slim (per-region girth, figures.md 23):
+        # stretching the finished pixels again would double it and smear the head
+        conds = [c for c in conds if c not in ("stout", "thin")]
+        if not conds:
+            return
     A = np.asarray(cv.px, float)
     I = np.asarray(cv.ids, float)
     m = np.floor(I) == oid

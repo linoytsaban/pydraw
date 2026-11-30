@@ -14,6 +14,7 @@ calf / forearm swell, foot wedges, hands = palm block + finger group (+ fingers 
 import math
 import numpy as np
 from .core import V, unit, euler, ik2, ell, tube, cone, rx, ry, rz
+from . import knob
 
 # ------------------------------------------------------------------------------------------------ canon
 AGES = ("adult", "teen", "child", "old", "toddler")
@@ -34,7 +35,14 @@ def _bulk():
     return knobf("prigbulk", 1.12)
 
 
-def canon(age="adult", fem=False, px=None):
+def canon(age="adult", fem=False, px=None, build="normal"):
+    from . import body
+    if body.on():
+        return body.canon(age, fem, px, build)    # wave 16 form: proportion / build tables (figures.md 1-5, 23)
+    return _canon15(age, fem, px)
+
+
+def _canon15(age="adult", fem=False, px=None):
     nh = {"adult": 7.4 if fem else 7.6, "teen": 7.0, "child": 5.5, "toddler": 4.4, "old": 7.1 if fem else 7.2}.get(age, 7.5)
     hh = 1.0 / nh
     leg = {"adult": .52, "teen": .515, "child": .465, "toddler": .43, "old": .505}.get(age, .52)
@@ -450,8 +458,11 @@ def masses(B, look):
     torso_part = "coat" if coat else "top"
     torso_col = coat or top
     # ---- torso: rib-cage egg, abdomen, pelvis block (Bridgman's three masses)
+    from . import body
+    f16 = body.on() and knob("fbean")
     rib_r = (W["rib"], hh * .9, W["ribd"])
-    prims.append(ell(torso_part, torso_col, B.rib, rib_r, Rc, tag="torso"))
+    if not f16:
+        prims.append(ell(torso_part, torso_col, B.rib, rib_r, Rc, tag="torso"))
     # trapezius: the slope from the neck down to the shoulder points
     for s in (1, -1):
         prims.append(tube(torso_part, torso_col, B.neck_base + Rc @ V(s * hh * .12, -hh * .02, -hh * .08),
@@ -462,9 +473,12 @@ def masses(B, look):
                              (hh * .21, hh * .19, hh * .2), Rc, tag="torso"))
     waist_c = (B.rib + B.root) * .5 + Rc @ V(0, -hh * .02, hh * .01)
     bel_col, bel_part = (torso_col, torso_part)
-    prims.append(ell(bel_part, bel_col, waist_c, (W["waist"], hh * .72, W["ribd"] * .8), Rc, tag="torso"))
     pel_col, pel_part = (bot, "bottom") if not dress else (top, "top")
-    prims.append(ell(pel_part, pel_col, B.root + Rp @ V(0, -hh * .02, -hh * .02), (W["pel"], hh * .5, W["ribd"] * .92), Rp, tag="torso"))
+    if f16:   # wave 16 form: the bean (figures.md 6, 9) - rib cage + pelvis eggs in one smooth union
+        prims += body.bean(B, look, torso_part, torso_col, None if dress else pel_part, pel_col)
+    else:
+        prims.append(ell(bel_part, bel_col, waist_c, (W["waist"], hh * .72, W["ribd"] * .8), Rc, tag="torso"))
+        prims.append(ell(pel_part, pel_col, B.root + Rp @ V(0, -hh * .02, -hh * .02), (W["pel"], hh * .5, W["ribd"] * .92), Rp, tag="torso"))
     if look.get("belt"):
         prims.append(ell("mark", look["belt"], B.root + Rp @ V(0, hh * .2, 0), (W["pel"] * 1.0, hh * .07, W["ribd"] * .95), Rp,
                          tag="torso", bias=.004))
@@ -536,13 +550,16 @@ def masses(B, look):
         sho, elb, wri = B.sho[s], B.elb[s], B.wri[s]
         tagu = "arm%d" % s
         ud = unit(elb - sho)
-        prims.append(ell(torso_part, sl, sho + ud * W["ua"] * .7, (W["ua"] * 1.0, W["ua"] * 1.1, W["ua"] * 1.0), Rc, tag=tagu))
         up_part = "arm" if near else torso_part
-        prims.append(tube(up_part if sleeves or True else "skin", sl, sho, elb, W["ua"] * 1.02, W["ua"] * .8, tag=tagu))
         fa_col, fa_part = (sl, up_part) if sleeves else (sc, "skin")
-        mid = elb + (wri - elb) * .33
-        prims.append(tube(fa_part, fa_col, elb, mid, W["ua"] * .8, W["fa"] * 1.02, tag=tagu))
-        prims.append(tube(fa_part, fa_col, mid, wri, W["fa"] * 1.02, W["fa"] * .66, tag=tagu))
+        if body.on() and knob("flimb"):   # wave 16 form: wedged limbs, bowed bones, straight against curve (6, 7, 15)
+            body.arm(B, s, prims, up_part, sl, fa_part, fa_col, tagu, look.get("px"))
+        else:
+            prims.append(ell(torso_part, sl, sho + ud * W["ua"] * .7, (W["ua"] * 1.0, W["ua"] * 1.1, W["ua"] * 1.0), Rc, tag=tagu))
+            prims.append(tube(up_part if sleeves or True else "skin", sl, sho, elb, W["ua"] * 1.02, W["ua"] * .8, tag=tagu))
+            mid = elb + (wri - elb) * .33
+            prims.append(tube(fa_part, fa_col, elb, mid, W["ua"] * .8, W["fa"] * 1.02, tag=tagu))
+            prims.append(tube(fa_part, fa_col, mid, wri, W["fa"] * 1.02, W["fa"] * .66, tag=tagu))
         if sleeves and look.get("cuff"):
             prims.append(tube(fa_part, _far(fa_col, .8), wri - (wri - elb) * .1, wri, W["fa"] * .78, tag=tagu, bias=.001))
         if B.hand_kind[s] != "hidden":
@@ -566,13 +583,16 @@ def masses(B, look):
             shin_col, shin_part = cloth_, "top"
         if look.get("boots"):
             pass
-        prims.append(tube(thigh_part, thigh_col, hip, knee, W["th"] * 1.08, W["th"] * .68, tag=tagl))
-        if shorts:
-            mk = hip + (knee - hip) * .55
-            prims.append(tube("bottom", legc, hip, mk, W["th"] * 1.14, W["th"] * .95, tag=tagl, bias=.002))
-        calf = knee + (ank - knee) * .3
-        prims.append(tube(shin_part, shin_col, knee, calf, W["th"] * .66, W["cf"] * 1.05, tag=tagl))
-        prims.append(tube(shin_part, shin_col, calf, ank, W["cf"] * 1.05, W["cf"] * .6, tag=tagl))
+        if body.on() and knob("flimb"):   # wave 16 form (figures.md 6, 7, 15)
+            body.leg(B, s, prims, thigh_part, thigh_col, shin_part, shin_col, tagl, look.get("px"), legc if shorts else None)
+        else:
+            prims.append(tube(thigh_part, thigh_col, hip, knee, W["th"] * 1.08, W["th"] * .68, tag=tagl))
+            if shorts:
+                mk = hip + (knee - hip) * .55
+                prims.append(tube("bottom", legc, hip, mk, W["th"] * 1.14, W["th"] * .95, tag=tagl, bias=.002))
+            calf = knee + (ank - knee) * .3
+            prims.append(tube(shin_part, shin_col, knee, calf, W["th"] * .66, W["cf"] * 1.05, tag=tagl))
+            prims.append(tube(shin_part, shin_col, calf, ank, W["cf"] * 1.05, W["cf"] * .6, tag=tagl))
         if look.get("boots"):
             bk = knee + (ank - knee) * .38
             prims.append(tube("shoes", _far(shoes, k), bk, ank, W["cf"] * 1.1, W["cf"] * .82, tag=tagl, bias=.003))
@@ -594,11 +614,12 @@ def masses(B, look):
         apart = float(np.linalg.norm(B.knee[1] - B.knee[-1]))
         if B.P.get("seat") or B.P.get("ground_seat") or B.P.get("kneel") or B.P.get("lie") or apart > W["pel"] * 2.6:
             # the cloth drapes over each thigh to the knee (a cone from the waist would balloon between the knees)
+            thd = W["th"] / max(1.0, (C.get("girth") or {}).get("th", 1.0)) ** .6   # (wave 16 form) a heavy thigh does not balloon the drape
             for s_ in (1, -1):
                 kn = B.knee[s_]
                 hp = B.hip[s_]
                 prims.append(tube(part, _far(cloth, 1.0 if s_ == near_s else .86), hp + (B.root - hp) * .5, kn + (kn - hp) * .08,
-                                  W["th"] * 1.45, W["th"] * 1.25, tag="skirt", bias=.004))
+                                  max(W["th"] * 1.08, thd * 1.45), max(W["th"] * 1.04, thd * 1.25), tag="skirt", bias=.004))
                 if dress in ("gown", "robe"):
                     an = B.ankle[s_]
                     prims.append(tube(part, _far(cloth, 1.0 if s_ == near_s else .86), kn, an + (an - kn) * .02, W["th"] * 1.25,
@@ -725,6 +746,13 @@ def hand(B, s, wri, col, near, px=100.0):
 
 
 def foot(B, s, col):
+    from . import body
+    if body.on():
+        return body.foot(B, s, col)    # wave 16 form: feet as wedges (figures.md 20)
+    return _foot15(B, s, col)
+
+
+def _foot15(B, s, col):
     """a foot / shoe wedge: heel under the ankle, the ball forward, a toe cap"""
     C, W = B.C, B.C["W"]
     ank = B.ankle[s]

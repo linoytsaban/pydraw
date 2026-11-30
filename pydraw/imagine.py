@@ -16,6 +16,7 @@ built from other models by pydraw3d/imagine.py, drawn by both renderers). Rules,
              floating islands, "X with a garden on its back" / "trees growing on X", upside-down and melting things.
 Every decision is logged in the trace with the prefix "imagine:".
 """
+import os
 import re
 
 from .registry import CONCEPTS
@@ -755,6 +756,10 @@ def _surreal_scale(scene, trace):
         ea, eb = ents[a], ents[b]
         ha = CONCEPTS[ea["concept"]]["height"] * ea.get("size", 1)
         hb = CONCEPTS[eb["concept"]]["height"] * eb.get("size", 1)
+        _last = (ea.get("word") or "").split()[-1] if ea.get("word") else ""
+        _tw = [w for w in TINY_WORDS if (" %s %s" % (w, _last)) in text]
+        if ea["concept"] == "person" and _tw and all(w in ("little", "young") for w in _tw) and "littlekid=0" not in os.environ.get("PYDRAW_EXP", ""):
+            continue   # (wave 16 form) a little boy / girl on a rug is a child, not a doll-sized person
         tiny = ea.get("size", 1) < 1 or any((" %s %s" % (w, (ea.get("word") or "").split()[-1] if ea.get("word") else "")) in text for w in TINY_WORDS)
         if tiny and ha > .8 * hb and CONCEPTS[eb["concept"]]["height"] < 3 and eb["concept"] != "puddle":   # a little girl IN a puddle
             new = .55 * hb / CONCEPTS[ea["concept"]]["height"]
