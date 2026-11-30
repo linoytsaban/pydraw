@@ -132,6 +132,20 @@ sp("tuxedo", parent="cat", coat=dict(base=(36, 34, 40), belly=(244, 242, 236), m
                                      points=.25, pts_col=(244, 242, 236), nose=(226, 150, 150)))
 
 
+# wave 16 (critic8 17:49: "a close-up of a lion's head" drew the whole lion side-on): big cats for HEAD close-ups only
+# (their bodies stay on the old drawers - zz_creature routes only the portrait to the rig)
+sp("lion", parent="cat", L=1.2, depth=.5, head_len=.44, skull=.19, muz=.48, mr0=.68, mr1=.6, stop=.18, hang=8, jaw=.75,
+   eye=.17, eye_fwd=.6, ears="round", ear_len=.4, ear_w=.4, tail="tuft", tail_len=.8, tail_r=.04, ruff=1, fur="medium",
+   eye_col=(200, 150, 50), coat=dict(base=(200, 152, 86), belly=(232, 208, 160), muzzle=(236, 220, 190), stripes=None,
+                                      nose=(150, 96, 86), mane=(126, 72, 32)))
+sp("lioness", parent="lion", ruff=0)
+sp("tiger", parent="cat", L=1.25, depth=.5, head_len=.4, skull=.19, muz=.42, mr0=.72, mr1=.58, stop=.18, hang=8, jaw=.8,
+   eye=.17, eye_fwd=.6, ears="round", ear_len=.6, ear_w=.6, fur="medium", eye_col=(210, 170, 60),
+   coat=dict(base=(226, 128, 44), belly=(246, 240, 226), mask=(246, 240, 226), stripes=(28, 22, 22), nose=(200, 120, 110),
+             ear_back=(30, 26, 26)))
+SYN.update({"lion": "lion", "lioness": "lioness", "tiger": "tiger", "tigress": "tiger"})
+
+
 def get(name):
     """species parameters with parent / BASE fallback (copy)"""
     kw = dict(H.get(name, {}))

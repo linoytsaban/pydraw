@@ -181,6 +181,9 @@ def species_row(name, pose=None):
     S["t16"] = bool(SP.heads_row(name)) and on("t16") and (pose is None or pose in T16_POSES)
     if S["t16"] and on("tprop"):
         fit_heads(S)
+    if S["t16"] and S["ears"] == "horse" and on("tears"):
+        # critic8 17:49: one forward-pointing ear read as a unicorn horn - a horse's ears sit apart and turn up / back
+        S["ear_ang"], S["ear_splay"] = 24, .75
     S["flex"] = SP.FLEX.get(name, .5)
     return S
 
@@ -277,6 +280,8 @@ def _gait16(S, P, g, t):
         return A * math.cos(w * (t - hi - lag / nb))
     hips, chest, head = ball(0), ball(.25), ball(.5)
     P["lift"] = hips + (G["bob"] if g in ("gallop", "rotary") else 0.0)
+    if g == "gallop" and on("tpush"):
+        P["pitch"] -= 5      # critic8 17:49: a galloping horse leans slightly nose-down (forward motion is a controlled fall, rule 14)
     if not st:
         # in a flight phase nothing holds the body up: it rides high above the gathered / stretched legs
         P["lift"] += G["lift"] * .6
@@ -312,8 +317,14 @@ def frame_ok(S, g, P, B):
         hr = B.legs["fn"].hr
         fore_out = all(j[-1][2] - j[0][2] > .22 * hr for j in fj)
         hind_out = all(j[-1][2] - j[0][2] < -.32 * hr for j in hj)
-        if fore_out and hind_out:
+        if fore_out and hind_out and (not st or not on("tpush")):
             return False, 0.0
+        if on("tpush") and st == hind and len(hind) == 1:
+            # critic8 17:49 + rule 13 (the single-hind push-off frame): the stance hind leg extended BACK (pushing off),
+            # the forelegs reaching / folding in the air - reads as speed where the gathered flight read as a buck
+            k_ = next(iter(hind))
+            back = B.legs[k_].j[-1][2] - B.legs[k_].j[0][2]
+            return True, (2.8 if back < -.18 * hr else 1.0)
         if not st and P.get("gather", 0) > 0 and on("tgather"):
             # critic8 17:09: the gathered flight reads as speed when all four hooves are clearly up
             lo = min(B.legs[k].j[-1][1] for k in ("fn", "ff", "hn", "hf"))
@@ -833,6 +844,13 @@ def _head(S, P, prims, poll, Rh, eyes):
     else:
         prims.append(ell("nose", nc, M1 + Rh @ V(0, mr1 * .3, mr1 * .82), (mr1 * .5, mr1 * .38, mr1 * .32), R=Rh,
                          tag="nose", mark=("nose",)))
+    if S.get("ruff") and on("tportrait"):
+        # a lion's mane: a thick ruff round the skull and down the neck behind the face (the face mask sits in front)
+        mc = coat.get("mane", base)
+        prims.append(ell("mane", mc, C + Rh @ V(0, -.2 * s, -1.0 * s), (s * 1.45, s * 1.55, s * .9), R=Rh, tag="mane",
+                         mark=("mane",)))
+        prims.append(ell("mane", mc, C + Rh @ V(0, -1.25 * s, -1.1 * s), (s * 1.25, s * 1.35, s * 1.0), R=Rh, tag="mane",
+                         mark=("mane",)))
     # ears
     _ears(S, prims, C, Rh, s)
     # horns / antlers
@@ -881,7 +899,7 @@ def _ears(S, prims, C, Rh, s):
             # rule: an ear is a cone split down its length - the back half is the furry shell, the cut face is the
             # opening that faces forward (painted pale / pink); a round cone reads as a horn
             b = C + Rh @ V(sd * s * .48, s * .62, -s * .12)
-            dirv = unit(Rh @ V(sd * (.32 if k != "long" else .18), math.cos(a), -math.sin(a)))
+            dirv = unit(Rh @ V(sd * S.get("ear_splay", .32 if k != "long" else .18), math.cos(a), -math.sin(a)))
             n = unit(-(Rh[:, 2] - dirv * float(Rh[:, 2] @ dirv)) + Rh[:, 0] * sd * .25)
             prims.append(tube("ear", ec, b, b + dirv * L, Wd * .5, Wd * .07, tag="ear%d" % sd, mark=("ear", 0, 1),
                               clip=(n, float(n @ b) - Wd * .14)))
@@ -1402,6 +1420,8 @@ def draw(cv, ctx, inst, only_poses=None):
     Wc = getattr(ctx, "W", None) or cv.w
     if headshot:
         cam = _portrait(B, f, inst, cv, tight=True)
+        # a head close-up never shows the legs (a near foreleg rose into the bottom of the frame as a column)
+        B.prims = [p for p in B.prims if not str(p.tag).startswith("leg_")]
     elif on("crig_portrait") and (inst.h >= .8 * Hc or inst.w >= .92 * Wc) and S["head_len"] <= .45 and pose in ("stand", "sit", "lie", "howl", "crouch"):
         # rule: an animal close-up is a head-and-shoulders portrait, like a pet portrait painter's: the face in 3/4
         # view filling the upper frame, the neck and chest running off the bottom edge
@@ -1450,6 +1470,10 @@ def _speed_marks(cv, B, cam, f):
 def _portrait(B, f, inst, cv, tight=False):
     long_head = B.S["head_len"] > .45 or (tight and B.S["legs"] == "ungul")
     yaw, pitch = (60 if long_head else 38), 6     # a horse / deer portrait is nearly in profile (its long face)
+    if tight and on("tears"):
+        # critic8 17:49: a head close-up turns further toward us so BOTH ears show (in near profile the far ear hides
+        # behind the near one and that one reads as a horn)
+        yaw = 46 if long_head else 30
     cam = _cam(yaw, f, pitch, 1.0, (0, 0))
     xs, ys = [], []
     for p in B.prims:

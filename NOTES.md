@@ -2826,3 +2826,15 @@ crig_horse=1 / crig_dog=1 / crig_cat=1 shows them.
   byte-identical - some parse state leaks between calls, which made a rig_ab L|R pair differ for reasons not the knob).
 - sheets: out/wave16_gesture/r1_ab_{0,1}.png (own prompts, 192 canvas, L gesture=0 | R default), g4.png / g5.png (raw rig, overlays),
   gchk.png (gcheck=0 | on).
+## wave 16 tetrapod, round 4: acting on critic8 17:49
+- tcheck: choose_view re-ranks its best 4 candidates with the gesture lane's shared critic pydraw/rig/check.py (limb protrusion minus
+  tangents at 72 px; animals.md rule 15 = figures.md F17 / F19); ~.1 s more per animal; on my probes it agreed with the mask score.
+- tpush (rule 13 single-hind push-off + rule 14 "a controlled fall"): the flying-gallop ban now bans only an all-stretched FLIGHT; the
+  frame with one hind hoof on the ground extended back and the forelegs reaching is preferred (2.8) over the gathered flight (critic8:
+  folded forelegs + a vertical hind leg read as a buck); the galloping horse leans 5 deg nose-down. r4_gallop.png. Test updated.
+- tears: horse ears sit apart and turn back / up (ear_ang 24, splay .75) and a head close-up turns to yaw 46 (long faces) / 30 so both
+  ears show (critic8: one forward ear read as a unicorn horn).
+- landing owls: tland routes an owl that is landing to the rig bird (the old front owl has no open wings); other owls unchanged.
+- big cats for head close-ups only: species lion (mane ruff: two ellipsoids behind and under the skull, darker than the face), lioness,
+  tiger; zz_creature covers lion / tiger but routes only the head close-up (VERB_POSES {portrait}); a head close-up drops the leg prims
+  (a near foreleg rose into the frame as a column). r4_bigcat.png, r4_head.png. Plush-looking but a lion face, not a small side-on lion.
