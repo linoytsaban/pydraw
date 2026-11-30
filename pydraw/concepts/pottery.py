@@ -39,3 +39,35 @@ def draw_potters_wheel(cv, ctx, inst):
 
 concept("potter's wheel", height=.55, aspect=1.3, row="front", setting="room", default_color=None,
         synonyms=["potters wheel", "pottery wheel", "potter wheel", "throwing wheel"])(draw_potters_wheel)
+
+
+def draw_grill(cv, ctx, inst):
+    """rule: a barbecue grill = a black kettle bowl on three thin legs, a silver grate across its top (an ellipse seen
+    from a little above), glowing coals between the bars, a wisp of smoke; so the cook has a top to put food and tongs on"""
+    L, x, y, w, h = ctx.L, inst.x, inst.y, inst.w, inst.h
+    body = (38, 38, 42) if inst.color is None else color_of(inst)
+    rx, ry = w * .5, w * .14
+    top = y - h * .88       # the grate near the box top: food set "on" the grill sits on the grate
+    for dx_ in (-.38, .38, 0):
+        cv.capsule(x + dx_ * rx * .6, top + ry * 1.5, x + dx_ * rx * 1.05, y - (0 if dx_ else h * .04), lw(cv, w * .03), scale(body, .9))
+    cv.capsule(x - rx * .62, y - h * .1, x + rx * .62, y - h * .1, lw(cv, w * .02), scale(body, .8))
+    # the kettle bowl (half ellipse below the rim)
+    cv.poly(arc_pts(x, top, rx, h * .26, 0, math.pi, 16), cyl_shade(L, body, x, rx))
+    cv.ellipse(x, top, rx, ry, scale(body, 1.3))
+    cv.ellipse(x, top + ry * .1, rx * .92, ry * .8, (60, 22, 12))
+    # coals glowing through the grate
+    for k in range(9):
+        cx = x + (k / 8 - .5) * rx * 1.4
+        cv.ellipse(cx, top + ry * .15 * ((k % 3) - 1), rx * .09, ry * .22, (255, 120 + 15 * (k % 4), 40) if k % 2 else (200, 60, 25))
+    # grate bars
+    for k in range(7):
+        t = (k + .5) / 7 * 2 - 1
+        half = (1 - t * t) ** .5
+        cv.capsule(x + t * rx * .92, top - ry * .78 * half, x + t * rx * .92, top + ry * .78 * half, lw(cv, w * .012, .4), (190, 190, 195))
+    # smoke
+    for k in range(3):
+        cv.ellipse(x + rx * (.2 * k - .1), top - h * (.15 + .14 * k), rx * (.16 + .05 * k), h * .06, (235, 235, 235), alpha=.35 - .08 * k)
+
+
+concept("grill", height=.95, aspect=.85, row="front", setting="field", default_color=None,
+        synonyms=["barbecue", "barbecue grill", "bbq", "kettle grill", "charcoal grill", "barbeque"])(draw_grill)

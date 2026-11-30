@@ -2790,3 +2790,14 @@ focal), not from finished pixels. Default output stays pixel art; old styles.py 
   over its clay (wheel.after_riders).
 - known: the rig's old men keep dark hair (rig-wide, not this round); "in his studio" gives a pink photo-studio backdrop (scene word).
 - sheets: out/wave16_gesture/r3_pot_0.png (192 canvas), r3_pot384_0.png (L potter=0 | R).
+## wave 16 gesture, round 4: working at things (F20), grills, critic8 17:36 / 17:45 asks
+- knob workat (characters): a person ON / cooking at / painting at a grill, barbecue, oven, sink, easel or chalkboard stands AT it
+  (the cook stood on the grill); rig act work_at: facing it, moved within arm's reach, a slight forward lean (sag 9), the lead hand
+  on its working point (the grate / the basin / the canvas at .62 of the easel's height), the other hand on the near edge.
+- new concept "grill" (barbecue, bbq, kettle / charcoal grill) in concepts/pottery.py: kettle bowl on three legs, glowing coals, grate
+  near the box top so food set on it sits on the grate; food on a grill is half size (it was sofa-sized).
+- potter: "spinning / turning wheel" with potter / pottery / clay words (and no wool / yarn / spinner / thread / spindle) is the
+  potter's wheel (critic8 17:45).
+- shoulder ride: a rider no longer stops the carrier's hero framing (director: the group may hold the carrier's _carrier rider), so
+  the pair is framed big (critic8 17:36 h15 nit).
+- sheets: out/wave16_gesture/r4_work_0.png (L workat=0 | R), r4_b_0.png (L potter=0,shoulders2=0 | R).

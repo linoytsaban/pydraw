@@ -196,6 +196,8 @@ ARMS = {
                       hands=("grip", "grip")),                                                    # a child on the shoulders
     "potter": dict(view=58, near_arm=("at", (.08, -.42, .36), P_ELB), far_arm=("at", (.06, -.42, .36), P_ELB),
                    hands=("grip", "grip"), neck=(4, 0, 0)),                                      # both hands on the clay
+    "work_at": dict(view=56, near_arm=("at", (.1, -.3, .36), P_ELB), far_arm=("at", (.12, -.38, .2), P_ELB),
+                    hands=("grip", "open"), neck=(10, 0, 0)),                                    # at a grill / easel
     "carry_side": dict(near_arm=("dir", (.12, -1, 0), 1.0, P_ELB), hands=("grip", None)),         # a pail / bag at the side
 }
 

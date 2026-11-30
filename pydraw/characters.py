@@ -665,6 +665,9 @@ def _indoor_sit(scene):
                for e in scene["entities"])
 
 
+WORK_AT = {"grill", "barbecue", "oven", "sink", "easel", "chalkboard"}   # wave 16 gesture: things worked at standing
+
+
 def apply(scene, trace):
     """the character post-pass (see the module doc)"""
     from .registry import CONCEPTS
@@ -681,7 +684,9 @@ def apply(scene, trace):
         # the wheel is a potter's wheel, the potter SITS AT it with both hands on the clay (the potter stood on top of
         # a car wheel), and the clay pot is the clay on the wheel head, not a cooking pot beside it
         from .physics import _drop
-        wi = [i for i, e in enumerate(ents) if e["concept"] in ("wheel", "potter's wheel")]
+        textile = tset & {"wool", "yarn", "spinner", "thread", "flax", "spindle", "spin", "spins"}
+        wi = [i for i, e in enumerate(ents) if e["concept"] in ("wheel", "potter's wheel")
+              or (e["concept"] == "spinning wheel" and not textile and tset & {"potter", "potters", "pottery", "clay"})]
         if wi and "potter's wheel" in CONCEPTS:
             w_ = wi[0]
             ents[w_]["concept"] = "potter's wheel"
@@ -701,6 +706,28 @@ def apply(scene, trace):
                         scene["relations"].append((i, "next_to", w_))
                     break
             trace.append("characters: the potter sits at the potter's wheel, hands on the clay")
+    if _night_on("workat"):
+        # (wave 16 gesture, F20 hands on the thing): "a man cooking burgers on a grill" put the cook ON the grill; a
+        # person working at a grill / barbecue / stove / sink / easel / chalkboard stands AT it, hands on its working point
+        WORKV = {"cooking", "cooks", "grilling", "grills", "barbecuing", "frying", "fries", "flipping", "stirring", "stirs",
+                 "washing", "washes", "painting", "paints", "drawing", "draws", "writing", "writes", "baking", "bakes",
+                 "roasting", "toasting", "scrubbing", "sketching"}
+        for a_, r_, b_ in scene["relations"]:
+            if r_ == "on" and ents[b_]["concept"] in ("grill",) and ents[a_]["concept"] != "person" and \
+                    not (ents[a_].get("attrs") or {}).get("_grill_size"):
+                ents[a_]["size"] = ents[a_].get("size", 1.0) * .5    # food on the grate is grill-sized, not a sofa
+                ents[a_].setdefault("attrs", {})["_grill_size"] = True
+        for i, e in enumerate(ents):
+            if e["concept"] != "person":
+                continue
+            for a_, r_, b_ in list(scene["relations"]):
+                if a_ == i and ents[b_]["concept"] in WORK_AT and (r_ == "on" or tset & WORKV or
+                                                                   (e.get("attrs") or {}).get("action") == "work"):
+                    scene["relations"] = [(a, ("next_to" if (a == i and b == b_ and r == "on") else r), b)
+                                          for a, r, b in scene["relations"]]
+                    e.setdefault("attrs", {})["action"] = "work_at"
+                    trace.append("characters: the %s works at the %s (hands on it)" % (e.get("word") or "person", ents[b_]["concept"]))
+                    break
     if _night_on("horseback") and set(toks) & {"horseback", "horse-back"} and not any(e["concept"] == "horse" for e in ents):
         # (night characters 3, horseback; critic4): "a knight on horseback", "a cowboy on horseback in the desert" - the
         # rider gets a horse to ride (there was no horse: "horseback" was an unknown word)
