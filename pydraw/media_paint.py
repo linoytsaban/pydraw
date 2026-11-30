@@ -31,7 +31,7 @@ def gouache(G, seed, trace):
 
 
 @gbuf.register("pencil", phrases=("pencil", "pencil drawing", "pencil sketch", "graphite", "graphite drawing",
-                                  "sketch", "pencil sketched"), default=False)
+                                  "sketch", "pencil sketched"), default=gbuf.on16("pencil2"))   # critic8 17:34: pencil2 ships ON
 def pencil(G, seed, trace):
     if gbuf.on16("pencil2"):   # wave 16 plan lane: light-to-dark layered form strokes (illustration.md rules 6-8)
         from .paint import pencil2 as _p2

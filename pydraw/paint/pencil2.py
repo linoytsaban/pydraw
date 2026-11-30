@@ -185,7 +185,7 @@ def render(G, seed=0, trace=None, preset="pencil"):
     xx = np.arange(W)[None, :].repeat(H, 0)
     edge_fade = np.clip(np.minimum(np.minimum(xx, W - xx), np.minimum(yy, H - yy)) / (W * .14), 0, 1)
     T = 1 - V
-    T = np.where(obj > 0, T, T * (.55 + .3 * focal) * (.35 + .65 * edge_fade))
+    T = np.where(obj > 0, T, T * (.75 + .25 * focal) * (.6 + .4 * edge_fade))   # landscapes keep their darks (critic8 17:34)
     tday = (G.get("light") or {}).get("time", "day")
     night = tday in ("night", "midnight") or (sky.any() and float(np.median(V[sky])) < .3)
     # the sky stays mostly paper by day; at night it is the picture's dominant dark (Loomis plan, rule 1)

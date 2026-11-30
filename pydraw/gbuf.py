@@ -358,7 +358,7 @@ def _build(text, scene, rng, trace, seed, size, ss=1, still=True):
 
 
 # wave 16 plan-lane rules critic8 reviewed as BETTER (on by default; PYDRAW_EXP <name>=0 turns one off)
-ON16 = {"wc_water", "gb_water", "charcoal2", "sumi2", "oil3"}
+ON16 = {"wc_water", "gb_water", "charcoal2", "sumi2", "oil3", "pencil2", "ink_veil", "lino_lens"}   # critic8 17:24 + 17:34
 
 
 def on16(name, default=None):

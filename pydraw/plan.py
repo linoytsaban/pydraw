@@ -116,7 +116,12 @@ def veil(G, lab, k=1.0):
     dep = G["depth"].astype(np.float32)
     d0 = _subject_depth(G)
     dd = np.clip((dep - d0) / max(1 - d0, .2), 0, 1)
-    dd = dd * (1 - _sky(G)) * (1 - .7 * G["focal"])
+    # the focal subject keeps its range wherever it stands (critic8 17:34): subjects / figures are never veiled
+    subj = np.zeros(G["obj"].shape, bool)
+    for oid, o in G["objects"].items():
+        if o.get("role") in ("subject", "figure"):
+            subj |= G["obj"] == oid
+    dd = dd * (1 - _sky(G)) * (1 - np.clip(G["focal"] * 1.5, 0, 1)) * ~subj
     t = np.exp(-.75 * k * dd)[..., None]       # far plane keeps ~47 % of its difference from the haze
     h = haze_colour(G, lab)
     out = h + (lab - h) * t
