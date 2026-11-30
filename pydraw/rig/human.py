@@ -198,6 +198,7 @@ ARMS = {
     "staff": dict(near_arm=("at", (.13, -.24, .2), P_ELB), hands=("grip", None)),
     "cane": dict(near_arm=("dir", (.18, -1, .35), .93, P_ELB), hands=("grip", None)),
     "prop_up": dict(near_arm=("at", (.2, -.22, .22), P_ELB), hands=("grip", None)),             # sword / sceptre / torch
+    "carry_side": dict(near_arm=("dir", (.12, -1, 0), 1.0, P_ELB), hands=("grip", None)),         # a pail / bag at the side
 }
 
 
@@ -242,6 +243,8 @@ def solve(C, name, act=None, f=1, opts=None):
             if k in ARMS[act]:
                 a, b = P.get(k, (0, 0, 0)), ARMS[act][k]
                 P[k] = (a[0] + b[0], a[1] + b[1], a[2] + b[2]) if k == "spine" else b
+    from . import pose as _g
+    GZ = _g.plan(P, name, act, C) if _g.on() else None    # wave 16 gesture: line of action, contrapposto, counters, extremes
     P.update(opts.get("over", {}))
     hh, W = C["hh"], C["W"]
     near_s = -f            # the body side toward the camera (see Camera: facing right shows the right side)
@@ -259,12 +262,14 @@ def solve(C, name, act=None, f=1, opts=None):
     if weight == "far":
         roll = roll * near_s        # the weight (far) hip rides up: the pelvis tips down toward the free (near) side
         root = root + V(-near_s * P.get("shift", 0), 0, 0)   # the pelvis slides over the weight foot
-    Rp = euler(pel[0], pel[1], roll)
     sp = P.get("spine", (0, 0, 0))
     sroll = sp[2] * (near_s if weight == "far" else 1)   # the shoulders counter-tilt (down toward the weight leg)
+    nk = P.get("neck", (0, 0, 0))
+    if GZ is not None:
+        roll, sroll, nk, root = _g.frame_rolls(GZ, P, roll, sroll, nk, root, near_s, B.lead_s, hh)
+    Rp = euler(pel[0], pel[1], roll)
     old = C["age"] == "old"
     Rc = Rp @ euler(sp[0] + (14 if old else 0), sp[1], sroll)
-    nk = P.get("neck", (0, 0, 0))
     # the head turns toward the viewer (critic7 19:49: profile / back-of-head figures lost their faces): an illustrator
     # keeps a 3/4 face unless the verb needs the head elsewhere - the more the body is turned, the more the head comes back
     look_ = P.get("look", min(30.0, max(12.0 if not P.get("lie") else 0.0, (P.get("view", 32) - 18) * .55)))
@@ -343,8 +348,12 @@ def solve(C, name, act=None, f=1, opts=None):
             fwd = unit(V(fwd[0], 0, fwd[2]))
             side = unit(V(-fwd[2], 0, fwd[0])) * 0 + Rp @ V(s, 0, 0)
             side = unit(V(side[0], 0, side[2]))
-            tgt = V(hip[0], 0, hip[2]) + side * spec[1][0] + fwd * spec[1][1] + V(0, C["ankle_y"] + spec[2], 0)
-            mode = spec[4] if len(spec) > 4 else ("heel_up" if spec[2] > .005 else "flat")
+            lift_ = spec[2]
+            ff = 0.0
+            if GZ is not None:
+                ff, lift_ = _g.foot_fit(GZ, P, near, lift_)
+            tgt = V(hip[0], 0, hip[2]) + side * spec[1][0] + fwd * (spec[1][1] + ff) + V(0, C["ankle_y"] + lift_, 0)
+            mode = spec[4] if len(spec) > 4 else ("heel_up" if lift_ > .005 else "flat")
             planted.append((s, tgt))
             knee, ank = ik2(hip, tgt, l1, l2, Rp @ V(*spec[3]) if spec[3] != P_KNEE else fwd)
         elif spec[0] == "dir":
@@ -378,6 +387,8 @@ def solve(C, name, act=None, f=1, opts=None):
         if P.get("tiptoe"):
             mode = "heel_up"
         B.hip[s], B.knee[s], B.ankle[s], B.foot_mode[s] = hip, knee, ank, mode
+    if GZ is not None:
+        _g.settle(B, GZ, planted, l1, l2)     # F22 knees bent under a load, F11 the trunk over the support
     # ---- contacts: a planted foot out of reach pulls the pelvis down (walk / stride), never floats
     if planted and not P.get("air"):
         need = 0.0
@@ -407,6 +418,10 @@ def solve(C, name, act=None, f=1, opts=None):
             B.near_s = -hs   # on the back the body's right / left side faces the camera
         low = min(float(p[1]) for p in _all_joints(B))
         _shift(B, V(0, -low + hh * .3, 0))
+    if GZ is not None and not lie:
+        _g.tip(B, GZ)                         # F12 moving figures: the top ahead of the base
+    if GZ is not None:
+        _g.record(B, GZ)
     B.view = P.get("view", 32)
     B.pitch = P.get("pitch", 6)
     return B
