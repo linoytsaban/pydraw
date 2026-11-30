@@ -537,6 +537,9 @@ def render_sumie(gb, seed=0, knobs=None):
     mist = np.clip(1.15 - t * 1.25 + noise(S, S, seed + 102, 25 * sc, 2) * .6, 0, 1)
     dens = np.where(bg, dens * mist * (.55 + .45 * (1 - gb["depth"])), dens)
     dens = np.where(gb["sky"], 0, dens)
+    from ..gbuf import on16
+    if on16("sumi2"):
+        dens = _sumi_plan(gb, D, dens, rank, inv, n, seed, sc)
     # wet wash: soft, feathered edges with capillary bleeding into the fibres
     soft = ndimage.gaussian_filter(dens, 1.6 * sc)
     bleed = ndimage.gaussian_filter(dens, 4 * sc)
@@ -568,3 +571,43 @@ def render_sumie(gb, seed=0, knobs=None):
         seal = seal * (noise(S, S, seed + 107, 1.5 * sc, 1) > -.25)
         out = _lay(out, ndimage.gaussian_filter(seal, .5 * sc), (196, 52, 40), .9)
     return out
+
+
+def _sumi_plan(gb, D, dens, rank, inv, n, seed, sc):
+    """wave 16 plan lane (illustration.md rules 1 + 2 applied to sumi-e): a Loomis plan with the PAPER as the dominant tone.
+    Backdrop shapes keep ink only when they are real masses (dark enough), at most two inks; each object is ONE boneless
+    shape: a light body wash and one darker ink on its shadow side (no patchwork of per-region levels); at night the sky
+    is a graded grey wash with the moon / lights reserved as paper."""
+    obj = gb["obj"]
+    S = obj.shape[0]
+    bg = obj == 0
+    # backdrop: empty paper unless it is a mass; masses in two inks
+    from ..gbuf import _EXP
+    m = np.nan_to_num(np.asarray(ndimage.mean(D, inv, np.arange(n)), np.float32))
+    keep = m[inv] > .18
+    if _EXP.get("sumi2_bg", "0") != "0":   # (r1: thinning the backdrop lost rivers / fields - off)
+        dens = np.where(bg, np.where(keep, np.where(m[inv] > .55, .55, .28), 0) * np.clip(dens / .5, .5, 1.2), dens)
+    # objects: one body wash + one shadow ink
+    for oid in np.unique(obj):
+        if oid == 0:
+            continue
+        mo = obj == oid
+        body = float(np.clip(np.median(D[mo]) * .7 + .12, .15, .55))
+        dk = np.clip(body + .35, 0, .92)
+        sh = ndimage.gaussian_filter((rank < .38).astype(np.float32) * mo, 1.5 * sc)
+        dens = np.where(mo, body * (1 - sh) + dk * sh, dens)
+    # night: the sky washed grey, darker at the top; lights reserved
+    G = gb.get("G")
+    t = ((G.get("light") or {}).get("time") if G is not None else None) or (gb.get("scene") or {}).get("time")
+    if t in ("night", "midnight", "evening"):
+        yy = np.arange(S, dtype=np.float32)[:, None] * np.ones((1, S), np.float32)
+        hz = float(gb.get("horizon", S * .5))
+        g = np.clip(.42 - .25 * yy / max(hz, 1), .12, .42)
+        sky = gb["sky"] | (bg & (yy < hz) & (dens < .05))
+        dens = np.where(sky, np.maximum(dens, g), dens)
+        if G is not None and "mat" in G:
+            from ..gbuf import MAT
+            lit = np.isin(np.asarray(G["mat"]), [MAT["light"], MAT["flame"]])
+            lit = ndimage.binary_dilation(lit, iterations=max(1, int(3 * sc)))
+            dens = np.where(lit, 0, dens)
+    return dens
