@@ -182,7 +182,11 @@ def value_plan(G, lab, k=1.0, ntone=None, gap=.17):
     # shapes keep some of their own value inside the mass: background shapes little, the subject's shapes more (its
     # local colours are the picture's accents: a yellow raincoat must stay yellow)
     keep = np.where(isobj & (foc > .5), .7, .35)
-    tgt = t[a] + (mL - c[a]) * keep
+    # the masses are pushed apart only where it separates THINGS; backdrop shapes are only grouped (compressed toward
+    # their mass), never pulled apart - what the old render merged on purpose stays merged (critic8 17:34: a night
+    # skyline appeared behind the owl)
+    tt = np.where(isobj, t[a], c[a])
+    tgt = tt + (mL - c[a]) * keep
     if subj.any():
         sa = np.bincount(a[subj], area[subj], ntone).argmax()
         if sa == dom:
