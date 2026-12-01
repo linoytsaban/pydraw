@@ -20,7 +20,7 @@ import numpy as np
 
 from pydraw.anatomy.core import smin, smax, round_cone, length as _len, Part, Line, SKIN, NAIL, SHOE
 from pydraw.anatomy import core as _core
-from pydraw.anatomy.hand import seg_box, poly2d, _flex, _unit, _sprofile, F32
+from pydraw.anatomy.hand import seg_box, poly2d, _flex, _unit, _sprofile, smooth_loop, F32
 
 FOOT_LEN = 0.25      # metres, adult (hands.md r35: foot ~ head length)
 ANKLE_H = .27        # floor -> ankle joint, foot_L units (my estimate from a 26 cm foot, joint ~7 cm up)
@@ -47,16 +47,21 @@ PLAN = [(.000, HEEL_Z), (.085, -.215), (.112, -.12), (.118, .05), (.140, .26), (
         (.060, .460), (-.040, .480), (-.125, .490), (-.158, .455), (-.150, .36), (-.120, .22), (-.110, .05),
         (-.100, -.12), (-.080, -.215)]
 
+PLAN_S = None   # the smoothed planform (set below)
+
 # toes: root (x, z), segment lengths, width, height, pitch per segment (deg; + = up). r35: big toe a box of 2
 # segments sweeping up ("ski slope"), twice the size of the second; small toes 3 segments pitched DOWN ("can never
 # curve up"), roots on a curve slanting back so the little-toe root is .28 L from the tip.
 TOES = [
-    dict(name="big", root=(-.105, .490), segs=(.150, .115), w=.124, h=.100, pitch=(3, 6), yaw=-3),
-    dict(name="second", root=(-.030, .470), segs=(.110, .062, .052), w=.070, h=.074, pitch=(2, -16, -8), yaw=1),
-    dict(name="third", root=(.030, .450), segs=(.098, .056, .048), w=.067, h=.071, pitch=(1, -18, -9), yaw=4),
-    dict(name="fourth", root=(.083, .440), segs=(.084, .050, .044), w=.064, h=.068, pitch=(0, -20, -10), yaw=7),
-    dict(name="little", root=(.130, .432), segs=(.066, .044, .040), w=.062, h=.064, pitch=(-2, -22, -12), yaw=12),
+    dict(name="big", root=(-.105, .480), segs=(.150, .125), w=.128, h=.098, pitch=(2, 13), yaw=-3, rr=.30),
+    dict(name="second", root=(-.030, .462), segs=(.120, .066, .056), w=.072, h=.070, pitch=(6, -26, -12), yaw=1),
+    dict(name="third", root=(.030, .445), segs=(.106, .060, .050), w=.069, h=.067, pitch=(6, -28, -12), yaw=4),
+    dict(name="fourth", root=(.083, .432), segs=(.092, .054, .046), w=.066, h=.064, pitch=(5, -30, -12), yaw=7),
+    dict(name="little", root=(.130, .430), segs=(.072, .046, .042), w=.064, h=.060, pitch=(3, -30, -14), yaw=12),
 ]
+
+
+PLAN_S = smooth_loop(PLAN, 5)
 
 
 def _toe_chain(t):
@@ -84,9 +89,12 @@ def _toe_chain(t):
 def _top_h(x, z):
     """r31-r32: height of the dorsal surface above the floor: high at the instep over the talus, falling as a
     'deck of cards' to the metatarsal heads; the top plane sits toward the inner (medial) side"""
-    base = _sprofile(z, (-.25, -.05, .10, .47), (.150, .245, .215, .088))
-    med = .030 * np.clip((.06 - x) / .2, 0, 1) * np.clip(1 - np.abs(z - .15) / .35, 0, 1)
-    return base + med
+    base = _sprofile(z, (-.25, -.05, .10, .47), (.150, .245, .220, .100))
+    mx = np.clip((.06 - x) / .2, 0, 1)
+    mz = np.clip(1 - np.abs(z - .15) / .35, 0, 1)
+    med = .030 * (mx * mx * (3 - 2 * mx)) * (mz * mz * (3 - 2 * mz))      # smooth: no crease along the instep
+    dome = .018 * np.exp(-((z - .33) / .14) ** 2) * np.clip(1 - np.abs(x + .01) / .17, 0, 1)   # metatarsal dome
+    return base + med + dome
 
 
 def _bot_h(x, z):
@@ -100,11 +108,11 @@ def foot_sdf(p, shoe=False):
     """signed distance (foot_L units) and a material code (0 skin, 1 nail, 2 shoe, 3 sole) for canonical points"""
     x, y, z = p[:, 0], p[:, 1], p[:, 2]
     # the body: planform extruded between the arched sole and the sloping top, edges rounded (r31, r32)
-    d2 = poly2d(x, z, PLAN)
+    d2 = poly2d(x, z, PLAN_S)
     yb = FLOOR + _bot_h(x, z)
     yt = FLOOR + _top_h(x, z)
     dy = np.maximum(yb - y, y - yt)
-    r = .05
+    r = .085                                   # well rounded edges: no line where the deck meets the planform
     m = np.stack([d2 + r, dy + r], -1)
     d = _len(np.maximum(m, 0)) + np.minimum(m.max(-1), 0) - r
     # heel: the fat pad wraps the calcaneus "like a donut", sticks out behind the line of the leg (r33, r34)
@@ -118,13 +126,13 @@ def foot_sdf(p, shoe=False):
     # the leg stub: narrowest a little above the ankle bones, the Achilles tendon behind (r33, Tuts+)
     yy = y
     hw = _sprofile(yy, (-.02, .10, .55), (.115, .100, .135))
-    hd = _sprofile(yy, (-.02, .10, .55), (.120, .095, .125))
-    zc = _sprofile(yy, (-.02, .10, .55), (-.015, -.025, -.015))
+    hd = _sprofile(yy, (-.02, .10, .55), (.115, .082, .125))
+    zc = _sprofile(yy, (-.02, .10, .55), (-.010, -.002, -.020))     # the back curves IN above the heel (Achilles)
     leg = np.sqrt((x / hw) ** 2 + ((z - zc) / hd) ** 2) * np.minimum(hw, hd) - np.minimum(hw, hd)
     leg = np.maximum(leg, -(yy + .02))
     leg = np.maximum(leg, yy - .50)
-    d = smin(d, leg * .9, .07)
-    d = smin(d, round_cone(p, np.array([0, FLOOR + .10, -.17], F32), np.array([0, .25, -.105], F32), .040, .032),
+    d = smin(d, leg * .9, .09)
+    d = smin(d, round_cone(p, np.array([0, FLOOR + .10, -.17], F32), np.array([0, .25, -.080], F32), .036, .030),
              .05)                                                                 # the tendon into the heel
     # ankle bones (r33): inner one HIGHER, outer one LOWER and further back
     d = smin(d, ell(p, np.array([-.090, .005, .010], F32), (.040, .050, .045)), .03)
@@ -136,12 +144,15 @@ def foot_sdf(p, shoe=False):
         dt = None
         for j, (a, R, L, w, h) in enumerate(ch):
             last = j == len(ch) - 1
-            s = seg_box(p, a, R, L * (.80 if last else 1.0), w, w * (.92 if not last else .88), h, h * .92, rr=.42)
-            if last:   # a rounded tip with the pad underneath
-                s = smin(s, ell(p, a + R[1] * (.78 * L) - R[2] * (.08 * h), (.48 * w, .30 * L, .44 * h), R), .2 * w)
-            pad = ell(p, a + R[1] * (.5 * L) - R[2] * (.22 * h), (.44 * w, .45 * L, .30 * h), R)
+            # r35 / Hampton: toes are boxes (flat on top, the big toe "closer to a box" and facing up), joints
+            # overlapping so a bent toe shows a knuckle, not a gap; the tip is a wedge with the pad under it
+            ov0 = .25 * w if j > 0 else 0.0
+            s = seg_box(p, a - R[1] * ov0, R, L + ov0, w, w * (.94 if not last else .86), h, h * (.95 if not last else .62),
+                        rr=t.get("rr", .34), jb=.06)
+            pad = ell(p, a + R[1] * ((.5 if not last else .62) * L) - R[2] * (.20 * h),
+                      (.44 * w, (.45 if not last else .36) * L, .30 * h), R)
             s = smin(s, pad, .15 * w)
-            dt = s if dt is None else smin(dt, s, .08 * w)
+            dt = s if dt is None else smin(dt, s, .16 * w)
         # toes are separate (small k): never one paddle; the big toe stands apart (r35 "separated by a gap")
         d = smin(d, dt, .035 if t["name"] != "big" else .04)
         a, R, L, w, h = ch[-1]
@@ -212,6 +223,23 @@ def checks():
     return out
 
 
+def attach(Fa, shoe=False):
+    """the foot placed on body's ANKLE frame (person.frames: o = ankle joint, R rows x = y cross z, y = forward,
+    z = up, side +1 = the subject's left; floor at ankle_h below o; unit foot_len). Body's x is lateral on the right
+    foot and medial on the left; this Part's x is lateral on side "L" and medial on side "R", y up, z forward:
+    (x, y, z)_foot = (-x, z, y)_body for both feet (a proper rotation). The foot is lifted or lowered so its sole
+    sits on body's floor (the ankle height of the rig and of this construction differ a little)."""
+    s = int(np.sign(Fa.get("side", 1)) or 1)
+    L = float(Fa.get("foot_len", Fa.get("unit")))
+    part = Foot(shoe=shoe, side="L" if s > 0 else "R", foot_len=1.0)
+    R = np.asarray(Fa["R"], float)
+    Rm = np.stack([-R[0], R[2], R[1]])
+    o = np.asarray(Fa["o"], float)
+    ah = float(Fa.get("ankle_h", ANKLE_H * L))
+    t = o + R[2] * (ANKLE_H * L - ah)
+    return _core.Placed(part, R=Rm, t=t, scale=L, name="foot_" + ("l" if s > 0 else "r"))
+
+
 def build_foot(L=FOOT_LEN, side=-1, shoe=False):
     """builder: L = foot length; side -1 left (canonical, x lateral), +1 right (x medial in a right-handed frame)"""
     return Foot(shoe=shoe, side="L" if side < 0 else "R", foot_len=L)
@@ -262,7 +290,7 @@ class Foot(Part):
                 for th in np.linspace(0, 2 * math.pi, 13):
                     al = .58 + .28 * math.cos(th)
                     pts.append(a + R[1] * (al * L) + R[0] * (.36 * w * math.sin(th)) + R[2] * (.5 * h))
-                out[f"nail_toe_{t['name']}"] = Line(self._out(np.array(pts)), "nail", .6, closed=True)
+                out[f"nail_toe_{t['name']}"] = Line(self._out(np.array(pts)), "nail", .35, closed=True)
         else:   # the sole edge and the collar are the lines a shoe is drawn with
             pts = [(x, FLOOR + .018, z) for x, z in PLAN + PLAN[:1]]
             out["sole_edge"] = Line(self._out(np.array(pts)), "contour", 1.0, closed=True)
