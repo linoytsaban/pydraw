@@ -23,7 +23,7 @@ from .featkit import (FeaturePart, U_ADULT, length, smin, smax, sphere, ellipsoi
                       tube_r, rot_x, rot_y, SKIN, MOUTH)
 from .core import Sculpt
 
-P0 = dict(length=1.0, width=0.55, tilt=17.0, flare=18.0, lobe=0.28, helix_r=0.042, fem=0.0)
+P0 = dict(length=1.0, width=0.55, tilt=17.0, flare=13.0, lobe=0.31, helix_r=0.042, fem=0.0)
 
 
 class _Ear:
@@ -92,20 +92,21 @@ class _Ear:
         radii = hr * np.concatenate([np.linspace(0.45, 1.0, 6), np.ones(n - 12), np.linspace(1.0, 0.55, 6)])
 
         def helix(q):
-            f = F(q)
-            pts = np.array([(a, b, self.cup(a, b) + 0.035) for a, b in self.helix_path])
-            return tube_r(f, pts, radii) * k
+            # the rim is a flattened band curling forward, not a round tube: squash the tube across the plate
+            f = F(q) * np.array([1.0, 1.0, 1.5])
+            pts = np.array([(a, b, (self.cup(a, b) + 0.035) * 1.5) for a, b in self.helix_path])
+            return tube_r(f, pts, radii) * k / 1.5
         S.add(helix, 0.025, SKIN, None)
 
         def anti(q):
             f = F(q)
             mk = lambda path, r0, r1: tube_r(f, np.array([(a, b, self.cup(a, b) + 0.03) for a, b in path]),
                                              np.linspace(r0, r1, len(path)))
-            d = smin(mk(self.anti_stem, 0.03, 0.034), mk(self.anti_up, 0.034, 0.026), 0.02)
-            return smin(d, mk(self.anti_lo, 0.026, 0.014), 0.012) * k
+            d = smin(mk(self.anti_stem, 0.04, 0.045), mk(self.anti_up, 0.045, 0.034), 0.03)
+            return smin(d, mk(self.anti_lo, 0.03, 0.016), 0.015) * k
         S.add(anti, 0.03, SKIN, None)
         # tragus and antitragus with the intertragic notch between [E4]
-        S.add(lambda q: ellipsoid(F(q), (-0.045, -0.03, 0.07), (0.05, 0.07, 0.04)) * k, 0.025, SKIN, None)
+        S.add(lambda q: ellipsoid(F(q), (-0.05, -0.03, 0.07), (0.055, 0.085, 0.035)) * k, 0.03, SKIN, None)
         S.add(lambda q: ellipsoid(F(q), (0.2, -0.19, 0.075), (0.055, 0.04, 0.035)) * k, 0.02, SKIN, None)
         # lobe: a soft pad, thicker than the rim [E5]
         lr = 0.36 * p["lobe"]
@@ -113,7 +114,7 @@ class _Ear:
         # concha: the deep bowl, the canal in it [E4]
         S.carve(lambda q: ellipsoid(F(q), (0.12, -0.03, 0.06), (0.13, 0.15, 0.085)) * k, 0.03, None, None)
         S.carve(lambda q: ellipsoid(F(q), (0.21, 0.27, 0.075), (0.08, 0.07, 0.03)) * k, 0.02, None, None)  # fossa
-        S.carve(lambda q: sphere(F(q), (0.07, -0.04, -0.02), 0.035) * k, 0.015, MOUTH, None)             # canal
+        S.carve(lambda q: sphere(F(q), (-0.005, -0.04, -0.03), 0.032) * k, 0.015, MOUTH, None)             # canal
         if self.context:
             S.inter(lambda q: ellipsoid(q, (-0.2, 0.0, -0.15), (0.6, 0.85, 0.75)), 0.08)
         return S

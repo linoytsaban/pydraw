@@ -66,13 +66,13 @@ class Hair:
             self.h_k = [hl] * len(self.phi_k)
         # the parting: off-centre on the subject's left by default (R28: asymmetric)
         self.part_x = part_side * (0.075 if style != "short" else 0.06) if knob("hr_part") > 0 else 0.0
-        self.sweep = {"short": 0.02, "shoulder": 0.05, "long": 0.05}[style]
+        self.sweep = {"short": 0.015, "shoulder": 0.03, "long": 0.03}[style]
         top = self.c + np.array([0.0, self.r[1], 0.0], F32)
         self.part_a = np.array([self.part_x, hl + 0.01, float(L["hairline"][2]) + 0.01], F32)
         self.part_b = np.array([self.part_x * 0.6, float(top[1]) - 0.02, float(self.c[2]) - 0.05], F32)
         # the drape (hanging hair) for the longer styles
         self.y_end = {"short": None, "shoulder": -0.92, "long": -1.55}[style]
-        self.n_locks = {"short": 26, "shoulder": 22, "long": 20}[style]
+        self.n_locks = {"short": 11, "shoulder": 8, "long": 8}[style]
         self.lm = dict(hair_top=top + np.array([0.0, self.t_top, 0.0], F32), parting=self.part_a.copy(),
                        parting_back=self.part_b.copy(),
                        hairline_front=np.array([0.0, hl, float(L["hairline"][2])], F32))
@@ -98,23 +98,30 @@ class Hair:
         dx, dz = p[:, 0] - ax[0], p[:, 2] - ax[2]
         rr = np.sqrt(dx * dx + dz * dz)
         ph = np.arctan2(dx, dz)
-        N = self.n_locks
-        # irregular lock widths: warp the phase with a low-frequency wobble (no two locks alike, R29)
-        w = ph + 0.12 * np.sin(3.0 * ph + 1.3) + 0.06 * np.sin(7.0 * ph + 0.4)
-        g = 0.5 - 0.5 * np.cos(N * w)
-        g = g ** 1.5
-        return amp * g * np.clip(rr / 0.15, 0.0, 1.0)
+        # a FEW big masses (Proko: design shapes as volumes): each a rounded lobe with one light and one shadow side,
+        # narrow creases between them; irregular widths from a low-frequency phase wobble (no two alike, R29); a
+        # faint secondary split at three times the frequency carries the halftone texture
+        w = self._phase(p)
+        sm = np.abs(np.sin(0.5 * self.n_locks * w))
+        s3 = np.abs(np.sin(1.5 * self.n_locks * w + 0.7))
+        g = (1.0 - np.sqrt(sm)) + 0.10 * (1.0 - np.sqrt(s3))
+        return amp * g * np.clip((rr - 0.04) / 0.16, 0.0, 1.0) ** 2      # nothing at the whorl (no hole)
+
+    def _phase(self, p):
+        ax = np.array([self.part_x * 0.6, 0.0, float(self.c[2]) - 0.05], F32)
+        ph = np.arctan2(p[:, 0] - ax[0], p[:, 2] - ax[2])
+        return ph + 0.16 * np.sin(2.0 * ph + 1.3) + 0.06 * np.sin(5.0 * ph + 0.4)    # masses of unequal width
 
     def sdf(self, p):
         p = np.asarray(p, F32)
         y = p[:, 1]
         h = self._hairline(p)
-        above = np.clip((y - h) / 0.10, 0.0, 1.0)
+        above = np.clip((y - h) / 0.16, 0.0, 1.0)
         above = above * above * (3 - 2 * above)
         # thickness: crown -> sides, tapering to nothing at the hairline (no outline at the skin join, R30)
         up = np.clip((y - float(self.c[1])) / float(self.r[1]), 0.0, 1.0)
         t = (self.t_side + (self.t_top - self.t_side) * up) if knob("hr_shell") > 0 else 0.004
-        t = t * (0.05 + 0.95 * above)
+        t = t * above                                   # nothing at the hairline: no shelf, no outline
         base = _loft(p, self.L, self.C) / 0.85      # offset from the real skull, not a fitted ball ...
         # near the crown the loft's sections shrink to nothing and its distance is poor: there the vault is
         # measured on a ball through the loft's widest section (two half-depths front / back)
@@ -126,17 +133,18 @@ class Hair:
         rr = np.stack([np.full_like(rz, self.v_w), np.full_like(rz, 0.5 - d0), rz], -1)
         k1 = np.sqrt(((q / rr) ** 2).sum(-1))
         vault = k0 * (k0 - 1.0) / np.maximum(k1, 1e-6)
-        base = np.where(y > d0 - 0.05, np.minimum(base, vault), base)
+        wv = np.clip((y - 0.38) / 0.10, 0.0, 1.0)                  # only right over the crown, blended in
+        base = base + wv * (np.minimum(base, vault) - base)
         d = base - t
-        d = d + self._locks(p, 0.006 if self.style == "short" else 0.008)
+        d = d + self._locks(p, (0.008 if self.style == "short" else 0.012) * above)
         # the hairline cut (hair only above it)
         d = smax(d, (h - y), 0.012) * 0.85
         if self.y_end is not None and knob("hr_drape") > 0:
             d = smin(d, self._drape(p), 0.05)
         # the parting groove
         if knob("hr_part") > 0:
-            d = d + bump(p, self.part_a + np.array([0.0, 0.0, -0.04], F32), self.part_b, 0.02, 0.012)
-        return d.astype(F32)
+            d = d + above * bump(p, self.part_a + np.array([0.0, 0.03, -0.07], F32), self.part_b, 0.026, 0.006)
+        return (0.8 * d).astype(F32)            # grooves and sweeps steepen the field: keep the tracer safe
 
     def _drape(self, p):
         """the hanging curtain: off the skull's widest outline, framing the face, locks staggered at the ends"""
@@ -145,7 +153,7 @@ class Hair:
         ye = self.y_end
         w0, zf0, zb0, _ = section(self.C, y0)
         fall = np.clip((y0 - y) / (y0 - ye), 0.0, 1.0)
-        rx = w0 + self.t_side * 0.7 + 0.045 * fall ** 0.7          # spreads a little over the shoulders as it falls
+        rx = w0 * (1.0 - 0.06 * np.sin(np.pi * np.minimum(fall * 1.6, 1.0))) + self.t_side * 0.5 + 0.07 * fall ** 2.5   # narrows under the ears, rests on the shoulders       # hugs the head, flares only near the ends          # spreads a little over the shoulders as it falls
         zc = -0.05
         rzf = 0.28 - 0.04 * fall
         rzb = -zb0 - 0.05 + self.t_side + 0.03 - 0.06 * fall
@@ -156,22 +164,24 @@ class Hair:
         d = (r - 1.0) * np.minimum(rx, rzb) * 0.8
         # the face opening: hair frames the face (beside it, behind the cheek) and, below the chin, falls BEHIND
         # the neck and over the shoulders - it never covers the face, the throat or the chest
-        xo = 0.262 + 0.015 * fall
-        face = np.maximum(xo - np.abs(x), 0.03 - z)                  # >0 outside the face opening
+        xo = float(self.L["_half_w"]) * 0.84 + 0.015 * fall
+        face = np.maximum(xo - np.abs(x), 0.03 - z - 0.10 * np.clip((float(self.L["mouth_c"][1]) - y) / 0.15, 0, 1))                  # >0 outside the face opening
         chin_y = float(self.L["chin"][1])
-        zl = -0.03 + 0.09 * np.clip((np.abs(x) - 0.22) / 0.18, 0.0, 1.0)
+        zl = -0.07 + 0.09 * np.clip((np.abs(x) - 0.22) / 0.18, 0.0, 1.0)
         low = zl - z                                                   # >0 behind the low cut
-        wy = np.clip((chin_y + 0.06 - y) / 0.12, 0.0, 1.0)
+        wy = np.clip((float(self.L["mouth_c"][1]) - y) / 0.12, 0.0, 1.0)   # below the mouth: behind the jaw
         fo = face * (1 - wy) + low * wy
-        d = smax(d, -fo, 0.05)
+        d = smax(d, -fo, 0.07)                                         # a rounded front edge, not a wall
         # top: blends into the shell; bottom: lock ends staggered and tapered
         d = smax(d, y - y0, 0.08)
-        ph = np.arctan2(x, z - zc)
-        k = np.floor((ph + math.pi) / (2 * math.pi) * self.n_locks)
-        tip = 0.08 * _hash1(k) + 0.05 * (0.5 - 0.5 * np.cos(self.n_locks * ph))
-        d = smax(d, (ye + tip) - y, 0.03)
+        w = self._phase(p)
+        k = np.floor(w / (2 * math.pi / self.n_locks) + 0.5)
+        sm = np.abs(np.sin(0.5 * self.n_locks * w))
+        tip = 0.13 * _hash1(k + 3) + 0.12 * (1.0 - sm) ** 1.5            # each mass ends rounded, staggered, V between
+        d = d + 0.035 * np.clip((ye + tip + 0.16 - y) / 0.16, 0.0, 1.0) ** 2   # the ends thin out
+        d = smax(d, (ye + tip) - y, 0.05)
         inner = np.clip((np.abs(x) - xo + 0.06) / 0.06, 0.0, 1.0)       # no grooves on the curtain's inside
-        d = d + self._locks(p, (0.010 + 0.014 * fall) * np.where(z > -0.12, inner, 1.0))
+        d = d + self._locks(p, (0.014 + 0.016 * fall) * np.where(z > -0.12, inner, 1.0))
         return d
 
     def bounds(self):
@@ -186,12 +196,11 @@ class Hair:
     def albedo(self, P, N):
         """hair colour by lock: each lock a slightly different value, darker in the grooves between locks
         (connected shadow shapes, R30); no strand texture"""
-        ax = np.array([self.part_x * 0.6, 0.0, float(self.c[2]) - 0.05])
-        ph = np.arctan2(P[:, 0] - ax[0], P[:, 2] - ax[2])
+        w = self._phase(np.asarray(P, F32))
         N_ = self.n_locks
-        k = np.floor((ph + math.pi) / (2 * math.pi) * N_)
-        g = 0.5 - 0.5 * np.cos(N_ * ph)
-        val = 0.92 + 0.16 * (_hash1(k) - 0.5) - 0.18 * g
+        k = np.floor(w / (2 * math.pi / N_) + 0.5)
+        sm = np.abs(np.sin(0.5 * N_ * w))
+        val = 0.95 + 0.12 * (_hash1(k) - 0.5) - 0.25 * (1.0 - np.sqrt(sm)) ** 2
         return np.clip(self.colour[None, :] * val[:, None], 0, 1).astype(F32)
 
 

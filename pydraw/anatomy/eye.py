@@ -34,7 +34,7 @@ LIDRIM = CARUNCLE = LID          # the wet lid rim and the caruncle are LID mate
 
 P0 = dict(tilt=0.078, ball_r=0.47, pupil_y=0.145, iris_r=0.232, pupil_frac=0.35, mrd1=0.137, mrd2=0.23,
           ul_apex_x=0.37, ll_nadir_x=0.67, lid_t_up=0.10, lid_t_lo=0.07, crease=0.10, brow_gap=0.40,
-          brow_peak_x=0.75, lash_t=0.024, catch_off=0.12, sclera_v=0.80, gaze=(0.0, 0.0),
+          brow_peak_x=0.75, lash_t=0.022, catch_off=0.12, sclera_v=0.80, gaze=(0.0, 0.0),
           inner_z=0.10, outer_z=-0.12, fem=0.0,
           iris_col=(0.36, 0.25, 0.15), brow_col=(0.26, 0.17, 0.11), skin=(0.93, 0.76, 0.64))
 
@@ -227,10 +227,11 @@ class _Eye:
         m[ball & front & (rr < self.p["iris_r"])] = IRIS
         m[ball & front & (rr < self.p["iris_r"] * self.p["pupil_frac"])] = PUPIL
         # lid margins: the thickness plane is a wet pink rim; a lash band on the upper margin [9, 15]
-        lw = self.p["lash_t"] * (1 + 0.8 * smoothstep(-0.2, 0.9, un))
+        lw = self.p["lash_t"] * (0.35 + 1.25 * smoothstep(-0.85, 0.55, un))     # thin at the inner corner, flaring out [15]
         upm = (k == 1) & (phi - pu < 0.03)
         m[upm] = LIDRIM
-        lash = (k == 1) & (phi - pu < lw / np.maximum(rho, 0.2) + 0.012) & (de > self.gap + 0.55 * self.p["lid_t_up"])
+        lash = (k == 1) & (phi - pu < lw / np.maximum(rho, 0.2) + 0.006) & (de > self.gap + 0.7 * self.p["lid_t_up"]) \
+            & (un < 0.9)                                    # never wrapping round the outer corner [M8]
         m[lash] = LASH
         m[(k == 2) & (pl - phi < 0.035)] = LIDRIM
         m[k == 3] = CARUNCLE
@@ -243,7 +244,7 @@ class _Eye:
     def brow_curve(self):
         p = self.p
         xI = self.I[0]
-        y0 = p["mrd1"] + p["brow_gap"] + (0.05 if p["fem"] else 0)
+        y0 = p["mrd1"] + p["brow_gap"] + 0.06 * p["fem"]
         head = (xI - 0.02, y0 - 0.03)
         peak = (xI + p["brow_peak_x"], y0 + 0.07)
         # tail on the line from the nose wing (under the inner corner, ~1.8 W down) through the outer corner
@@ -263,7 +264,7 @@ class _Eye:
         yc = np.where(x < pk[0], h[1] + (pk[1] - h[1]) * (1 - (1 - t1) ** 2),
                       pk[1] + (tl[1] - pk[1]) * t2 ** 1.4)
         tpos = np.where(x < pk[0], 0.6 * t1, 0.6 + 0.4 * t2)
-        half = (0.10 * (1 - tpos) ** 0.8 + 0.022) * np.sqrt(smoothstep(h[0] - 0.01, h[0] + 0.16, x))
+        half = (0.10 * (1 - 0.35 * self.p["fem"]) * (1 - tpos) ** 0.8 + 0.02) * np.sqrt(smoothstep(h[0] - 0.01, h[0] + 0.16, x))
         self._brow_t = tpos
         inside_x = (x >= h[0]) & (x <= tl[0])
         # the head of the brow is rounded off, the hairs are lighter and sparser at the head
@@ -311,7 +312,11 @@ class _Eye:
         if lid.any():
             near_I = length(q[lid] - self.I) < 0.11
             col[lid] = np.where(near_I[:, None], np.array([0.84, 0.50, 0.48]), np.array([0.86, 0.60, 0.56]))
-        col[mat == LASH] = (0.09, 0.065, 0.055)
+        lm = mat == LASH
+        if lm.any():
+            # lashes are a dark-brown mass, lighter where they are thin at the inner third [15, M8]
+            t = smoothstep(-0.9, 0.3, un[lm])
+            col[lm] = np.array([0.30, 0.21, 0.17])[None] * (1 - t[:, None]) + np.array([0.13, 0.09, 0.07])[None] * t[:, None]
         b = mat == BROW
         if b.any():
             qb = q[b]
