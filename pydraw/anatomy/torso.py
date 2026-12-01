@@ -138,7 +138,7 @@ TYPES = {
               troch=.75, crest=.45, pel_pitch=10, navel=-1.70, sh=.78, pec=1.0, breast=0.0, glute=(.30, -.05, .34, .40),
               glute_fold=-.42, belly=.0, trap=1.0, neck_r=.25),
     "f": dict(rib_c=(0, -.76, -.05), rib_r=(.56, .66, .43), waist=.465, waist_y=-1.55, waist_d=.36, pel=.68, pel_d=.45,
-              troch=.78, crest=.58, pel_pitch=13, navel=-1.70, sh=.66, pec=.55, breast=1.0, glute=(.36, -.15, .42, .45),
+              troch=.74, crest=.58, pel_pitch=13, navel=-1.70, sh=.66, pec=.55, breast=1.0, glute=(.33, -.13, .36, .43),
               glute_fold=-.52, belly=.0, trap=.8, neck_r=.205),
     # a child of ~6-8 (canon "child" row, 6 H tall): cage and pelvis about as wide as each other, a belly, no pinch,
     # no muscle definition (figures.md rule 4: "quite chubby"; R29 ladder)
@@ -239,7 +239,7 @@ class Torso(Part):
             # ONE long mass from the crest down into the outer thigh so the hip line runs waist -> crest -> the
             # trochanters (the widest point, R18) -> the thigh without a separate knob
             c_t = Pf.w(sx * (T["troch"] - .24 + site(.5)), .0, -.05)
-            r_t = _v((.21 + site(.8), .50, .28)) * H
+            r_t = _v((lerp(.21, .18, fem) + site(.8), .50, .27)) * H
             R_t = Pf.Rw(rot_z(-sx * 8))
             S.add(lambda p, c=c_t, r=r_t, R=R_t: ellipsoid(p, c, r, R), k=kU * 1.1, bound=(c_t, float(r_t.max())))
         # the glutes: ellipsoids flattened below at the fold for the "rather square crease" (R25, Loomis)
