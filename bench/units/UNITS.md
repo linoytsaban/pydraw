@@ -34,10 +34,10 @@ Look scale (the user's bar: "looks like a person drawn by someone who learned to
 - head.py (head 08:43): HeadParams(sex, age), landmarks(P) -> dict (crown, chin, eye_L/R, brow_L/R, nose_tip, nose_base, mouth_c,
   mouth_L/R, jaw_angle_L, cheekbone_L/R, ear_top_L, ear_bot_L, occiput, neck_top, neck_base, _eye_w, _neck_r), head_sdf(p, L=).
 - hair.py: a builder taking the head landmarks and style -> landmarks hair_top, parting.
-- hand.py (hands 08:40/08:42; left-hand canonical frame, +y distal, +z dorsal): build_hand(L, side, state) with a zero-curl
+- hand.py (body's WRIST frame: x radial, y distal, z palmar; the tests are frame-free): build_hand(L, side, state) with a zero-curl
   state 'flat' for the landmark tests; landmarks wrist, mcp_/pip_/dip_/tip_{index,middle,ring,little}, thumb_cmc, thumb_tip;
   params joint_bulge, wrist_w, wrist_t (palm_w optional).
-- foot.py (+y forward, +z up): build_foot(L, side); landmarks malleolus_med / mall_in, malleolus_lat / mall_out, toe_tip_1..5
+- foot.py (body's ANKLE frame: x lateral, y up, z forward): build_foot(L, side); landmarks malleolus_med / mall_in, malleolus_lat / mall_out, toe_tip_1..5
   (big..little), arch_med, arch_lat (highest sole points under the inner / outer arch).
 - person.py (body frame +y up, +z forward, unit H): build(sex, age, ...) -> Part with landmarks crown, chin, hairline, pit,
   epigastric, navel, pubis, shoulder_L/R, elbow_L/R, wrist_L/R, hip_L/R, knee_L/R, ankle_L/R, heel_L/R; params H, hand_L, foot_L,
