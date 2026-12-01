@@ -1709,11 +1709,14 @@ def sprite(person, h=48, return_info=False):
             G.fill(leg & ~shift(leg, -s, 0), P0)            # the shadow-side edge of each leg
         shoe = leg & (yy > foot - max(1.5, hh * 0.16))
         G.fill(shoe, K)
-    torso = poly_mask([(cx - shw, sh_y), (cx + shw, sh_y), (cx + hipw * 1.05, crotch + 0.5),
-                       (cx - hipw * 1.05, crotch + 0.5)], n)
+    # the shoulder line slopes from the neck (trapezius) to the shoulder point; the torso narrows to the hips
+    torso = poly_mask([(cx - hw * 0.26, sh_y - hh * 0.06), (cx + hw * 0.26, sh_y - hh * 0.06),
+                       (cx + shw, sh_y + hh * 0.10), (cx + hipw * 1.05, crotch + 0.5),
+                       (cx - hipw * 1.05, crotch + 0.5), (cx - shw, sh_y + hh * 0.10)], n)
     # rounded shoulders: drop the top corner pixels (tutsplus 28 px)
     G.fill(torso, C1)
-    G.fill(torso & ((xx - cx) * light < -shw * 0.45), C0)
+    # the torso turns away on the shadow side: a band along that contour (C2 designed shape), not a half split
+    G.fill(torso & ~shift(torso, light * max(1, int(round(shw * 0.35))), 0) & ((xx - cx) * light < 0), C0)
     if knob("px_sprite_skirt") and masc < 0.5 and rng.random() < 0.4 and child < 0.9:
         sk = poly_mask([(cx - hipw * 1.05, crotch - hh * 0.35), (cx + hipw * 1.05, crotch - hh * 0.35),
                         (cx + hipw * 1.5, crotch + hh * 0.6), (cx - hipw * 1.5, crotch + hh * 0.6)], n)
@@ -1774,9 +1777,10 @@ def sprite(person, h=48, return_info=False):
                                 (hcx + sd * hw * 0.66, top + hh * 1.0), (hcx + sd * hw * 0.5, top + hh * 0.95)], n)
         G.fill(hair_back & ~G.mask(S0, S1, S2), K)
     G.fill(front, K)
-    lit = front & ~ring(front) & ((xx - hcx) * light > -hw * 0.25) & (yy < top + hh * 0.42)
+    # X3 at sprite size: the cap is lit inside its outline; the shadow side and the underside step down (X5)
+    lit = front & ~ring(front)
     G.fill(lit, H1)
-    G.fill(front & ring(front) & (yy < top + hh * 0.3) & ((xx - hcx) * light > 0), H1)
+    G.fill(lit & (((xx - hcx) * light < -hw * 0.22) | ~shift(lit, 0, 1)), H0)
     vis_back = hair_back & G.mask(K)
     G.fill(vis_back & ((xx - hcx) * light > 0) & ~ring(vis_back), H0)
     # highlight: 1-2 px cluster on the lit crown (X4 at sprite scale)
