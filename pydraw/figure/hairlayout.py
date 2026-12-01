@@ -325,21 +325,29 @@ def _side_locks(L, HL, r, sp, hs, length, style):
             mid = (root + tip) / 2 + np.array([sx * 0.03, 0, 0.02])
             w0, tipk = 0.10 * H, "point"
         else:
+            # the lock grows from INSIDE the cap (upper temple) and hugs the head over the ear row, so cap and side
+            # lock read as one mass (paint lane 14:37: no ear-muff gap), then falls (H2-10)
+            th0 = sx * math.radians(68)
+            root = sp(th0, _phi_at(L, th0, yf(cn["hairline_y"] + 0.10)))
+            ear = sp(sx * math.radians(80), _phi_at(L, sx * math.radians(80), yf(cn["brow_y"] + 0.10)))
             yend = length if hs != "bob" else -0.5 - 0.05
             if hs == "curly":
                 yend = max(length, -0.75)
             tip = np.array([sx * (L.cranium_r[0] + 0.02 + (0.10 if hs == "long" else 0.04)), yend, 0.05])
-            mid = np.array([sx * (L.cranium_r[0] + 0.05), (root[1] + yend) / 2, 0.08])
+            mid = np.array([sx * (L.cranium_r[0] + 0.05), (ear[1] + yend) / 2, 0.08])
             w0, tipk = (0.16 if hs != "long" else 0.20) * H, "point"
             if hs == "bob":
                 tip[0] = sx * (L.cranium_r[0] - 0.03)            # a bob curls in under the jaw
-        spine = proj(np.array([root, mid, tip]))
+            spine = proj(np.array([root, ear, mid, tip]))
+        if hs in ("short", "ponytail", "bun"):
+            spine = proj(np.array([root, mid, tip]))
         # side locks in front of the shoulders: split into 2 clumps whose tips differ (H2-5)
         nsplit = 2 if hs in ("long", "bob", "curly") else 1
         for k in range(nsplit):
             off = (k - (nsplit - 1) / 2) * 0.07 * H
             sp2 = spine + np.array([off * sx, 0])
             sp2[-1] = sp2[-1] + np.array([r.normal(0, .03) * H, -abs(r.normal(0, .06)) * H * k])
+            # far side in a turned view: the lock hangs BEHIND the far cheek (z < -1 = draw before the face)
             HL.locks.append(Lock(sp2, w0 * (0.8 if k else 1.0), 0.0, tipk, "side", int(sx),
                                  z=(-1.5 if far else 1.0) + 0.01 * k))
 
