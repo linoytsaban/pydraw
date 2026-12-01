@@ -124,7 +124,7 @@ def landmarks(P=None):
         L["cheekbone_" + side] = (sx * half_w * 0.76, eye_y - 0.075, fz - fz / 3.0 - 0.015)
         # jaw angle: halfway round the ball, under and a little in front of the ear, low (R6)
         jw = half_w * (0.71 + 0.15 * s) * (0.85 + 0.15 * jaws)
-        L["jaw_angle_" + side] = (sx * jw, Y(mouth_f + 0.045 + 0.02 * (1 - jaws)), 0.035 * dep)
+        L["jaw_angle_" + side] = (sx * jw, Y(mouth_f + 0.045 - 0.10 * (1 - jaws)), 0.035 * dep)
         # zygion: the widest point of the face, on the zygomatic arch in front of the ear (face width for the fifths)
         L["zygion_" + side] = (sx * half_w * 0.975, eye_y - 0.065, 0.11 * dep)
         L["mouth_" + side] = (sx * eye_w * (0.82 + 0.04 * s) * (0.8 + 0.2 * jaws), Y(mouth_f), 0.40 * dep)
@@ -137,7 +137,7 @@ def landmarks(P=None):
     L["nose_tip"] = (0.0, Y(nose_f) + 0.045, 0.56 * dep - 0.01 * (1 - jaws) * 4)
     L["nose_base"] = (0.0, Y(nose_f), 0.475 * dep)
     L["mouth_c"] = (0.0, Y(mouth_f), 0.465 * dep)
-    L["chin_front"] = (0.0, Y(0.93), (0.445 - 0.05 * (1 - jaws) * 3) * dep)
+    L["chin_front"] = (0.0, Y(mouth_f + 0.62 * (1 - mouth_f)), (0.445 - 0.05 * (1 - jaws) * 3) * dep)
     L["chin"] = (0.0, -0.5, (0.39 - 0.05 * (1 - jaws) * 2) * dep)
     L["occiput"] = (0.0, 0.04, -0.45 * dep)
     L["nape"] = (0.0, Y(nose_f) - 0.08, -0.33 * dep)
@@ -214,10 +214,10 @@ def contours(L):
     # skull_sdf, so the face narrows to the chin along that diagonal, not along a horizontal crease
     yw = [-0.5, float(cf[1]), float(ja[1]), float(L["cheekbone_L"][1]), dome0]
     jw = float(ja[0]) + 0.01
-    vw = [jw * (0.72 + 0.16 * s) * (1 - 0.35 * fat), jw * (0.86 + 0.08 * s) + 0.02 * fat, jw + 0.045 * fat, hw * 0.985, hw * 1.03]
+    vw = [jw * (0.72 + 0.16 * s) * (1 - 0.1 * fat), jw * (0.86 + 0.08 * s) + 0.02 * fat, jw + 0.045 * fat, hw * 0.985, hw * 1.03]
     cz = float(cf[2])
-    yf = [-0.5, -0.475, float(cf[1]), mouth_y - 0.06, mouth_y, nose_y, eye_y, brow_y]
-    vf = [float(chin[2]), cz - 0.012, cz, cz - 0.018 - 0.004 * s, float(L["mouth_c"][2]) - 0.022,
+    yf = [-0.5, -0.475, float(cf[1]), mouth_y - 0.45 * (mouth_y - float(cf[1])), mouth_y, nose_y, eye_y, brow_y]
+    vf = [float(chin[2]), cz - 0.012, cz, cz - (0.018 + 0.004 * s) * (1 - 0.6 * float(L["_fat"])), float(L["mouth_c"][2]) - 0.022,
           float(L["nose_base"][2]) - 0.025, float(L["nose_root"][2]) - 0.02, float(L["stoss"][2])]
     occ = L["occiput"]
     nape = L["nape"]
@@ -316,7 +316,7 @@ def skull_sdf(p, L):
         g1 = (p - ch) @ nrm                                # >0 below the jaw line
         g2 = (float(ja[1]) - 0.005) - p[:, 1]              # skull base behind the jaw
         g = smin(g1, g2, 0.03)                          # kept = above the jaw line OR above the skull base
-        d = smax(d, g, 0.025 - 0.01 * s + 0.06 * float(L["_fat"]))   # a baby's jaw is soft and round
+        d = smax(d, g, 0.025 - 0.01 * s + 0.025 * float(L["_fat"]))   # a baby's jaw is soft and round
     # the planes are raised or sunk ON the surface (displacement along a curve laid on the loft), so they never
     # stick out as rods: cheekbone, zygomatic arch, brow ridge, temple, the masseter corner, the chin mound
     sp = lambda x, y, side=False: surf_pt(C, x, y, side)
