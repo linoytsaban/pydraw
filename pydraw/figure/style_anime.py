@@ -433,7 +433,9 @@ class Layout:
         if old:
             ak[9:12] *= 1.02
         zfk = np.array([.0, .2, .3, .37, .41, .43, .43, .43, .43, .43, .42, .41, .39, .37])
-        zbk = np.array([.0, -.20, -.30, -.38, -.42, -.43, -.43, -.41, -.36, -.24, -.08, .10, .24, .33])
+        # back of the skull: deeper than the face is wide (head length ~1.3x width; the ear sits mid-depth, so the
+        # cranium shows behind it in 3/4), the nape and jaw angle below it
+        zbk = np.array([.0, -.22, -.34, -.44, -.48, -.49, -.48, -.45, -.36, -.24, -.08, .10, .24, .33])
         self._vk, self._ak, self._zfk, self._zbk = vk, ak, zfk, zbk
 
     # ---- section functions (smooth monotone interpolation)
@@ -849,7 +851,7 @@ def draw(lay, hl, p):
     if abs(yaw) >= .2 and not ears_hidden:
         s = -sgn                                                          # the near (ear) side
         xb = lay.surf(np.array([s * lay.a(np.array([.7]))[0] * .97]), np.array([.7]), flat=1.0)[0]
-        xb = s * lay.a(np.array([.7]))[0] * np.cos(yaw) - .06 * np.sin(yaw)
+        xb = s * lay.a(np.array([.7]))[0] * np.cos(yaw) - .10 * np.sin(yaw)
         e = [(xb + s * .005, ear_top + .02), (xb - s * .035, ear_top - .005), (xb - s * .085, ear_top + .04),
              (xb - s * .09, ear_bot - .07), (xb - s * .055, ear_bot), (xb, ear_bot - .025)]
         Pe = lay.px(*np.asarray(e).T)
@@ -955,6 +957,8 @@ def draw(lay, hl, p):
             deferred.append(("ink", crv(np.array([(x0 + s * .02 * H, ny * H + lay.cy0 + .0 * H), (x0 + s * .025 * H, mc[1] - .02 * H),
                                                   (x0 + s * .01 * H, mc[1] + .015 * H)]), False, 5), Wi * .8))
 
+    if p.get("beard"):
+        _beard(cv, lay, p, c, H, W, Wi, hair, hair_sh, inkc, lightdir, covF, mc, mw, smile, sgn)
     if p.get("glasses"):                                                      # simple frames (thin ink, A5 interior)
         lens = []
         for s_, ctr, wscale in eyes_px:
@@ -980,13 +984,15 @@ def draw(lay, hl, p):
             for s in (-1, 1):
                 if abs(yaw) > .2 and s == sgn:
                     continue
-                vv_ = np.linspace(.42, .68, 10)
-                xo_ = lay.silhouette_x(vv_, .025, s)
-                xi_ = xo_ - s * .10 * np.sin(np.linspace(.25, 2.9, 10))
+                vv_ = np.linspace(.40, .76, 12)
+                xo_ = lay.silhouette_x(vv_, .02, s)
+                xi_ = xo_ - s * (.07 + .09 * (abs(yaw) > .2)) * np.sin(np.linspace(.2, 2.95, 12)) ** .6
                 Pp = lay.px(np.r_[xo_, xi_[::-1]], np.r_[vv_, vv_[::-1]])
-                cp = cv.fill(crv(Pp[::2], True, 4), hair)
-                cv.fill(crv(Pp[::2] + np.array([lightdir * .03 * H, 0]), True, 4), hair_sh, cp * 0 + cp)
-                cv.line(crv(Pp[::2], True, 4), W, inkc, closed=True)
+                cp = cv.fill(crv(Pp[::2], True, 4), hair, covF)          # lies ON the skull: clipped to it
+                cv.fill(crv(Pp[::2] + np.array([lightdir * .03 * H, 0]), True, 4), hair_sh, cp)
+                Pi_ = crv(lay.px(xi_, vv_), False, 4)
+                cv.line(Pi_, taper(len(Pi_), Wi), inkc, covF)
+                cv.line(face, W, inkc, closed=True)
         # the bald dome's highlight (a lit arc on the skin, designed) and the cranium is skin
         hp = lay.P(np.linspace(-.12, .1, 6) + lightdir * .1, np.linspace(.12, .07, 6), .0, flat=.7)
         cv.line(hp, taper(6, .02 * H, ends=.4), mix(skin, (255, 255, 255), .45), covF)
@@ -1017,6 +1023,53 @@ def draw(lay, hl, p):
         if kind == "ink":
             ink(P, w)
     return cv.u8()
+
+
+def _beard(cv, lay, p, c, H, W, Wi, hair, hair_sh, inkc, lightdir, covF, mc, mw, smile, sgn):
+    """beard / stubble / moustache as one designed cel shape on the lower face (hair colour + one shadow tone, inked
+    as laid, A5); the mouth line is redrawn over it"""
+    kind = p["beard"]
+    ny, my = c["nose_y"], c["mouth_y"]
+    yaw = lay.yaw
+    if kind == "mustache":
+        us = np.array([-.12, -.07, 0, .07, .12])
+        top = lay.P(us * np.array([1, 1, 1, 1, 1]), np.array([my - .005, ny + .045, ny + .035, ny + .045, my - .005]), flat=.4)
+        bot = lay.P(us[::-1] * .8, np.array([my + .004, my - .01, my - .018, my - .01, my + .004]), flat=.4)
+        P = crv(np.vstack([top, bot]), True, 5)
+    else:
+        vs = np.linspace(.66, 1.0, 12)
+        L_ = lay.px(lay.contour_x(vs, -1) - .015, vs)
+        R_ = lay.px(lay.contour_x(vs, 1) + .015, vs)
+        chin = lay.px(np.array([(lay.contour_x(np.array([1.0]), -1) + lay.contour_x(np.array([1.0]), 1))[0] / 2]),
+                      np.array([1.05]))
+        inner_u = np.array([-.35, -.30, -.16, -.06, 0, .06, .16, .30, .35])
+        inner_v = np.array([.68, .83, ny + .08, ny + .045, ny + .04, ny + .045, ny + .08, .83, .68])
+        inner = lay.P(inner_u, inner_v, flat=.45)
+        P = crv(np.vstack([R_, chin, L_[::-1], inner]), True, 4)
+    cov = cv.cover(P) * (covF if kind != "full" else 1)
+    if kind == "short":
+        cv.paint(cov, hair_sh, .42)
+    else:
+        cv.paint(cov, hair)
+        sh = cv.cover(P + np.array([lightdir * .05 * H, -.02 * H]))
+        cv.paint(cov * (1 - sh), hair_sh)
+        cv.line(P, W, inkc, closed=True)
+        # a few lock ticks along the lower edge (C5 silhouette of tips)
+        for t in np.linspace(.2, .8, 5):
+            i = int(t * (len(P) - 1))
+            cv.line(np.array([P[i], P[i] + (np.mean(P, 0) - P[i]) * .12]), taper(2, Wi * .8), inkc, cov)
+    # the mouth over the beard: a small lip-skin slit + the mouth line
+    if kind != "short":
+        a = np.linspace(0, 2 * np.pi, 16, endpoint=False)
+        lip = np.stack([mc[0] + mw * .42 * np.cos(a), mc[1] + .006 * H + .016 * H * np.sin(a)], 1)
+        cv.fill(lip, skin_shadow(skin_of(p)) if False else mix(hair_sh, (200, 120, 110), .5))
+    Pm = crv(np.array([mc + np.array([-mw * .45, -.002 * H]), mc + np.array([0, (.006 if smile else .003) * H]),
+                       mc + np.array([mw * .45, -.003 * H])]), False, 6)
+    cv.line(Pm, np.interp(np.linspace(0, 1, len(Pm)), [0, .5, 1], [.35 * W, W, .35 * W]), inkc)
+
+
+def skin_of(p):
+    return (p.get("rgb") or {}).get("skin") or SKINS.get(p.get("skin"), (238, 196, 158))
 
 
 def vv_mask(S, y0):
