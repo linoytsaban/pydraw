@@ -324,7 +324,7 @@ class Torso(Part):
             # breasts (R8): on the pec, aimed outward, dropped by gravity, blended on the top only (ck18)
             if T["breast"] > .01:
                 bs = T["breast"]
-                rb = (.20 + site(.8) * .8) * H * bs
+                rb = (.18 + site(.8) * .8) * H * bs
                 sag = .12 + max(fa, 0) * .2
                 # a teardrop: the upper pole slopes from the chest, the lower pole full; aimed ~38 deg outward (Proko ~45 across the round cage)
                 R_br = C.Rw(rot_x(-18) @ rot_y(sx * 38))
