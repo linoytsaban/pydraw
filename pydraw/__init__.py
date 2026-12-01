@@ -35,6 +35,11 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     variation (0..1): how much the seed may vary what the prompt leaves open (breed, time of day, setting, framing, mood)."""
     trace = []
     scene, rng, pstyle = prepare(text, seed, variation, trace)
+    # wave 18 (fig2d, default OFF): a one-person portrait prompt is drawn 2D-first by pydraw/figure/ in its style
+    from .figure import try_portrait as _fig_portrait
+    _fig = _fig_portrait(text, scene, seed, size, style, trace)
+    if _fig is not None:
+        return _fig
     # wave 15 (gbuf): a medium renderer registered for the style word paints from the G-buffer (pydraw/gbuf.py;
     # knob media=0 / media_<name>=0 keeps the old styles.py filter)
     from . import gbuf as _gbuf
