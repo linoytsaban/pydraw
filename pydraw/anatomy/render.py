@@ -12,7 +12,7 @@
                                clean orphan clusters, selective outline
 
 Knobs (PYDRAW_EXP name=0 turns a rule off): askin (five-term skin light; off = plain lambert), azone (face colour
-zones), apore (skin detail normals), asclera (sclera tint), aface (face-space cel threshold; off = N.L), ahatch (line-art shadow hatching), asmooth (pixel tones from smoothed luminance), afringe (fringe cast band), aredraw
+zones), apore (skin detail normals), asclera (sclera tint), aface (face-space cel threshold; off = N.L), ahatch (line-art shadow hatching), avalley (line-art valley creases), asmooth (pixel tones from smoothed luminance), afringe (fringe cast band), aredraw
 (pixel landmark redraw), aclean (pixel orphan cleanup), aoutline (pixel selective outline).
 """
 import os
@@ -243,7 +243,7 @@ def stroke(img, pts, width, color, vis=None, taper=True, alpha=1.0):
         reg[:] = reg * (1 - cov[..., None]) + color * cov[..., None]
 
 
-LINE_W = dict(lid=1.0, lip=1.0, brow=.0, nostril=.8, ear=.7, crease=.6, knuckle=.6, nail=.5, contour=.9)
+LINE_W = dict(lid=1.0, lip=1.0, brow=.0, nostril=.8, ear=.7, crease=.6, knuckle=.6, nail=.3, contour=.9)
 
 
 def edge_maps(G):
@@ -271,8 +271,36 @@ def edge_maps(G):
 # material pairs whose boundary an artist draws (hairline, lid on the eye, nail plate, cloth edge); skin-lip is left to
 # the lip line, iris/pupil are fills
 _DRAWN_PAIRS = {frozenset(p) for p in ((SKIN, HAIR), (LID, HAIR), (SKIN, SCLERA), (LID, SCLERA), (LID, IRIS), (SKIN, IRIS),
-                                        (SKIN, NAIL), (SKIN, CLOTH), (SKIN, CLOTH2), (CLOTH, CLOTH2), (SKIN, SHOE),
+                                        (SKIN, CLOTH), (SKIN, CLOTH2), (CLOTH, CLOTH2), (SKIN, SHOE),
                                         (CLOTH, SHOE), (CLOTH2, SHOE), (SKIN, BROW), (HAIR, CLOTH), (SCLERA, IRIS))}
+
+
+def valley_lines(G):
+    """the creases where two forms press together (fingers side by side, the thumb web, toes, a lip corner): the
+    surface's depth is CONCAVE across them - the centre lies behind both sides. Our rule: second difference of the
+    view depth over 2-4 px in four directions, kept where it exceeds ~1.5 px of depth and is the local maximum
+    (thin line)."""
+    from scipy.ndimage import maximum_filter
+    hit = G["hit"]
+    z = np.where(hit, G["depth"] * G["view"].scale, np.nan).astype(np.float64)
+    S = G["size"]
+    out = np.zeros(z.shape)
+    for k in (2, 3, 4):
+        k = max(1, int(round(k * S / 384)))
+        for dy, dx in ((0, k), (k, 0), (k, k), (k, -k)):
+            a = np.roll(np.roll(z, dy, 0), dx, 1)
+            b = np.roll(np.roll(z, -dy, 0), -dx, 1)
+            out = np.fmax(out, (a + b - 2 * z) / (k / 2))
+    out = np.nan_to_num(out) * hit
+    thin = out >= maximum_filter(out, size=3) * .75
+    v = np.clip((out - .8) / 1.0, 0, 1) * thin
+    f = G["part"].face_frame()
+    if f is not None:
+        # rule (D6): no valley lines on the front of the face - the nose and lips get their named lines only
+        Hs = float(f.get("scale", .23))
+        w_ = ((G["P"].astype(float) - np.asarray(f["origin"], float)) @ np.asarray(f["z"], float)) / Hs
+        v = v * ~(np.isin(G["mat"], (SKIN, LID, LIP, MOUTH, TEETH)) & (w_ > .15))
+    return v
 
 
 def mat_edges(G):
@@ -301,7 +329,8 @@ def lineart(G, ink=(.1, .08, .08), paper=(.98, .97, .94), base=None):
     from scipy.ndimage import grey_dilation, gaussian_filter
     sil2 = grey_dilation(sil, size=(max(2, int(round(2.4 * w))),) * 2)
     mb = mat_edges(G)
-    m = np.maximum.reduce([sil2 * 1.0, dep * .9, cre * .55, mb * .8])
+    val = valley_lines(G) if _knob("avalley") else np.zeros_like(sil)
+    m = np.maximum.reduce([sil2 * 1.0, dep * .9, cre * .55, mb * .8, val])
     m = np.clip(gaussian_filter(m, .5), 0, 1)
     if _knob("ahatch") and G["hit"].any():
         # rule: the shadow side gets one set of parallel hatch lines (45 deg, from the light), denser in the core
@@ -752,7 +781,13 @@ def _redraw(G, out, keep, win, size, f, skin):
                 row = np.floor(np.median(q[:, 1]))
                 q[:, 1] = row + .5
                 mc = np.clip(skin_c * np.array((.55, .38, .38)), 0, 1)
-                _line_px(out, keep, q, mc, vis, win, rel=.72)
+                # ONE colour for the whole slit: darker than the darkest pixel it crosses (no dark + red pairs)
+                ys_ = np.clip(np.floor(q[:, 1]).astype(int), 0, out.shape[0] - 1)
+                xs_ = np.clip(np.floor(q[:, 0]).astype(int), 0, out.shape[1] - 1)
+                under = out[ys_, xs_]
+                dk = under[np.argmin(under @ np.array((.3, .59, .11)))]
+                mc = np.minimum(mc, _hue_shadow(dk) * .72)
+                _line_px(out, keep, q, mc, vis, win)
                 if head_px >= 24 and len(q) >= 4:
                     m4 = q[len(q) // 4: len(q) - len(q) // 4].copy()
                     m4[:, 1] += 1
