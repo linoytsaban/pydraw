@@ -23,3 +23,8 @@ ead1b6f,3d,8,1,1,1,1.5,2,1,1.5,"whole figure one blue incl. the head (helmet); c
 ead1b6f,3d,9,1.5,1,1,1.5,2,1.5,2,"mannequin: blank face, constant-width limbs, stub hands; unprompted rock"
 ead1b6f,3d,10,1.5,1,1,2,2,1.5,2,"red dress reads; blank face, stub arms"
 ead1b6f,3d,11,1.5,1,1,1.5,2,1.5,2,"child = same mannequin smaller; blank face"
+abdad65+anatpx,pixel,9,2.5,2,2.5,3,2.5,3,3,"trial: real proportions, T-shirt, natural arms, no unprompted cap; face small and blank-ish, legs merge into one column, detached shadow patch"
+abdad65+anat3d,3d,1,3,2.5,-,2.5,1.5,2.5,1.5,"trial: sculpted head reads as a man but skin blown to white plaster, shirt shadow pitch black, eyes look closed/downcast; still a bust not a face close-up"
+abdad65+anat3d,3d,2,2.5,2.5,-,2.5,1.5,2.5,2,"same head as tile 1 with grey hair: no age; plaster skin, black shadow"
+abdad65+anat3d,3d,7,3,2.5,-,2.5,1.5,2.5,2,"same plaster bust in red shirt"
+abdad65+anat3d,3d,9,2.5,1.5,2.5,3,2.5,3,2.5,"better proportions than the toy; tiny pale face with no features at this size"
