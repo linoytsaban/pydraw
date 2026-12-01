@@ -52,7 +52,7 @@ def mirrored(p, e=0.004):
 # vertical fractions measured from the crown (0) to the chin (1), as in the research tables
 # baby: Loomis Plates 51-52 (face small, eye line below the middle); child between; elder = adult construction
 _AGE_KEYS = [  # (years, hairline, brow, eye, nose, mouth, width, face_depth, jaw_scale, neck_r)
-    (0.5, 0.40, 0.56, 0.60, 0.76, 0.86, 0.80, 0.86, 0.62, 0.62),
+    (0.5, 0.40, 0.56, 0.60, 0.755, 0.835, 0.80, 0.86, 0.62, 0.62),
     (6.0, 0.30, 0.49, 0.555, 0.735, 0.84, 0.72, 0.92, 0.78, 0.78),
     (13.0, 0.20, 0.45, 0.52, 0.72, 0.82, 0.66, 0.97, 0.92, 0.90),
     (25.0, 0.143, 0.429, 0.50, 0.714, 0.81, 0.64, 1.00, 1.00, 1.00),
@@ -127,7 +127,7 @@ def landmarks(P=None):
         L["jaw_angle_" + side] = (sx * jw, Y(mouth_f + 0.065 - 0.12 * (1 - jaws)), 0.015 * dep)
         # zygion: the widest point of the face, on the zygomatic arch in front of the ear (face width for the fifths)
         L["zygion_" + side] = (sx * half_w * 0.975, eye_y - 0.065, 0.11 * dep)
-        L["mouth_" + side] = (sx * eye_w * (0.82 + 0.04 * s) * (0.8 + 0.2 * jaws), Y(mouth_f), 0.415 * dep)
+        L["mouth_" + side] = (sx * eye_w * (0.82 + 0.04 * s) * (0.55 + 0.45 * jaws), Y(mouth_f), 0.415 * dep)
         # ear between brow and nose lines, on the side plane, behind the jaw hinge (R5)
         L["ear_top_" + side] = (sx * ear_x, Y(brow_f) + 0.01, -0.035)
         L["ear_bot_" + side] = (sx * ear_x * 0.97, Y(nose_f), 0.0)
@@ -141,10 +141,10 @@ def landmarks(P=None):
     L["chin"] = (0.0, -0.5, (0.40 - 0.05 * (1 - jaws) * 2) * dep)
     L["occiput"] = (0.0, 0.04, -0.45 * dep)
     L["nape"] = (0.0, Y(nose_f) - 0.08, -0.33 * dep)
-    L["hyoid"] = (0.0, -0.53, 0.20 * dep)
+    L["hyoid"] = (0.0, -0.53, 0.235 * dep)          # the throat meets the under-jaw half way, not at the ear
     tilt = math.radians(17.0) if knob("hd_tilt") > 0 else 0.0
     nr = (0.215 + 0.065 * s) * neckr * 0.5 / 0.5      # neck radius (front width 0.47 f .. 0.56 m H)
-    nlen = 0.56 * neckr ** 1.6                    # a baby has almost no neck
+    nlen = 0.50 * neckr ** 1.6                    # a baby has almost no neck
     top = np.array([0.0, -0.36, 0.0], F32)
     ax = np.array([0.0, math.cos(tilt), math.sin(tilt)], F32)   # leans forward going up (R9)
     base = top - ax * nlen
@@ -214,7 +214,7 @@ def contours(L):
     # skull_sdf, so the face narrows to the chin along that diagonal, not along a horizontal crease
     yw = [-0.5, float(cf[1]), float(ja[1]), float(L["cheekbone_L"][1]), dome0]
     jw = float(ja[0]) + 0.01
-    vw = [jw * (0.72 + 0.16 * s) * (1 - 0.1 * fat), jw * (0.86 + 0.08 * s) + 0.02 * fat, jw + 0.045 * fat, hw * 0.985, hw * 1.03]
+    vw = [jw * (0.66 + 0.14 * s) * (1 - 0.1 * fat), jw * (0.80 + 0.04 * s) + 0.02 * fat, jw + 0.045 * fat, hw * 0.965, hw * 1.03]
     cz = float(cf[2])
     yf = [-0.5, -0.475, float(cf[1]), mouth_y - 0.45 * (mouth_y - float(cf[1])), mouth_y, nose_y, eye_y, brow_y]
     vf = [float(chin[2]), cz - 0.012, cz, cz - (0.018 + 0.004 * s) * (1 - 0.6 * float(L["_fat"])), float(L["mouth_c"][2]) - 0.022,
@@ -337,7 +337,7 @@ def skull_sdf(p, L):
         c1 = sp(float(cb[0]) * 0.62, float(cb[1]) - 0.035)
         c2 = sp(hw * 0.97, float(cb[1]) + 0.01, side=True)
         kf = 1 - 0.8 * float(L["_fat"])
-        d = d - kf * (bump(q, c1, c0, 0.075, 0.010 + 0.003 * s) + bump(q, c0, c2, 0.06, 0.002 + 0.003 * s))
+        d = d - kf * (bump(q, c1, c0, 0.08, 0.009) + bump(q, c0, c2, 0.06, 0.002))
         # soft hollow under it (more on men and the old)
     # temple: the side plane turns in behind the brow corner (temporal fossa)
     t0 = sp(hw * 0.95, float(br[1]) + 0.04, side=True)
@@ -360,7 +360,7 @@ def skull_sdf(p, L):
     if fat > 0:
         # buccal fat: a full round cheek in front of the masseter, below the cheekbone
         f0 = sp(float(cb[0]) * 0.80, float(cb[1]) - 0.10)
-        d = d - bump(q, f0, f0 + np.array([0.0, -0.06, -0.03], F32), 0.11, 0.022 * fat)
+        d = d - bump(q, f0, f0 + np.array([0.0, -0.06, -0.03], F32), 0.16, 0.03 * fat)
     if old > 0:
         # age: cheekbone and jaw corner more evident, temple and under-cheek hollows deeper, flesh sags at the jaw
         h0 = sp(float(cb[0]) * 0.80, float(cb[1]) - 0.11)
