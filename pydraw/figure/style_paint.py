@@ -716,7 +716,7 @@ def palette(p, rng, base=None):
     C["skin_half"] = lch(lit - sh_d * .45, Cs * .95, hs - 3)          # the turning halftone, slightly cooler (less red)
     # P-R9: skin shadows olive/brown, never pink: hue rotated toward yellow-green, chroma held down
     C["skin_sh"] = lch(lit - sh_d, Cs * .88, hs + 9)
-    C["skin_deep"] = lch(lit - sh_d * 1.35, Cs * .85, hs + 5)
+    C["skin_deep"] = lch(lit - sh_d * 1.2, Cs * .85, hs + 5)          # the face's darkest is NOT the picture's darkest (P-R1)
     C["skin_refl"] = lch(lit - sh_d * .75, Cs * 1.05, hs + 2)
     C["skin_warm"] = lch(lit - .06, Cs * 1.45, hs - 22)                # ears, nose tip, cheeks: the red zone, small
     C["lip_up"] = lch(lit - sh_d * 1.15, Cs * 1.25, hs - 30)
@@ -726,7 +726,8 @@ def palette(p, rng, base=None):
     C["sclera"] = mixc(C["skin_half"], lch(min(lit, .80), .01, 90), .45)   # never white (P-R3)
     if base is not None:
         hc = lch_of(base["hair"])
-        hc = (min(.86, hc[0] * .92), min(hc[1], .12), hc[2])
+        redw = re.search(r"\b(red|auburn|ginger|copper|redhead)\b", p.get("text", ""))
+        hc = (min(.86, hc[0] * .92), min(hc[1], .12 if redw else .065), hc[2])
         if hc[1] < .02:                      # grey / white hair: a warm neutral, never a cold blue next to skin
             hc = (hc[0], .012, 85)
         if not p.get("hair_col") or p["hair_col"] not in HAIR_COL:
@@ -735,24 +736,25 @@ def palette(p, rng, base=None):
         hc = HAIR_COL[p["hair_col"]]
     hL = hc[0] + k(-.03, .03)
     C["hair_mid"] = lch(hL, hc[1], hc[2])
-    C["hair_dk"] = lch(max(.12, hL * .55), hc[1] * .8, hc[2] - 5)
-    C["hair_lit"] = lch(min(.90, hL + .09), hc[1] * 1.05, hc[2] + 5)
-    C["hair_hi"] = lch(min(.93, hL + .18 + (.04 if hL > .6 else 0)), hc[1] * .7, hc[2] + 12)
+    C["hair_dk"] = lch(max(.09, min(hL * .5, lit - sh_d * 1.6 - .06)), hc[1] * .8, hc[2] - 5)   # the picture's darkest dark
+    C["hair_lit"] = lch(min(.90, hL + .065), hc[1] * 1.0, hc[2] + 4)
+    C["hair_hi"] = lch(min(.93, hL + .13 + (.06 if hL > .6 else 0)), hc[1] * .7, hc[2] + 10)
     # ground: counterchange with the hair (dark hair -> light ground; light hair -> darker ground)
-    fam = rng.choice(["warm", "olive", "cool", "umber", "green", "slate"])
+    fam = rng.choice(["warm", "olive", "cool", "green", "slate", "umber"], p=[.18, .2, .18, .16, .18, .1])
     gh = {"warm": 80, "olive": 105, "cool": 230, "umber": 65, "green": 140, "slate": 245}[fam]
     gC = {"warm": .03, "olive": .04, "cool": .03, "umber": .035, "green": .035, "slate": .04}[fam]
     if hL < .5:
         gL = k(.66, .76)
     else:
         gL = k(.34, .46)
+    gL = float(np.clip(gL, lit - .30, lit - .02))   # the face reads lighter than (or level with) its ground (critic10 face_ground_dL)
     if p.get("medium") == "watercolor":          # watercolour keys high: the ground is a pale wash, paper shows (rule 10)
         gL = k(.80, .88) if hL < .6 else k(.62, .72)
     C["ground"] = lch(gL, gC, gh)
     C["ground_lo"] = lch(gL - .12, gC * 1.1, gh - 8)
-    C["ground_hi"] = lch(min(.93, max(gL + .12, lit + .10)), gC * .8, gh + 8)    # the reserved lightest light (B4)
+    C["ground_hi"] = lch(min(.93, max(gL + .12, lit + .10)), gC * .8, gh + 8)    # the reserved lightest light (B4, P-R1)
     # clothes: prompt colour (muted for the big mass) or a seeded dark/light from the gamut (research16 rule 5)
-    if base is not None and re.search(r"\b(%s)\b" % "|".join(CLOTH_COL), p.get("text", "")) and "cloth" in base:
+    if base is not None and p.get("cloth") and "cloth" in base:
         cL, cC, cH = lch_of(base["cloth"])
         C["cloth"] = lch(min(cL, .86), min(cC, .09), cH)
         C["accent"] = lch(min(.62, cL + .05), min(.15, cC * 1.3), cH)
@@ -761,7 +763,7 @@ def palette(p, rng, base=None):
         C["cloth"] = lch(cL, min(cC, .09), cH)
         C["accent"] = lch(min(.62, cL + .05), min(.15, cC * 1.3), cH)
     else:
-        if (gL < .5 and rng.random() < .5) or rng.random() < .12:
+        if (gL < .5 and rng.random() < .3) or rng.random() < .1:
             C["cloth"] = lch(k(.82, .88), .015, gh + 10)        # light shirt / blouse (gives the B4 edge on a dark ground)
         else:
             hue, ch = [(255, .06), (150, .045), (20, .06), (230, .03), (60, .03), (300, .04), (0, .004)][int(rng.integers(0, 7))]
@@ -773,6 +775,8 @@ def palette(p, rng, base=None):
     if cL > .78:
         C["cloth_lt"] = lch(min(.95, max(cL + .06, lch_of(C["ground_hi"])[0])), .01, 90)
     C["light_L"] = lit
+    # skin specular: deep skin shows bright, cool-ish highlights on the forehead, nose ridge, cheekbone (painted refs)
+    C["skin_spec"] = lch(min(.86, lit + (.30 if lit < .55 else .08)), Cs * .5, hs + 15)
     return C
 
 
@@ -812,6 +816,7 @@ def marks(cv, region, ang, n, length, width, rng, alpha=.6, jitL=.025, soft=.6, 
     lab = to_lab(col)
     lab[:, 0] += rng.normal(0, jitL, n)
     lab[:, 1:] *= (1 + rng.normal(0, .08, (n, 1)))
+    lab[:, 1:] += rng.normal(0, .006, (n, 2))          # broken colour: a little hue wander per mark (no flat digital fill)
     col = np.clip(from_lab(lab), 0, 1)
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(lay)
@@ -860,7 +865,7 @@ def draw(p, W=512, H=640, seed=None, layout=None, hair=None, medium=None, trace=
     t = np.clip(.5 + s * -(xx - W / 2) / W * 1.2, 0, 1)    # 1 toward the shadow side
     g = mixc(C["ground_lo"], C["ground"], np.clip(.35 + .65 * t, 0, 1)[..., None])
     cv.img[:] = g
-    put(cv, ell_mask(cv, W / 2 - s * W * .28, H * .28, W * .32, H * .30, soft=60 * sc), C["ground_hi"], k(.55, .8))
+    put(cv, ell_mask(cv, W / 2 - s * W * .30, H * .22, W * .30, H * .26, soft=50 * sc), C["ground_hi"], k(.75, .95))
     put(cv, ell_mask(cv, W / 2 + s * W * .45, H * .9, W * .5, H * .35, soft=80 * sc), C["ground_lo"], .6)
     gmask = np.ones((H, W), np.float32)
     if on("pp_marks"):
@@ -889,6 +894,7 @@ def draw(p, W=512, H=640, seed=None, layout=None, hair=None, medium=None, trace=
     m_neck = np.maximum(m_neck * (1 - Lo["m_garment"]), Lo["m_open"])
     Lo["m_neck"], Lo["m_torso"] = m_neck, m_torso
     _cloth_light(cv, Lo, C, s, sc, rng)
+    _lightest_light(cv, Lo, C, s, sc, rng)
     ears_over = p["hair"] in ("short", "ponytail", "bun", "bald")       # the ear sits in front of short / tied-back hair
     for e in Lo["ears"] if not ears_over else []:
         _ear(cv, e, C, s, sc)
@@ -995,6 +1001,23 @@ def _cloth_light(cv, Lo, C, s, sc, rng):
     put(cv, mg * np.clip((yy - (hd.top + u * 2.0)) / (u * .8), 0, 1), C["cloth_sh"], .35)                          # falls off below
 
 
+def _lightest_light(cv, Lo, C, s, sc, rng):
+    """P-R1: the lightest light lives in the figure but not in the face: a light collar / undershirt edge along the
+    neckline (strongest on the lit side) - the Sargent shawl's job, made general; it is also one of the hard edges (P-R5)"""
+    hd, u = Lo["head"], Lo["u"]
+    mo, mg = Lo["m_open"], Lo["m_garment"]
+    if mo.max() <= 0:
+        return
+    ring = np.clip(ndimage.gaussian_filter((mo > .5).astype(np.float32), .035 * u) - mo * 1.0, 0, 1) * mg
+    ring = np.clip(ring * 3, 0, 1)
+    H, W = cv.H, cv.W
+    xx = np.arange(W, dtype=np.float32)[None, :]
+    lit = np.clip(.35 + .65 * np.clip(.5 + s * (xx - Lo["torso_cx"]) / (u * .5), 0, 1), 0, 1)
+    white = lch(min(.95, max(.88, lch_of(C["ground_hi"])[0])), .012, 90)
+    cL = lch_of(C["cloth"])[0]
+    put(cv, ring * lit, white, .95 if cL < .7 else .7)
+
+
 def _ear(cv, e, C, s, sc):
     cx, cy = e["c"]
     w, h = e["w"], e["h"]
@@ -1061,6 +1084,11 @@ def _planes(cv, Lo, p, C, s, sc, m_face, rng):
     put(cv, poly_mask(cv, lp, 4 * sc) * m_face * (1 - m_sh * .8), C["skin_hi"], .55)
     put(cv, ell_mask(cv, *P(-sd * .17, ey + .11), u * .07, u * .05, 6 * sc) * m_face * (1 - m_sh), C["skin_hi"], .45)  # cheek top
     put(cv, ell_mask(cv, *P(-sd * .16, ey + .17), u * .06, u * .04, 8 * sc) * m_face * (1 - m_sh), C["skin_warm"], .18)
+    # specular accents on the lit planes (small, soft; stronger on deep skin where they carry the form)
+    for (X, Y, rx, ry, a) in [(-sd * .06, hd.hair_y + .08, .07, .025, .5), (-sd * .012, ey + .12, .012, .05, .6),
+                              (-sd * .19, ey + .09, .035, .018, .45), (-sd * .01, .93, .03, .012, .35)]:
+        q = P(X, Y, .06)
+        put(cv, ell_mask(cv, q[0], q[1], u * rx, u * ry, 5 * sc) * m_face * (1 - m_sh), C["skin_spec"], a * .55)
     # the far contour in 3/4 turns away: a soft halftone band along it (the plane change at the cheek/temple)
     if abs(hd.yaw) > .2:
         fs = 1 if hd.yaw < 0 else -1          # side of the face turning away (front coords)
@@ -1101,13 +1129,13 @@ def _features(cv, Lo, p, C, s, sc, m_face, rng):
     k = lambda a, b: a + (b - a) * rng.random()
     gaze = .25 * math.sin(hd.yaw) + k(-.1, .1)
     for e in Lo["eyes"]:
-        if e["vis"] < .15:
+        if e["vis"] < .08:
             continue
         cx, cy = e["c"]
         w, h = e["w"], e["h"] * (1 - .15 * p.get("smile", 0))
         inner, outer = e["inner"], e["outer"]
         shadowed = e["side"] == sd
-        dim = .85 if shadowed else 1.0
+        dim = .9 if shadowed else 1.0
         # socket: one soft mass above and around the eye (merges into the shadow on the shadow side)
         put(cv, ell_mask(cv, cx, cy - h * .6, w * 1.35, h * 2.2, 5 * sc), C["socket"], .5 if shadowed else .38)
         # upper lid fold shadow
@@ -1174,7 +1202,7 @@ def _features(cv, Lo, p, C, s, sc, m_face, rng):
     put(cv, poly_mask(cv, lo, 2.0 * sc), C["lip_lo"], .65)
     put(cv, ell_mask(cv, *P(-sd * mw * .25, my + lp * .9, .04), u * mw * .25, u * lp * .45, 1.8 * sc), C["skin_hi"], .25)
     stroke(cv, [P(-mw * 1.02, my - sm * 1.2, .01), P(-mw * .4, my + .003, .035), P(0, my + .004, .035), P(mw * .4, my + .003, .035),
-                P(mw * 1.02, my - sm * 1.2, .01)], C["skin_deep"] * .8, 2.0 * sc, .85, soft=.7 * sc, taper=(.25, .75))
+                P(mw * 1.02, my - sm * 1.2, .01)], mixc(C["skin_deep"], C["eye"], .5), 2.6 * sc, .9, soft=.7 * sc, taper=(.2, .8))
     put(cv, ell_mask(cv, *P(0, my + lp * 2.6 + .01, .03), u * mw * .5, u * .014, 4 * sc) * m_face, C["skin_sh"], .5)   # under the lip
     if p.get("smile"):
         for side in (-1, 1):
@@ -1310,7 +1338,7 @@ def _hair(cv, Lo, Hl, p, C, s, sc, m_face, rng):
     # value masses: lit-side mass in a lighter mid value, the dark pocket beside the shadow-side cheek
     lit_c = (hd.cx + s * u * .30, hd.top + u * .22)
     m_lit = ell_mask(cv, lit_c[0], lit_c[1], u * .42, u * .50, 20 * sc) * m_all
-    put(cv, m_lit, C["hair_lit"], .7)
+    put(cv, m_lit, C["hair_lit"], .55)
     if st in ("long", "bob", "curly"):
         pocket = [hd.P(-s * x, y) for x, y in [(.28, .38), (.40, .45), (.46, .75), (.42, 1.05), (.30, 1.25), (.24, .95), (.27, .65)]]
         put(cv, poly_mask(cv, pocket, 7 * sc) * m_all, C["hair_dk"], .9)
@@ -1571,7 +1599,8 @@ def params_from_fig(fig, seed):
                      "platinum": "white", "golden": "blonde", "chestnut": "brown", "copper": "red"}.get(hc, hc)
     p["light"] = int(L.light_side)
     p["yaw"], p["torso_yaw"] = float(L.yaw), float(L.torso_yaw)
-    p["cloth"] = None
+    m = re.search(r"\b(%s)\s+(?:\w+\s+)?(dress|shirt|sweater|jumper|coat|blouse|jacket|scarf|suit|top|t-shirt|robe|cardigan|hoodie|vest|uniform)\b" % "|".join(CLOTH_COL), t)
+    p["cloth"] = m.group(1) if m else None
     p["smile"] = .6 if getattr(P_, "expression", "neutral") == "smile" else 0.0
     p["beard"] = bool(P_.beard)
     p["glasses"] = bool(P_.glasses)
