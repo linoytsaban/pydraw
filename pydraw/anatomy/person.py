@@ -49,6 +49,8 @@ def skeleton(fem=False, age="adult", build="normal", stance=.30):
     for s, sd in ((1, "l"), (-1, "r")):
         for key, src in (("sho", B.sho), ("elb", B.elb), ("wri", B.wri)):
             v = m(src[1])
+            # the deltoid span reads ~2.5 head widths, not 3 (critic9 r4): the arm hangs .06 H closer in on a man
+            v = v - _v((np.sign(v[0]) * (.06 if not fem else .02) * H, 0, 0))
             J[key + "_" + sd] = _v((s * abs(v[0]), v[1], v[2]))
     # legs: from the rig's hip joints toward ankles at +-stance, the leg nearly straight (a relaxed knee: the rig's
     # 2-bone IK at 99.6 % reach); the rig's canon lengths are kept and the whole figure is lifted so the floor is y = 0
