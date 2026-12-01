@@ -12,7 +12,7 @@
                                clean orphan clusters, selective outline
 
 Knobs (PYDRAW_EXP name=0 turns a rule off): askin (five-term skin light; off = plain lambert), azone (face colour
-zones), asclera (sclera tint), aface (face-space cel threshold; off = N.L), afringe (fringe cast band), aredraw
+zones), apore (skin detail normals), asclera (sclera tint), aface (face-space cel threshold; off = N.L), afringe (fringe cast band), aredraw
 (pixel landmark redraw), aclean (pixel orphan cleanup), aoutline (pixel selective outline).
 """
 import os
@@ -113,6 +113,23 @@ def _face_zones(G, A, skin):
     A[s] = np.clip(c, 0, 1)
 
 
+def _pores(G, idx, Nv, sel):
+    """detail normals only (never the silhouette): a fine value-noise bump on skin, ~1.5 mm cells at an adult scale,
+    so lit skin is not plastic. Scale follows the face frame (H) when the part has one."""
+    from pydraw3d.sdf import noise3
+    f = G["part"].face_frame()
+    H = float(f.get("scale", .23)) if f else .23
+    P = G["P"][idx][sel].astype(float) / (H * .008)
+    e = .35
+    n0 = noise3(P)
+    g = np.stack([noise3(P + d) - n0 for d in np.eye(3) * e], -1) / e
+    g -= (g * Nv[sel]).sum(-1, keepdims=True) * Nv[sel]
+    out = Nv.copy()
+    nn = Nv[sel] - .035 * g
+    out[sel] = nn / np.linalg.norm(nn, axis=1, keepdims=True)
+    return out
+
+
 def shade(G, skin=None, bg=BG):
     """the hero 3D look (sRGB float HxWx3 0..1)"""
     S = G["size"]
@@ -129,9 +146,11 @@ def shade(G, skin=None, bg=BG):
     ao = G["ao"][idx].astype(float)
     alb = _lin(A[idx])
     M = mat[idx]
+    skinlike = np.isin(M, SKINLIKE)
+    if _knob("apore") and skinlike.any():
+        Nv = _pores(G, idx, Nv, skinlike)
     ndl = Nv @ L
     fres = np.clip(1 - Nv[:, 2], 0, 1)
-    skinlike = np.isin(M, SKINLIKE)
     if _knob("askin"):
         # 1 key: wrapped diffuse whose wrap is widest in red (light scattered under the skin leaks past the
         #   terminator), and a shadow whose penumbra goes warm (s, s^1.5, s^2)
@@ -160,6 +179,8 @@ def shade(G, skin=None, bg=BG):
     eye = np.isin(M, (SCLERA, IRIS, PUPIL, CORNEA))
     lit += (eye * spec ** 120 * 2.5 * sh)[:, None]
     lit += ((M == LIP) * spec ** 24 * .18 * sh)[:, None]
+    # skin: a faint broad sheen (forehead, nose bridge, cheekbone catch the key), never a plastic hot spot
+    lit += ((np.isin(M, (SKIN, LID))) * spec ** 18 * .06 * sh)[:, None] * np.array((1, .95, .9))
     lit += ((M == NAIL) * spec ** 40 * .3 * sh)[:, None]
     lit += ((M == HAIR) * spec ** 14 * .1 * sh)[:, None] * np.array((1, .9, .75))
     # tone map: gentle shoulder
