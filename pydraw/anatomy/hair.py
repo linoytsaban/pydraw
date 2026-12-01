@@ -66,6 +66,7 @@ class Hair:
             self.h_k = [hl] * len(self.phi_k)
         # the parting: off-centre on the subject's left by default (R28: asymmetric)
         self.part_x = part_side * (0.075 if style != "short" else 0.06) if knob("hr_part") > 0 else 0.0
+        self.sweep = {"short": 0.02, "shoulder": 0.05, "long": 0.05}[style]
         top = self.c + np.array([0.0, self.r[1], 0.0], F32)
         self.part_a = np.array([self.part_x, hl + 0.01, float(L["hairline"][2]) + 0.01], F32)
         self.part_b = np.array([self.part_x * 0.6, float(top[1]) - 0.02, float(self.c[2]) - 0.05], F32)
@@ -81,8 +82,13 @@ class Hair:
 
     # ------------------------------------------------------------------ geometry
     def _hairline(self, p):
-        phi = np.degrees(np.abs(np.arctan2(p[:, 0], p[:, 2] - 0.0)))
-        return pchip(self.phi_k, self.h_k, phi)
+        sphi = np.degrees(np.arctan2(p[:, 0], p[:, 2] - 0.0))
+        h = pchip(self.phi_k, self.h_k, np.abs(sphi))
+        if self.part_x != 0.0 and knob("hr_part") > 0:
+            # the hair on the big side of the parting sweeps down over the forehead corner (asymmetric, R28)
+            c = -np.sign(self.part_x) * 26.0
+            h = h - self.sweep * np.exp(-((sphi - c) / 18.0) ** 2)
+        return h
 
     def _locks(self, p, amp):
         """lock grooves: phase round a vertical axis through the crown whorl beside the parting"""
