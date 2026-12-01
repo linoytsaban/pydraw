@@ -212,9 +212,10 @@ def contours(L):
     fat = float(L["_fat"])
     # the width contour stays wide under the jaw angle: the JAW LINE (chin -> angle) is cut by the under-jaw plane in
     # skull_sdf, so the face narrows to the chin along that diagonal, not along a horizontal crease
-    yw = [-0.5, float(cf[1]), float(ja[1]), float(L["cheekbone_L"][1]), dome0]
+    yw = [-0.5, float(ja[1]), float(L["cheekbone_L"][1]), dome0]
     jw = float(ja[0]) + 0.01
-    vw = [jw * (0.66 + 0.14 * s) * (1 - 0.1 * fat), jw * (0.80 + 0.04 * s) + 0.02 * fat, jw + 0.045 * fat, hw * 0.965, hw * 1.03]
+    # no knot between the chin and the jaw angle: a width knot there reads as a horizontal seam across the face
+    vw = [jw * (0.74 + 0.10 * s) * (1 - 0.05 * fat), jw + 0.045 * fat, hw * 0.965, hw * 1.03]
     cz = float(cf[2])
     yf = [-0.5, -0.475, float(cf[1]), mouth_y - 0.45 * (mouth_y - float(cf[1])), mouth_y, nose_y, eye_y, brow_y]
     vf = [float(chin[2]), cz - 0.012, cz, cz - (0.018 + 0.004 * s) * (1 - 0.6 * float(L["_fat"])), float(L["mouth_c"][2]) - 0.022,
