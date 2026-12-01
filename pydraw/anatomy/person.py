@@ -322,6 +322,34 @@ def _lanes(lanes):
     return set(lanes)
 
 
+class Cut(Part):
+    """a part kept only on one side of a plane (n.p <= n.o + off, soft edge k): the hand / foot stubs above the joint
+    are cut away so no cylinder end shows as a ring on the forearm or the shin (B19)"""
+
+    def __init__(self, part, o, n, k):
+        self.part, self.o, self.n, self.k = part, _v(o), _v(n) / np.linalg.norm(n), float(k)
+        self.name = part.name
+
+    def eval(self, p, want_mat=False):
+        r = self.part.eval(p, want_mat)
+        d = r[0] if want_mat else r
+        from .core import smax
+        d = smax(d, (p - self.o) @ self.n, self.k)
+        return (d, r[1]) if want_mat else d
+
+    def bounds(self):
+        return self.part.bounds()
+
+    def landmarks(self):
+        return self.part.landmarks()
+
+    def lines(self):
+        return self.part.lines()
+
+    def albedo(self, P, N, mat):
+        return self.part.albedo(P, N, mat)
+
+
 def lane_head(J, F, sex, age, hair=None):
     """the head lane's head + neck with the features lane's eyes / nose / mouth / ears (features.Face), in head units,
     scaled to H metres and moved so its pit sits on the torso's pit (NECK frame, round 0)"""
@@ -415,10 +443,15 @@ class Person(Assembly):
         if hands and arms:
             for s_, sd in ((1, "l"), (-1, "r")):
                 hp = lane_hand(F["wrist_" + sd], hand_state) if "hands" in lanes else None
+                if hp is not None:      # keep the hand distal of a plane just above the wrist (the forearm owns the rest)
+                    Fw = F["wrist_" + sd]
+                    hp = Cut(hp, Fw["o"] - Fw["y"] * .04 * H, -Fw["y"], .02 * H)
                 att.append((hp or StandInHand(F["wrist_" + sd]), J["wri_" + sd], .03 * H, .35 * H))
         if feet and legs:
             for s_, sd in ((1, "l"), (-1, "r")):
                 fp = lane_foot(F["ankle_" + sd], bool(cloth)) if "feet" in lanes else None
+                if fp is not None:      # the foot below a plane just over the malleoli (the shin owns the rest)
+                    fp = Cut(fp, F["ankle_" + sd]["o"] + _v((0, .05, 0)) * H, _v((0, 1, 0)), .06 * H)
                 att.append((fp or StandInFoot(F["ankle_" + sd], SHOE if cloth else SKIN), J["ankle_" + sd], .05 * H, .45 * H))
         shells = []
         if cloth:

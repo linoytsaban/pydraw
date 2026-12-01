@@ -165,16 +165,16 @@ class Leg(Part):
         L["vl_" + sd] = T.at(.33, .27 * gt, 0)
         # the knee (R20): a box bevelled forward, the cap above the joint line, the inside larger; a crisp blend
         c_k = T.at(1.0, 0, .0)
-        h_k = _v((.17, .15, .15)) * H * g
+        h_k = _v((.17, .15, .13)) * H * g
         S.add(lambda p, c=c_k, h=h_k, R=T.Rm: rbox(p, c, h, .13 * H * g, R), k=kU * .6, bound=(c_k, .3 * H))
-        c_pt = T.at(.955, 0, .15 * g)
-        r_pt = _v((.085, .095, .055)) * H * g
-        S.add(lambda p, c=c_pt, r=r_pt, R=T.Rm: ellipsoid(p, c, r, R), k=kJ, bound=(c_pt, .15 * H))
+        c_pt = T.at(.955, 0, .14 * g)
+        r_pt = _v((.08, .09, .045)) * H * g
+        S.add(lambda p, c=c_pt, r=r_pt, R=T.Rm: ellipsoid(p, c, r, R), k=kJ * 1.5, bound=(c_pt, .15 * H))
         L["patella_" + sd] = c_pt + T.R[2] * r_pt[2]
         S.add(lambda p, c=T.at(1.0, -.075 * g, -.01): sphere(p, c, .075 * H * g), k=kJ * 1.5, bound=(T.at(1.0, -.075 * g, -.01), .15 * H))
         S.add(lambda p, c=T.at(1.0, .075 * g, -.02): sphere(p, c, .06 * H * g), k=kJ * 1.5, bound=(T.at(1.0, .075 * g, -.02), .15 * H))
         # the shin (R21): the tibia's front edge straight from the knee to the inner ankle
-        _cone(S, Sh.at(.02, -.01, .03), Sh.at(.97, -.02, .0), .135 * H * g, .08 * H * g, kJ)
+        _cone(S, Sh.at(.02, -.01, .03), Sh.at(.97, -.02, .0), .14 * H * g, .095 * H * g, kJ)
         # the calf, behind the shin: the outer head higher (.27), the inner fuller and lower (.36) (R21, R23, ck13)
         mc = mus ** .3 * lerp(1.0, .95, fem)
         fc = max(fa, -.2) * .3 * .15
