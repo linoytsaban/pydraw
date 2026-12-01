@@ -116,7 +116,7 @@ class Person:
         # hair colour
         hc = None
         m = re.search(r"\b(black|dark|brown|brunette|chestnut|auburn|red|ginger|copper|blonde|blond|golden|platinum|"
-                      r"grey|gray|silver|white|blue|pink|purple|green|teal|orange)(?:[ -]haired|\s+(?:\w+\s+){0,2}(?:hair|bob|bun|"
+                      r"grey|gray|silver|white|blue|pink|purple|green|teal|orange)(?:[ -]haired|\s+(?:[\w-]+\s+){0,2}(?:hair|bob|bun|"
                       r"ponytail|curls|braid|braids|afro|locks|mane))", t)
         if m:
             hc = m.group(1)
