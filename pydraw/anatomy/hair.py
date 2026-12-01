@@ -105,12 +105,12 @@ class Hair:
         sm = np.abs(np.sin(0.5 * self.n_locks * w))
         s3 = np.abs(np.sin(1.5 * self.n_locks * w + 0.7))
         g = (1.0 - np.sqrt(sm)) + 0.10 * (1.0 - np.sqrt(s3))
-        return amp * g * np.clip(rr / 0.15, 0.0, 1.0)
+        return amp * g * np.clip((rr - 0.04) / 0.16, 0.0, 1.0) ** 2      # nothing at the whorl (no hole)
 
     def _phase(self, p):
         ax = np.array([self.part_x * 0.6, 0.0, float(self.c[2]) - 0.05], F32)
         ph = np.arctan2(p[:, 0] - ax[0], p[:, 2] - ax[2])
-        return ph + 0.10 * np.sin(2.0 * ph + 1.3) + 0.05 * np.sin(5.0 * ph + 0.4)
+        return ph + 0.16 * np.sin(2.0 * ph + 1.3) + 0.06 * np.sin(5.0 * ph + 0.4)    # masses of unequal width
 
     def sdf(self, p):
         p = np.asarray(p, F32)
@@ -144,7 +144,7 @@ class Hair:
         # the parting groove
         if knob("hr_part") > 0:
             d = d + above * bump(p, self.part_a + np.array([0.0, 0.03, -0.07], F32), self.part_b, 0.026, 0.006)
-        return d.astype(F32)
+        return (0.8 * d).astype(F32)            # grooves and sweeps steepen the field: keep the tracer safe
 
     def _drape(self, p):
         """the hanging curtain: off the skull's widest outline, framing the face, locks staggered at the ends"""
@@ -153,7 +153,7 @@ class Hair:
         ye = self.y_end
         w0, zf0, zb0, _ = section(self.C, y0)
         fall = np.clip((y0 - y) / (y0 - ye), 0.0, 1.0)
-        rx = w0 + self.t_side * 0.5 + 0.06 * fall ** 2       # hugs the head, flares only near the ends          # spreads a little over the shoulders as it falls
+        rx = w0 * (1.0 - 0.06 * np.sin(np.pi * np.minimum(fall * 1.6, 1.0))) + self.t_side * 0.5 + 0.07 * fall ** 2.5   # narrows under the ears, rests on the shoulders       # hugs the head, flares only near the ends          # spreads a little over the shoulders as it falls
         zc = -0.05
         rzf = 0.28 - 0.04 * fall
         rzb = -zb0 - 0.05 + self.t_side + 0.03 - 0.06 * fall
@@ -177,7 +177,8 @@ class Hair:
         w = self._phase(p)
         k = np.floor(w / (2 * math.pi / self.n_locks) + 0.5)
         sm = np.abs(np.sin(0.5 * self.n_locks * w))
-        tip = 0.07 * _hash1(k + 3) + 0.10 * (1.0 - sm) ** 2            # each mass ends rounded, staggered, V between
+        tip = 0.13 * _hash1(k + 3) + 0.12 * (1.0 - sm) ** 1.5            # each mass ends rounded, staggered, V between
+        d = d + 0.035 * np.clip((ye + tip + 0.16 - y) / 0.16, 0.0, 1.0) ** 2   # the ends thin out
         d = smax(d, (ye + tip) - y, 0.05)
         inner = np.clip((np.abs(x) - xo + 0.06) / 0.06, 0.0, 1.0)       # no grooves on the curtain's inside
         d = d + self._locks(p, (0.014 + 0.016 * fall) * np.where(z > -0.12, inner, 1.0))
