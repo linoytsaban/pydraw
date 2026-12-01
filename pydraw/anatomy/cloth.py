@@ -15,7 +15,7 @@ inside, not a solid plug). Soft folds: a few low vertical folds below the chest 
   outfit(J, torso, parts, spec, fem, child, fat) -> [Part]   spec: "tshirt", "trousers", "dress", joined by "+"
 Materials: top / dress = CLOTH (12), trousers = CLOTH2 (13). Knob: PYDRAW_EXP bcloth=0 -> no drape (plain offsets)."""
 import numpy as np
-from .core import Part, Line, round_cone, ellipsoid, capsule, smin, smax, _v, CLOTH, CLOTH2
+from .core import Part, Line, round_cone, ellipsoid, capsule, smin, smax, bezier_tube, _v, CLOTH, CLOTH2
 from .torso import knob, smoothstep, lerp
 
 
@@ -94,6 +94,38 @@ class Garment(Part):
         return self.lo, self.hi
 
 
+class Solid(Part):
+    """a solid cloth piece (a strap, a band) given by its SDF"""
+
+    def __init__(self, name, mat, fn, lo, hi):
+        super().__init__()
+        self.name, self.mat, self.fn, self.lo, self.hi = name, mat, fn, _v(lo), _v(hi)
+
+    def eval(self, p, want_mat=False):
+        d = self.fn(p)
+        return (d, np.full(len(p), self.mat, np.int16)) if want_mat else d
+
+    def bounds(self):
+        return self.lo, self.hi
+
+
+def _probe(part, o, u, maxd, n=240):
+    """the first surface point of `part` from o along u (a march + bisection)"""
+    t = np.linspace(0, maxd, n)
+    d = part.eval(o[None] + t[:, None] * u[None])
+    k = int(np.argmax(d < 0))
+    if d[k] >= 0:
+        return o + u * maxd
+    a, b = t[max(k - 1, 0)], t[k]
+    for _ in range(20):
+        c = (a + b) / 2
+        if part.eval((o + c * u)[None])[0] < 0:
+            b = c
+        else:
+            a = c
+    return o + u * b
+
+
 def _bounds_of(parts, pad):
     lo = np.min([p.bounds()[0] for p in parts], 0) - pad
     hi = np.max([p.bounds()[1] for p in parts], 0) + pad
@@ -124,7 +156,11 @@ def tshirt(J, T, arms, fem, child, fat):
     zc = nb[2] + (cd_front - tab["rib_r"][2] * 1.05) * .5 * H - .03 * H
     depth_top = (cd_front + tab["rib_r"][2] * 1.05) * .5
     hull_c = T.C.w(*tab["rib_c"]) + T.C.R[1] * .04 * H
-    hull_r = (_v(tab["rib_r"]) + _v((.06, .02, .11 + .08 * fem))) * H
+    hull_r = (_v(tab["rib_r"]) + _v((.09, .04, .14 + .08 * fem))) * H
+    nav = lm["navel"]
+    zf, zb = nav[2] + .01 * H, nb[2] - tab["rib_r"][2] * H
+    belly_c = _v((0, nav[1], (zf + zb) / 2))
+    belly_r = _v(((tab["waist"] + .06) * H, .45 * H, (zf - zb) / 2))
     a = _v((0, chest_y, zc))
     b = _v((0, hem_y - .1 * H, zc - .02 * H))
     asp = depth_top / cw
@@ -138,19 +174,29 @@ def tshirt(J, T, arms, fem, child, fat):
     ts = [0, (chest_y - waist_y) / (chest_y - b[1]), 1]
     rs = _v([cw, tw, hem_w]) * H
 
-    arm_cut = [(A, A.U.at(.5, 0, 0), (A.U.a - A.U.b) / np.linalg.norm(A.U.a - A.U.b)) for A in arms]
+    # one garment (no armhole seam): the sleeve = the arm offset and a sleeve cone (a hull of the deltoid and the
+    # sleeve end, a little bell at the opening), both kept only above the sleeve end plane
+    sleeves = []
+    for A in arms:
+        u = (A.U.a - A.U.b) / np.linalg.norm(A.U.a - A.U.b)
+        gq = lerp(1, .86, fem) * lerp(1, .85, child)
+        sleeves.append((A, A.U.at(.52, 0, 0), u, A.U.at(.06, .04, 0), A.U.at(.52, 0, 0), .25 * H * gq, .225 * H * gq))
 
     def outer(p):
         d = T.eval(p) - ease
-        for A, o_, u_ in arm_cut:
-            # only the arm above the sleeve end bridges the armpit (R26); below it the arm is bare
-            d = smin(d, np.maximum(A.eval(p) - ease, -((p - o_) @ u_)), .22 * H)
+        for A, o_, u_, s0, s1, r0, r1 in sleeves:
+            keep = -((p - o_) @ u_)                    # < 0 on the shoulder side of the sleeve end
+            dA = A.eval(p) - ease
+            if drape:
+                dA = smin(dA, round_cone(p, s0, s1, r0, r1), .05 * H)
+            d = smin(d, np.maximum(dA, keep), .16 * H)   # the armpit is bridged (R26)
         if drape:
             dr = profile_tube(p, a, b, ts, rs, asp, (0, 0, 1), folds)
             d = smin(d, dr, .08 * H)
             # the chest hull: the shirt spans the pec / sternum groove from peak to peak (it touches the high points
             # and bridges the hollows, R26)
             d = smin(d, ellipsoid(p, hull_c, hull_r, T.C.R), .06 * H)
+            d = smin(d, ellipsoid(p, belly_c, belly_r, T.C.R), .08 * H)   # spans the navel / rectus hollows
         return d
     clips = []
     # neckline: a crew neck - everything above a plane from just above the pit (front) to above the nape (back),
@@ -165,42 +211,13 @@ def tshirt(J, T, arms, fem, child, fat):
 
     def neck_clip(p, f0=f0, nrm=nrm, ncx=ncx):
         above = -((p - f0) @ nrm)                    # < 0 above the neckline plane
-        rxz = np.sqrt((p[:, 0] - ncx[0]) ** 2 + ((p[:, 2] - ncx[2]) * .9) ** 2) - .42 * H
-        return -np.maximum(above, rxz)
+        rxz = np.sqrt((p[:, 0] - ncx[0]) ** 2 + ((p[:, 2] - ncx[2]) * .9) ** 2) - .44 * H
+        return -smax(above, rxz, .06 * H)
     clips.append(neck_clip)
     clips.append(_plane(_v((0, hem_y, 0)), (0, -1, 0)))         # the hem
-    # the armholes: the body of the shirt stops at a plane through each shoulder; the sleeves take over outside
-    for A in arms:
-        sx = A.s
-        sd_ = "l" if sx > 0 else "r"
-        ax_ = abs(lm["acromion_" + sd_][0])
-        ay_ = lm["armpit_f_" + sd_][1] - .05 * H
-        # open = beyond the armhole plane AND above the armpit (below it the shirt body hangs freely)
-        clips.append(lambda p, sx=sx, ax_=ax_, ay_=ay_: -np.maximum((ax_ - .02 * H) - sx * p[:, 0], ay_ - p[:, 1]))
     lo, hi = _bounds_of([T] + list(arms), .3 * H)
     lo[1] = hem_y - .3 * H
-    out = [Garment("tshirt", CLOTH, outer, clips, .028 * H, lo, hi)]
-    for A in arms:
-        sx = A.s
-        sd = "l" if sx > 0 else "r"
-        ax_ = abs(lm["acromion_" + sd][0])
-        s0 = A.U.at(.08, .05, 0)
-        s1 = A.U.at(.50, 0, 0)
-        r0, r1 = .26 * H * lerp(1, .84, fem), .215 * H * lerp(1, .84, fem)
-
-        def souter(p, A=A, s0=s0, s1=s1, r0=r0, r1=r1):
-            d = A.eval(p) - ease
-            if drape:
-                # the sleeve: a hull of the deltoid and the sleeve end, a little bell at the opening
-                d = smin(d, round_cone(p, s0, s1, r0, r1), .06 * H)
-            return d
-        u = (A.U.a - A.U.b) / np.linalg.norm(A.U.a - A.U.b)
-        o = A.U.at(.52, 0, 0)
-        sclips = [lambda p, o=o, u=u: -((p - o) @ u),                      # the sleeve end (toward the shoulder solid)
-                  lambda p, sx=sx, ax_=ax_: -(sx * p[:, 0] - (ax_ - .14 * H))]   # overlaps the body at the armhole
-        slo, shi = _bounds_of([A], .3 * H)
-        out.append(Garment("sleeve_" + sd, CLOTH, souter, sclips, .028 * H, slo, shi))
-    return out
+    return [Garment("tshirt", CLOTH, outer, clips, .04 * H, lo, hi)]
 
 
 def trousers(J, T, legs, fem, child, fat):
@@ -258,6 +275,10 @@ def dress(J, T, arms, legs, fem, child, fat):
     waist_y = J["neck_base"][1] + tab["waist_y"] * H
     nb = J["neck_base"]
     z0 = nb[2] - .05 * H
+    nav = lm["navel"]
+    zf, zb = nav[2] + .01 * H, nb[2] - tab["rib_r"][2] * H
+    belly_c = _v((0, nav[1], (zf + zb) / 2))
+    belly_r = _v(((tab["waist"] + .05) * H, .40 * H, (zf - zb) / 2))
 
     def outer(p):
         d = T.eval(p) - ease
@@ -274,32 +295,43 @@ def dress(J, T, arms, legs, fem, child, fat):
             ts = [0, tt(waist_y + .05 * H), tt(waist_y), tt(hip_y + .05 * H), tt(hip_y - .3 * H), 1]
             rs = _v([cw, tab["waist"] + .07, tab["waist"] + .07, hipw - .02, hipw + .03, hipw + .30]) * H
             d = smin(d, profile_tube(p, a, b, ts, rs, .80, (0, 0, 1), (7, .05 * H, .45)), .06 * H)
+            d = smin(d, ellipsoid(p, belly_c, belly_r, T.C.R), .08 * H)    # spans the navel hollow
         return d
     under = lm["armpit_f_l"][1] + .06 * H
     clips = [_plane(_v((0, hem_y, 0)), (0, -1, 0))]
-    # the neckline / armholes: keep the bodice below the armpit line in front and back, except the straps
-    straps = []
-    for sd, s in (("l", 1), ("r", -1)):
-        straps.append((lm["clav_" + sd] + _v((s * .18, 0, 0)) * H, lm["acromion_" + sd]))
+    # the neckline: the bodice stops a little above the armpit line, with a soft scoop in front; the straps are round
+    # tubes laid over the shoulder (they sit on the high point, the trapezius, and fall to the bodice front and back)
 
     def top_clip(p, under=under):
         c = p[:, 1] - under
-        # a soft scoop neck: lower in the middle
         c = c + .25 * H * np.exp(-(p[:, 0] / (.3 * H)) ** 2) * (p[:, 2] > nb[2])
-        for a_, b_ in straps:
-            sx = np.sign(a_[0])
-            mid = _v((a_[0] * .75 + b_[0] * .25 - sx * .05 * H, 0, 0))
-            band = np.abs(p[:, 0] - mid[0]) - .07 * H
-            c = np.minimum(c, band)
         return c
     clips.append(top_clip)
-    clips.append(_plane(nb + _v((0, -.02, 0)) * H, (0, 1, 0)))      # nothing above the neck base (straps end there)
+    strap_parts = []
+    for s_ in (1, -1):
+        x = s_ * .34 * H
+        f = _probe(T, _v((x, under - .04 * H, nb[2] + 1.0 * H)), _v((0, 0, -1)), 1.4 * H) + _v((0, 0, .02)) * H
+        bk = _probe(T, _v((x, under - .04 * H, nb[2] - 1.0 * H)), _v((0, 0, 1)), 1.4 * H) - _v((0, 0, .02)) * H
+        top = _probe(T, _v((x, nb[1] + .6 * H, nb[2] - .04 * H)), _v((0, -1, 0)), 1.2 * H) + _v((0, .035, 0)) * H
+        for end, zdir in ((f, -1), (bk, 1)):
+            ym = (end[1] + top[1]) / 2
+            m = _probe(T, _v((x, ym, nb[2] - zdir * 1.0 * H)), _v((0, 0, zdir)), 1.4 * H) - _v((0, 0, zdir * .05)) * H
+            m[1] += .03 * H
+            strap_parts.append((end, 2 * m - (end + top) / 2, top))
+
+    def outer_straps(p):
+        d = np.full(len(p), 1e3)
+        for e_, c_, t_ in strap_parts:
+            d = np.minimum(d, bezier_tube(p, e_, c_, t_, .032 * H, .032 * H))
+        return d
     parts = [T] + list(legs)
     lo, hi = _bounds_of([T], .4 * H)
     lo[1] = hem_y - .1 * H
     lo[0], hi[0] = lo[0] - .3 * H, hi[0] + .3 * H
     lo[2], hi[2] = lo[2] - .3 * H, hi[2] + .3 * H
-    return Garment("dress", CLOTH, outer, clips, .028 * H, lo, hi)
+    g = Garment("dress", CLOTH, outer, clips, .028 * H, lo, hi)
+    st = Solid("dress_straps", CLOTH, outer_straps, lo, hi)
+    return [g, st]
 
 
 def outfit(J, T, parts, spec, fem, child, fat):
@@ -313,5 +345,5 @@ def outfit(J, T, parts, spec, fem, child, fat):
         elif n in ("trousers", "pants", "jeans"):
             out.append(trousers(J, T, legs, fem, child, fat))
         elif n == "dress":
-            out.append(dress(J, T, arms, legs, fem, child, fat))
+            out.extend(dress(J, T, arms, legs, fem, child, fat))
     return out

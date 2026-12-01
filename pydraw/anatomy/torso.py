@@ -33,6 +33,22 @@ def knob(name, default="1"):
     return ev.get(name, default) != "0"
 
 
+class PadSculpt(Sculpt):
+    """core.Sculpt with padded bounds: the ellipsoid SDF is an approximation that can read LESS than the distance to
+    its bounding sphere far from a long thin ellipsoid; skipping it there made thin ring seams (critic9 r1, B19).
+    Padding the bound (x1.3 + k) keeps the skip exact where it matters."""
+
+    def add(self, fn, k=0.0, mat=SKIN, bound=None):
+        if bound is not None:
+            bound = (bound[0], float(bound[1]) * 1.3 + 2 * float(k))
+        return super().add(fn, k, mat, bound)
+
+    def carve(self, fn, k=0.0, mat=None, bound=None):
+        if bound is not None:
+            bound = (bound[0], float(bound[1]) * 1.3 + 2 * float(k))
+        return super().carve(fn, k, mat, bound)
+
+
 def smoothstep(e0, e1, x):
     t = np.clip((x - e0) / (e1 - e0), 0, 1)
     return t * t * (3 - 2 * t)
@@ -103,7 +119,7 @@ def egg(p, c, r, R, top, taper=.28, taper_z=.12, y0=-.2):
 def smin_top(a, b, k, y, y0, y1):
     """smooth-min whose blend fades out below y0 (none) to full above y1: a mass melts in on its top edge only and
     keeps a crisp fold underneath (breast, glute)"""
-    kk = k * (.22 + .78 * smoothstep(y0, y1, y))
+    kk = k * (.35 + .65 * smoothstep(y0, y1, y))
     h = np.clip(.5 + .5 * (b - a) / np.maximum(kk, 1e-9), 0, 1)
     out = b + (a - b) * h - kk * h * (1 - h)
     return np.where(kk > 1e-7, out, np.minimum(a, b))
@@ -122,13 +138,13 @@ TYPES = {
               troch=.75, crest=.45, pel_pitch=10, navel=-1.70, sh=.78, pec=1.0, breast=0.0, glute=(.30, -.05, .34, .40),
               glute_fold=-.42, belly=.0, trap=1.0, neck_r=.25),
     "f": dict(rib_c=(0, -.76, -.05), rib_r=(.56, .66, .43), waist=.465, waist_y=-1.55, waist_d=.36, pel=.68, pel_d=.45,
-              troch=.84, crest=.58, pel_pitch=13, navel=-1.70, sh=.66, pec=.55, breast=1.0, glute=(.36, -.15, .42, .45),
+              troch=.78, crest=.58, pel_pitch=13, navel=-1.70, sh=.66, pec=.55, breast=1.0, glute=(.36, -.15, .42, .45),
               glute_fold=-.52, belly=.0, trap=.8, neck_r=.205),
     # a child of ~6-8 (canon "child" row, 6 H tall): cage and pelvis about as wide as each other, a belly, no pinch,
     # no muscle definition (figures.md rule 4: "quite chubby"; R29 ladder)
     "c": dict(rib_c=(0, -.68, -.03), rib_r=(.55, .62, .46), waist=.53, waist_y=-1.45, waist_d=.44, pel=.55, pel_d=.42,
-              troch=.62, crest=.42, pel_pitch=12, navel=-1.45, sh=.60, pec=.2, breast=0.0, glute=(.27, -.05, .30, .33),
-              glute_fold=-.36, belly=.35, trap=.6, neck_r=.19),
+              troch=.62, crest=.42, pel_pitch=12, navel=-1.45, sh=.60, pec=.0, breast=0.0, glute=(.27, -.05, .30, .33),
+              glute_fold=-.36, belly=.15, trap=.6, neck_r=.19),
 }
 
 
@@ -151,6 +167,7 @@ class Torso(Part):
 
     def __init__(self, J, fem=0.0, child=0.0, fat=.35, muscle=.4):
         super().__init__()
+        self.S = PadSculpt()
         H = J["H"]
         T = table(fem, child)
         self.T, self.J = T, J
@@ -192,7 +209,7 @@ class Torso(Part):
         L["sternum_tip"] = C.w(0, (-.10 + rib_bot) / 2, front_z + .02)
 
         # ---- the waist: the mobile middle mass (R1) as an elliptic column, narrowest at waist_y (ck8)
-        wy, ww, wd = T["waist_y"], T["waist"] + site(.6), T["waist_d"] + site(.9)
+        wy, ww, wd = T["waist_y"], T["waist"] + site(.9), T["waist_d"] + site(1.0)
         hip_y_c = float(((J["hipc"] - J["neck_base"]) @ J["Rc"].T)[1] / H)   # hip joints in the chest frame
         crest_y = hip_y_c + T["crest"]
         top_y, bot_y = rib_bot + .30, crest_y - .15
@@ -200,9 +217,10 @@ class Torso(Part):
         r_w = _v((ww, (top_y - bot_y) / 2 + .18, wd)) * H
         S.add(lambda p, c=c_w, r=r_w, R=C.R: ellipsoid(p, c, r, R), k=kU, bound=(c_w, float(r_w.max())))
         # the lower belly: the rectus "bullet" whose round end sits in the pelvis (R3, Hampton); fat goes here first
-        bel = .30 + T["belly"] * .35 + site(1.0) * 1.2
-        c_b = C.w(0, lerp(wy, crest_y, .75) - .05, wd * .35 + T["belly"] * .18 + site(1.0) * .5)
-        r_b = _v((.40 + site(.6), .34 + T["belly"] * .1, bel)) * H
+        # fat spreads the belly wide and low first (a broad apron, not a ball in front: R27)
+        bel = .30 + T["belly"] * .35 + site(1.0) * .7
+        c_b = C.w(0, lerp(wy, crest_y, .75) - .05 - site(1.0) * .5, wd * .35 + T["belly"] * .18 + site(1.0) * .25)
+        r_b = _v((.40 + site(1.0) * 1.2, .34 + T["belly"] * .1 + site(1.0) * .9, bel)) * H
         S.add(lambda p, c=c_b, r=r_b, R=C.R: ellipsoid(p, c, r, R), k=kU * .8, bound=(c_b, float(r_b.max())))
         # the flank buttress (obliques) overhanging the iliac crest (R4)
         for sx in (1, -1):
@@ -221,20 +239,21 @@ class Torso(Part):
             # ONE long mass from the crest down into the outer thigh so the hip line runs waist -> crest -> the
             # trochanters (the widest point, R18) -> the thigh without a separate knob
             c_t = Pf.w(sx * (T["troch"] - .24 + site(.5)), .0, -.05)
-            r_t = _v((.23 + site(.8), .50, .29)) * H
+            r_t = _v((.21 + site(.8), .50, .28)) * H
             R_t = Pf.Rw(rot_z(-sx * 8))
             S.add(lambda p, c=c_t, r=r_t, R=R_t: ellipsoid(p, c, r, R), k=kU * 1.1, bound=(c_t, float(r_t.max())))
         # the glutes: ellipsoids flattened below at the fold for the "rather square crease" (R25, Loomis)
         gx, gy, grx, gry = T["glute"]
         for sx in (1, -1):
-            c_gl = Pf.w(sx * gx, gy, -pd * .78 - site(.6) * .3)
-            r_gl = _v((grx + site(.6), gry + site(.5), .27 + site(1.0) + .04 * fem)) * H
+            # a flattened mass (not a ball): wide, tall, shallow, set high on the pelvis back (critic9 r1)
+            c_gl = Pf.w(sx * gx * .95, gy + .08, -pd * .64 - site(.6) * .3)
+            r_gl = _v((grx + .05 + site(.6), gry + .06 + site(.5), .21 + site(1.0) + .03 * fem)) * H
             fold = Pf.w(0, T["glute_fold"], 0)
             ny = Pf.R[1]
 
             def glute(p, c=c_gl, r=r_gl, R=Pf.R, f=fold, n=ny):
                 return smax(ellipsoid(p, c, r, R), (f - p) @ n, .04 * H)
-            S.add(glute, k=kU * .7, bound=(c_gl, float(r_gl.max())))
+            S.add(glute, k=kU, bound=(c_gl, float(r_gl.max())))
         L["glute_fold_l"] = Pf.w(gx, T["glute_fold"], -pd)
         # pubic mound
         c_pm = Pf.w(0, -.14, pd * (.55 - .12 * fem))
@@ -272,7 +291,7 @@ class Torso(Part):
             c1 = C.w(sx * .42, -.06, nr * 1.1)
             c2 = acr + C.R[2] * .02 * H + C.R[1] * .0
             for a, b in ((c0, c1), (c1, c2)):
-                S.add(lambda p, a=a, b=b: capsule(p, a, b, .034 * H), k=kJ * 2.0, bound=((a + b) / 2, float(np.linalg.norm(b - a)) / 2 + .1 * H))
+                S.add(lambda p, a=a, b=b, r=lerp(.034, .026, fem) * H: capsule(p, a, b, r), k=kJ * 2.0, bound=((a + b) / 2, float(np.linalg.norm(b - a)) / 2 + .1 * H))
             L["clav_" + sd] = c0
             # trapezius: a round cone from the back of the neck down to the acromion: the slope (R10, ck5)
             # the shoulder platform the neck rises from (R10): fills the top of the cage between the neck and the
@@ -310,7 +329,7 @@ class Torso(Part):
                 # a teardrop: the upper pole slopes from the chest, the lower pole full; aimed ~38 deg outward (Proko ~45 across the round cage)
                 R_br = C.Rw(rot_x(-18) @ rot_y(sx * 38))
                 c_br = C.w(sx * .29, -.78 - sag * .5, front_z - .04) + R_br[2] * rb * .45
-                r_br = _v((1.0, 1.12, .82)) * rb
+                r_br = _v((1.0, 1.12, .76)) * rb
                 self._breasts = getattr(self, "_breasts", []) + [(c_br, r_br, R_br)]
                 L["nipple_" + sd] = c_br + R_br[2] * r_br[2] - C.R[1] * rb * .15
             else:
@@ -330,7 +349,7 @@ class Torso(Part):
         S.carve(lambda p, c=c_n: ellipsoid(p, c, _v((.035, .05, .06)) * H), k=.03 * H, bound=(c_n, .15 * H))
         # fat roll at the flanks (R27: abdomen and flanks thicken first; knees / ankles are the limbs' business)
         # ---- breasts last, blended on the top edge only
-        self._bk = kU * 1.0
+        self._bk = kU * 1.5
         self.fem, self.child, self.fat, self.muscle = fem, child, fat, muscle
         self._lines_build()
 

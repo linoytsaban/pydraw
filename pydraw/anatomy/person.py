@@ -329,11 +329,11 @@ class Person(Assembly):
         if arms:
             for s, sd in ((1, "l"), (-1, "r")):
                 A = Arm(J, s, lm["acromion_" + sd], fem, child, fat, muscle)
-                att.append((A, J["sho_" + sd] - _v((s * .05, .3, 0)) * H, .07 * H, 1.1 * H))
+                att.append((A, J["sho_" + sd] - _v((s * .05, .3, 0)) * H, .09 * H, 1.6 * H))
         if legs:
             for s, sd in ((1, "l"), (-1, "r")):
                 Lg = Leg(J, s, fem, child, fat, muscle)
-                att.append((Lg, J["hip_" + sd] + _v((s * .1, 0, 0)) * H, .12 * H, 1.2 * H))
+                att.append((Lg, J["hip_" + sd] + _v((s * .1, 0, 0)) * H, .12 * H, 1.7 * H))
         if head:
             att.append((StandInHead(J, F["neck"]), J["neck_base"], .08 * H, .9 * H))
         if hands and arms:
