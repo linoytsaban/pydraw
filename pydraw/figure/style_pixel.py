@@ -67,7 +67,7 @@ def _toward(h, target, deg):
     return (h + step) % 1.0
 
 
-def ramp_step(c, k, shift=12.0):
+def ramp_step(c, k, shift=12.0, dv=0.72):
     """one ramp step from colour c: k=+1 lighter (hue toward yellow, value up, saturation down a little), k=-1 darker
     (hue toward red, value down, saturation up). X2: +8..+18 deg per step (slynyrd PB1 goes to +20)."""
     h, s, v = _hsv(c)
@@ -77,7 +77,7 @@ def ramp_step(c, k, shift=12.0):
         s = s * 0.82
     else:
         h = _toward(h, 0.0, shift)
-        v = v * 0.72
+        v = v * dv
         s = min(1.0, s * 1.18 + 0.06)
     return _rgb(h, s, v)
 
@@ -108,9 +108,11 @@ def build_palette(P):
     bottom of hair, cloth and outline; the near-white tops the highlights. Returns {key: rgb}."""
     pal = {K: NEAR_BLACK, W: NEAR_WHITE}
     sk = P["skin_rgb"]
-    pal[S1] = sk
-    pal[S2] = ramp_step(sk, +1, 10)
-    pal[S0] = ramp_step(sk, -1, 12)
+    # the lit core is most of the face, so it carries the prompted tone; the rims and shadows step down from it
+    # (critic10 r1: "dark brown skin reads medium" when the base was the mid and the core a lighter step)
+    pal[S2] = sk
+    pal[S1] = ramp_step(sk, -1, 8, dv=0.84)
+    pal[S0] = ramp_step(pal[S1], -1, 8, dv=0.80)
     hc = P["hair_rgb"]
     hv = _hsv(hc)[2]
     pal[H1] = hc
@@ -808,6 +810,8 @@ def draw_features(G, L, light, pal_keys):
         brow_key = H0
     smile = P.get("smile", False)
     old, child, masc = L["old"], L["child"], L["masc"]
+    if masc < 0.5 and brow_key == K:
+        brow_key = H1       # women's brows: the hair's own dark tone, softer than the near-black (critic10 r1)
     # ---- eyes (X8): near eye full size, far eye foreshortened, enlarged and simplified (C3). Width ~0.22 H (X8: a 7 px
     # near eye on a 17 px three-quarter face; 32 px portrait ~4x4); height ~0.75 of the near width, kept by the far eye
     base_w = (0.215 + 0.025 * child + 0.01 * (1 - masc)) * H
@@ -846,7 +850,9 @@ def draw_features(G, L, light, pal_keys):
         for i in range(bl):
             t = i / max(1, bl - 1)
             tt = (1 - t) if not inner_left else t      # 0 at the inner end
-            dy = 0 if 0.25 < tt < 0.85 else 1          # arch: both ends one pixel lower, high point toward the outer end
+            # a friendly neutral (research16 s3: a lowered inner end reads as anger): the inner end stays level, only
+            # the outer tail drops one pixel, the arch peaks toward the outer end
+            dy = 1 if tt >= 0.85 else 0
             if row == "C":
                 dy = 0
             G.px([(bx + i, by + dy)], brow_key, only=SKIN_KEYS)
@@ -1029,7 +1035,17 @@ def portrait(person, n=48, return_info=False, fig=None):
     fg = G.a != BG
     out = ring(fg)
     out[n - 1, :] = False
-    G.fill(out, K)
+    if knob("px_selout"):
+        # selective outline (research16 s5, lospec; critic10 r1: lit-side false ink): where the figure's edge faces the
+        # light, the outline is the material's own shadow tone, not the near-black; the shadow side and the bottom keep K
+        lit_edge = out & shift(~fg, light, 0) & ~shift(~fg, 0, 1)
+        keep = G.a.copy()
+        G.fill(out & ~lit_edge, K)
+        for src, dst in ((S2, S0), (S1, S0), (S0, S0), (H1, H0), (H2, H0), (H0, K), (C1, C0), (C0, K), (W, C0)):
+            G.fill(lit_edge & (keep == src), dst)
+        G.fill(lit_edge & np.isin(keep, (K, BG)), K)
+    else:
+        G.fill(out, K)
     cloth = G.mask(C1, C0)
     G.fill(cloth & touch4(G.mask(S0, S1, S2, H0, H1, H2)) & sh & (yy < L["shoulder_y"] + 0.1 * H), K)
     # ---- 9 cleanup on flat masses only (X11): an isolated pixel in hair/cloth/skin mass takes its neighbours' key
@@ -1425,10 +1441,19 @@ def person_from_kit(fig, person=None):
             P.pop("hair_rgb", None)
     sk = getattr(per, "skin", None)
     if isinstance(sk, (int, float)):
-        # kit skin is 0 (pale) .. 1 (deep): pick this module's tone on the same axis
+        # kit skin is 0 (pale) .. 1 (deep): the kit's own tone (value.skin_rgb) is the ramp's mid; the name is for traces
         names = ["pale", "light", "medium", "olive", "tan", "brown", "deep"]
         P["skin_name"] = names[int(round(float(sk) * (len(names) - 1)))]
         P.pop("skin_rgb", None)
+        tl = " " + text.lower() + " "
+        if any(w in tl for w in (" dark skin", " dark-skinned", " dark brown skin", " deep skin", " black skin")):
+            sk = max(float(sk), 0.85)     # "dark brown skin": the darkness word wins over the hue word
+        try:
+            from .value import skin_rgb as _kit_skin
+            c = np.asarray(_kit_skin(float(sk), int(getattr(per, "seed", 0) or 0)), np.float32)
+            P["skin_rgb"] = tuple(int(round(v * 255)) for v in np.clip(c, 0, 1))
+        except Exception:
+            pass
     cc = getattr(per, "cloth_color", None)
     if cc in CLOTH:
         P["cloth_name"] = cc
@@ -1438,6 +1463,13 @@ def person_from_kit(fig, person=None):
     if ec in EYE_RGB:
         P["eye_name"] = ec
     P["beard"] = bool(getattr(per, "beard", None))
+    tl = " " + text.lower().replace(",", " ") + " "
+    for w, c in (("white beard", "white"), ("grey beard", "gray"), ("gray beard", "gray"), ("black beard", "black"),
+                 ("dark beard", "black"), ("red beard", "red"), ("brown beard", "brown"), ("ginger beard", "red"),
+                 ("blonde beard", "blonde")):
+        if w in tl and (P.get("hair_style") == "bald" or not hc):
+            P["hair_name"] = c          # a bald or hair-colourless man: the hair ramp is the beard's
+            P.pop("hair_rgb", None)
     P["smile"] = getattr(per, "expression", "neutral") == "smile" or P.get("smile", False)
     pose = getattr(fig, "pose", None)
     if pose is not None:
@@ -1529,7 +1561,28 @@ def hair_from_fig(L):
         tie = (float(b["c"][0]), float(b["c"][1]), float(max(b["rx"], b["ry"])))
     elif getattr(HL, "tie", None) is not None and st == "ponytail":
         tie = (float(HL.tie[0]), float(HL.tie[1]), 0.06 * H)
+    if st == "ponytail" and abs(math.degrees(L["yaw"])) < 12 and knob("px_tailswing"):
+        # a front view hides the tail behind the head; it swings out beside the neck so it reads (H2-15: the tail is
+        # a question mark, out then down)
+        sd = L["part_side"] or 1
+        for lk in HL.locks:
+            if lk.group == "tail":
+                poly = np.asarray(lk.poly(), np.float32).copy()
+                poly[:, 0] += sd * 0.34 * H
+                back |= poly_mask(poly, n)
     back &= ~front
+    # C5: the fringe's lower edge over the face is made of lock tips, not a ruler line: V notches every ~0.12 H
+    head = poly_mask(L["hull"], n)
+    edge = front & head & ~shift(front, 0, 1)
+    ys_, xs_ = np.nonzero(edge)
+    per = max(3.0, 0.12 * H)
+    ph = float(L["rng"].uniform(0, per))
+    for y_, x_ in zip(ys_, xs_):
+        t = ((x_ - ph) / per) % 1.0
+        d = int(round((1 - abs(2 * t - 1)) * max(1.0, 0.05 * H)))
+        for k in range(d):
+            if y_ - k >= 0 and front[y_ - k, x_] and (y_ - k - 1 >= 0 and front[y_ - k - 1, x_]):
+                front[y_ - k, x_] = False
     line = np.asarray(HL.parting["line"], np.float32) if HL.parting and HL.parting.get("line") is not None else None
     if line is not None and len(line):
         pp = line[int(len(line) * 0.6)]
