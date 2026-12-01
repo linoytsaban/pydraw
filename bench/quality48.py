@@ -6,7 +6,7 @@ Contact sheets of 12 (4x3) from a tag:     python bench/quality48.py sheet TAG [
 A|B pair sheets (changed-only with --diff): python bench/quality48.py pair A B OUT [--diff] [--sel ...] [--prompts F]
 Score table from bench/quality48_scores.csv: python bench/quality48.py score [--rev REV]
 Wave 15 (critic7): --set anatomy | --set illus switches; wave 16 (critic8) adds --set hero | --set illusx;
-wave 17 (critic9) adds --set human (HUMAN32); prompts/scores/tile size (see SETS below).
+wave 17 (critic9) adds --set human (HUMAN32) and --set people (HERO_PEOPLE12); prompts/scores/tile size (see SETS below).
 Outputs go to $Q48_OUT (default /home/ubuntu/pydraw/out/wave14_critic6)/<tag>/NN.png and .../sheet_<tag>_<k>.png.
 Pixel renders at size 384 (internal 192) and keeps the native pixel grid (nearest 2x down); 3D renders at res 192.
 """
@@ -45,7 +45,15 @@ SETS = {"anatomy": dict(prompts="anatomy24.txt", scores="anatomy24_scores.csv", 
         #                pixel default (the style words pick their own medium), 192 px tiles. The held-out FRESH16 is private
         #                (out/night/critic9_private/, rendered with --prompts there and Q48_OUT pointing there; lanes never read it).
         "human": dict(prompts="human32.txt", scores="human32_scores.csv", T=192,
-                      dims=["read", "face", "hands", "pose", "fstyle", "keep"])}
+                      dims=["read", "face", "hands", "pose", "fstyle", "keep"]),
+        # critic9 (wave 17 revised, the atelier), frozen at ead1b6f before any part lane coded:
+        #   --set people: bench/hero_people12.txt = 12 BIG neutral people (5 portraits incl. profile / child / elderly, 2 hand
+        #                 close-ups, 2 half-body, 3 standing full body). Rendered pixel AND --style 3d, 256 px tiles (512 render)
+        #                 so the parts are visible. Dims: head (skull, jaw, neck, hair), feat (eye/nose/mouth/ear), hand, body
+        #                 (torso, limbs, cloth), light (skin + form light), person (looks like a person drawn by someone who
+        #                 learned to draw), keep. '-' where the part is not in frame.
+        "people": dict(prompts="hero_people12.txt", scores="hero_people12_scores.csv", T=256,
+                       dims=["head", "feat", "hand", "body", "light", "person", "keep"])}
 ILLUSX_MED = ["pen and ink drawing", "comic book illustration", "manga illustration", "sumi-e ink painting", "gouache painting",
               "charcoal drawing"]
 SET = sys.argv[sys.argv.index("--set") + 1] if "--set" in sys.argv else None
