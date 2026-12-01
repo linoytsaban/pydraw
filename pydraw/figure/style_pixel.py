@@ -790,7 +790,7 @@ def eye_glyph(w, h, light, inner, fem=False, iris_key=E1, gaze=0):
         for c in range(1, w - 1):
             crease[c] = S0
         g = [crease] + g               # the lid crease, a shadow-tone line above the lid
-    if fem and w >= 6:
+    if fem and w >= 5:
         top = 1 if w >= 10 else 0
         for r in range(len(g)):
             g[r] = (g[r] + [None]) if inner < 0 else ([None] + g[r])
@@ -1206,6 +1206,8 @@ def _hair_locks(G, L, HM, light):
     # the back mass: lit only in its outer column on the light side
     G.fill(lit, H1)
     G.fill(seams & lit, H0)
+    if HM.get("seams") is not None:
+        G.fill(HM["seams"] & lit, H0)
     G.fill(HM["back"] & ring(HM["back"]) & ((xx - L["cx"]) * light > 0), H0)
     # each lock: its shadow-side edge one ramp step down (lock = a cylinder, light from one side)
     for i in range(len(bounds) + 1):
@@ -1595,7 +1597,19 @@ def hair_from_fig(L):
     grown = front | shift(front, 1, 0) | shift(front, -1, 0) | shift(front, 0, 1) | shift(front, 0, -1)
     closed = grown & shift(grown, 1, 0) & shift(grown, -1, 0) & shift(grown, 0, 1) & shift(grown, 0, -1)
     front = front | (closed & ~poly_mask(L["hull"], n)) | (closed & _below_none(front))
-    hm = dict(front=front, back=back, part=part, style=st, R=R, cap=front, tie=tie, part_line=line)
+    # bang strands: the shared edges of neighbouring bang / top locks (not the outer silhouette) become seams, so a
+    # full fringe reads as 3-5 locks instead of a bowl (X4 seams; C5)
+    seams = np.zeros((n, n), bool)
+    if H >= 26:
+        lm = [poly_mask(lk.poly(), n) for lk in HL.locks if lk.group == "bang" and lk.z >= -1.0]
+        for i, a in enumerate(lm):
+            others = np.zeros((n, n), bool)
+            for j, b in enumerate(lm):
+                if j != i:
+                    others |= b
+            seams |= ring(a) & shift(others & ~a, 1, 0) | (ring(a) & shift(others & ~a, -1, 0))
+        seams &= front & ~ring(front)
+    hm = dict(front=front, back=back, part=part, style=st, R=R, cap=front, tie=tie, part_line=line, seams=seams)
     if st == "ponytail" and tie is not None:
         hm["tail_mask"] = back.copy()
     return hm
@@ -1660,7 +1674,9 @@ def sprite(person, h=48, return_info=False):
     pal = build_palette(P)
     pk = list(PANTS)[int(rng.integers(len(PANTS)))]
     pc = PANTS[pk]
-    if abs(_lum(pc) - _lum(P["cloth_rgb"])) < 0.08:
+    if P.get("pants_rgb") is not None:
+        pc = tuple(int(v) for v in P["pants_rgb"])
+    elif abs(_lum(pc) - _lum(P["cloth_rgb"])) < 0.08:
         pc = PANTS["jeans"] if pk != "jeans" else PANTS["khaki"]
     pal[P1] = pc
     pal[P0] = ramp_step(pc, -1, 12)
@@ -1818,8 +1834,76 @@ def sprite(person, h=48, return_info=False):
     alpha = (G.a != BG).astype(np.uint8) * 255
     out = np.dstack([rgb, alpha])
     xs = np.nonzero(alpha.any(0))[0]
+    c0 = 0
     if len(xs):
-        out = out[:, max(0, xs.min() - 1): xs.max() + 2]
+        c0 = max(0, xs.min() - 1)
+        out = out[:, c0: xs.max() + 2]
     if return_info:
-        return out, dict(G=G, pal=pal2, heads=heads, row=row)
+        return out, dict(G=G, pal=pal2, heads=heads, row=row, keys=G.a[:, c0: c0 + out.shape[1]])
     return out
+
+
+# ------------------------------------------------------------------------------------------------------------------
+# scene wiring (knob px_sprite, default OFF; the hook is in rig/person_px.draw like the wave-17 anatpx trial)
+_AGE = {"baby": 3, "toddler": 3, "child": 8, "kid": 8, "teen": 15, "adult": 32, "old": 72, "elderly": 74}
+_STYLE = {"long": "long", "short": "short", "bald": "bald", "bob": "bob", "ponytail": "ponytail", "curly": "curly",
+          "bun": "bun", "afro": "curly", "pigtails": "ponytail", "braid": "ponytail", "buzz": "short"}
+
+
+def scene_eligible(cv, D, verb):
+    """plain standing people 24-110 px tall with nothing the sprite cannot draw yet (hats, props, coats, dresses, roles)"""
+    name, act, opts = verb
+    if name != "stand" or act is not None:
+        return False
+    h = float(D.get("h") or 0)
+    if h < 24 or h > min(110, getattr(cv, "h", 1e9) * 0.9):
+        return False
+    for k in ("hat", "hand_item", "holding", "dress", "coat", "cape", "tabard", "steel", "seated_on", "shoulder_ride",
+              "in_chair", "role_name", "chibi", "toddler", "vest", "skirt"):
+        if D.get(k):
+            return False
+    R_ = D.get("R") or {}
+    if (R_.get("face") or "").split("_")[0] not in ("", "beard"):
+        return False
+    return True
+
+
+def px_scene_person(cv, ctx, inst, D, verb):
+    """draw one scene person as a sprite (X1-X11 at sprite scale) into the pixel canvas; True when drawn"""
+    if not scene_eligible(cv, D, verb):
+        return False
+    age = _AGE.get(str(D.get("age") or "adult"), 32)
+    st = _STYLE.get(str(D.get("style") or D.get("hl") or ""), None)
+    fem = bool(D.get("fem"))
+    if st is None:
+        st = "long" if fem else "short"
+    word = str(D.get("word") or "")
+    P = dict(sex="f" if fem else "m", masc=0.0 if fem else 1.0, age=float(age), hair_style=st,
+             hair_name="brown", hair_rgb=tuple(int(v) for v in D["hair"]), skin_name="scene",
+             skin_rgb=tuple(int(v) for v in D["skin"]), cloth_name="scene", cloth_rgb=tuple(int(v) for v in D["shirt"]),
+             cloth_explicit=True, pants_rgb=tuple(int(v) for v in D["pants"]), eye_name="dark",
+             beard=((D.get("R") or {}).get("face") or "").startswith("beard"), smile=False,
+             yaw=25.0 * (1 if (D.get("f") or 1) > 0 else -1), seed=int(getattr(inst, "seed", 0) or 0), text=word)
+    if _lum(P["hair_rgb"]) > 0.62 and age > 55:
+        P["hair_name"] = "white"
+    h = int(round(float(D["h"])))
+    img, info = sprite(P, h, return_info=True)
+    rgb, alpha = img[..., :3], img[..., 3] > 0
+    try:
+        from ..anatomy.hooks import _scene_grade, paste
+    except Exception:
+        return False
+    rgb = _scene_grade(rgb, D.get("L"))
+    rows = np.nonzero(alpha.any(1))[0]
+    if not len(rows):
+        return False
+    x0 = int(round(float(D["x"]) - alpha.shape[1] / 2.0))
+    y0 = int(round(float(D["y"]) - (rows[-1] + 1)))
+    ids = None
+    sid, bid = D.get("skin_id"), D.get("base_id", getattr(cv, "cur_id", None))
+    if bid is not None and (sid is None or sid == bid):
+        sid = bid - .5
+    if sid is not None and bid is not None:
+        ids = np.where(np.isin(info["keys"], (S0, S1, S2, H0, H1, H2)), sid, bid)
+    paste(cv, rgb, alpha, x0, y0, ids=ids)
+    return True
