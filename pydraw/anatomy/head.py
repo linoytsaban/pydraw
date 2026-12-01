@@ -212,9 +212,10 @@ def contours(L):
     fat = float(L["_fat"])
     # the width contour stays wide under the jaw angle: the JAW LINE (chin -> angle) is cut by the under-jaw plane in
     # skull_sdf, so the face narrows to the chin along that diagonal, not along a horizontal crease
-    yw = [-0.5, float(cf[1]), float(ja[1]), float(L["cheekbone_L"][1]), dome0]
+    yw = [-0.5, float(ja[1]), float(L["cheekbone_L"][1]), dome0]
     jw = float(ja[0]) + 0.01
-    vw = [jw * (0.66 + 0.14 * s) * (1 - 0.1 * fat), jw * (0.80 + 0.04 * s) + 0.02 * fat, jw + 0.045 * fat, hw * 0.965, hw * 1.03]
+    # no knot between the chin and the jaw angle: a width knot there reads as a horizontal seam across the face
+    vw = [jw * (0.74 + 0.10 * s) * (1 - 0.05 * fat), jw + 0.045 * fat, hw * 0.965, hw * 1.03]
     cz = float(cf[2])
     yf = [-0.5, -0.475, float(cf[1]), mouth_y - 0.45 * (mouth_y - float(cf[1])), mouth_y, nose_y, eye_y, brow_y]
     vf = [float(chin[2]), cz - 0.012, cz, cz - (0.018 + 0.004 * s) * (1 - 0.6 * float(L["_fat"])), float(L["mouth_c"][2]) - 0.022,
@@ -224,7 +225,7 @@ def contours(L):
     yb = [-0.5, float(nape[1]) - 0.08, float(nape[1]), (float(nape[1]) + float(occ[1])) / 2, float(occ[1]), dome0]
     vb = [-0.12, float(nape[2]) * 0.75, float(nape[2]), float(occ[2]) * 0.94, float(occ[2]), float(occ[2]) * 0.985]
     yn = [-0.5, mouth_y, nose_y, eye_y, brow_y, dome0]
-    vn = [1.95, 1.72 + 0.1 * s, 2.05, 2.55 + 0.1 * s, 2.5, 2.1]
+    vn = [1.78 + 0.1 * s, 1.84 + 0.1 * s, 2.05, 2.55 + 0.1 * s, 2.5, 2.1]   # monotone below the nose: no groove at the mouth line
     return dict(w=(yw, vw), f=(yf, vf), b=(yb, vb), n=(yn, vn), dome0=dome0, domef=brow_y)
 
 
@@ -361,6 +362,10 @@ def skull_sdf(p, L):
         # buccal fat: a full round cheek in front of the masseter, below the cheekbone
         f0 = sp(float(cb[0]) * 0.80, float(cb[1]) - 0.10)
         d = d - bump(q, f0, f0 + np.array([0.0, -0.06, -0.03], F32), 0.16, 0.03 * fat)
+        # the fat under a baby's chin: a soft roll filling the under-jaw into the neck
+        ch = L["chin"]
+        u0 = np.array([0.0, float(ch[1]) + 0.01, float(ch[2]) - 0.09], F32)
+        d = d - bump(q, u0, u0 + np.array([0.12, 0.03, -0.08], F32), 0.11, 0.035 * fat)
     if old > 0:
         # age: cheekbone and jaw corner more evident, temple and under-cheek hollows deeper, flesh sags at the jaw
         h0 = sp(float(cb[0]) * 0.80, float(cb[1]) - 0.11)
@@ -391,7 +396,7 @@ def neck_sdf(p, L):
     ew = float(L["_eye_w"])
     # throat (larynx + trachea): a narrower tube in front, from under the jaw to the pit
     hy = L["hyoid"]
-    thr = round_cone(p, np.array([0, hy[1] - 0.02, hy[2] - 0.05], F32), pit + np.array([0, 0.03, -0.045], F32), 0.075, 0.06)
+    thr = round_cone(p, np.array([0, hy[1] - 0.05, hy[2] - 0.085], F32), pit + np.array([0, 0.03, -0.05], F32), 0.26 * nr, 0.26 * nr)
     d = smin(d, thr, 0.09)
     if knob("hd_scm") > 0 and float(L["_fat"]) < 0.6:
         # sternomastoid V: mastoid (behind the ear) to the pit, two muscles not meeting (gap ~ one eye width, Proko)
@@ -405,9 +410,10 @@ def neck_sdf(p, L):
                         np.array([nr * 0.95, c7[1] - 0.02, c7[2] + 0.09], F32), 0.045, 0.05 + 0.015 * s)
         d = smin(d, tr, 0.09)
     # larynx: a wedge, sharper in men (90 vs 120 deg, Proko)
-    lar = ellipsoid(p, np.array([0, hy[1] - 0.085, hy[2] - 0.035 + 0.012 * s], F32),
-                    np.array([0.03 + 0.005 * s, 0.035 + 0.015 * s, 0.03], F32))
-    d = smin(d, lar, 0.06 - 0.03 * s)
+    if knob("hd_larynx") > 0:
+        lar = ellipsoid(p, np.array([0, hy[1] - 0.085, hy[2] - 0.035 + 0.012 * s], F32),
+                        np.array([0.03 + 0.005 * s, 0.035 + 0.015 * s, 0.03], F32))
+        d = smin(d, lar, 0.06 - 0.03 * s)
     # cut the column below by a plane lower in front than at the back (R9)
     c7 = L["c7"]
     n = np.array([0.0, (pit - c7)[2], -(pit - c7)[1]], F32)
@@ -453,7 +459,7 @@ def head_sdf(p, P=None, L=None, features=None, neck=True, proxies=True):
     p = np.asarray(p, F32)
     d = skull_sdf(p, L)
     if neck:
-        d = smin(d, neck_sdf(p, L), 0.06)
+        d = smin(d, neck_sdf(p, L), 0.09)            # a soft submandibular fill (no light leak under the jaw)
     mat = np.full(len(p), SKIN, np.int16)
     if proxies:
         eye, skin, lips = proxy_features(p, L)

@@ -50,8 +50,8 @@ class Hair:
         self.C = contours(L)
         self.v_w, self.v_zf, self.v_zb, _ = section(self.C, self.C["dome0"])
         # thickness at the crown / sides / back
-        self.t_top = {"short": 0.055 - 0.005 * s, "shoulder": 0.07, "long": 0.075}[style]
-        self.t_side = {"short": 0.022, "shoulder": 0.045, "long": 0.05}[style]
+        self.t_top = {"short": 0.055 - 0.005 * s, "shoulder": 0.095, "long": 0.10}[style]
+        self.t_side = {"short": 0.022, "shoulder": 0.065, "long": 0.07}[style]
         # hairline height round the head, by |azimuth| (deg from the face front); the elderly hairline moves up and
         # back (Loomis); men's temples recede a little
         hl = float(L["hairline"][1])
@@ -178,7 +178,7 @@ class Hair:
         k = np.floor(w / (2 * math.pi / self.n_locks) + 0.5)
         sm = np.abs(np.sin(0.5 * self.n_locks * w))
         tip = 0.13 * _hash1(k + 3) + 0.12 * (1.0 - sm) ** 1.5            # each mass ends rounded, staggered, V between
-        d = d + 0.035 * np.clip((ye + tip + 0.16 - y) / 0.16, 0.0, 1.0) ** 2   # the ends thin out
+        d = d + 0.02 * np.clip((ye + tip + 0.16 - y) / 0.16, 0.0, 1.0) ** 2   # the ends thin out
         d = smax(d, (ye + tip) - y, 0.05)
         inner = np.clip((np.abs(x) - xo + 0.06) / 0.06, 0.0, 1.0)       # no grooves on the curtain's inside
         d = d + self._locks(p, (0.014 + 0.016 * fall) * np.where(z > -0.12, inner, 1.0))
