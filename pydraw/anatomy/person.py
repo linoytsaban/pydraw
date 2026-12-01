@@ -293,6 +293,14 @@ class Assembly(Part):
                 a = part.albedo(P, N, mat)
                 if a is not None:
                     out = a
+        cols = getattr(self, "colors", None)
+        if cols:
+            if out is None:
+                out = np.full((len(P), 3), np.nan, np.float32)
+            for m, c in cols.items():
+                s_ = mat == m
+                if s_.any():
+                    out[s_] = c
         return out
 
     def face_frame(self):
@@ -416,7 +424,7 @@ class Person(Assembly):
     name = "person"
 
     def __init__(self, sex="m", age="adult", fat=.35, muscle=.4, cloth=None, head=True, hands=True, feet=True,
-                 arms=True, legs=True, lanes=None, hair=None, hand_state="curl"):
+                 arms=True, legs=True, lanes=None, hair=None, hand_state="curl", colors=None):
         from .limbs import Arm, Leg
         fem = SEX_FEM.get(sex, 0.0)
         child = 1.0 if age in ("child", "toddler") else 0.0
@@ -461,6 +469,7 @@ class Person(Assembly):
             shells = _cloth.outfit(J, T, [a[0] for a in att], cloth, fem, child, fat)
         super().__init__(T, att, shells)
         self.fem, self.child = fem, child
+        self.colors = colors          # {material id: rgb 0..1} - the garment colours a prompt asks for
         # the named joints critic9's tests read (UNITS.md), _L = the subject's left
         X = {}
         for sd, SD in (("l", "L"), ("r", "R")):
@@ -484,3 +493,4 @@ class Person(Assembly):
 def build(sex="m", age="adult", fat=.35, muscle=.4, cloth=None, **kw):
     """critic9's builder protocol (bench/units/UNITS.md): -> Person with .params and the named landmarks"""
     return Person(sex=sex, age=age, fat=fat, muscle=muscle, cloth=cloth, **kw)
+
