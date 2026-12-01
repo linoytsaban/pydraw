@@ -226,6 +226,28 @@ def edge_maps(G):
     return sil, dep, cre
 
 
+# material pairs whose boundary an artist draws (hairline, lid on the eye, nail plate, cloth edge); skin-lip is left to
+# the lip line, iris/pupil are fills
+_DRAWN_PAIRS = {frozenset(p) for p in ((SKIN, HAIR), (LID, HAIR), (SKIN, SCLERA), (LID, SCLERA), (LID, IRIS), (SKIN, IRIS),
+                                        (SKIN, NAIL), (SKIN, CLOTH), (SKIN, CLOTH2), (CLOTH, CLOTH2), (SKIN, SHOE),
+                                        (CLOTH, SHOE), (CLOTH2, SHOE), (SKIN, BROW), (HAIR, CLOTH), (SCLERA, IRIS))}
+
+
+def mat_edges(G):
+    hit, mat = G["hit"], G["mat"]
+    e = np.zeros(hit.shape, F32)
+    for dy, dx in ((0, 1), (1, 0)):
+        m2 = np.roll(np.roll(mat, dy, 0), dx, 1)
+        h2 = np.roll(np.roll(hit, dy, 0), dx, 1)
+        diff = hit & h2 & (mat != m2)
+        if not diff.any():
+            continue
+        ys, xs = np.nonzero(diff)
+        ok = np.array([frozenset((int(a), int(b))) in _DRAWN_PAIRS for a, b in zip(mat[ys, xs], m2[ys, xs])], bool)
+        e[ys[ok], xs[ok]] = 1
+    return e
+
+
 def lineart(G, ink=(.1, .08, .08), paper=(.98, .97, .94), base=None):
     """line drawing: silhouette heavier, depth jumps medium, creases light, plus the named lines"""
     S = G["size"]
@@ -236,7 +258,8 @@ def lineart(G, ink=(.1, .08, .08), paper=(.98, .97, .94), base=None):
     # rule: line weight by role - outer contour heaviest, overlaps (depth jumps) medium, form creases light
     from scipy.ndimage import grey_dilation, gaussian_filter
     sil2 = grey_dilation(sil, size=(max(2, int(round(2.4 * w))),) * 2)
-    m = np.maximum.reduce([sil2 * 1.0, dep * .9, cre * .55])
+    mb = mat_edges(G)
+    m = np.maximum.reduce([sil2 * 1.0, dep * .9, cre * .55, mb * .8])
     m = np.clip(gaussian_filter(m, .5), 0, 1)
     img = img * (1 - m[..., None]) + np.asarray(ink, F32) * m[..., None]
     for name, L, xy, vis in G["lines2d"]:
@@ -387,6 +410,16 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=3):
         out[s] = rp[np.abs(lum[:, None] - rl[None]).argmin(1)]
     out[~fg] = bg
     keep = np.zeros((size, size), bool)
+    # rule: below ~24 px of head the sclera / iris pixels are noise - fill them with the surrounding skin (a touch
+    # darker: the socket) and let the redraw place the eye by rule
+    hp = _head_px(G, f)
+    if _knob("aredraw") and hp is not None and hp < 26:
+        eyec = np.isin(win, (SCLERA, IRIS, PUPIL, CORNEA, LASH))
+        if eyec.any():
+            sk = np.isin(win, (SKIN, LID))
+            base = out[sk].mean(0) if sk.any() else np.array(MAT_RGB[SKIN], F32)
+            out[eyec] = base * .9
+            win = np.where(eyec, SKIN, win)
     # 3 cluster cleanup: orphan pixels take the majority of their 8 neighbours (inside the same material only)
     if _knob("aclean"):
         out = _orphans(out, win, keep)
@@ -397,6 +430,13 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=3):
     if _knob("aoutline"):
         _sel_outline(G, out, win, keep, size)
     return (np.clip(out, 0, 1) * 255 + .5).astype(np.uint8)
+
+
+def _head_px(G, f):
+    lm = G["lm2d"]
+    cr = lm.get("crown") or lm.get("crown_L")
+    ch = lm.get("chin")
+    return None if cr is None or ch is None else abs(cr[1] - ch[1]) / f
 
 
 def _orphans(out, win, keep):
@@ -471,7 +511,7 @@ def _redraw(G, out, keep, win, size, f, skin):
             continue
         p = xy * sc
         if L.kind == "brow":
-            if head_px is not None and head_px < 10:
+            if head_px is not None and head_px < 14:
                 continue
             _line_px(out, keep, p, np.array(MAT_RGB[BROW], F32) * .8, vis, win)
         elif L.kind == "lip":
@@ -489,7 +529,8 @@ def _redraw(G, out, keep, win, size, f, skin):
                 j = len(p) // 2
                 _put(out, keep, p[j][0], p[j][1], dark)
         elif L.kind == "lid":
-            if head_px is not None and head_px < 16:
+            # rule: a lid line needs ~3 px of eye; below that the eye is one dark pixel and a lid line only adds a bar
+            if head_px is not None and head_px < 40:
                 continue
             _line_px(out, keep, p, eye_c, vis, win)
     # eyes: from the eye landmarks (pupil centre), symmetric columns when the view is frontal

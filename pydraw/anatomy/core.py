@@ -227,13 +227,32 @@ def bezier_t(p, a, b, c, iters=3):
         best_t = np.where(m, t, best_t)
     t = best_t
     A, B = b - a, a - 2 * b + c        # C(t) = a + 2tA + t^2 B ; C' = 2A + 2tB ; C'' = 2B
+
+    def dist2(t):
+        q = a + 2 * t[:, None] * A + (t * t)[:, None] * B
+        r = q - p
+        return np.einsum("ij,ij->i", r, r)
+    # refine: a finer local search around the best sample, then Newton steps kept only when they improve
+    w = 1 / 8
+    for _ in range(2):
+        cand = [np.clip(t + w * s, 0, 1) for s in (-.75, -.5, -.25, .25, .5, .75)]
+        for tc in cand:
+            dc = dist2(tc)
+            m = dc < best_d
+            best_d = np.where(m, dc, best_d)
+            t = np.where(m, tc, t)
+        w /= 4
     for _ in range(iters):
         q = a + 2 * t[:, None] * A + (t * t)[:, None] * B
         d1 = 2 * A + 2 * t[:, None] * B
         r = q - p
         g = np.einsum("ij,ij->i", r, d1)
         h = np.einsum("ij,ij->i", d1, d1) + np.einsum("ij,j->i", r, 2 * B)
-        t = np.clip(t - g / np.where(np.abs(h) < 1e-12, 1e-12, h), 0, 1)
+        tn = np.clip(t - g / np.where(np.abs(h) < 1e-12, 1e-12, h), 0, 1)
+        dn = dist2(tn)
+        m = dn < best_d
+        best_d = np.where(m, dn, best_d)
+        t = np.where(m, tn, t)
     q = a + 2 * t[:, None] * A + (t * t)[:, None] * B
     return length(p - q), t
 
@@ -541,7 +560,7 @@ class EggHead(Part):
     features lanes build the real ones. Height (crown to chin) = H."""
     name = "egghead"
 
-    def __init__(self, H=0.23):
+    def __init__(self, H=0.23, hair=False):
         super().__init__()
         u = H
         crown, chin = .5 * u, -.5 * u                      # origin at the head centre
@@ -591,6 +610,16 @@ class EggHead(Part):
             Re = rot(yaw=sx * 70, pitch=-15)
             S.add(lambda p, ec=ec, Re=Re: ellipsoid(p, ec, (.06 * u, .14 * u, .02 * u), Re), k=.015 * u,
                   bound=(ec, .15 * u))
+        if hair:
+            # test hair: the cranium inflated into a shell, cut by a hairline plane tilted back from the brow, plus a
+            # fringe lock (only to exercise the hair light and the cel fringe band)
+            hc = (0, .06 * u, -.06 * u)
+            S.add(lambda p: smax(ellipsoid(p, hc, (W / 2 + .05 * u, .5 * u, .56 * u)),
+                                 -plane(p, (0, -.45, -1), -.12 * u - .045 * u), .02 * u),
+                  k=.0, mat=HAIR, bound=(hc, .6 * u))
+            S.add(lambda p: bezier_tube(p, (-.2 * u, .36 * u, .3 * u), (-.02 * u, .26 * u, .47 * u),
+                                        (.16 * u, .2 * u, .42 * u), .06 * u, .015 * u, .045 * u),
+                  k=.03 * u, mat=HAIR, bound=((0, .28 * u, .4 * u), .3 * u))
         self.H, self.u = H, u
         L = self._lm
         L.update(crown=_v((0, crown, 0)), chin=_v((0, chin + .02 * u, .38 * u)), brow_l=_v((ex, brow_y, .44 * u)),
@@ -779,9 +808,31 @@ def trace(part, view=None, size=512, steps=110, light=None, shadows=True, ao=Tru
     Nv = (N.reshape(-1, 3) @ view.R.T).reshape(S, S, 3).astype(F32)
     G = GBuffer(hit=hitm, depth=depth, P=P, N=N, Nv=Nv, mat=mat, shadow=sh, ao=aoa, light=L_view,
                 light_world=L_world, view=view, part=part, size=S)
-    G["lm2d"] = project_landmarks(G, part.landmarks())
-    G["lines2d"] = project_lines(G, part.lines())
+    lm = part.landmarks()
+    G["lm2d"] = project_landmarks(G, lm)
+    lines = part.lines()
+    if _EXP.get("aautoline", "1") != "0":
+        for k, v in auto_lines(lm, lines).items():
+            lines.setdefault(k, v)
+    G["lines2d"] = project_lines(G, lines)
     return G
+
+
+def auto_lines(lm, have):
+    """fallback drawn lines from landmarks when a part gives none of that kind: the lip line through the mouth corners
+    and centre, a nostril shadow under the nose base. Features lanes replace these with their own lines."""
+    kinds = {L.kind for L in have.values()}
+    out = {}
+    ml, mc, mr = lm_get(lm, "mouth_l"), lm_get(lm, "mouth_c"), lm_get(lm, "mouth_r")
+    if "lip" not in kinds and ml is not None and mr is not None and mc is not None:
+        mid = 2 * mc - (ml + mr) / 2                       # Bezier control so the curve passes through mouth_c
+        out["lip_line"] = Line(bezier_pts(mr, mid, ml, 12), "lip", 2.0, redraw=True)
+    nb = lm_get(lm, "nose_base")
+    if "nostril" not in kinds and nb is not None:
+        w = .03 * (np.linalg.norm(ml - mr) / .2 if ml is not None and mr is not None else 1)
+        for sx, s in ((1, "l"), (-1, "r")):
+            out["nostril_" + s] = Line([nb + (sx * w * .3, .004, 0), nb + (sx * w, .006, -.01)], "nostril", 1.0, True)
+    return out
 
 
 def _visible(G, x, y, z, tol=None):
@@ -803,7 +854,12 @@ def project_landmarks(G, lm):
     pts = np.array([lm[k] for k in names], float)
     x, y, z = G["view"].project(pts)
     vis = _visible(G, x, y, z)
+    S = G["size"]
+    xi, yi = np.clip(x.astype(int), 0, S - 1), np.clip(y.astype(int), 0, S - 1)
+    on_eye = np.isin(G["mat"][yi, xi], (SCLERA, IRIS, PUPIL, CORNEA))
     for i, k in enumerate(names):
+        if k.lower().startswith(("eye_", "pupil_", "iris_")) and on_eye[i]:
+            vis[i] = True
         out[k] = (float(x[i]), float(y[i]), bool(vis[i]))
     return out
 
