@@ -964,7 +964,19 @@ class InkPortrait:
         g = lambda x, c, w: np.exp(-((x - c) / w) ** 2)
         # the turning side: a ramp from ~0.35 of the half width to the contour; strongest at the cheek / jaw
         vert = 0.55 + 0.45 * np.clip((yn - 0.35) / 0.35, 0, 1) - 0.25 * np.clip((yn - 0.93) / 0.07, 0, 1)
-        t = np.clip((us - 0.30) / 0.62, 0, 1) ** 1.3 * 0.78 * vert
+        # the band is measured from the shadow contour in head units too (<= ~0.2 H): a turned head whose broad
+        # near side is in shadow keeps a lit core instead of being scribbled over
+        cx_s = rx if sh > 0 else lx
+        dist = (cx_s[:, None] - X) * sh
+        # a turned head's far side is foreshortened: its shadow band is narrower on the page (and stops short of the eye)
+        bw = 0.21 if L.yaw * sh <= 8 else 0.21 - 0.09 * min(1.0, abs(L.yaw) / 35)
+        band = np.clip(1 - dist / u(bw), 0, 1) ** 1.1
+        t = np.clip((us - 0.18) / 0.74, 0, 1) ** 0.8 * band * 0.86 * vert
+        # darker skin: the whole face a middle value (C1), a light even tone the hatching carries everywhere but the
+        # lit planes (forehead, cheekbone, nose ridge stay lighter)
+        skin = float(getattr(L.person, "skin", 0.2) or 0.0)
+        if skin > 0.6:
+            t += (skin - 0.6) * 0.8 * np.clip((us + 0.35) / 0.6, 0, 1)
         ey = float(L.pt["eye_L"][1]); by = float(L.brows["L"][:, 1].mean())
         nb = float(L.pt["nose_base"][1]); my = float(L.mouth["c"][1]) if "c" in L.mouth else float(L.pt["mouth_c"][1])
         # sockets: between the brow and the eye beside the nose (both sides, the shadow side darker)
@@ -995,18 +1007,28 @@ class InkPortrait:
         t += (value_noise(H, W, max(6, int(u(.06))), self.rng) - .5) * 0.22 * (t > 0.05)
         if cb is not None:
             t -= 0.18 * g(X, cb[0], u(.06)) * g(self.yy, cb[1], u(.04))
+        # lines never run through the eye openings or the mouth slit: the accents sit inside the tone (O3), the tone
+        # breaks round them
+        for s_ in ("L", "R"):
+            e = L.eyes[s_]
+            c = np.asarray(e["c"], float)
+            t *= 1 - 0.95 * g(X, c[0], e["w"] * .62) * g(self.yy, c[1], e["h"] * 1.0 + 1)
+        mc = np.asarray(L.mouth.get("c", L.pt["mouth_c"]), float)
+        t *= 1 - 0.8 * g(X, mc[0], float(L.mouth["w"]) * .45) * g(self.yy, mc[1], u(.012))
         t *= self.face_m
         return np.clip(t, 0, 1).astype(np.float32)
 
-    def face_tone_hatch(self, con, inward):
+    def face_tone_hatch(self, con, inward, cross=True):
         """draw the face tone with form-following lines (H1): offsets of the shadow-side contour across the face, each
         kept only where the tone is dark enough; light tone keeps every 2nd / 3rd line (density from value), the
         weight follows the tone, the ends lift where the tone fades (H2, H3); the darkest ~5% gets a crossing layer"""
         pen, sc, rng = self.pen, self.s, self.rng
         if not knob("inkhatch"):
             return
-        tone = self.face_tone()
-        self.tone = tone
+        tone = getattr(self, "tone", None)
+        if tone is None:
+            tone = self.face_tone()
+            self.tone = tone
         c = resample(con, 1.0)
         step = 2.35 * sc
         width = float(np.ptp(self.L.face[:, 0]))
@@ -1035,8 +1057,10 @@ class InkPortrait:
                 wv = 0.35 + 0.85 * tv[i0:i1 + 1]
                 pen.stroke(seg, wv, "swell", 0.9, clip=self.face_m)
         # the darkest ~5%: a second layer crossing at ~60 deg (separated by a large angle: no moire, research16 #7)
+        if not cross:
+            return
         dark = tone > np.quantile(tone[self.face_m], 0.95) if self.face_m.any() else tone > 1
-        dark &= tone > 0.68
+        dark &= tone > 0.8
         if dark.sum() > 20:
             ys, xs = np.nonzero(dark)
             t = tangents(c)
@@ -1062,7 +1086,22 @@ class InkPortrait:
         nrm = np.stack([t[:, 1], -t[:, 0]], 1)
         inward = float(np.sign(np.mean(nrm[:, 0]) * -sh)) or 1.0
         # H1-H3 from a VALUE PLAN of the face (C1): a tone field drawn with lines parallel to the shadow contour
-        self.face_tone_hatch(c, inward)
+        base, inw = c, inward
+        sn = self.sname(sh)
+        jaw = getattr(L, "jaw", None)
+        if isinstance(jaw, dict) and sn in jaw and L.yaw * sh < -8:
+            # the shadow side is the NEAR side of a turned head: its outer contour is the skull, not the cheek; the
+            # cheek lines run parallel to the jaw instead (H1, the Gibson cheek), offset up into the face
+            j = resample(np.asarray(jaw[sn], float), 1.0)
+            if len(j) > 10:
+                j = j if j[0, 1] < j[-1, 1] else j[::-1]
+                tj = tangents(j)
+                up = float(np.sign(np.mean(np.stack([tj[:, 1], -tj[:, 0]], 1)[:, 1]))) or 1.0
+                base, inw = j, -up
+        self.face_tone_hatch(base, inw)
+        if base is not c:
+            # the upper cheek / temple of the near shadow side: the contour family above the jaw lines
+            self.face_tone_hatch(c[c[:, 1] < float(np.mean(base[:, 1]))], inward, cross=False)
         # the contour itself: the shadow-side line, firm, in two or three pen lifts (I1)
         a = 0.0
         cc = resample(con[(con[:, 1] > hair_y) & (con[:, 1] <= ychin + 1)], 1.0)
@@ -1359,8 +1398,8 @@ class InkPortrait:
             img = img - 0.025 * (self.pen.grain[..., None] - .8)
         else:   # charcoal: toned paper, a smudged value mass under the lines, chalk lifts on the lit side
             dens = 1 - np.exp(-ink * 1.6)
-            smudge = blur(dens, max(2, int(self.Hh * 0.02)))
-            tone = np.clip(0.55 * smudge + 0.75 * dens, 0, 1)
+            smudge = blur(dens, max(2, int(self.Hh * 0.012)))
+            tone = np.clip(0.35 * smudge + 0.85 * dens, 0, 1)
             paper, ch = np.array([.86, .83, .77]), np.array([.10, .09, .09])
             k = tone[..., None] * (0.75 + 0.25 * np.clip(self.pen.grain[..., None], 0, 1.2))
             img = paper - (paper - ch) * np.clip(k, 0, 1)
@@ -1691,6 +1730,17 @@ def hair_from_kit(ip, HL):
         else:
             front |= m
     body = ip.neck_m | ip.torso_m | ip.face_m
+    # guard: hair never hides the features (a lock polygon that spans the eyes, nose and mouth is a layout slip): the
+    # face below the brows stays open except a strip along the face contour (side locks may frame the cheek)
+    by = min(float(np.min(L.brows["L"][:, 1])), float(np.min(L.brows["R"][:, 1]))) - Hh * 0.02
+    yy = ip.yy
+    ys_ = np.arange(H) + .5
+    o = lambda c: np.argsort(c[:, 1])
+    lx = np.interp(ys_, ip.left[o(ip.left), 1], ip.left[o(ip.left), 0])[:, None]
+    rx = np.interp(ys_, ip.right[o(ip.right), 1], ip.right[o(ip.right), 0])[:, None]
+    strip = Hh * 0.06
+    core = ip.face_m & (yy > by) & (ip.xx > lx + strip) & (ip.xx < rx - strip)
+    front &= ~core
     hr.front_m = front
     hr.back_m = back & ~body & ~front
     hr.outlines = HL.silhouette()
