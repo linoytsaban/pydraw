@@ -36,73 +36,16 @@ def knob(name, default=1.0):
     return default
 
 
-# ---------------------------------------------------------------- SDF helpers (local until anatomy.core lands)
-def _len(v):
-    return np.sqrt(np.einsum("ij,ij->i", v, v))
+# ---------------------------------------------------------------- SDF helpers: depict's core (anatomy/core.py)
+from pydraw.anatomy.core import (smin, smax, ellipsoid, sphere, round_cone, sabs, Part, Line, bezier_pts,  # noqa: E402
+                                 MAT, SKIN, LIP, SCLERA, IRIS, PUPIL, LID, HAIR, BROW)
 
 
-def smin(a, b, k):
-    """quadratic polynomial smooth union, k = blend thickness in head units"""
-    if k <= 0:
-        return np.minimum(a, b)
-    h = np.clip(0.5 + 0.5 * (b - a) / k, 0.0, 1.0)
-    return b + (a - b) * h - k * h * (1.0 - h)
-
-
-def smax(a, b, k):
-    return -smin(-a, -b, k)
-
-
-def ellipsoid(p, c, r):
-    q = (p - c) / r
-    k0 = _len(q)
-    k1 = _len(q / r)
-    return k0 * (k0 - 1.0) / np.maximum(k1, 1e-6)
-
-
-def sphere(p, c, r):
-    return _len(p - c) - r
-
-
-def round_cone(p, a, b, r1, r2):
-    """tapered stick from a (radius r1) to b (radius r2); exact (iq's round cone, own implementation)"""
-    a = np.asarray(a, F32)
-    b = np.asarray(b, F32)
-    ba = b - a
-    l2 = float(ba @ ba)
-    rr = r1 - r2
-    a2 = l2 - rr * rr
-    il2 = 1.0 / l2
-    pa = p - a
-    y = pa @ ba
-    z = y - l2
-    w = pa * l2 - y[:, None] * ba
-    x2 = np.einsum("ij,ij->i", w, w)
-    y2 = y * y * l2
-    z2 = z * z * l2
-    k = math.copysign(1.0, rr) * rr * rr * x2
-    return np.where(np.sign(z) * a2 * z2 > k, np.sqrt(x2 + z2) * il2 - r2,
-                    np.where(np.sign(y) * a2 * y2 < k, np.sqrt(x2 + y2) * il2 - r1,
-                             (np.sqrt(np.maximum(x2 * a2 * il2, 0)) + y * rr) * il2 - r1))
-
-
-def sabs(x, e=0.01):
-    """soft |x| so mirrored parts meet the midline without a seam"""
-    return np.sqrt(x * x + e * e) - e
-
-
-def mirrored(p, e=0.01):
-    q = p.copy()
+def mirrored(p, e=0.004):
+    """mirrored coordinates with a soft midline (model the +x = subject's-left side)"""
+    q = np.array(p, F32, copy=True)
     q[:, 0] = sabs(p[:, 0], e)
     return q
-
-
-def lerp(a, b, t):
-    return np.asarray(a, F32) * (1 - t) + np.asarray(b, F32) * t
-
-
-# ---------------------------------------------------------------- materials
-MAT = dict(skin=1, lip=2, sclera=3, iris=4, hair=5, brow=6, nail=7, cloth=8, eye=3)
 
 
 # ---------------------------------------------------------------- proportions (R1, R2, R12)
@@ -178,10 +121,10 @@ def landmarks(P=None):
         L["brow_" + side] = (sx * eye_w * 1.05, Y(brow_f) + 0.012 - 0.01 * s, fz - 0.05 - 0.01 * (1 - s))
         # cheekbone: 1/3 back from the face front toward the ear, below the eye (Bridgman, R7)
         ear_x = half_w * 0.98
-        L["cheekbone_" + side] = (sx * half_w * 0.88, eye_y - 0.075, fz - (fz - 0.0) / 3.0 - 0.03)
+        L["cheekbone_" + side] = (sx * half_w * 0.76, eye_y - 0.075, fz - fz / 3.0 - 0.015)
         # jaw angle: halfway round the ball, under and a little in front of the ear, low (R6)
-        jw = half_w * (0.70 + 0.10 * s) * (0.85 + 0.15 * jaws)
-        L["jaw_angle_" + side] = (sx * jw, Y(0.80 + 0.03 * (1 - jaws)), 0.035 * dep)
+        jw = half_w * (0.71 + 0.15 * s) * (0.85 + 0.15 * jaws)
+        L["jaw_angle_" + side] = (sx * jw, Y(mouth_f + 0.045 + 0.02 * (1 - jaws)), 0.035 * dep)
         L["mouth_" + side] = (sx * eye_w * (0.82 + 0.04 * s) * (0.8 + 0.2 * jaws), Y(mouth_f), 0.40 * dep)
         # ear between brow and nose lines, on the side plane, behind the jaw hinge (R5)
         L["ear_top_" + side] = (sx * ear_x, Y(brow_f) + 0.01, -0.035)
@@ -195,11 +138,11 @@ def landmarks(P=None):
     L["chin_front"] = (0.0, Y(0.93), (0.445 - 0.05 * (1 - jaws) * 3) * dep)
     L["chin"] = (0.0, -0.5, (0.39 - 0.05 * (1 - jaws) * 2) * dep)
     L["occiput"] = (0.0, 0.04, -0.45 * dep)
-    L["nape"] = (0.0, Y(nose_f) - 0.08, -0.29 * dep)
+    L["nape"] = (0.0, Y(nose_f) - 0.08, -0.33 * dep)
     L["hyoid"] = (0.0, -0.53, 0.20 * dep)
     tilt = math.radians(17.0) if knob("hd_tilt") > 0 else 0.0
     nr = (0.235 + 0.045 * s) * neckr * 0.5 / 0.5      # neck radius (front width 0.47 f .. 0.56 m H)
-    nlen = 0.56 * (0.75 + 0.25 * neckr)
+    nlen = 0.56 * neckr ** 1.6                    # a baby has almost no neck
     top = np.array([0.0, -0.36, 0.0], F32)
     ax = np.array([0.0, math.cos(tilt), math.sin(tilt)], F32)   # leans forward going up (R9)
     base = top - ax * nlen
@@ -208,13 +151,19 @@ def landmarks(P=None):
     L["pit"] = tuple(base + np.array([0.0, 0.0, nr * 0.95], F32) + ax * 0.0)
     L["c7"] = tuple(base + np.array([0.0, 0.09, -nr * 0.92], F32))
     out = {k: np.asarray(v, F32) for k, v in L.items()}
+    er = 0.052 if P.age >= 12 else 0.052 * (1.0 + 0.012 * (12 - P.age))   # the eyeball is nearly adult size at birth
+    for side in ("L", "R"):
+        out["pupil_" + side] = out["eye_" + side] + np.array([0.0, 0.0, er], F32)
     out["_neck_axis"] = ax
     out["_neck_r"] = np.float32(nr)
     out["_eye_w"] = np.float32(eye_w)
-    out["_eye_r"] = np.float32(0.052 * (1.0 if P.age > 12 else 0.052 / 0.052 * (0.95 + 0.0)))
+    out["_eye_r"] = np.float32(er)
     out["_half_w"] = np.float32(half_w)
     out["_sex"] = np.float32(s)
     out["_jaws"] = np.float32(jaws)
+    # baby fat (buccal pads: round full cheeks, soft jaw) and age (surface only: hollows, jowls; Loomis Plate 31)
+    out["_fat"] = np.float32(np.clip((10.0 - P.age) / 9.0, 0, 1) if knob("hd_age") > 0 else 0.0)
+    out["_old"] = np.float32(np.clip((P.age - 45.0) / 35.0, 0, 1) if knob("hd_age") > 0 else 0.0)
     return out
 
 
@@ -224,73 +173,205 @@ NAMES21 = ["crown", "hairline", "stoss", "brow_L", "brow_R", "eye_L", "eye_R", "
 
 
 # ---------------------------------------------------------------- the sculpt
-def skull_sdf(p, L):
-    """cranium + face mass + jaw + cheekbones + brow, sockets carved. Returns distance (skin)."""
+def pchip(xk, yk, x):
+    """monotone cubic Hermite through (xk, yk) (xk increasing), evaluated at x; flat outside"""
+    xk = np.asarray(xk, np.float64)
+    yk = np.asarray(yk, np.float64)
+    h = np.diff(xk)
+    dl = np.diff(yk) / h
+    m = np.zeros_like(yk)
+    for i in range(1, len(yk) - 1):
+        if dl[i - 1] * dl[i] > 0:
+            w1, w2 = 2 * h[i] + h[i - 1], h[i] + 2 * h[i - 1]
+            m[i] = (w1 + w2) / (w1 / dl[i - 1] + w2 / dl[i])
+    m[0], m[-1] = dl[0], 0.0           # top knot: flat, so the vault closes without a seam
+    xc = np.clip(x, xk[0], xk[-1])
+    i = np.clip(np.searchsorted(xk, xc) - 1, 0, len(h) - 1)
+    t = (xc - xk[i]) / h[i]
+    t2, t3 = t * t, t * t * t
+    return ((2 * t3 - 3 * t2 + 1) * yk[i] + (t3 - 2 * t2 + t) * h[i] * m[i] + (-2 * t3 + 3 * t2) * yk[i + 1]
+            + (t3 - t2) * h[i] * m[i + 1]).astype(F32)
+
+
+def contours(L):
+    """the three construction contours of the head, as (y knots, values), all placed on landmark heights:
+    half-width in the front view, the face-front profile on the midline, the back-of-skull profile (z=0 = ear plane)."""
     s = float(L["_sex"])
-    hw = float(L["_half_w"])
     jaws = float(L["_jaws"])
-    q = mirrored(p, 0.004)
-    crown, occ, stoss = L["crown"], L["occiput"], L["stoss"]
-    # cranium: a ball fuller at the back, flattened at the sides (R8, R13)
-    cy = 0.5 - 0.40
-    cz = (stoss[2] - 0.03 + occ[2]) / 2.0
-    rz = (stoss[2] - 0.03 - occ[2]) / 2.0
-    cr = ellipsoid(p, np.array([0, cy, cz], F32), np.array([hw * 1.04, 0.40, rz], F32))
-    if knob("hd_side") > 0:
-        cr = smax(cr, np.abs(p[:, 0]) - hw * 0.985, 0.05)            # Loomis side slices
-    # forehead slopes back: a front plate from the stoss up to the hairline
-    fore = ellipsoid(p, np.array([0, stoss[1] + 0.12, stoss[2] - 0.17], F32), np.array([hw * 0.80, 0.25, 0.17], F32))
-    d = smin(cr, fore, 0.06)
-    # face mass under the brow: mid-face block (maxilla), narrower than the skull
+    hw = float(L["_half_w"])
     eye_y = float(L["eye_L"][1])
-    nb = L["nose_base"]
-    mid = ellipsoid(p, np.array([0, (eye_y + nb[1]) / 2 - 0.02, nb[2] - 0.17], F32),
-                    np.array([hw * 0.74, 0.20, 0.17], F32))
-    d = smin(d, mid, 0.06)
-    # dental arch / muzzle: a barrel round the mouth (Reilly muzzle oval)
-    mc = L["mouth_c"]
-    muz = ellipsoid(p, np.array([0, mc[1] + 0.01, mc[2] - 0.12], F32), np.array([float(L["mouth_L"][0]) * 1.25, 0.12, 0.13], F32))
-    d = smin(d, muz, 0.05)
-    # jaw: tapered sticks from each jaw angle to the chin, plus the ramus up to the ear (R6); chin box
+    brow_y = float(L["stoss"][1])
+    nose_y = float(L["nose_base"][1])
+    mouth_y = float(L["mouth_c"][1])
+    chin = L["chin"]
+    cf = L["chin_front"]
     ja = L["jaw_angle_L"]
-    chin, chinf = L["chin"], L["chin_front"]
-    cb = L["cheekbone_L"]
-    rj = 0.045 + 0.02 * s
-    rc = (0.045 + 0.03 * s) * (0.7 + 0.3 * jaws)
-    chin_side = np.array([0.035 + 0.04 * s, chin[1] + 0.035, chin[2] + 0.01], F32)
+    dome0 = brow_y + 0.15                         # the vault starts above the brow (Loomis ball above the equator)
+    fat = float(L["_fat"])
+    yw = [-0.5, -0.47, float(cf[1]), (float(cf[1]) + float(ja[1])) / 2, float(ja[1]), float(L["cheekbone_L"][1]), dome0]
+    chin_w = 0.06 + 0.045 * s
+    jw = float(ja[0]) + 0.01
+    vw = [0.03, chin_w + 0.02 * fat, chin_w + 0.035 + 0.05 * fat, (jw + chin_w) / 2 + 0.035 + 0.06 * fat,
+          jw + 0.04 * fat, hw * 0.985, hw * 1.03]
+    cz = float(cf[2])
+    yf = [-0.5, -0.475, float(cf[1]), mouth_y - 0.06, mouth_y, nose_y, eye_y, brow_y]
+    vf = [float(chin[2]), cz - 0.012, cz, cz - 0.018 - 0.004 * s, float(L["mouth_c"][2]) - 0.022,
+          float(L["nose_base"][2]) - 0.025, float(L["nose_root"][2]) - 0.02, float(L["stoss"][2])]
+    occ = L["occiput"]
+    nape = L["nape"]
+    yb = [-0.5, float(nape[1]) - 0.08, float(nape[1]), (float(nape[1]) + float(occ[1])) / 2, float(occ[1]), dome0]
+    vb = [-0.12, float(nape[2]) * 0.75, float(nape[2]), float(occ[2]) * 0.94, float(occ[2]), float(occ[2]) * 0.985]
+    return dict(w=(yw, vw), f=(yf, vf), b=(yb, vb), dome0=dome0, domef=brow_y)
+
+
+def _loft(p, L, C):
+    """lofted head: at each height a section whose half-width and front / back depth come from the contours; above
+    dome0 the sections close as a vault (fuller at the back, Loomis). Distance is approximate (used with a safety
+    factor by the tracer)."""
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    d0 = C["dome0"]
+    yc = np.clip(y, -0.5, 0.5)
+    yl = np.minimum(yc, d0)
+    w = pchip(*C["w"], yl)
+    df = C["domef"]
+    zf = pchip(*C["f"], np.minimum(yc, df))
+    zb = pchip(*C["b"], yl)
+    t = np.clip((yc - d0) / (0.5 - d0), 0.0, 1.0)
+    w = w * (1 - t ** 2.0) ** 0.5
+    tf = np.clip((yc - df) / (0.5 - df), 0.0, 1.0)
+    zf = zf * (1 - tf ** 2.0) ** 0.5          # forehead slopes up and back from the brow (Bridgman)
+    zb = zb * (1 - t ** 2.7) ** (1 / 2.7)
+    w = np.maximum(w, 1e-3)
+    zf = np.maximum(zf, 1e-3)
+    zb = np.minimum(zb, -1e-3)
+    rz = np.where(z > 0, zf, -zb)
+    u = np.abs(x) / w
+    v = np.abs(z) / rz
+    n = 2.0 + 0.35 * np.clip((yc - (-0.1)) / 0.3, 0, 1)        # slightly boxy vault (side planes), round jaw
+    r = (u ** n + v ** n) ** (1.0 / n)
+    sc = np.minimum(w, rz)
+    d = (r - 1.0) * sc
+    ey = np.abs(y - yc)
+    d = np.where(ey > 0, np.sqrt(np.maximum(d, 0) ** 2 + ey * ey), d)
+    return 0.85 * d                        # the section distance is approximate: keep the tracer safe
+
+
+def section(C, y):
+    """(half width, front depth, back depth, exponent) of the loft at height y (scalars)"""
+    y = float(np.clip(y, -0.5, 0.5))
+    d0, df = C["dome0"], C["domef"]
+    w = float(pchip(*C["w"], np.array([min(y, d0)]))[0])
+    zf = float(pchip(*C["f"], np.array([min(y, df)]))[0])
+    zb = float(pchip(*C["b"], np.array([min(y, d0)]))[0])
+    t = max(0.0, (y - d0) / (0.5 - d0))
+    tf = max(0.0, (y - df) / (0.5 - df))
+    w *= (1 - t ** 2) ** 0.5
+    zf *= (1 - tf ** 2) ** 0.5
+    zb *= (1 - t ** 2.7) ** (1 / 2.7)
+    n = 2.0 + 0.35 * min(max((y + 0.1) / 0.3, 0.0), 1.0)
+    return w, zf, zb, n
+
+
+def surf_pt(C, x, y, side=False):
+    """the point on the loft's front surface at (x, y); side=True: x is ignored and the point is on the side at
+    the depth z where the section is widest (z = 0)"""
+    w, zf, zb, n = section(C, y)
+    if side:
+        return np.array([w, y, 0.0], F32)
+    u = min(abs(x) / w, 0.999)
+    z = zf * (1 - u ** n) ** (1 / n)
+    return np.array([x, y, z], F32)
+
+
+def bump(p, a, b, r, h):
+    """smooth raised ridge of height h along the segment a-b, falloff radius r (subtract from d to raise)"""
+    a = np.asarray(a, F32)
+    b = np.asarray(b, F32)
+    ba = b - a
+    t = np.clip(((p - a) @ ba) / max(float(ba @ ba), 1e-9), 0, 1)
+    e = p - a - t[:, None] * ba
+    r2 = np.einsum("ij,ij->i", e, e) / (r * r)
+    w = np.clip(1 - r2, 0, 1)
+    return h * w * w
+
+
+def skull_sdf(p, L):
+    """cranium + face + jaw as one lofted mass from the construction contours, then the planes: under-jaw cut,
+    cheekbones, brow ridge, temples and carved eye sockets. Returns distance (skin)."""
+    s = float(L["_sex"])
+    q = mirrored(p, 0.004)
+    C = contours(L)
+    d = _loft(p, L, C)
+    # under-jaw plane: chin -> both jaw angles; behind the jaw angle the skull base (R6, ck6, ck12)
     if knob("hd_jaw") > 0:
-        body = round_cone(q, ja, chin_side, rj, rc)
-        ramus = round_cone(q, ja, np.array([ja[0] * 1.0, L["ear_canal_L"][1] - 0.02, 0.06], F32), rj, rj * 0.8)
-        jaw = smin(body, ramus, 0.03)
-    else:
-        jaw = ellipsoid(q, np.array([0, ja[1], 0.18], F32), np.array([ja[0], 0.2, 0.28], F32))
-    chinb = ellipsoid(q, np.array([chin_side[0] * 0.4, (chin[1] + chinf[1]) / 2 + 0.01, chinf[2] - 0.055], F32),
-                      np.array([0.06 + 0.03 * s, 0.06, 0.055], F32))
-    jaw = smin(jaw, chinb, 0.035)
-    # fill between jaw and face: cheek flesh hull from cheekbone down to jaw (masseter plane)
-    fill = round_cone(q, np.array([cb[0] * 0.80, cb[1] - 0.02, cb[2] - 0.06], F32),
-                      np.array([ja[0] * 0.82, ja[1] + 0.06, ja[2] + 0.10], F32), 0.075, 0.07 + 0.01 * s)
-    fill2 = round_cone(q, np.array([cb[0] * 0.55, cb[1] - 0.05, cb[2] + 0.02], F32),
-                       np.array([chin_side[0] + 0.03, chin[1] + 0.08, chin[2] - 0.0], F32), 0.08, 0.05)
-    jaw = smin(jaw, smin(fill, fill2, 0.05), 0.05)
-    d = smin(d, jaw, 0.05 - 0.015 * s)
-    # cheekbone wedge: forward-down from the temple (R7)
-    if knob("hd_cheek") > 0:
-        ck = ellipsoid(q, cb, np.array([0.075, 0.042, 0.07], F32))
-        ck2 = round_cone(q, cb + np.array([0.0, 0.0, -0.08], F32), cb + np.array([-0.06, -0.02, 0.06], F32), 0.035, 0.03)
-        d = smin(d, smin(ck, ck2, 0.03), 0.04 - 0.01 * s)
-    # brow ridge: from the stoss out to the brow corner where the front turns to the side (R20)
+        ch, ja = L["chin"], L["jaw_angle_L"]
+        dz = float(ch[2] - ja[2])
+        dy = float(ch[1] - ja[1])
+        nrm = np.array([0.0, -dz, dy], F32)
+        nrm /= np.linalg.norm(nrm)
+        if nrm[1] > 0:
+            nrm = -nrm
+        g1 = (p - ch) @ nrm                                # >0 below the jaw line
+        g2 = (float(ja[1]) - 0.005) - p[:, 1]              # skull base behind the jaw
+        g = smin(g1, g2, 0.03)                          # kept = above the jaw line OR above the skull base
+        d = smax(d, g, 0.025 - 0.01 * s)
+    # the planes are raised or sunk ON the surface (displacement along a curve laid on the loft), so they never
+    # stick out as rods: cheekbone, zygomatic arch, brow ridge, temple, the masseter corner, the chin mound
+    sp = lambda x, y, side=False: surf_pt(C, x, y, side)
+    cb = L["cheekbone_L"]
     br = L["brow_L"]
+    st = L["stoss"]
+    hw = float(L["_half_w"])
+    eye_y = float(L["eye_L"][1])
+    if knob("hd_cheek") > 0:
+        # cheekbone: widest point of the face below the eye, 1/3 back (R7); it sweeps forward-down toward the nose
+        # wing and back along the zygomatic arch to the ear (Bridgman)
+        c0 = sp(float(cb[0]), float(cb[1]))
+        c1 = sp(float(cb[0]) * 0.62, float(cb[1]) - 0.035)
+        c2 = sp(hw * 0.97, float(cb[1]) + 0.01, side=True)
+        d = d - bump(q, c1, c0, 0.075, 0.010 + 0.003 * s) - bump(q, c0, c2, 0.06, 0.002 + 0.003 * s)
+        # soft hollow under it (more on men and the old)
+        h0 = sp(float(cb[0]) * 0.82, float(cb[1]) - 0.11)
+        d = d + bump(q, h0, h0 + np.array([0.0, -0.05, 0.0], F32), 0.08, 0.002 + 0.006 * s)
+    # temple: the side plane turns in behind the brow corner (temporal fossa)
+    t0 = sp(hw * 0.95, float(br[1]) + 0.04, side=True)
+    d = d + bump(q, t0, t0 + np.array([0.0, 0.05, -0.04], F32), 0.08, 0.005)
     if knob("hd_brow") > 0:
-        ridge = round_cone(q, np.array([0.02, stoss[1] - 0.005, stoss[2] - 0.03], F32),
-                           np.array([br[0] * 1.45, br[1] - 0.005, br[2] - 0.09], F32), 0.035 + 0.01 * s, 0.025)
-        d = smin(d, ridge, 0.035)
-    # eye sockets carved with smooth-max (the brow and cheek rims form as the carve's rim)
+        # brow ridge: the glabella and the bar over each eye to the brow corner where front turns to side (R20)
+        g = sp(0.0, float(st[1]))
+        b1 = sp(float(br[0]), float(br[1]) + 0.005)
+        b2 = sp(float(br[0]) * 1.65, float(br[1]) + 0.0)
+        hb = 0.004 + 0.010 * s
+        d = d - bump(q, g, b1, 0.06, hb) - bump(q, b1, b2, 0.05, hb * 0.7)
+    if knob("hd_jaw") > 0:
+        # chin mound (two lateral lobes in men, Reilly chin oval) and the masseter corner at the jaw angle
+        cf = L["chin_front"]
+        c0 = sp(0.0, float(cf[1]))
+        c1 = sp(0.025 + 0.025 * s, float(cf[1]) - 0.01)
+        d = d - bump(q, c0, c1, 0.06, 0.005 + 0.008 * s)
+        ja = L["jaw_angle_L"]
+        j0 = np.array([float(ja[0]) + 0.005, float(ja[1]) + 0.015, float(ja[2]) + 0.03], F32)
+        j1 = np.array([float(ja[0]) * 0.92, float(ja[1]) + 0.10, float(ja[2]) + 0.07], F32)
+        d = d - bump(q, j0, j1, 0.07, (0.003 + 0.010 * s) * (1 - float(L["_fat"])))
+    fat, old = float(L["_fat"]), float(L["_old"])
+    if fat > 0:
+        # buccal fat: a full round cheek in front of the masseter, below the cheekbone
+        f0 = sp(float(cb[0]) * 0.80, float(cb[1]) - 0.10)
+        d = d - bump(q, f0, f0 + np.array([0.0, -0.06, -0.03], F32), 0.11, 0.022 * fat)
+    if old > 0:
+        # age: cheekbone and jaw corner more evident, temple and under-cheek hollows deeper, flesh sags at the jaw
+        h0 = sp(float(cb[0]) * 0.80, float(cb[1]) - 0.11)
+        d = d + bump(q, h0, h0 + np.array([0.0, -0.06, 0.0], F32), 0.07, 0.008 * old)
+        d = d + bump(q, t0, t0 + np.array([0.0, 0.05, -0.04], F32), 0.07, 0.007 * old)
+        ja = L["jaw_angle_L"]
+        jl = sp(float(ja[0]) * 0.72, float(ja[1]) + 0.01)
+        d = d - bump(q, jl, jl + np.array([0.0, -0.035, -0.02], F32), 0.055, 0.010 * old)
+    # eye sockets carved with smooth-max (brow and cheek rims form as the carve's rim)
     if knob("hd_sock") > 0:
         so = L["socket_L"]
         ew = float(L["_eye_w"])
-        sock = ellipsoid(q, so, np.array([ew * 0.62, ew * 0.42, 0.075], F32))
-        d = smax(d, -sock, 0.035)
+        sock = ellipsoid(q, so, np.array([ew * 0.62, ew * 0.44, 0.05], F32))
+        d = smax(d, -sock, 0.045)
     return d
 
 
@@ -298,29 +379,34 @@ def neck_sdf(p, L):
     s = float(L["_sex"])
     q = mirrored(p, 0.004)
     top, base, ax, nr = L["neck_top"], L["neck_base"], L["_neck_axis"], float(L["_neck_r"])
-    # the column: a little wider at the top from the side (Proko); throat in front of the spine
-    col = round_cone(p, base - ax * 0.05, top + ax * 0.05, nr, nr * 0.98)
-    col = smax(col, np.abs(p[:, 0]) - nr * 0.96, 0.05)       # neck is a bit flatter side to side at the back
+    # the column (spine + back muscles), a little wider at the top from the side (Proko), set back: the throat
+    # sits in front of the spine and makes up about half the neck's width (Proko)
+    back = np.array([0.0, 0.0, -0.035], F32)
+    col = round_cone(p, base - ax * 0.05 + back, top + ax * 0.05 + back, nr * 0.86, nr * 0.88)
     d = col
-    if knob("hd_scm") > 0:
-        # sternomastoid V: mastoid (behind the ear) to the pit, two muscles not meeting (gap ~ one eye width)
-        ew = float(L["_eye_w"])
-        pit = L["pit"]
-        scm = round_cone(q, L["mastoid_L"] + np.array([-0.02, -0.02, 0.02], F32),
-                         pit + np.array([ew * 0.45, 0.025, -0.02], F32), 0.035 + 0.01 * s, 0.025)
-        d = smin(d, scm, 0.04)
-    if knob("hd_trap") > 0:
-        # trapezius: braces the back of the head, slopes out and down to the shoulders
-        c7 = L["c7"]
-        tr = round_cone(q, np.array([0.03, L["nape"][1] + 0.02, L["nape"][2] + 0.02], F32),
-                        np.array([nr * 2.1, c7[1] - 0.10, c7[2] + 0.12], F32), 0.06, 0.07 + 0.02 * s)
-        d = smin(d, tr, 0.06)
-    # larynx: a wedge, sharper in men (90 vs 120 deg, Proko)
+    pit = L["pit"]
+    ew = float(L["_eye_w"])
+    # throat (larynx + trachea): a narrower tube in front, from under the jaw to the pit
     hy = L["hyoid"]
-    lar = ellipsoid(p, np.array([0, hy[1] - 0.10, hy[2] - 0.035 + 0.012 * s], F32), np.array([0.045, 0.05 + 0.02 * s, 0.04], F32))
-    d = smin(d, lar, 0.04 - 0.02 * s)
+    thr = round_cone(p, np.array([0, hy[1] - 0.02, hy[2] - 0.05], F32), pit + np.array([0, 0.03, -0.045], F32), 0.075, 0.06)
+    d = smin(d, thr, 0.06)
+    if knob("hd_scm") > 0:
+        # sternomastoid V: mastoid (behind the ear) to the pit, two muscles not meeting (gap ~ one eye width, Proko)
+        scm = round_cone(q, L["mastoid_L"] + np.array([-0.01, -0.01, 0.01], F32),
+                         pit + np.array([ew * 0.42, 0.02, -0.025], F32), 0.040 + 0.012 * s, 0.026 + 0.006 * s)
+        d = smin(d, scm, 0.055)
+    if knob("hd_trap") > 0:
+        # trapezius: braces the back of the head, slopes out and down to the shoulders (the body lane continues it)
+        c7 = L["c7"]
+        tr = round_cone(q, np.array([0.035, L["nape"][1] - 0.01, L["nape"][2] + 0.03], F32),
+                        np.array([nr * 0.95, c7[1] - 0.02, c7[2] + 0.09], F32), 0.045, 0.05 + 0.015 * s)
+        d = smin(d, tr, 0.09)
+    # larynx: a wedge, sharper in men (90 vs 120 deg, Proko)
+    lar = ellipsoid(p, np.array([0, hy[1] - 0.085, hy[2] - 0.035 + 0.012 * s], F32),
+                    np.array([0.03 + 0.005 * s, 0.035 + 0.015 * s, 0.03], F32))
+    d = smin(d, lar, 0.035 - 0.02 * s)
     # cut the column below by a plane lower in front than at the back (R9)
-    pit, c7 = L["pit"], L["c7"]
+    c7 = L["c7"]
     n = np.array([0.0, (pit - c7)[2], -(pit - c7)[1]], F32)
     n = n / np.linalg.norm(n)
     if n[1] > 0:
@@ -332,21 +418,27 @@ def neck_sdf(p, L):
 
 def proxy_features(p, L):
     """placeholder eye / nose / mouth / ear masses so the head sheet reads; the features lane replaces them.
-    Returns (dist, mat) for the proxies only."""
+    Returns (eye, skin, lips) distances for the proxies only."""
     q = mirrored(p, 0.002)
-    eye = sphere(q, L["eye_L"], float(L["_eye_r"]))
+    er = float(L["_eye_r"])
+    ec = L["eye_L"]
+    eye = sphere(q, ec, er)
+    lid = sphere(q, ec, er * 1.10)
+    lid = smax(lid, -(np.abs(q[:, 1] - ec[1] + 0.006) - er * 0.36 + 0.0 * q[:, 2]), 0.004)   # the fissure
+    lid = smax(lid, -(q[:, 2] - ec[2] + er * 0.2), 0.01) if False else lid
     nt, nb, nr_ = L["nose_tip"], L["nose_base"], L["nose_root"]
-    nose = round_cone(p, nr_ + np.array([0, -0.02, 0], F32), nt, 0.022, 0.03)
-    wing = sphere(q, np.array([0.035, nb[1] + 0.018, nb[2] + 0.02], F32), 0.026)
-    nose = smin(nose, wing, 0.03)
+    bridge = round_cone(p, nr_ + np.array([0, -0.01, -0.03], F32), nt + np.array([0, 0.01, -0.02], F32), 0.02, 0.026)
+    ball = sphere(p, nt + np.array([0, -0.006, -0.022], F32), 0.03)
+    wing = ellipsoid(q, np.array([0.032, nb[1] + 0.024, nb[2] - 0.0], F32), np.array([0.024, 0.022, 0.03], F32))
+    nose = smin(smin(bridge, ball, 0.03), wing, 0.025)
     mc, ml = L["mouth_c"], L["mouth_L"]
-    lipU = round_cone(q, np.array([0.0, mc[1] + 0.012, mc[2] + 0.002], F32), ml + np.array([0, 0.004, 0.0], F32), 0.017, 0.006)
-    lipD = round_cone(q, np.array([0.0, mc[1] - 0.016, mc[2] - 0.006], F32), ml + np.array([-0.01, -0.002, 0.0], F32), 0.019, 0.006)
+    lipU = round_cone(q, np.array([0.0, mc[1] + 0.01, mc[2] - 0.012], F32), ml + np.array([0, 0.003, -0.012], F32), 0.016, 0.005)
+    lipD = round_cone(q, np.array([0.0, mc[1] - 0.016, mc[2] - 0.018], F32), ml + np.array([-0.01, -0.002, -0.014], F32), 0.018, 0.005)
     lips = smin(lipU, lipD, 0.004)
     et, eb = L["ear_top_L"], L["ear_bot_L"]
-    ear = round_cone(q, et + np.array([0.0, -0.03, -0.02], F32), eb + np.array([0.0, 0.02, 0.0], F32), 0.035, 0.025)
-    ear = smax(ear, -(q[:, 0] - float(et[0]) + 0.012), 0.01)
-    skin = smin(nose, ear, 0.0)
+    ec2 = (et + eb) / 2
+    ear = ellipsoid(q - ec2 + np.array([0, 0, 0], F32), np.array([0.0, 0.0, -0.01], F32), np.array([0.018, float(et[1] - eb[1]) / 2, 0.06], F32))
+    skin = smin(smin(nose, ear, 0.0), lid, 0.0)
     return eye, skin, lips
 
 
@@ -359,16 +451,16 @@ def head_sdf(p, P=None, L=None, features=None, neck=True, proxies=True):
     d = skull_sdf(p, L)
     if neck:
         d = smin(d, neck_sdf(p, L), 0.06)
-    mat = np.full(len(p), MAT["skin"], np.uint8)
+    mat = np.full(len(p), SKIN, np.int16)
     if proxies:
         eye, skin, lips = proxy_features(p, L)
-        d = smin(d, skin, 0.015)
+        d = smin(d, skin, 0.012)
         lm = lips < d
         d = smin(d, lips, 0.008)
-        mat[lm] = MAT["lip"]
+        mat[lm] = LIP
         em = eye < d
         d = np.minimum(d, eye)
-        mat[em] = MAT["sclera"]
+        mat[em] = SCLERA
     if features:
         for name, fn in features.items():
             fd, fm = fn(p, L)
@@ -380,7 +472,7 @@ def head_sdf(p, P=None, L=None, features=None, neck=True, proxies=True):
 
 def bounds(L=None, neck=True):
     """axis-aligned bound (lo, hi) of the sculpt, for bounded evaluation"""
-    lo = np.array([-0.48, -1.25 if neck else -0.56, -0.62], F32)
+    lo = np.array([-0.48, -1.06 if neck else -0.56, -0.60], F32)
     hi = np.array([0.48, 0.56, 0.66], F32)
     return lo, hi
 
@@ -390,3 +482,103 @@ def interface():
     return dict(frame="H=1 crown->chin; y up (crown +0.5, chin -0.5, adult eye line 0); z face-forward, 0 = ear-canal "
                       "plane; x = subject's left (+x = viewer right in front view)",
                 landmarks=NAMES21, materials=MAT)
+
+
+def neck_frame(L=None, H=1.0):
+    """the NECK attachment frame agreed with the body lane: o = pit, R columns = [x left | neck axis | forward]"""
+    if L is None:
+        L = landmarks()
+    ax = np.asarray(L["_neck_axis"], F32)
+    x = np.array([1.0, 0.0, 0.0], F32)
+    z = np.cross(x, ax)
+    R = np.stack([x, ax, z], 1).astype(F32)
+    nr = float(L["_neck_r"])
+    out = dict(o=L["pit"], R=R, H=H, pit=L["pit"], nape=L["c7"], neck_rx=nr * 0.96, neck_rz=nr)
+    for k in ("mastoid_L", "mastoid_R", "jaw_angle_L", "jaw_angle_R", "occiput", "neck_top", "neck_base", "c7", "hyoid"):
+        out[k] = L[k]
+    return out
+
+
+class Head(Part):
+    """the head (+ neck) as a Part for depict's renderer and the study sheet. who: 'woman', 'man', 'girl', 'boy',
+    'baby', 'old woman', 'old man' or HeadParams; features: dict name -> fn(p, L) -> (d, mat) from the features lane;
+    hair: a hair.Hair style name or None."""
+    name = "head"
+
+    def __init__(self, who="woman", features=None, neck=True, proxies=True, hair=None, sex=None, age=None):
+        P = HeadParams.of(who)
+        if sex is not None:
+            P.sex = float(sex)
+        if age is not None:
+            P.age = float(age)
+        self.P = P
+        self.L = landmarks(P)
+        self.features, self.neck, self.proxies = features, neck, proxies
+        self.hair = None
+        if hair:
+            from pydraw.anatomy import hair as _hair
+            self.hair = _hair.Hair(self.L, hair, P)
+        self._lm = {k: v for k, v in self.L.items() if not k.startswith("_")}
+        self._lines = proxy_lines(self.L) if proxies and not features else {}
+
+    def eval(self, p, want_mat=False):
+        p = np.asarray(p, F32)
+        d, m = head_sdf(p, L=self.L, features=self.features, neck=self.neck, proxies=self.proxies)
+        if self.hair is not None:
+            dh = self.hair.sdf(p)
+            hm = dh < d
+            d = np.minimum(d, dh)
+            m = np.where(hm, np.int16(HAIR), m)
+        return (d, m) if want_mat else d
+
+    def bounds(self):
+        lo, hi = bounds(self.L, self.neck)
+        if self.hair is not None:
+            hlo, hhi = self.hair.bounds()
+            lo, hi = np.minimum(lo, hlo), np.maximum(hi, hhi)
+        return lo, hi
+
+    def albedo(self, P, N, mat):
+        out = np.full((len(P), 3), np.nan, F32)
+        if self.proxies:
+            er = float(self.L["_eye_r"])
+            for side in ("L", "R"):
+                c = self.L["eye_" + side]
+                s = mat == SCLERA
+                q = P - c
+                s &= np.einsum("ij,ij->i", q, q) < (er * 1.2) ** 2
+                if s.any():
+                    qq = q[s] / er
+                    a = np.degrees(np.arccos(np.clip(qq[:, 2], -1, 1)))
+                    out[s] = np.where((a < 12)[:, None], (.07, .05, .05),
+                                      np.where((a < 27)[:, None], (.33, .24, .16), (.80, .76, .72)))
+        if self.hair is not None:
+            h = mat == HAIR
+            if h.any():
+                out[h] = self.hair.albedo(P[h], N[h])
+        return out
+
+    def face_frame(self):
+        return dict(origin=np.zeros(3), x=np.array([1.0, 0, 0]), y=np.array([0, 1.0, 0]), z=np.array([0, 0, 1.0]), scale=1.0)
+
+
+def proxy_lines(L):
+    """drawn lines for the PROXY features only (the features lane supplies the real ones)"""
+    out = {}
+    er = float(L["_eye_r"])
+    for sx, s in ((1, "L"), (-1, "R")):
+        c = L["eye_" + s]
+        ang = np.linspace(-1.15, 1.15, 9)
+        up = np.stack([c[0] + np.sin(ang) * er * 1.05, c[1] + 0.006 + np.cos(ang) * er * 0.40,
+                       c[2] + np.cos(ang) * er * 1.04], -1)
+        out["lid_upper_" + s.lower()] = Line(up, "lid", 1.6, redraw=True)
+        b = L["brow_" + s]
+        out["brow_" + s.lower()] = Line(bezier_pts((sx * 0.06, b[1] - 0.005, b[2] + 0.03), (b[0], b[1] + 0.02, b[2] + 0.02),
+                                                   (sx * 0.21, b[1] - 0.005, b[2] - 0.06), 8), "brow", 1.4, True)
+        nb = L["nose_base"]
+        out["nostril_" + s.lower()] = Line(bezier_pts((sx * 0.012, nb[1] + 0.006, nb[2] + 0.02), (sx * 0.03, nb[1] + 0.0, nb[2] + 0.015),
+                                                      (sx * 0.045, nb[1] + 0.015, nb[2] - 0.005), 5), "nostril", 1.0, True)
+    mc = L["mouth_c"]
+    out["lip_line"] = Line(bezier_pts(L["mouth_R"] + np.array([0, 0, 0.0]), (0, mc[1] - 0.004, mc[2] + 0.002),
+                                      L["mouth_L"], 12), "lip", 2.0, True)
+    return out
