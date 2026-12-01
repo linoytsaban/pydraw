@@ -650,6 +650,10 @@ def _redraw(G, out, keep, win, size, f, skin):
         head_px = abs(cr[1] - ch[1]) * sc
     dark = np.clip(skin_c * np.array((.5, .38, .38)), 0, 1)
     eye_c = np.array((.16, .1, .09), F32)
+    bx = [xy[:, 0].mean() * sc for name, L, xy, vis in G["lines2d"] if L.kind == "brow" and L.redraw]
+    brow_mid = float(np.mean(bx)) if len(bx) >= 2 else None
+    ey_ = [e for e in (g2("pupil_l", "eye_l"), g2("pupil_r", "eye_r")) if e is not None]
+    eye_row = float(np.mean([e[1] for e in ey_])) * sc if ey_ else None
     for name, L, xy, vis in G["lines2d"]:
         if not L.redraw:
             continue
@@ -657,7 +661,24 @@ def _redraw(G, out, keep, win, size, f, skin):
         if L.kind == "brow":
             if head_px is not None and head_px < 14:
                 continue
-            _line_px(out, keep, p, np.array(MAT_RGB[BROW], F32) * .8, vis, win)
+            q, qv = p, vis
+            if head_px is not None and head_px < 48 and brow_mid is not None:
+                # rule (no unibrow): at small sizes a brow is its outer part only, and keeps >= 1 px clear of the
+                # midline between the brows (the glabella stays skin)
+                inner_first = abs(p[0][0] - brow_mid) < abs(p[-1][0] - brow_mid)
+                k = int(round(len(p) * .3))
+                q = p[k:] if inner_first else p[:len(p) - k]
+                qv = None if vis is None else (vis[k:] if inner_first else vis[:len(vis) - k])
+                ok = np.abs(np.floor(q[:, 0]) + .5 - brow_mid) >= 1.5
+                q, qv = q[ok], (None if qv is None else qv[ok])
+                if len(q) < 2:
+                    continue
+            if head_px is not None and head_px < 28 and eye_row is not None:
+                # rule: one skin row between brow and eye at small sizes (else brow + eye fuse into a dark block)
+                q = q.copy()
+                top = np.floor(eye_row) - (1 if head_px >= 24 else 0)          # the eye's top row
+                q[:, 1] += min(0.0, (top - 2) - np.floor(q[:, 1].max()))
+            _line_px(out, keep, q, np.array(MAT_RGB[BROW], F32) * .8, qv, win)
         elif L.kind == "lip":
             if head_px is not None and head_px < 8:
                 continue
