@@ -122,3 +122,30 @@ def gbuffer_arrays(part, size, yaw=0.0, pitch=0.0, skin=None, light=None):
                 mat=G["mat"], part=G["mat"].astype(np.int16), hit=G["hit"], depth=dn.astype(np.float32),
                 normal=Nv.astype(np.float32), lightmap=lightmap.astype(np.float32),
                 shadow=(1 - G["shadow"]).astype(np.float32) * G["hit"], lm2d=G["lm2d"])
+
+
+# material -> the pixel renderer's people part ids (pydraw.concepts.people.PARTS), so formlight / gbuf / outlines see
+# the same parts the old drawer wrote
+_PX_PART = {C.SKIN: 14, C.LID: 100, C.LIP: 100, C.SCLERA: 100, C.IRIS: 100, C.PUPIL: 100, C.CORNEA: 100, C.LASH: 100,
+            C.BROW: 100, C.TEETH: 100, C.MOUTH: 100, C.NAIL: 14, C.HAIR: 1, C.CLOTH: 2, C.CLOTH2: 3, C.SHOE: 4}
+
+
+def paste(cv, rgb, alpha, x0, y0, obj_id=None, mats=None):
+    """write a sprite (from sprite()) into a pydraw Canvas at its top-left (x0, y0): colour, object id and the
+    people part per pixel (mats = the reduced material map, optional). Not called by the main path until wired."""
+    H, W = alpha.shape
+    oid = obj_id if obj_id is not None else getattr(cv, "cur_id", None)
+    for j in range(H):
+        y = y0 + j
+        if y < 0 or y >= cv.h or (getattr(cv, "clip_y", None) is not None and y >= cv.clip_y):
+            continue
+        row = cv.px[y]
+        for i in range(W):
+            x = x0 + i
+            if x < 0 or x >= cv.w or not alpha[j, i]:
+                continue
+            row[x] = [int(v) for v in rgb[j, i]]
+            if oid is not None:
+                cv.ids[y][x] = oid
+            if cv.part is not None and mats is not None:
+                cv.part[y][x] = _PX_PART.get(int(mats[j, i]), 14)

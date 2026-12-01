@@ -564,6 +564,13 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=None):
             base = out[sk].mean(0) if sk.any() else np.array(MAT_RGB[SKIN], F32)
             out[eyec] = base * .9
             win = np.where(eyec, SKIN, win)
+    if _knob("aredraw") and hp is not None and 26 <= hp < 64:
+        # rule: the iris is redrawn by rule under 64 px of head - its downsampled cells (grey-green bleed) go to sclera
+        ic = np.isin(win, (IRIS, PUPIL, CORNEA))
+        if ic.any():
+            scl = win == SCLERA
+            out[ic] = out[scl].mean(0) if scl.any() else out[ic].mean(0) * 1.4
+            win = np.where(ic, SCLERA, win)
     if _knob("aredraw") and hp is not None and hp < 48:
         # rule: below ~48 px of head the lip masses are noise that reads as an open mouth - they become the local
         # skin and the mouth is redrawn as a slit from the lip line
@@ -576,6 +583,7 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=None):
             loc = np.where(den > 1e-6, num / np.maximum(den, 1e-6), out)
             out[mm] = loc[mm]
             win = np.where(mm, SKIN, win)
+        _flat_muzzle(G, out, win, f)
     # 3 cluster cleanup: orphan pixels take the majority of their 8 neighbours (inside the same material only)
     if _knob("aclean"):
         out = _orphans(out, win, keep)
@@ -593,6 +601,36 @@ def _head_px(G, f):
     cr = lm.get("crown") or lm.get("crown_L")
     ch = lm.get("chin")
     return None if cr is None or ch is None else abs(cr[1] - ch[1]) / f
+
+
+def _flat_muzzle(G, out, win, f):
+    """rule (small heads): the muzzle between the nose base and the chin is one or two flat skin tones - the sculpt's
+    small shadow pockets there read as a hole at this size; the slit and the nose shadow are redrawn on top"""
+    lm = G["lm2d"]
+    get = lambda *ns: next((lm[n] for n in ns if n in lm), None)
+    ml, mr, nb, ch = get("mouth_L", "mouth_l"), get("mouth_R", "mouth_r"), get("nose_base"), get("chin_front", "chin")
+    if ml is None or mr is None or nb is None or ch is None:
+        return
+    x0 = int(np.floor(min(ml[0], mr[0]) / f)) - 1
+    x1 = int(np.floor(max(ml[0], mr[0]) / f)) + 1
+    y0 = int(np.floor(nb[1] / f)) + 1
+    y1 = int(np.floor((ml[1] + ch[1]) / 2 / f))
+    H, W = win.shape
+    x0, x1, y0, y1 = max(0, x0), min(W - 1, x1), max(0, y0), min(H - 1, y1)
+    if x1 < x0 or y1 < y0:
+        return
+    box = (slice(y0, y1 + 1), slice(x0, x1 + 1))
+    sk = np.isin(win[box], (SKIN, LID))
+    if sk.sum() < 3:
+        return
+    reg = out[box]
+    cols = reg[sk]
+    lum = cols @ np.array((.3, .59, .11))
+    lit = cols[lum >= np.median(lum)].mean(0)
+    shd = cols[lum < np.median(lum)].mean(0) if (lum < np.median(lum)).any() else lit
+    # two tones: lit and shadow side split by the median, so a turned head keeps its shadow side
+    reg[sk] = np.where((lum >= np.median(lum) - 1e-6)[:, None], lit, shd)
+    out[box] = reg
 
 
 def _orphans(out, win, keep):
