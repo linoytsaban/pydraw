@@ -537,7 +537,7 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
     Lo.neck = np.vstack([pt["neck_top_R"] + np.array([0, -0.12 * Hpx]), pt["neck_top_R"], pt["neck_base_R"],
                          pt["pit"] + np.array([0, 0.01 * Hpx]), pt["neck_base_L"], pt["neck_top_L"],
                          pt["neck_top_L"] + np.array([0, -0.12 * Hpx])])
-    bottom = 1.9 if framing != "half" else 3.2       # torso runs past the frame bottom
+    bottom = 1.9 if framing != "half" else 3.8       # torso runs past the frame bottom
     torso_side = {}
     for s, sx in (("L", 1.0), ("R", -1.0)):
         trap = projT((sx * (nw / 2 + (sw / 2 - nw / 2) * 0.45), nb_y - 0.01, -0.08))[0]
