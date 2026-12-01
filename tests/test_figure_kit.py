@@ -158,3 +158,10 @@ def test_flat_demo_and_plot_knob(monkeypatch):
     monkeypatch.setenv("PYDRAW_EXP", "fig2d=1")
     b = pydraw.plot("portrait of a woman with a bun", seed=1, size=128)
     assert any("fig2d" in t for t in b.trace) and b.width == 128
+
+
+def test_fig_masks():
+    fig = FG.build_figure("portrait of a man with a beard and a ponytail", "ink", 96, 5)
+    M = FG.fig_masks(fig)
+    assert M["face"].sum() > 300 and M["hair"].sum() > 100 and M["beard"].sum() > 20
+    assert M["figure"].max() == 1.0 and M["figure"].shape == (96, 96)

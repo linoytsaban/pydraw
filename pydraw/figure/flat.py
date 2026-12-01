@@ -40,6 +40,10 @@ def render(fig, size=None, seed=0, trace=None, pixel=False):
     cv.fill(K.crv(L.chest_skin, closed=True, n=6), m["skin"], clip=tc)
     cv.fill(L.neck, sh["skin"])
     cv.stroke(torso, lw, ink, kind=None, closed=True)
+    for s, a in L.arms.items():          # half body: arms over the torso, the far arm first
+        ap = K.crv(a["outline"], closed=True, n=6, sharp=a["sharp"])
+        cv.fill(ap, sh["cloth"] if s == L.far else m["cloth"])
+        cv.stroke(ap, lw, ink, kind=None, closed=True)
     # 3 ears behind the face
     for s, e in L.ears.items():
         if e["visible"] and not e["over_face"]:
