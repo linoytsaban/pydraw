@@ -85,10 +85,13 @@ def skin_rgb(tone, seed=0):
     return np.clip(c * (1 + r.normal(0, 0.02, 3)), 0, 1).astype(F32)
 
 
-def hair_rgb(name, seed=0, age=30.0):
+def hair_rgb(name, seed=0, age=30.0, skin=0.3):
     r = rng_for(seed, "hair")
     if not name:
-        name = ["black", "dark", "brown", "brown", "chestnut", "blonde", "auburn"][int(r.integers(0, 7))]
+        pool = ["black", "dark", "brown", "brown", "chestnut", "blonde", "auburn"]
+        if skin > 0.55 or r.random() < 0.3:        # unprompted: darker skin -> mostly black / dark brown hair (my est.)
+            pool = ["black", "black", "dark", "dark", "brown"]
+        name = pool[int(r.integers(0, len(pool)))]
         if age >= 62:
             name = "grey" if r.random() < .6 else "white"
     c = np.array(HAIR.get(name, HAIR["brown"]), F32)
@@ -178,7 +181,7 @@ def plan(style, person, seed=0, bg=None):
     """the picture-level value plan (C1). Face = a middle value (painted: one band below the lightest light, P-R1);
     darkest dark beside the face's shadow side (hair / background); reserve the lightest light."""
     skin = skin_rgb(person.skin, seed)
-    hair, _ = hair_rgb(person.hair_color, seed, person.age)
+    hair, _ = hair_rgb(person.hair_color, seed, person.age, person.skin)
     eyes, _ = eye_rgb(getattr(person, "eye_color", None), seed)
     cloth, _ = cloth_rgb(getattr(person, "cloth_color", None), seed)
     if bg is None:

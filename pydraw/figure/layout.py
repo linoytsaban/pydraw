@@ -116,7 +116,7 @@ class Person:
         # hair colour
         hc = None
         m = re.search(r"\b(black|dark|brown|brunette|chestnut|auburn|red|ginger|copper|blonde|blond|golden|platinum|"
-                      r"grey|gray|silver|white|blue|pink|purple|green|teal|orange)(?:[ -]haired|\s+(?:\w+\s+){0,2}(?:hair|bob|bun|"
+                      r"grey|gray|silver|white|blue|pink|purple|green|teal|orange)(?:[ -]haired|\s+(?:[\w-]+\s+){0,2}(?:hair|bob|bun|"
                       r"ponytail|curls|braid|braids|afro|locks|mane))", t)
         if m:
             hc = m.group(1)
@@ -526,7 +526,8 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
         return np.stack([ox + q[:, 0] * Hpx, oy - q[:, 1] * Hpx], 1).astype(F32)
     Lo.projT = projT
     for s, sx in (("L", 1.0), ("R", -1.0)):
-        pt["neck_base_" + s] = projT((sx * nw / 2 * 1.08, nb_y, -0.06))[0]
+        # the trapezius meets the side of the neck well above the pit (H17 N3, N7: lower in front, higher behind)
+        pt["neck_base_" + s] = projT((sx * nw / 2 * 1.08, nb_y + 0.09, -0.08))[0]
         pt["shoulder_" + s] = projT((sx * sw / 2, nb_y - 0.10 - 0.03 * person.sex, -0.06))[0]
         pt["deltoid_" + s] = projT((sx * dw / 2, nb_y - 0.34, -0.02))[0]
         pt["neck_top_" + s] = proj(P3["neck_top_" + s])[0]
@@ -536,10 +537,10 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
     Lo.neck = np.vstack([pt["neck_top_R"] + np.array([0, -0.12 * Hpx]), pt["neck_top_R"], pt["neck_base_R"],
                          pt["pit"] + np.array([0, 0.01 * Hpx]), pt["neck_base_L"], pt["neck_top_L"],
                          pt["neck_top_L"] + np.array([0, -0.12 * Hpx])])
-    bottom = 1.9 if framing != "half" else 3.2       # torso runs past the frame bottom
+    bottom = 1.9 if framing != "half" else 3.8       # torso runs past the frame bottom
     torso_side = {}
     for s, sx in (("L", 1.0), ("R", -1.0)):
-        trap = projT((sx * (nw / 2 + (sw / 2 - nw / 2) * 0.45), nb_y - 0.06, -0.08))[0]
+        trap = projT((sx * (nw / 2 + (sw / 2 - nw / 2) * 0.45), nb_y - 0.01, -0.08))[0]
         arm = projT((sx * dw / 2 * 0.99, nb_y - 0.80, 0.0))[0]
         if framing == "half":
             low = projT((sx * dw / 2 * 0.96, nb_y - bottom, 0.0))[0]
@@ -562,12 +563,82 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
         Lo.__dict__["clavicle_" + s] = np.array([projT((sx * 0.06, nb_y - 0.05, 0.12))[0],
                                                  projT((sx * sw * 0.25, nb_y - 0.08, 0.08))[0],
                                                  projT((sx * sw / 2 * 0.92, nb_y - 0.12, 0.0))[0]])
+    Lo.arms = {}
     if framing == "half":
-        # arms hang at the sides: the inner arm line separates arm from torso (a designed seam the styles may draw)
+        # half body: arms hang at the sides as their own shapes (shoulder cap -> elbow at the waist -> wrist), the
+        # torso core runs armpit -> waist; Loomis 8-head figure: elbow at the waist ~1.5 H below the acromion, wrist
+        # at the crotch ~2.6 H (my est. from the canon chart); waist breadth canon waist_w
+        ww = cn.get("waist_w", 1.3) * (1.0 + 0.2 * (person.build - 0.5))
+        core = {}
         for s, sx in (("L", 1.0), ("R", -1.0)):
-            Lo.__dict__["arm_inner_" + s] = np.array([projT((sx * dw / 2 * 0.78, nb_y - 0.45, 0.05))[0],
-                                                      projT((sx * dw / 2 * 0.74, nb_y - 1.2, 0.05))[0],
-                                                      projT((sx * dw / 2 * 0.72, nb_y - bottom, 0.05))[0]])
+            pit_a = projT((sx * sw / 2 * 0.80, nb_y - 0.55, 0.02))[0]
+            waist = projT((sx * ww / 2, nb_y - 1.75, 0.0))[0]
+            hip = projT((sx * ww / 2 * (1.08 + 0.08 * (1 - person.sex)), nb_y - bottom, 0.0))[0]
+            core[s] = [pt["neck_base_" + s], torso_side[s][1], pt["shoulder_" + s], pit_a, waist, hip]
+            sh_ = pt["shoulder_" + s]
+            outer = [sh_, projT((sx * dw / 2, nb_y - 0.30, -0.02))[0], projT((sx * dw / 2 * 0.98, nb_y - 0.95, 0.0))[0],
+                     projT((sx * (dw / 2 * 0.97), nb_y - 1.55, 0.02))[0], projT((sx * (dw / 2 * 0.95), nb_y - 2.4, 0.12))[0],
+                     projT((sx * (dw / 2 * 0.95), nb_y - bottom, 0.16))[0]]
+            inner = [projT((sx * (dw / 2 * 0.95 - 0.26), nb_y - bottom, 0.16))[0],
+                     projT((sx * (dw / 2 * 0.95 - 0.22), nb_y - 2.4, 0.12))[0],
+                     projT((sx * (dw / 2 * 0.97 - 0.30), nb_y - 1.55, 0.04))[0],
+                     projT((sx * (dw / 2 * 0.98 - 0.32), nb_y - 0.95, 0.02))[0], pit_a]
+            Lo.arms[s] = dict(outline=np.array(outer + inner), sharp=[len(outer) - 1, len(outer)],
+                              elbow=projT((sx * dw / 2 * 0.97 - 0.15 * sx, nb_y - 1.55, 0.03))[0],
+                              wrist=projT((sx * dw / 2 * 0.95 - 0.12 * sx, nb_y - 2.4, 0.12))[0])
+            pt["elbow_" + s], pt["wrist_" + s], pt["waist_" + s] = Lo.arms[s]["elbow"], Lo.arms[s]["wrist"], waist
+        Lo.torso = np.vstack([core["R"][::-1], core["L"]])
+        Lo.torso_sharp = [0, len(Lo.torso) - 1]
+    # ---- beard / moustache region (Person.beard) and glasses: shapes in the face's 3D frame, projected -----------
+    Lo.beard = None
+    if person.beard:
+        mz = float(A["mouth_c"][2])
+        up_y = yf(mouth_f) + lip + 0.03
+        rb = C.rng_for(seed, "beard")
+        if person.beard == "mustache":
+            pts = [(-cn["mouth_w"] * 0.62, yf(mouth_f) + 0.005, mz - 0.07), (-cn["mouth_w"] * 0.3, up_y + 0.01, mz),
+                   (0, up_y + 0.005, mz + 0.02), (cn["mouth_w"] * 0.3, up_y + 0.01, mz),
+                   (cn["mouth_w"] * 0.62, yf(mouth_f) + 0.005, mz - 0.07), (cn["mouth_w"] * 0.3, yf(mouth_f) + lip * 0.6, mz + 0.01),
+                   (0, yf(mouth_f) + lip * 0.8, mz + 0.03), (-cn["mouth_w"] * 0.3, yf(mouth_f) + lip * 0.6, mz + 0.01)]
+            Lo.beard = dict(kind="mustache", outline=proj(np.array(pts)), mouth_hole=None)
+        else:
+            drop = 0.02 if person.beard == "short" else 0.06 + 0.10 * rb.random()
+            # upper edge: sideburn R -> cheek R -> moustache -> cheek L -> sideburn L (the cheek line, Loomis)
+            upper = [(-hw_face * 0.92, yf(brow_f + 0.12), -0.02), (-hw_face * 0.80, yf(nose_f) - 0.01, 0.16),
+                     (-cn["mouth_w"] * 0.75, up_y, mz - 0.06), (0, up_y + 0.01, mz + 0.03),
+                     (cn["mouth_w"] * 0.75, up_y, mz - 0.06), (hw_face * 0.80, yf(nose_f) - 0.01, 0.16),
+                     (hw_face * 0.92, yf(brow_f + 0.12), -0.02)]
+            lower = []
+            for t in np.linspace(0, 1, 9):     # under the jaw, L -> R, swelling below the chin by `drop`
+                a = (1 - t) * np.array(P3["jaw_angle_L"]) + t * np.array(P3["jaw_angle_R"])
+                k = math.sin(math.pi * t)
+                lower.append((a[0] * (1.05 + 0.10 * k), a[1] - (abs(-0.5 - a[1]) + drop) * k ** 0.7,
+                              a[2] + (float(A["chin"][2]) - a[2]) * k))
+            Lo.beard = dict(kind=person.beard, outline=proj(np.array(upper + lower)),
+                            mouth_hole=Lo.mouth["lower"], drop=drop)
+    Lo.glasses = None
+    if person.glasses:
+        rg = C.rng_for(seed, "glasses")
+        rnd = rg.random() < .5
+        lens = {}
+        for s, sx in (("L", 1.0), ("R", -1.0)):
+            c3 = np.array(P3["eye_" + s], F32) + np.array([sx * 0.005, -0.005, 0.07], F32)
+            rx = max(cn["eye_w"] * 0.72, 0.075)
+            ry = rx * (0.85 if rnd else 0.62)
+            t = np.linspace(0, 2 * np.pi, 28, endpoint=False)
+            sq = 1.0 if rnd else 0.45
+            cx_, cy_ = np.cos(t), np.sin(t)
+            ex = np.sign(cx_) * np.abs(cx_) ** sq
+            ey = np.sign(cy_) * np.abs(cy_) ** sq
+            o3 = np.stack([c3[0] + rx * ex, c3[1] + ry * ey, c3[2] - 0.06 * (sx * ex) ** 2 * (sx * ex > 0)], 1)
+            lens[s] = proj(o3)
+        br = proj(np.array([np.array(P3["eye_R"]) + np.array([cn["eye_w"] * 0.6, 0.01, 0.06]),
+                            (0, yf(eye_f) + 0.02, fz + 0.03),
+                            np.array(P3["eye_L"]) + np.array([-cn["eye_w"] * 0.6, 0.01, 0.06])]))
+        arms = {s: proj(np.array([np.array(P3["eye_" + s]) + np.array([sx * max(cn["eye_w"] * 0.72, 0.075), 0.01, 0.04]),
+                                  np.array(P3["ear_top_" + s]) + np.array([0, -0.03, 0.02])]))
+                for s, sx in (("L", 1.0), ("R", -1.0))}
+        Lo.glasses = dict(lens=lens, bridge=br, arms=arms, round=bool(rnd))
     return Lo
 
 

@@ -40,6 +40,10 @@ def render(fig, size=None, seed=0, trace=None, pixel=False):
     cv.fill(K.crv(L.chest_skin, closed=True, n=6), m["skin"], clip=tc)
     cv.fill(L.neck, sh["skin"])
     cv.stroke(torso, lw, ink, kind=None, closed=True)
+    for s, a in L.arms.items():          # half body: arms over the torso, the far arm first
+        ap = K.crv(a["outline"], closed=True, n=6, sharp=a["sharp"])
+        cv.fill(ap, sh["cloth"] if s == L.far else m["cloth"])
+        cv.stroke(ap, lw, ink, kind=None, closed=True)
     # 3 ears behind the face
     for s, e in L.ears.items():
         if e["visible"] and not e["over_face"]:
@@ -67,6 +71,16 @@ def render(fig, size=None, seed=0, trace=None, pixel=False):
     cv.stroke(np.array([L.nose["base"] + np.array([-0.02 * L.H, 0]), L.nose["base"] + np.array([0.02 * L.H, 0])]),
               lw * .8, sh["skin"] * .7, kind="swell")
     cv.stroke(K.crv(L.mouth["line"], closed=False), lw, m["lips"] * .6, kind="ends")
+    if L.beard is not None:
+        cv.fill(K.crv(L.beard["outline"]), hair_s)
+        cv.stroke(K.crv(L.mouth["line"], closed=False), lw, ink, kind="ends")
+    if L.glasses is not None:
+        for s, lp in L.glasses["lens"].items():
+            cv.stroke(lp, lw * 1.2, ink, kind=None, closed=True)
+        cv.stroke(L.glasses["bridge"], lw * 1.2, ink, kind=None)
+        for s, a in L.glasses["arms"].items():
+            if L.ears[s]["visible"]:
+                cv.stroke(a, lw * 1.2, ink, kind=None)
     # 6 front hair: side locks, cap, top locks, bangs; bang cast shadow on the face (A2c)
     if HL.cap is not None:
         bangs = [lk for lk in HL.locks if lk.group == "bang"]

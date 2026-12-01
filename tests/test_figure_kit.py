@@ -137,6 +137,7 @@ def test_portrait_detection_and_style():
     assert FG.portrait_framing("half-body portrait of a girl") == "half"
     assert FG.portrait_framing("portrait of a dog") is None
     assert FG.portrait_framing("two women talking") is None
+    assert FG.portrait_framing("pen and ink portrait of a bearded man, three-quarter view") == "portrait"
     assert FG.portrait_framing("a man walking in the park") is None
     assert FG.style_for("pen and ink portrait of a man")[0] == "ink"
     assert FG.style_for("watercolor portrait of a girl") == ("paint", "watercolor")
@@ -158,3 +159,10 @@ def test_flat_demo_and_plot_knob(monkeypatch):
     monkeypatch.setenv("PYDRAW_EXP", "fig2d=1")
     b = pydraw.plot("portrait of a woman with a bun", seed=1, size=128)
     assert any("fig2d" in t for t in b.trace) and b.width == 128
+
+
+def test_fig_masks():
+    fig = FG.build_figure("portrait of a man with a beard and a ponytail", "ink", 96, 5)
+    M = FG.fig_masks(fig)
+    assert M["face"].sum() > 300 and M["hair"].sum() > 100 and M["beard"].sum() > 20
+    assert M["figure"].max() == 1.0 and M["figure"].shape == (96, 96)
