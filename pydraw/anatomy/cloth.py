@@ -133,7 +133,7 @@ def bust_hull(T, H):
     nb = T.J["neck_base"]
     pk = lm["nipple_l"]
     c = _v((0, pk[1] + .06 * H, nb[2] - .05 * H))
-    r = _v((abs(pk[0]) + .26 * H, .52 * H, pk[2] - c[2] + .065 * H))
+    r = _v((abs(pk[0]) + .30 * H, .58 * H, pk[2] - c[2] + .07 * H))
     return c, r
 
 
@@ -168,7 +168,7 @@ def tshirt(J, T, arms, fem, child, fat):
     depth_top = (cd_front + tab["rib_r"][2] * 1.05) * .5
     bh_c, bh_r = bust_hull(T, H)
     hull_c = T.C.w(*tab["rib_c"]) + T.C.R[1] * .04 * H
-    hull_r = (_v(tab["rib_r"]) + _v((.09, .04, .14 + .08 * fem))) * H
+    hull_r = (_v(tab["rib_r"]) + _v((.10, .06, .17 + .08 * fem))) * H
     nav = lm["navel"]
     zf, zb = nav[2] + .01 * H, nb[2] - tab["rib_r"][2] * H
     belly_c = _v((0, nav[1], (zf + zb) / 2))
@@ -207,9 +207,10 @@ def tshirt(J, T, arms, fem, child, fat):
             d = smin(d, dr, .08 * H)
             # the chest hull: the shirt spans the pec / sternum groove from peak to peak (it touches the high points
             # and bridges the hollows, R26)
-            d = smin(d, ellipsoid(p, hull_c, hull_r, T.C.R), .06 * H)
-            d = smin(d, ellipsoid(p, belly_c, belly_r, T.C.R), .08 * H)   # spans the navel / rectus hollows
-            d = smin(d, ellipsoid(p, bh_c, bh_r, T.C.R), .12 * H)
+            # the hulls melt in with a LARGE blend so the cloth is one convex surface over the chest (no relief)
+            d = smin(d, ellipsoid(p, hull_c, hull_r, T.C.R), .16 * H)
+            d = smin(d, ellipsoid(p, belly_c, belly_r, T.C.R), .14 * H)   # spans the navel / rectus hollows
+            d = smin(d, ellipsoid(p, bh_c, bh_r, T.C.R), .2 * H)
         return d
     clips = []
     # neckline: a crew neck - everything above a plane from just above the pit (front) to above the nape (back),
@@ -309,8 +310,8 @@ def dress(J, T, arms, legs, fem, child, fat):
             ts = [0, tt(waist_y + .05 * H), tt(waist_y), tt(hip_y + .05 * H), tt(hip_y - .3 * H), 1]
             rs = _v([cw, tab["waist"] + .07, tab["waist"] + .07, hipw - .02, hipw + .03, hipw + .30]) * H
             d = smin(d, profile_tube(p, a, b, ts, rs, .80, (0, 0, 1), (6, .085 * H, .35)), .06 * H)
-            d = smin(d, ellipsoid(p, belly_c, belly_r, T.C.R), .08 * H)    # spans the navel hollow
-            d = smin(d, ellipsoid(p, bh_c, bh_r, T.C.R), .12 * H)
+            d = smin(d, ellipsoid(p, belly_c, belly_r, T.C.R), .12 * H)    # spans the navel hollow
+            d = smin(d, ellipsoid(p, bh_c, bh_r, T.C.R), .18 * H)
         return d
     under = lm["armpit_f_l"][1] + .06 * H
     zc0 = z0

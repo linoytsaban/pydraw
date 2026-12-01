@@ -239,15 +239,15 @@ class Torso(Part):
             # ONE long mass from the crest down into the outer thigh so the hip line runs waist -> crest -> the
             # trochanters (the widest point, R18) -> the thigh without a separate knob
             c_t = Pf.w(sx * (T["troch"] - .24 + site(.5)), .0, -.05)
-            r_t = _v((lerp(.21, .18, fem) + site(.8), .50, .27)) * H
+            r_t = _v((lerp(.21, .18, fem) + site(.8), .50 * (1 - .35 * child), .27)) * H
             R_t = Pf.Rw(rot_z(-sx * 8))
             S.add(lambda p, c=c_t, r=r_t, R=R_t: ellipsoid(p, c, r, R), k=kU * 1.1, bound=(c_t, float(r_t.max())))
         # the glutes: ellipsoids flattened below at the fold for the "rather square crease" (R25, Loomis)
         gx, gy, grx, gry = T["glute"]
         for sx in (1, -1):
             # a flattened mass (not a ball): wide, tall, shallow, set high on the pelvis back (critic9 r1)
-            c_gl = Pf.w(sx * gx * .95, gy + .08, -pd * .64 - site(.6) * .3)
-            r_gl = _v((grx + .05 + site(.6), gry + .06 + site(.5), .21 + site(1.0) + .03 * fem)) * H
+            c_gl = Pf.w(sx * gx * .92, gy + .08, -pd * .66 - site(.6) * .3)
+            r_gl = _v((grx + .05 + site(.6), gry + .08 + site(.5), .18 + site(1.0) + .02 * fem)) * H
             fold = Pf.w(0, T["glute_fold"], 0)
             ny = Pf.R[1]
 
@@ -308,13 +308,13 @@ class Torso(Part):
             pecm = T["pec"] * (1 + mu * 1.2)
             c_pe = C.w(sx * .31, -.44, front_z - .10)
             R_pe = C.Rw(rot_z(sx * 14))
-            r_pe = _v((.36, .22, .10 + .04 * pecm)) * H
+            r_pe = _v((.36, .22, (.10 + .04 * pecm) * (1 - .6 * child))) * H
             S.add(lambda p, c=c_pe, r=r_pe, R=R_pe: ellipsoid(p, c, r, R), k=kJ * 1.2, bound=(c_pe, float(r_pe.max())))
             # armpit walls (R12): the front wall from the pec's lower edge to the arm, longer (attaches further down);
             # the rear (lat) wall deeper, thicker, rounder, starting lower on the torso (ck4)
             arm_f = sho + C.R[1] * (-.40 * H) + C.R[2] * (.05 * H) - C.R[0] * (sx * .06 * H)
             a = C.w(sx * .42, -.62, front_z - .14)
-            S.add(lambda p, a=a, b=arm_f: round_cone(p, a, b, .12 * H, .10 * H), k=kJ, bound=((a + arm_f) / 2, float(np.linalg.norm(arm_f - a)) / 2 + .15 * H))
+            S.add(lambda p, a=a, b=arm_f: round_cone(p, a, b, lerp(.12, .07, child) * H, lerp(.10, .07, child) * H), k=kJ * (1 + child), bound=((a + arm_f) / 2, float(np.linalg.norm(arm_f - a)) / 2 + .15 * H))
             arm_b = sho + C.R[1] * (-.36 * H) + C.R[2] * (-.12 * H) - C.R[0] * (sx * .05 * H)
             a = C.w(sx * (rr[0] - .20), rib_bot + .36, rc[2] - .12)
             S.add(lambda p, a=a, b=arm_b: round_cone(p, a, b, .12 * H, .12 * H), k=kU * .8, bound=((a + arm_b) / 2, float(np.linalg.norm(arm_b - a)) / 2 + .18 * H))
