@@ -35,6 +35,7 @@ CANON = {
         "neck_len": (0.30, 0.42, "HD neck length 0.5 H axis, visible front ~0.3-0.4 H"),
         "shoulder_w": (1.65, 1.90, "H17 N8 biacromial 1.71 f / 1.84 m"),
         "deltoid_w": (2.05, 2.30, "H17 N8 bideltoid 2.11 f / 2.25 m"),
+        "waist_w": (1.15, 1.45, "my est. (ANSUR-scale waist breadth ~1.3 H); half-body only"),
         "nose_w": (0.13, 0.17, "my est.: nose width ~ eye width (Reilly)"),
         "mouth_w": (0.17, 0.22, "HD mouth corners ~0.82-0.86 eye_w each side"),
         "ear_h": (0.26, 0.30, "HD ear between brow and nose lines"),
@@ -54,29 +55,32 @@ CANON = {
     },
     # --------------------------------------------------------------------------------------- painted
     "paint": {
-        "edge_soft": (0.008, 0.02, "RULES P-R5 shadow-side / hair-to-ground soften 3-8 px at H ~400"),
+        "edge_soft": (0.013, 0.035, "RULES P-R5 3-8 px at H ~230 (Sargent copy head height; paint lane 14:37)"),
+        "head_in_frame": (0.42, 0.52, "paint lane 14:37: painted head-and-shoulders keeps shoulders + ground in (Sargent copy17 crown-chin ~0.45 of the frame; P-R8 needs the torso)"),
         "bands": (3, 4, "RULES P-R1 3-4 value bands"),
     },
     # --------------------------------------------------------------------------------------- anime / cel
     "anime": {
         "hairline_y": (0.30, 0.40, "my est.: hidden under bangs; RULES A6 spike gaps peak at 0.30-0.36 H"),
         "brow_y": (0.50, 0.56, "my est.: brows just above the eye opening, drawn over the bangs (A5)"),
-        "eye_y": (0.62, 0.68, "RULES A1 eyes centred 0.66; features in the lower 35% of the head"),
+        "eye_y": (0.585, 0.665, "RULES A1 0.66 = the child end; research16 faces.md anime 0.50-0.55 of the head incl. hair ~0.58-0.62 from the crown for adults (anime lane 14:34)"),
         "nose_y": (0.78, 0.82, "RULES A1 nose 0.80"),
         "mouth_y": (0.88, 0.92, "RULES A1 mouth 0.91"),
         "eye_spacing": (0.30, 0.36, "RULES A1 spacing 0.33"),
-        "eye_w": (0.18, 0.26, "RULES A1 opening 0.24 x 0.24"),
-        "eye_h": (0.18, 0.26, "RULES A1 opening 0.24 x 0.24"),
+        "eye_w": (0.175, 0.24, "faces.md anime ~0.2 of head width (adult end), RULES A1 0.24 (child end)"),
+        "eye_h": (0.09, 0.24, "derived: eye_w x eye_h_ratio (resolve() sets it)"),
+        "eye_h_ratio": (0.55, 1.0, "RULES A1 0.24x0.24 child-like = 1.0; styles.md shounen eye_h .12 vs eye_w ~.2 = 0.55"),
         "face_w": (0.70, 0.82, "my calc from A1: outer eye corners at +-(0.33+0.24)/2 need half width >= 0.35"),
-        "jaw_w": (0.34, 0.46, "my est.: anime jaw tapers to a pointed chin (A1 chin 1.0)"),
-        "chin_w": (0.04, 0.10, "my est.: pointed chin"),
+        "jaw_w": (0.42, 0.62, "anime lane 14:34: jaw half 0.21-0.31 H (child/teen at the low end)"),
+        "chin_w": (0.07, 0.20, "anime lane 14:34: chin half 0.035-0.10 H"),
         "neck_w": (0.15, 0.21, "RULES A1 neck width 0.17"),
         "neck_len": (0.22, 0.34, "my est."),
-        "shoulder_w": (1.15, 1.45, "RULES A1 head:shoulders about 1.2:1 (head width ~1 H with hair)"),
+        "shoulder_w": (1.10, 1.76, "anime lane 14:34: shoulder half 0.55-0.88 H; RULES A1 head:shoulders ~1.2:1"),
         "deltoid_w": (1.35, 1.65, "my est. from shoulder_w + arm"),
+        "waist_w": (0.85, 1.10, "my est.: slim anime torso"),
         "nose_w": (0.02, 0.04, "RULES A1 nose a 0.03 H mark"),
         "mouth_w": (0.08, 0.12, "RULES A1 closed mouth width 0.10"),
-        "bang_end_y": (0.56, 0.60, "RULES A1 bangs end 0.56-0.60"),
+        "bang_end_y": (0.40, 0.60, "RULES A1/A6 0.56-0.60 long-hair end; short male cuts ~0.40-0.45 (HAIR H2-25)"),
         "line": (0.0065, 0.0090, "RULES A5 outline 0.0076 H"),
         "line_inner": (0.65, 0.75, "RULES A5 interior lines 0.7x"),
         "far_eye": (0.55, 0.65, "RULES A4 far eye 0.6x width in three-quarter"),
@@ -141,7 +145,7 @@ def resolve(style, seed=0, sex=0.5, age=30.0, spread=1.0):
     T = table(style)
     r = rng_for(seed, "canon", style)
     sexed_up = {"jaw_w", "chin_w", "neck_w", "shoulder_w", "deltoid_w", "face_w", "nose_w", "mouth_w"}
-    sexed_dn = {"eye_w", "eye_h", "brow_y"}
+    sexed_dn = {"eye_w", "eye_h", "brow_y", "eye_h_ratio"}
     out = {}
     for k, v in T.items():
         lo, hi = float(v[0]), float(v[1])
@@ -151,6 +155,8 @@ def resolve(style, seed=0, sex=0.5, age=30.0, spread=1.0):
         elif k in sexed_dn:
             u = 0.35 * u + 0.65 * (1 - sex)
         out[k] = lo + (hi - lo) * float(np.clip(u, 0, 1))
+    if "eye_h_ratio" in out:            # anime: eye height as a ratio of its width (lane request 14:34)
+        out["eye_h"] = out["eye_w"] * out["eye_h_ratio"]
     _age_adjust(out, style, age)
     return out
 

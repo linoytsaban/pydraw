@@ -102,6 +102,7 @@ def portrait_framing(text, scene=None):
             return None
     if any(re.search(r"\b" + w + r"s?\b", t) for w in NOT_PERSON):
         return None
+    t = re.sub(r"three[ -]quarters?|3/4", " ", t)
     if re.search(r"\b(two|three|four|five|couple|group|family|crowd|pair|people|men|women|children|kids|friends)\b", t):
         return None
     from .layout import framing_from_text
@@ -194,3 +195,49 @@ def try_portrait(text, scene, seed, size, style_arg, trace):
     from ..canvas import Image
     trace.append("fig2d: portrait path (%s, %s, framing %s)" % (style, variant, framing))
     return Image(img.astype(np.float64).tolist(), scene, trace)
+
+
+def fig_masks(fig, aa=True):
+    """coverage masks (HxW float32, 0..1) of the figure's regions at the layout size, computed once:
+    face, neck, torso, chest_skin, ear_L, ear_R, hair_back (behind the head), hair_front (cap + front locks + bangs),
+    hair (union), bangs, beard, eye_L, eye_R, figure (union of everything). Front hair already excludes nothing:
+    z order is the style's job; these are the raw shapes."""
+    from . import kit as K
+    L, HL = fig.layout, fig.hair
+    S = L.size
+    M = {}
+    sm = lambda P: K.shape_mask(P, S, S, aa)
+    M["face"] = sm(L.face)
+    M["neck"] = sm(L.neck)
+    M["torso"] = sm(K.crv(L.torso, closed=True, n=8, sharp=L.torso_sharp))
+    M["chest_skin"] = sm(K.crv(L.chest_skin, closed=True, n=6)) * M["torso"]
+    for s, e in L.ears.items():
+        M["ear_" + s] = sm(K.crv(e["outline"])) if e["visible"] else np.zeros((S, S), np.float32)
+    for s, e in L.eyes.items():
+        M["eye_" + s] = sm(K.crv(e["outline"], n=6))
+    z = np.zeros((S, S), np.float32)
+    back, front, bangs = z.copy(), z.copy(), z.copy()
+    if HL.back is not None:
+        back = sm(HL.back)
+    if HL.bun is not None:
+        (back if HL.bun["z"] < 0 else front)[:] = np.maximum(back if HL.bun["z"] < 0 else front, sm(HL.bun["outline"]))
+    if HL.cap is not None:
+        front = np.maximum(front, sm(HL.cap))
+    for lk in HL.locks:
+        m = sm(lk.poly())
+        if lk.z < -1:
+            back = np.maximum(back, m)
+        else:
+            front = np.maximum(front, m)
+            if lk.group == "bang":
+                bangs = np.maximum(bangs, m)
+    M["hair_back"], M["hair_front"], M["bangs"] = back, front, bangs
+    M["hair"] = np.maximum(back, front)
+    M["beard"] = sm(K.crv(L.beard["outline"])) if L.beard is not None else z.copy()
+    fig_ = np.zeros((S, S), np.float32)
+    for s, a in fig.layout.arms.items():
+        M["arm_" + s] = sm(K.crv(a["outline"], closed=True, n=6, sharp=a["sharp"]))
+    for k in ["face", "neck", "torso", "ear_L", "ear_R", "hair"] + ["arm_" + s for s in fig.layout.arms]:
+        fig_ = np.maximum(fig_, M[k])
+    M["figure"] = fig_
+    return M
