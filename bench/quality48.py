@@ -5,7 +5,8 @@ Render a tree (sequential by default, <= 2 workers, tiles 192 px):
 Contact sheets of 12 (4x3) from a tag:     python bench/quality48.py sheet TAG [--sel ...] [--prompts F]
 A|B pair sheets (changed-only with --diff): python bench/quality48.py pair A B OUT [--diff] [--sel ...] [--prompts F]
 Score table from bench/quality48_scores.csv: python bench/quality48.py score [--rev REV]
-Wave 15 (critic7): --set anatomy | --set illus switches; wave 16 (critic8) adds --set hero | --set illusx; prompts/scores/tile size (see SETS below).
+Wave 15 (critic7): --set anatomy | --set illus switches; wave 16 (critic8) adds --set hero | --set illusx;
+wave 17 (critic9) adds --set human (HUMAN32); prompts/scores/tile size (see SETS below).
 Outputs go to $Q48_OUT (default /home/ubuntu/pydraw/out/wave14_critic6)/<tag>/NN.png and .../sheet_<tag>_<k>.png.
 Pixel renders at size 384 (internal 192) and keeps the native pixel grid (nearest 2x down); 3D renders at res 192.
 """
@@ -38,7 +39,13 @@ SETS = {"anatomy": dict(prompts="anatomy24.txt", scores="anatomy24_scores.csv", 
         #   --set illusx: bench/illusx96.txt = the same 16 ILLUS prompts x 6 more media (ILLUSX_MED); same rubric as illus
         "hero": dict(prompts="hero16.txt", scores="hero16_scores.csv", T=192,
                      dims=["face", "hands", "mass", "pose", "keep"]),
-        "illusx": dict(prompts="illusx96.txt", scores="illusx_scores.csv", T=256, dims=["medium", "read", "craft", "keep"])}
+        "illusx": dict(prompts="illusx96.txt", scores="illusx_scores.csv", T=256, dims=["medium", "read", "craft", "keep"]),
+        # critic9 (wave 17), frozen at f4922c6 (= e4e498b code) before any wave-17 lane tuned:
+        #   --set human: bench/human32.txt = 8 hands-using-things, 8 named emotions / ages, 8 postures, 8 figure-style words;
+        #                pixel default (the style words pick their own medium), 192 px tiles. The held-out FRESH16 is private
+        #                (out/night/critic9_private/, rendered with --prompts there and Q48_OUT pointing there; lanes never read it).
+        "human": dict(prompts="human32.txt", scores="human32_scores.csv", T=192,
+                      dims=["read", "face", "hands", "pose", "fstyle", "keep"])}
 ILLUSX_MED = ["pen and ink drawing", "comic book illustration", "manga illustration", "sumi-e ink painting", "gouache painting",
               "charcoal drawing"]
 SET = sys.argv[sys.argv.index("--set") + 1] if "--set" in sys.argv else None

@@ -59,3 +59,21 @@ craft / keep (pen and ink = line weight + hatching that follows form; comic = bo
 manga = black and white line + screentone; sumi-e = brush ink, few strokes, wet/dry gradation, empty paper; gouache = opaque
 matte flat-ish strokes; charcoal = soft smudged darks, paper tooth, lifted lights).
 Never tune on these prompts verbatim (WAVE16.md): use your own prompts of the same kind.
+
+critic9 wave 17 set (frozen at f4922c6 = e4e498b code, before any wave-17 lane tuned). Same 1-5 anchors as above.
+HUMAN32 (bench/human32.txt, pixel default 192 px; style words pick their own medium; python bench/quality48.py <cmd> --set human;
+bench/human32_scores.csv). Rows 0-7 hands using things (mug in both hands, pen, phone, hammer, throw, handshake, point, wave);
+8-15 named emotion / age faces (angry, shouting, crying, laughing, old woman, disgust, smirk/contempt, baby); 16-23 postures
+(chair sit, cross-legged, kneel, crouch, lean on a wall, lie on grass, run, carry a child in the arms); 24-31 figure-style words
+(anime, cartoon, chibi, comic hero, fashion sketch, children's book, realistic portrait, pixel sprite).
+ read    the person and the action / scene read at a glance (the right subject doing the right thing).
+ face    the face reads at this size AND carries the named emotion / age (faces.md emotion table); '-' only when no face can show.
+ hands   hands DO the task: one object, held by the right grip (hands.md grip table), both hands where asked, contact visible;
+         '-' when the prompt needs no hands.
+ pose    posture matches the verb with believable support (figures2.md: sit = thighs on the seat, kneel = knee on ground, lie =
+         body on the ground plane, lean = body angle onto the wall, carry = child against the chest), balance and gesture.
+ fstyle  (column name fstyle; 'style' is the set column) the named figure style shows (styles.md table: heads tall, eye size,
+         shape language, outline / tones); '-' on rows 0-23 that name no style.
+ keep    overall, as above.
+The held-out FRESH16 (16 more people prompts of the same 4 kinds, other words) lives in out/night/critic9_private/ and is
+scored only at baseline and at the wave end. Never tune on HUMAN32 or FRESH16 prompts verbatim (WAVE17.md).
