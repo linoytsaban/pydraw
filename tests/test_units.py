@@ -330,7 +330,7 @@ def test_H9_H10_neck():
 def test_H21_L7_L11_M16_face_fifths_and_mouth():
     m, L = _head(sex=0.5, age=30)
     ipd = abs(_get(L, "eye_L")[0] - _get(L, "eye_R")[0])
-    fw = abs(_get(L, "cheekbone_L")[0] - _get(L, "cheekbone_R")[0])
+    fw = abs(_get(L, "zygion_L", "cheekbone_L")[0] - _get(L, "zygion_R", "cheekbone_R")[0])   # bizygomatic width (head 09:09)
     assert 0.40 <= ipd / fw <= 0.50, f"H21 inter-pupil {ipd / fw:.2f} x face width (want 0.40-0.50)"
     W = L.get("_eye_w")
     if W is not None:
