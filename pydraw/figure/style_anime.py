@@ -1572,6 +1572,14 @@ def _rgb255(c):
     return tuple(int(round(float(x) * 255)) for x in np.asarray(c, float)[:3])
 
 
+def cel_skin(c):
+    """anime cel base skin is lighter and cleaner than a realistic skin tone (A3 example base 250,228,188 ~ L* 92;
+    critic10 DEV anime L p98 91-98): lift the value toward white, more for light skin, so deep skin keeps its depth"""
+    h, s, v = _hsv(c)
+    k = .45 * np.clip((v - .35) / .55, 0, 1) + .08
+    return _rgb(h, s * (1 - .25 * k), v + (1 - v) * k)
+
+
 def params_from_figure(fig):
     """the kit's Person / Pose / value plan / hair layout -> this renderer's params (one person, shared by styles)"""
     P, pose, L, HL, V = fig.person, fig.pose, fig.layout, fig.hair, fig.plan
@@ -1584,8 +1592,11 @@ def params_from_figure(fig):
     p.update(age=age, sex="f" if P.sex < .5 else "m", hair_style=hs, yaw=float(np.radians(pose.yaw)),
              smile=1.0 if getattr(P, "expression", "neutral") == "smile" else 0.0, seed=int(fig.seed),
              glasses=bool(P.glasses), beard=P.beard,
-             rgb=dict(skin=_rgb255(m["skin"]), hair=_rgb255(m["hair"]), eyes=_rgb255(m["eyes"]),
-                      cloth=_rgb255(m["cloth"]), bg=_rgb255(m["bg"])),
+             rgb=dict(skin=cel_skin(_rgb255(m["skin"])), hair=_rgb255(m["hair"]), eyes=_rgb255(m["eyes"]),
+                      cloth=_rgb255(m["cloth"]),
+                      # anime grounds are near-white (critic10 DEV anime refs: L p98 91-98; the lightest light is the
+                      # ground, C1); keep the plan's hue as a pale tint
+                      bg=mix(_rgb255(m["bg"]), (255, 255, 255), .84)),
              light=int(np.sign(L.light_side) or 1),
              fringe="spiky" if re.search(r"\bspiky\b", fig.text.lower()) else getattr(HL, "fringe", None),
              part_side=(HL.parting or {}).get("side") if getattr(HL, "parting", None) else None)
