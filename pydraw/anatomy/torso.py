@@ -280,7 +280,7 @@ class Torso(Part):
             c_pl = C.w(sx * .40, -.24, -.06)
             r_pl = _v((.36, .20, .32)) * H
             S.add(lambda p, c=c_pl, r=r_pl, R=C.R: ellipsoid(p, c, r, R), k=kU, bound=(c_pl, float(r_pl.max())))
-            t0 = C.w(sx * .08, .22, -nr * .55)
+            t0 = C.w(sx * .08, .10, -nr * .55)
             t1 = acr - C.R[2] * .05 * H - C.R[1] * .02 * H
             S.add(lambda p, a=t0, b=t1, r0=.19 * H * tr, r1=.10 * H: round_cone(p, a, b, r0, r1), k=kU,
                   bound=((t0 + t1) / 2, float(np.linalg.norm(t1 - t0)) / 2 + .2 * H))
