@@ -63,6 +63,21 @@ def seg_box(p, a, R, L, wa, wb, da, db, rr=.35, jb=0.0, jw=.22):
     return _len(np.maximum(m, 0)) + np.minimum(m.max(-1), 0) - r
 
 
+def smooth_loop(verts, n=6):
+    """closed Catmull-Rom spline through the vertices, n samples per span: a polygon with tiny angles, so the
+    distance field has no visible medial-axis creases (facets) near the rounded edge"""
+    v = np.asarray(verts, F32)
+    out = []
+    m = len(v)
+    for i in range(m):
+        p0, p1, p2, p3 = v[i - 1], v[i], v[(i + 1) % m], v[(i + 2) % m]
+        for t in np.linspace(0, 1, n, endpoint=False):
+            t2, t3 = t * t, t * t * t
+            out.append(.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
+                             + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
+    return np.array(out, F32)
+
+
 def poly2d(px, py, verts):
     v = np.asarray(verts, F32)
     d = (px - v[0, 0]) ** 2 + (py - v[0, 1]) ** 2
@@ -132,17 +147,17 @@ class HandSkel:
 # closing first (Hogarth's order), index a little behind so its knuckle projects (r26, checklist 15).
 STATES = {
     # "flat": the zero-curl reference hand the landmark rules are defined on (critic9's tests read it)
-    "flat": dict(fl=[(0, 0, 0)] * 4, spread=4.5, thumb=dict(abd=36, ante=30, roll=62, mcp=6, ip=8)),
-    "open": dict(fl=[(4, 6, 3), (6, 8, 4), (8, 11, 6), (11, 15, 9)], spread=4.5,
+    "flat": dict(fl=[(0, 0, 0)] * 4, spread=3.8, thumb=dict(abd=36, ante=30, roll=62, mcp=6, ip=8)),
+    "open": dict(fl=[(4, 6, 3), (6, 8, 4), (8, 11, 6), (11, 15, 9)], spread=3.8,
                  thumb=dict(abd=36, ante=30, roll=62, mcp=6, ip=8)),
     "curl": dict(fl=[(14, 22, 9), (20, 30, 13), (26, 38, 18), (33, 47, 24)], spread=3.5,
-                 thumb=dict(abd=27, ante=40, roll=80, mcp=14, ip=18, target="index_side")),
+                 thumb=dict(abd=24, ante=48, roll=85, mcp=16, ip=22)),
     "fist": dict(fl=[(74, 98, 62), (84, 104, 68), (88, 105, 70), (90, 105, 70)], spread=-1.5, wmul=1.08,
                  thumb=dict(abd=22, ante=35, roll=90, mcp=40, ip=35, target="over_middle")),
 }
 
 
-def skeleton(state="open", side=-1, ratio=1.5, palm_l=.50, palm_w=.52, thumb_out=27.0, joint=1.12, web=.5,
+def skeleton(state="open", side=-1, ratio=1.5, palm_l=.50, palm_w=.52, thumb_out=27.0, joint=1.07, web=.5,
              jitter=1.5, seed=0):
     """Build the hand skeleton (rule r36). side=-1 left (canonical), +1 right (x-mirrored at the end)."""
     S = STATES[state]
@@ -167,7 +182,7 @@ def skeleton(state="open", side=-1, ratio=1.5, palm_l=.50, palm_w=.52, thumb_out
         col = 1.5 - i                                                    # +1.5 index .. -1.5 little
         sk.yaw[f] = float((S["spread"] - 3.0) * col + jit[i])
     # finger widths at the base (hand_L units), depth .85 w (r10 boxy, slightly flattened)
-    W = dict(index=.108, middle=.112, ring=.104, little=.090)
+    W = dict(index=.128, middle=.134, ring=.124, little=.106)        # nearly fill the knuckle row (critic9 r2)
     # rule r6: SOLVE lengths from tip landmarks on the flat straight hand.
     # middle = palm_L (r4); index tip = ring tip = middle nail bed (DIP + .5 dist); little tip = ring DIP.
     def flat_dir(f):
@@ -193,13 +208,13 @@ def skeleton(state="open", side=-1, ratio=1.5, palm_l=.50, palm_w=.52, thumb_out
         fm, fp, fd = min(max(fm, -20), 90), min(max(fp, 0), 105), min(max(fd, 0), 80)   # hands.md r7 clamps
         p = sk.mcp[f].copy()
         w0 = W[f] * S.get("wmul", 1.0)          # hands.md r32: a squeeze spreads the pads sideways
-        widths = [(w0, .93 * w0), (.92 * w0, .86 * w0), (.86 * w0, .80 * w0)]        # r10 tip box .8x
+        widths = [(w0, .92 * w0), (.92 * w0, .86 * w0), (.86 * w0, .80 * w0)]        # r10 tip box .8x, continuous
         chain = []
         for j, (nm, ang) in enumerate((("prox", fm), ("mid", fp), ("dist", fd))):
             R = _flex(R, ang)
             L = float(lens[f] * seg_frac[j])
             wa, wb = widths[j]
-            s = Seg(f"{f}_{nm}", p.copy(), R.copy(), L, wa, wb, .90 * wa, .84 * wb)
+            s = Seg(f"{f}_{nm}", p.copy(), R.copy(), L, wa, wb, .86 * wa, .86 * wb)   # depth continuous: one dorsal line
             chain.append(s)
             p = s.b
         sk.segs[f] = chain
@@ -248,7 +263,7 @@ def skeleton(state="open", side=-1, ratio=1.5, palm_l=.50, palm_w=.52, thumb_out
         ang["roll"] = T["roll"]
         def cost(a):
             sg, tp = thumb_chain(scale, a["abd"], a["ante"], a["roll"], a["mcp"], a["ip"])
-            reg = sum(((a[k] - T.get(k, a[k])) / 60.0) ** 2 for k in a) * .004
+            reg = sum(((a[k] - T.get(k, a[k])) / 60.0) ** 2 for k in a) * T.get("reg", .004)
             c = float(((tp - tgt[0]) ** 2).sum()) + reg
             if tgt[1] is not None:             # the thumb's knuckle stays by the index metacarpal (it hugs the palm)
                 c += .5 * float(((sg[1][1] - tgt[1]) ** 2).sum())
@@ -287,7 +302,8 @@ def _thumb_target(sk, kind):
         return None
     if kind == "index_side":     # relaxed: the thumb lies along the index side, tip near the index middle joint
         s = sk.segs["index"][1]
-        return s.a + s.R[1] * (.15 * s.L) + np.array([.075, 0, 0], F32) - s.R[2] * (.55 * s.da), None
+        # Bridgman: at rest the thumb hangs in front of the index side, its pad toward the index, ~45 deg palmar
+        return s.a + np.array([.060, 0, 0], F32) - s.R[2] * (1.30 * s.da), None
     if kind == "over_middle":    # loose fist: across the middle phalanges of the index and middle (outside face)
         s1, s2 = sk.segs["index"][1], sk.segs["middle"][1]
         c = .35 * (s1.a + s1.R[1] * .55 * s1.L) + .65 * (s2.a + s2.R[1] * .55 * s2.L)
@@ -332,7 +348,7 @@ def _palm(p, sk):
     and toward the knuckles; thenar, hypothenar and knuckle-mound pads on the palm side; a carved hollow."""
     x, y, z = p[:, 0], p[:, 1], p[:, 2]
     xm = float(sk.mcp["middle"][0])
-    d2 = poly2d(x, y, sk._poly) + .035                                    # inset: rounded planform
+    d2 = poly2d(x, y, sk._poly) + .055                                    # inset: a well rounded planform (no facets)
     yy = np.clip(y / sk.palm["l"], 0, 1)
     th = (.175 + (.122 - .175) * yy) * (.80 + .20 * np.clip((x + .22) / .44, 0, 1))   # r1 taper, r2 ulnar thin
     top = .050 - .55 * (x - xm) ** 2 - .02 * yy                          # r2 roof, peak at the middle column
@@ -344,7 +360,7 @@ def _palm(p, sk):
     dz = np.abs(z - (top - .5 * th)) - .5 * th
     r = .045
     m = np.stack([d2 + r, dz + r], -1)
-    d = _len(np.maximum(m, 0)) + np.minimum(m.max(-1), 0) - r - .035
+    d = _len(np.maximum(m, 0)) + np.minimum(m.max(-1), 0) - r - .055
     # palmar pads (r3): thenar "high, fat", hypothenar "longer, lower, harder", the mound bar under the knuckles
     I = np.eye(3, dtype=F32)
     d = smin(d, ell_frame(p, np.array([-.140, .175, -.055], F32), _rotz(-6), (.075, .180, .058)), .06)
@@ -399,11 +415,10 @@ def _wrist(p, sk, arm=True):
     hw = _sprofile(y, _WY, _WHW)
     hd = _sprofile(y, _WY, _WHD)
     zc = _sprofile(y, _WY, _WZC)
-    r = .80 * hd
-    qx = np.abs(p[:, 0]) - (hw - r)
-    qz = np.abs(p[:, 2] - zc) - (hd - r)
-    m = np.stack([qx, qz], -1)
-    d = _len(np.maximum(m, 0)) + np.minimum(m.max(-1), 0) - r
+    # an oval section (Bridgman's flat box, edges fully rounded): a superellipse, n = 3
+    ex = np.abs(p[:, 0]) / hw
+    ez = np.abs(p[:, 2] - zc) / hd
+    d = ((ex ** 3 + ez ** 3) ** (1 / 3) - 1.0) * np.minimum(hw, hd)
     d = smax(d, y - .05, .05)                                    # ends inside the palm (blended there)
     d = np.maximum(d, -(y + (.30 if arm else .12)))              # the stub is cut flat (a section)
     return d * .95
@@ -424,7 +439,7 @@ def _finger(p, chain, joint=1.12, nails=True):
         ov1 = .30 * s.wb if not last else 0.0
         a = s.a + R[2] * (.06 * s.da) - R[1] * ov0
         if not last:
-            db = seg_box(p, a, R, s.L + ov0 + ov1, s.wa, s.wb, .80 * s.da, .78 * s.db, rr=.30, jb=jb)
+            db = seg_box(p, a, R, s.L + ov0 + ov1, s.wa, s.wb, .86 * s.da, .86 * s.db, rr=.32, jb=jb)
             pad_c = s.a + R[1] * (.50 * s.L) - R[2] * (.16 * s.da)
             pr = (.40 * s.wa, .40 * s.L, .32 * s.da)
         else:   # r10 / Proko: the fingertip is an upswept wedge - flat on top, thinning toward the tip, the pad
@@ -510,7 +525,7 @@ def sdf(p, sk, arm=True, nails=True):
         p = p * np.array([-1, 1, 1], F32)
         sk = _canon(sk)
     if not hasattr(sk, "_poly"):
-        sk._poly = _palm_poly(sk)
+        sk._poly = smooth_loop(_palm_poly(sk))
     N = len(p)
     big = np.full(N, 1e3, F32)
     # bounded evaluation: each part is evaluated only where its bounding capsule is close (lower bound elsewhere)
@@ -660,6 +675,26 @@ class Hand(Part):
             return d, np.where(m == MAT_NAIL, C_NAIL, C_SKIN).astype(np.int16)
         return d
 
+    def albedo(self, P, N, mat):
+        """nails: skin-coloured with a pinker bed and a lighter free edge (never a white plate); skin: the table"""
+        out = np.full((len(P), 3), np.nan, F32)
+        m = mat == C_NAIL
+        if m.any():
+            from pydraw.anatomy.render import SKIN_TONES
+            base = np.array(SKIN_TONES["light"], F32)
+            q = self._q(P[m])
+            t = np.zeros(len(q), F32)
+            for f in FINGERS + ("thumb",):
+                s = self.sk.segs[f][-1]
+                a = s.a if self.side == "L" or True else s.a
+                along = ((q - s.a) @ s.R[1]) / s.L
+                near = np.linalg.norm(q - (s.a + s.R[1] * .7 * s.L), axis=1) < .8 * s.L
+                t = np.where(near, np.clip((along - .78) / .2, 0, 1), t)
+            bed = base * np.array([.97, .80, .80], F32)
+            edge = np.minimum(base * 1.06 + .03, 1)
+            out[m] = bed * (1 - t[:, None]) + edge * t[:, None]
+        return out
+
     def bounds(self):
         pts = [v for k, v in self.sk.landmarks.items() if not k.startswith("_")]
         pts += [np.array([x, -.30 if self.arm else -.2, z], F32) for x in (-.23, .23) for z in (-.15, .17)]
@@ -714,6 +749,19 @@ def build_hand(L=HAND_LEN, side=1, state="open", arm=True, **kw):
     """builder for the tests / assembler: L = hand length (metres or 1.0 for hand_L units); side +1 right, -1 left
     (a left hand in a right-handed frame, x = ulnar)"""
     return Hand(state, "R" if side > 0 else "L", hand_len=L, arm=arm, **kw)
+
+
+def attach(Fw, state="open", arm=False, **kw):
+    """the hand placed on body's WRIST frame (person.frames: o = wrist joint, R rows x = y cross z, y = distal,
+    z = DORSAL, side +1 = the subject's left; unit hand_len). Body's x is radial on the left hand and ulnar on the
+    right; this Part's x is radial on side "R" and ulnar on side "L", with z palmar. Both cases are the same proper
+    rotation: (x, y, z)_hand = (-x, y, -z)_body."""
+    s = int(np.sign(Fw.get("side", 1)) or 1)
+    part = Hand(state, "L" if s > 0 else "R", hand_len=1.0, arm=arm, **kw)
+    R = np.asarray(Fw["R"], float)
+    Rm = np.stack([-R[0], R[1], -R[2]])
+    return _core.Placed(part, R=Rm, t=np.asarray(Fw["o"], float), scale=float(Fw.get("hand_len", Fw.get("unit"))),
+                        name="hand_" + ("l" if s > 0 else "r"))
 
 
 def study(path, states=("open", "curl", "fist"), yaws=(180, 0, 90), half=False):

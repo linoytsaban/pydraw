@@ -19,10 +19,10 @@ on a head the head lane's face supplies that. Knob: PYDRAW_EXP nosesculpt=0 is r
 import numpy as np
 
 from .featkit import (FeaturePart, U_ADULT, length, smin, smax, sphere, ellipsoid, round_cone, sabs, smoothstep,
-                      unit, rot_x, SKIN, MOUTH)
-from .core import Sculpt
+                      unit, rot_x, rot_y, SKIN, MOUTH)
+from .core import Sculpt, rbox
 
-P0 = dict(length=0.98, base_dz=0.06, a=0.24, tip_up=0.08, proj=0.36, bridge_w=0.62, ball_r=0.11, wing_r=0.12, nostril_len=0.12,
+P0 = dict(length=0.98, base_dz=0.06, a=0.24, tip_up=0.08, proj=0.36, bridge_w=0.62, ball_r=0.11, wing_r=0.14, nostril_len=0.12,
           dorsum=0.0, fem=0.0)
 
 
@@ -39,8 +39,8 @@ class _Nose:
         self.tip = np.array([0.0, self.base[1] + p["tip_up"], self.base[2] + p["proj"]])
         self.brk = self.root + 0.5 * (self.tip - self.root) + np.array([0, 0, 0.035 + p["dorsum"]])  # bony/cartilage
         self.supra = self.root + 0.82 * (self.tip - self.root) + np.array([0, 0, 0.005])
-        self.ala = np.array([a * 0.74, self.base[1] + 0.06, self.base[2] + 0.04])
-        self.nostril = np.array([a * 0.36, self.base[1] + 0.005, self.base[2] + 0.12])
+        self.ala = np.array([a * 0.78, self.base[1] + 0.06, self.base[2] + 0.04])
+        self.nostril = np.array([a * 0.3, self.base[1] - 0.015, self.base[2] + 0.13])
         self.S = self._sculpt()
 
     # bridge: a flattened round cone (wider than deep near the root, the side planes visible)
@@ -54,7 +54,7 @@ class _Nose:
         break at half the length (its widest, sharpest point), the cartilage wedge narrows to the ball [N3, N4]"""
         p = self.p
         yt = self.tip[1] + 0.06
-        t = np.clip(y / yt, 0, 1)
+        t = smin(np.maximum(y / yt, 0), 1.12, 0.25)      # smooth clamp: no seam where the ball takes over
         zr, zt = self.root[2], self.tip[2] - 0.05
         hump = 0.03 * np.exp(-((t - 0.5) / 0.16) ** 2) + p["dorsum"] * np.sin(np.pi * t)
         zd = zr + (zt - zr) * t ** 1.05 + hump
@@ -72,7 +72,7 @@ class _Nose:
         top = q[:, 2] - zd
         d = smax(side, top, 0.05)
         # the under-plane: from under the ball back up toward the face (columella-lip angle ~100 deg) [M19]
-        yb = self.base[1] + 0.06 + (q[:, 2] - self.base[2]) * 0.18
+        yb = self.base[1] + 0.13 + (q[:, 2] - self.base[2]) * 0.1      # ends above the wings: the base is ball + wings + columella
         d = smax(d, yb - q[:, 1], 0.06)
         d = smax(d, q[:, 1] - 0.08, 0.1)                  # the root ends at the glabella
         if self.context:
@@ -100,7 +100,10 @@ class _Nose:
         def ball(q):
             m = q.copy()
             m[:, 0] = sabs(q[:, 0], 0.04)
-            return ellipsoid(m, tip + (0.03, -0.035, -br * 0.9), (br * 0.95, br * 0.9, br * 1.0))
+            # a softened box (top + two side planes + the under-plane) over the two domes, not a sphere [N6, N9]
+            c = tip + (0.03, -0.035, -br * 0.9)
+            box = rbox(m, c, (br * 0.85, br * 0.8, br * 0.95), br * 0.55)
+            return smin(box, ellipsoid(m, c, (br * 0.9, br * 0.85, br * 0.95)), 0.03)
         S.add(ball, 0.08, SKIN, (tip, 0.35))
         # columella from under the tip to the base
         S.add(lambda q: round_cone(q, tip + (0, -0.085, -0.08), base + (0, 0.03, 0.03), 0.04, 0.036), 0.03, SKIN,
@@ -109,20 +112,22 @@ class _Nose:
         wr = p["wing_r"]
         for s in (-1, 1):
             c = self.ala * (s, 1, 1)
-            S.add(lambda q, c=c: ellipsoid(q, c, (wr * 1.0, wr * 0.62, wr * 1.05)), 0.1, SKIN, (c, 0.3))
+            # flatter and longer, wrapping back to the cheek (its back end lower and further out)
+            S.add(lambda q, c=c: ellipsoid(q, c + (s * 0.01, 0.005, -0.03), (wr * 0.9, wr * 0.62, wr * 1.35)), 0.12,
+                  SKIN, (c, 0.35))
         # nostrils (N8): comma carves from below, long axis from the wing toward the tip, a tail curling in
         for s in (-1, 1):
             c = self.nostril * (s, 1, 1)
             R = rot_x(0.3)
-            S.carve(lambda q, c=c, R=R: ellipsoid(q, c, (0.05, 0.045, p["nostril_len"] * 0.75), R), 0.012, MOUTH,
+            S.carve(lambda q, c=c, R=R: ellipsoid(q, c, (0.045, 0.045, p["nostril_len"] * 0.8), R), 0.012, MOUTH,
                     (c, 0.2))
             tail = c + np.array([-s * 0.03, 0.004, 0.075])
-            S.carve(lambda q, t=tail: ellipsoid(q, t, (0.022, 0.03, 0.04)), 0.01, MOUTH, (tail, 0.1))
+            S.carve(lambda q, t=tail: ellipsoid(q, t, (0.02, 0.028, 0.055)), 0.01, MOUTH, (tail, 0.1))
+        # alar crease: the wing sits in a groove against the cheek (on a head too)
+        for s in (-1, 1):
+            c = self.ala * (s, 1, 1) + (s * 0.13, 0.02, -0.06)
+            S.carve(lambda q, c=c: ellipsoid(q, c, (0.025, 0.08, 0.05)), 0.05, None, (c, 0.15))
         if self.context:
-            # alar crease: the wing sits in a groove against the cheek
-            for s in (-1, 1):
-                c = self.ala * (s, 1, 1) + (s * 0.11, 0.015, -0.045)
-                S.carve(lambda q, c=c: ellipsoid(q, c, (0.03, 0.08, 0.05)), 0.05, None, (c, 0.15))
             S.inter(lambda q: ellipsoid(q, (0, -0.45, -0.25), (0.9, 0.95, 0.9)), 0.08)
         return S
 

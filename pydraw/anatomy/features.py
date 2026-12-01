@@ -136,8 +136,9 @@ class Face(Part):
         if "nose" in parts:
             length = (float(nr[1]) - float(nb[1])) / U
             m = N._Nose(context=False, length=length, base_dz=(float(nb[2]) - float(nr[2])) / U,
-                        tip_up=(float(nt[1]) - float(nb[1])) / U, proj=(float(nt[2]) - float(nb[2])) / U,
-                        a=W * 0.5 / U * 1.1)
+                        tip_up=(float(nt[1]) - float(nb[1])) / U, proj=(float(nt[2]) - float(nb[2])) / U * (1 - 0.12 * fem),
+                        a=W * 0.5 / U * (1.1 - 0.14 * fem), bridge_w=0.62 - 0.1 * fem, ball_r=0.11 - 0.015 * fem,
+                        wing_r=0.14 - 0.02 * fem)
             m.lo, m.hi = (-0.42, -length - 0.15, -0.35), (0.42, 0.2, 0.6)
             self.fp.append(_Placed("nose", m, nr, U))
         if "mouth" in parts:
@@ -146,7 +147,7 @@ class Face(Part):
             back = max((float(mc[2]) - float(ml[2])) / U, 0.05)
             R = (half * half + back * back) / (2 * back)
             m = M._Mouth(context=False, slit_y=(float(mc[1]) - float(nb[1])) / U, half_w=half, arch_r=R,
-                         front=(float(mc[2]) - float(nb[2])) / U, fullness=0.85)
+                         front=(float(mc[2]) - float(nb[2])) / U, fullness=0.8 + 0.08 * fem)
             m.lo, m.hi = (-half - 0.15, -0.75, -0.4), (half + 0.15, 0.1, 0.2)
             self.fp.append(_Placed("mouth", m, nb, U))
         if "ear" in parts:
