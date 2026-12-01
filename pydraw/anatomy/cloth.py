@@ -126,14 +126,15 @@ def _probe(part, o, u, maxd, n=240):
     return o + u * b
 
 
-def bust_hull(T, H):
+def bust_hull(T, H, fem=0.0):
     """an ellipsoid through the chest peaks (pecs / breasts): cloth spans from peak to peak, no under-breast fold and no
     two domes show through a shirt or a bodice (R26, critic9 r3)"""
     lm = T.landmarks()
     nb = T.J["neck_base"]
     pk = lm["nipple_l"]
     c = _v((0, pk[1] + .06 * H, nb[2] - .05 * H))
-    r = _v((abs(pk[0]) + .30 * H, .58 * H, pk[2] - c[2] + .07 * H))
+    # on a woman the hull is shorter and sits closer, so the profile falls from the peak instead of a round ball
+    r = _v((abs(pk[0]) + .30 * H, lerp(.58, .44, fem) * H, pk[2] - c[2] + lerp(.07, .04, fem) * H))
     return c, r
 
 
@@ -166,7 +167,7 @@ def tshirt(J, T, arms, fem, child, fat):
     hem_w = max(cw * 1.02, hipw + .06) + .04 * fat
     zc = nb[2] + (cd_front - tab["rib_r"][2] * 1.05) * .5 * H - .03 * H
     depth_top = (cd_front + tab["rib_r"][2] * 1.05) * .5
-    bh_c, bh_r = bust_hull(T, H)
+    bh_c, bh_r = bust_hull(T, H, fem)
     hull_c = T.C.w(*tab["rib_c"]) + T.C.R[1] * .04 * H
     hull_r = (_v(tab["rib_r"]) + _v((.10, .06, .17 + .08 * fem))) * H
     nav = lm["navel"]
@@ -293,7 +294,7 @@ def dress(J, T, arms, legs, fem, child, fat):
     zf, zb = nav[2] + .01 * H, nb[2] - tab["rib_r"][2] * H
     belly_c = _v((0, nav[1], (zf + zb) / 2))
     belly_r = _v(((tab["waist"] + .05) * H, .40 * H, (zf - zb) / 2))
-    bh_c, bh_r = bust_hull(T, H)
+    bh_c, bh_r = bust_hull(T, H, fem)
 
     def outer(p):
         d = T.eval(p) - ease
@@ -327,7 +328,7 @@ def dress(J, T, arms, legs, fem, child, fat):
 
     def top_clip(p, under=under):
         c = p[:, 1] - under
-        c = c + .25 * H * np.exp(-(p[:, 0] / (.3 * H)) ** 2) * (p[:, 2] > nb[2])
+        c = c + .10 * H * np.exp(-(p[:, 0] / (.45 * H)) ** 2) * (p[:, 2] > nb[2])   # a shallow straight neckline
         return c
     clips.append(top_clip)
     strap_parts = []
