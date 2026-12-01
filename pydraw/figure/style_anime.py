@@ -214,8 +214,15 @@ def skin_shadow(c):
 
 
 def hair_tones(c):
-    """hair base / shadow / deep / highlight in the SAME hue (A3: hair shadow keeps the hue; A6 light:dark ~50/50)"""
+    """hair base / shadow / deep / highlight in the SAME hue (A3: hair shadow keeps the hue; A6 light:dark ~50/50).
+    Cel convention (styles.md r25 "one shadow a little darker than the base"): a near-black base would leave no room
+    for the shadow step, so very dark hair is lifted to a dark blue-grey/brown base (value >= 0.30) - black hair is
+    drawn as its shadow structure, not as a black hole."""
     h, s, v = _hsv(c)
+    if v < .30:
+        s = max(s, .18) if s > .05 else .16
+        h = h if s > .05 and _hsv(c)[1] > .05 else .68
+        v = .30
     sh = _rgb(h + .01, min(1, s * 1.12 + .04), v * .70)
     deep = _rgb(h + .02, min(1, s * 1.2 + .06), v * .50)
     hi = _rgb(h, s * .35, min(1, v * 1.25 + .25))
@@ -411,6 +418,8 @@ class Layout:
         self.Hpx = size * (0.43 if p["age"] != "child" else 0.47)       # head ~ 45% of a portrait frame
         self.cy0 = size * (0.17 if p["hair_style"] not in ("bun", "curly") else 0.21)
         self.cx = size * 0.5 - np.sin(self.yaw) * size * 0.04
+        if p.get("place"):                                               # the kit layout's framing (shared by styles)
+            self.Hpx, self.cy0, self.cx = p["place"]
         R, aj, ac = c["skull_hw"], c["jaw_hw"], c["chin_hw"]
         self.R = R
         fem = p["sex"] == "f"
@@ -499,8 +508,11 @@ def hair_layout(p):
     between them), side_end (v of the side-lock tips, None = no side locks), back_end (v of the back mass bottom,
     None = none), back_hw (half width at the bottom), tail / bun dicts, curly flag, spikes (top silhouette tips)."""
     rng = np.random.default_rng(p.get("seed", 0) * 977 + 3)
-    hs, fem, age = p["hair_style"], p["sex"] == "f", p["age"]
+    hs0, fem, age = p["hair_style"], p["sex"] == "f", p["age"]
+    hs = {"buzz": "short", "bald": "short"}.get(hs0, hs0)
     part = (rng.random() - .5) * .3 if rng.random() < .7 else 0.0
+    if p.get("part_side") is not None:                         # the kit hair layout's parting side
+        part = .1 * p["part_side"] + (rng.random() - .5) * .04
     lift_top = {"short": .085, "long": .05, "bob": .06, "ponytail": .035, "curly": .15, "bun": .035}[hs]   # H2-3
     lift_side = {"short": .03, "long": .035, "bob": .045, "ponytail": .02, "curly": .12, "bun": .02}[hs]
     if hs in ("long", "bob"):
@@ -530,9 +542,24 @@ def hair_layout(p):
     back_end = {"short": None, "long": (side_end or 0) + .05, "bob": (side_end or 0) - .02, "ponytail": None,
                 "curly": .95 + rng.random() * .25 if fem else .70, "bun": None}[hs]
     back_hw = {"long": .60, "bob": .50, "curly": .70 if fem else .55}.get(hs, 0)
-    hl = dict(style=hs, part=part, lift=(lift_top, lift_side), bangs=bangs, gaps=gaps, side_end=side_end,
-              back_end=back_end, back_hw=back_hw, spiky=(hs == "short" and not fem and rng.random() < .7),
-              seed=p.get("seed", 0))
+    spiky = hs == "short" and not fem and rng.random() < .7
+    fringe = p.get("fringe")
+    if fringe is None:
+        fringe = "spiky" if spiky else "full"
+    if hs0 == "buzz":
+        fringe = "none"
+        lift_top, lift_side = .018, .01                         # hair2 H2-25 fades tight to the scalp
+        side_end = .58
+    spiky = fringe == "spiky"
+    if fringe == "none":                                        # forehead shows: a hairline with small V notches
+        hv = .22 + rng.random() * .05
+        bangs = [(u, hv + .03 * (u / .36) ** 2 + (rng.random() - .5) * .015) for u, _ in bangs]
+        gaps = [(u, hv - .025 + .03 * (u / .36) ** 2) for u, _ in gaps]
+    elif fringe == "side":                                      # swept away from the parting, longer on the sweep side
+        sw = -np.sign(part) or 1.0
+        bangs = [(u + sw * .07, v + sw * u * .14) for u, v in bangs]
+    hl = dict(style=hs, style0=hs0, part=part, lift=(lift_top, lift_side), bangs=bangs, gaps=gaps, side_end=side_end,
+              back_end=back_end, back_hw=back_hw, spiky=spiky, fringe=fringe, seed=p.get("seed", 0))
     if hs == "ponytail":
         s = 1 if rng.random() < .5 else -1                                # H2-15: tie slightly to one side
         if abs(p.get("yaw", 0)) > .05:
@@ -563,18 +590,22 @@ def draw(lay, hl, p):
     yaw = lay.yaw
     sgn = 1 if yaw > 0.05 else -1 if yaw < -0.05 else (1 if rng.random() < .5 else -1)
     lightdir = sgn                     # light comes from the side the face looks toward; shadow on the ear side (A2a)
+    if p.get("light"):
+        lightdir = int(p["light"])     # the kit value plan's light side (shared by all styles)
     W = max(1.35, c["line"] * H)       # A5 outline weight
     Wi = W * .7                        # A5 interior lines
-    bg = BGS[p.get("seed", 0) % len(BGS)]
+    col = p.get("rgb") or {}
+    bg = col.get("bg") or BGS[p.get("seed", 0) % len(BGS)]
     cv = Canvas(S, bg)
 
-    skin = SKINS[p["skin"]]
+    skin = col.get("skin") or SKINS[p["skin"]]
     skin_sh = skin_shadow(skin)
     skin_deep = skin_shadow(skin_sh)
-    hair, hair_sh, hair_deep, hair_hi = hair_tones(HAIRS[p["hair_color"]])
-    if p["hair_color"] in ("white", "grey", "silver", "blonde"):
+    hair, hair_sh, hair_deep, hair_hi = hair_tones(col.get("hair") or HAIRS[p["hair_color"]])
+    light_hair = _hsv(hair)[2] > .72 and _hsv(hair)[1] < .45
+    if light_hair:
         hair_hi = (255, 255, 255)
-    cloth = CLOTHES.get(p["garment_color"], (150, 150, 156))
+    cloth = col.get("cloth") or CLOTHES.get(p["garment_color"], (150, 150, 156))
     cloth_sh = cloth_shadow(cloth)
     inkc = INK
 
@@ -635,8 +666,7 @@ def draw(lay, hl, p):
         tw = wpx[k0] * .62
         tie = np.array([Pt[k0] + nrm * tw - tdir * .018 * H, Pt[k0] + nrm * tw + tdir * .018 * H,
                         Pt[k0] - nrm * tw + tdir * .018 * H, Pt[k0] - nrm * tw - tdir * .018 * H])
-        shape(crv(tie, True, 4), CLOTHES.get(p["garment_color"], (200, 60, 60)) if p["garment_color"] not in
-              (p["hair_color"],) else (200, 60, 60), w=Wi)
+        shape(crv(tie, True, 4), cloth if abs(_hsv(cloth)[0] - _hsv(hair)[0]) > .08 else (200, 60, 60), w=Wi)
         # split tip (H2-15)
         tip = Pt[-1]
         for d in (-.06, .05):
@@ -702,14 +732,14 @@ def draw(lay, hl, p):
     # ---------------------------------------------------------------- 2 BODY: shoulders + clothes (torso turns half)
     tyaw = yaw * .5
     nk = c["neck_hw"]
-    v_sh = 1.30 if age != "child" else 1.22
+    v_sh = 1.26 if age != "child" else 1.20
     if age == "elderly":
         v_sh += .03
     sw = c["sh_hw"]
     cs = np.cos(tyaw)
     xs0 = -np.sin(yaw) * .10
     vb = (S - lay.cy0) / H + .1
-    neck_base = 1.14 if age != "child" else 1.08
+    neck_base = 1.11 if age != "child" else 1.07
     body = [(xs0 - nk * 1.4, neck_base), (xs0 - (nk + .5 * (sw - nk)) * cs, v_sh - .06), (xs0 - sw * cs, v_sh + .07),
             (xs0 - (sw + .06) * cs, v_sh + .25), (xs0 - (sw + .1) * cs, vb), (xs0 + (sw + .1) * cs, vb),
             (xs0 + (sw + .06) * cs, v_sh + .25), (xs0 + sw * cs, v_sh + .07), (xs0 + (nk + .5 * (sw - nk)) * cs, v_sh - .06),
@@ -868,10 +898,10 @@ def draw(lay, hl, p):
                 ctr = np.array([lim, ctr[1]])
         eyes_px.append((s, ctr, wscale))
     for s, ctr, wscale in eyes_px:
-        _eye(cv, ctr, ew * H * wscale, ew * H * ehr, s, gaze, p, c, W, inkc, EYES.get(p["eye_color"], (120, 76, 48)),
+        _eye(cv, ctr, ew * H * wscale, ew * H * ehr, s, gaze, p, c, W, inkc, col.get("eyes") or EYES.get(p["eye_color"], (120, 76, 48)),
              skin_sh, smile, lightdir, deferred)
     # blush (A7 subset): soft ovals + 3 hatch ticks, for children, young women, and any smile
-    if (age == "child" or (fem and age in ("teen", "adult") and rng.random() < .6) or smile > 0) and p["skin"] not in ("dark",):
+    if (age == "child" or (fem and age in ("teen", "adult") and rng.random() < .6) or smile > 0) and max(skin) > 110:
         Y, X = np.mgrid[0:S, 0:S].astype(F32) + .5
         for s, ctr, wscale in eyes_px:
             bx, by = ctr[0] + s * .01 * H * wscale, ctr[1] + ew * H * ehr * .75 + .05 * H
@@ -944,7 +974,23 @@ def draw(lay, hl, p):
                 ink(np.array([e0, e0 + np.array([s_ * .09 * H, .005 * H])]), W * .8)
 
     # ---------------------------------------------------------------- 7 FRONT HAIR: cap + bangs + side locks (A6)
-    if hl.get("curly"):
+    if hl.get("style0") == "bald":
+        covH = np.zeros((S, S), F32)
+        if age in ("adult", "elderly"):                                       # the horseshoe left at the sides (H2-26)
+            for s in (-1, 1):
+                if abs(yaw) > .2 and s == sgn:
+                    continue
+                vv_ = np.linspace(.42, .68, 10)
+                xo_ = lay.silhouette_x(vv_, .025, s)
+                xi_ = xo_ - s * .10 * np.sin(np.linspace(.25, 2.9, 10))
+                Pp = lay.px(np.r_[xo_, xi_[::-1]], np.r_[vv_, vv_[::-1]])
+                cp = cv.fill(crv(Pp[::2], True, 4), hair)
+                cv.fill(crv(Pp[::2] + np.array([lightdir * .03 * H, 0]), True, 4), hair_sh, cp * 0 + cp)
+                cv.line(crv(Pp[::2], True, 4), W, inkc, closed=True)
+        # the bald dome's highlight (a lit arc on the skin, designed) and the cranium is skin
+        hp = lay.P(np.linspace(-.12, .1, 6) + lightdir * .1, np.linspace(.12, .07, 6), .0, flat=.7)
+        cv.line(hp, taper(6, .02 * H, ends=.4), mix(skin, (255, 255, 255), .45), covF)
+    elif hl.get("curly"):
         covH = _curly(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, inkc, lightdir, covF, skin_sh,
                       np.random.default_rng(p.get("seed", 0) * 17 + 2), "front")
     else:
@@ -964,7 +1010,7 @@ def draw(lay, hl, p):
         arch = (.022 if fem else .010) * H
         pts = np.array([(inner, by + .006 * H), (ctr[0] + s * bw_ * .05, by - arch), (outer, by + arch * .3)])
         wb = (np.array([.9, 1.2, .5]) * W) if fem else (np.array([2.2, 2.0, 1.0]) * W * (1.15 if age == "elderly" else 1))
-        bcol = mix(hair_deep, inkc, .55) if p["hair_color"] not in ("white", "grey", "silver") else mix(hair_sh, inkc, .3)
+        bcol = mix(hair_deep, inkc, .55) if not light_hair else mix(hair_sh, inkc, .3)
         Pb = crv(pts, False, 6)
         cv.line(Pb, np.interp(np.linspace(0, 1, len(Pb)), [0, .5, 1], wb), bcol)
     for kind, P, w in deferred:
@@ -1390,16 +1436,59 @@ def _curl_marks(cv, P, cov, H, Wi, inkc, hi, lightdir, rng, n):
 
 
 # ====================================================================================== entry points
-def render(prompt, seed=0, size=512, params=None):
-    if knob("anime2d", 1.0) == 0:
-        return None
-    p = params or params_from_prompt(prompt, seed)
-    lay = layout(p, size)
+KNOB = "anime2d"      # PYDRAW_EXP anime2d=0 -> the kit falls back (figure.render_figure honours KNOB)
+
+
+def _rgb255(c):
+    return tuple(int(round(float(x) * 255)) for x in np.asarray(c, float)[:3])
+
+
+def params_from_figure(fig):
+    """the kit's Person / Pose / value plan / hair layout -> this renderer's params (one person, shared by styles)"""
+    P, pose, L, HL, V = fig.person, fig.pose, fig.layout, fig.hair, fig.plan
+    a = P.age
+    age = "child" if a < 12.5 else "teen" if a < 18 else "elderly" if a >= 60 else "adult"
+    own = params_from_prompt(fig.text, fig.seed)            # garment words only (the kit has no garment type yet)
+    m = V.materials
+    hs = P.hair_style if P.hair_style in ("short", "long", "bob", "ponytail", "curly", "bun", "buzz", "bald") else "short"
+    p = dict(own)
+    p.update(age=age, sex="f" if P.sex < .5 else "m", hair_style=hs, yaw=float(np.radians(pose.yaw)),
+             smile=1.0 if getattr(P, "expression", "neutral") == "smile" else 0.0, seed=int(fig.seed),
+             glasses=bool(P.glasses), beard=P.beard,
+             rgb=dict(skin=_rgb255(m["skin"]), hair=_rgb255(m["hair"]), eyes=_rgb255(m["eyes"]),
+                      cloth=_rgb255(m["cloth"]), bg=_rgb255(m["bg"])),
+             light=int(np.sign(L.light_side) or 1),
+             fringe=getattr(HL, "fringe", None),
+             part_side=(HL.parting or {}).get("side") if getattr(HL, "parting", None) else None)
+    crown = np.asarray(L.pt["crown"], float)
+    p["place"] = (float(L.H), float(crown[1]), float(crown[0]))
+    return p
+
+
+def render(fig, size=None, seed=0, trace=None):
+    """the style-module contract (pydraw/figure/__init__.py): the kit's Figure -> HxWx3 uint8"""
+    p = params_from_figure(fig)
+    S = int(fig.layout.size)
+    lay = layout(p, S)
     hl = hair_layout(p)
+    if trace is not None:
+        trace.append("anime: %s %s %s hair, %s fringe, yaw %.0f deg" % (p["age"], p["sex"], hl["style0"], hl["fringe"],
+                                                                         np.degrees(p["yaw"])))
     return draw(lay, hl, p)
+
+
+def render_prompt(prompt, seed=0, size=512, params=None, kit=True):
+    """prompt -> image. kit=True goes through the kit (pydraw.figure.build_figure); kit=False uses the stand-in parser"""
+    if knob(KNOB, 1.0) == 0:
+        return None
+    if kit and params is None:
+        from pydraw.figure import build_figure
+        return render(build_figure(prompt, "anime", size, seed), size, seed, [])
+    p = params or params_from_prompt(prompt, seed)
+    return draw(layout(p, size), hair_layout(p), p)
 
 
 if __name__ == "__main__":
     import sys
-    img = render(sys.argv[1] if len(sys.argv) > 1 else "anime portrait of a girl", int(sys.argv[2]) if len(sys.argv) > 2 else 0)
+    img = render_prompt(sys.argv[1] if len(sys.argv) > 1 else "anime portrait of a girl", int(sys.argv[2]) if len(sys.argv) > 2 else 0)
     Image.fromarray(img).save(sys.argv[3] if len(sys.argv) > 3 else "/tmp/anime.png")
