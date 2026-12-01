@@ -568,6 +568,56 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
             Lo.__dict__["arm_inner_" + s] = np.array([projT((sx * dw / 2 * 0.78, nb_y - 0.45, 0.05))[0],
                                                       projT((sx * dw / 2 * 0.74, nb_y - 1.2, 0.05))[0],
                                                       projT((sx * dw / 2 * 0.72, nb_y - bottom, 0.05))[0]])
+    # ---- beard / moustache region (Person.beard) and glasses: shapes in the face's 3D frame, projected -----------
+    Lo.beard = None
+    if person.beard:
+        mz = float(A["mouth_c"][2])
+        up_y = yf(mouth_f) + lip + 0.03
+        rb = C.rng_for(seed, "beard")
+        if person.beard == "mustache":
+            pts = [(-cn["mouth_w"] * 0.62, yf(mouth_f) + 0.005, mz - 0.07), (-cn["mouth_w"] * 0.3, up_y + 0.01, mz),
+                   (0, up_y + 0.005, mz + 0.02), (cn["mouth_w"] * 0.3, up_y + 0.01, mz),
+                   (cn["mouth_w"] * 0.62, yf(mouth_f) + 0.005, mz - 0.07), (cn["mouth_w"] * 0.3, yf(mouth_f) + lip * 0.6, mz + 0.01),
+                   (0, yf(mouth_f) + lip * 0.8, mz + 0.03), (-cn["mouth_w"] * 0.3, yf(mouth_f) + lip * 0.6, mz + 0.01)]
+            Lo.beard = dict(kind="mustache", outline=proj(np.array(pts)), mouth_hole=None)
+        else:
+            drop = 0.02 if person.beard == "short" else 0.06 + 0.10 * rb.random()
+            # upper edge: sideburn R -> cheek R -> moustache -> cheek L -> sideburn L (the cheek line, Loomis)
+            upper = [(-hw_face * 0.92, yf(brow_f + 0.12), -0.02), (-hw_face * 0.80, yf(nose_f) - 0.01, 0.16),
+                     (-cn["mouth_w"] * 0.75, up_y, mz - 0.06), (0, up_y + 0.01, mz + 0.03),
+                     (cn["mouth_w"] * 0.75, up_y, mz - 0.06), (hw_face * 0.80, yf(nose_f) - 0.01, 0.16),
+                     (hw_face * 0.92, yf(brow_f + 0.12), -0.02)]
+            lower = []
+            for t in np.linspace(0, 1, 9):     # under the jaw, L -> R, swelling below the chin by `drop`
+                a = (1 - t) * np.array(P3["jaw_angle_L"]) + t * np.array(P3["jaw_angle_R"])
+                k = math.sin(math.pi * t)
+                lower.append((a[0] * (1.05 + 0.10 * k), a[1] - (abs(-0.5 - a[1]) + drop) * k ** 0.7,
+                              a[2] + (float(A["chin"][2]) - a[2]) * k))
+            Lo.beard = dict(kind=person.beard, outline=proj(np.array(upper + lower)),
+                            mouth_hole=Lo.mouth["lower"], drop=drop)
+    Lo.glasses = None
+    if person.glasses:
+        rg = C.rng_for(seed, "glasses")
+        rnd = rg.random() < .5
+        lens = {}
+        for s, sx in (("L", 1.0), ("R", -1.0)):
+            c3 = np.array(P3["eye_" + s], F32) + np.array([sx * 0.005, -0.005, 0.07], F32)
+            rx = max(cn["eye_w"] * 0.72, 0.075)
+            ry = rx * (0.85 if rnd else 0.62)
+            t = np.linspace(0, 2 * np.pi, 28, endpoint=False)
+            sq = 1.0 if rnd else 0.45
+            cx_, cy_ = np.cos(t), np.sin(t)
+            ex = np.sign(cx_) * np.abs(cx_) ** sq
+            ey = np.sign(cy_) * np.abs(cy_) ** sq
+            o3 = np.stack([c3[0] + rx * ex, c3[1] + ry * ey, c3[2] - 0.06 * (sx * ex) ** 2 * (sx * ex > 0)], 1)
+            lens[s] = proj(o3)
+        br = proj(np.array([np.array(P3["eye_R"]) + np.array([cn["eye_w"] * 0.6, 0.01, 0.06]),
+                            (0, yf(eye_f) + 0.02, fz + 0.03),
+                            np.array(P3["eye_L"]) + np.array([-cn["eye_w"] * 0.6, 0.01, 0.06])]))
+        arms = {s: proj(np.array([np.array(P3["eye_" + s]) + np.array([sx * max(cn["eye_w"] * 0.72, 0.075), 0.01, 0.04]),
+                                  np.array(P3["ear_top_" + s]) + np.array([0, -0.03, 0.02])]))
+                for s, sx in (("L", 1.0), ("R", -1.0))}
+        Lo.glasses = dict(lens=lens, bridge=br, arms=arms, round=bool(rnd))
     return Lo
 
 
