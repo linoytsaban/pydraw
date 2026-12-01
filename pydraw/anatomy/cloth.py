@@ -169,7 +169,7 @@ def tshirt(J, T, arms, fem, child, fat):
     depth_top = (cd_front + tab["rib_r"][2] * 1.05) * .5
     bh_c, bh_r = bust_hull(T, H, fem)
     hull_c = T.C.w(*tab["rib_c"]) + T.C.R[1] * .04 * H
-    hull_r = (_v(tab["rib_r"]) + _v((.10, .06, .17 + .08 * fem))) * H
+    hull_r = (_v(tab["rib_r"]) + _v((.10, .06, .17 - .05 * fem))) * H
     nav = lm["navel"]
     zf, zb = nav[2] + .01 * H, nb[2] - tab["rib_r"][2] * H
     belly_c = _v((0, nav[1], (zf + zb) / 2))
