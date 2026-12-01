@@ -1407,6 +1407,15 @@ def _front_hair(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, ink
             a0 = lay.P(np.array([k * .25]), np.array([.15]), lt, flat=flat)[0]
             a1 = lay.px(np.array([k * .05 + (hl.get("tail", {}) or {}).get("tie", (0, 0))[0] * .5]), np.array([-.02]))[0]
             cv.line(crv(np.array([a0, (a0 + a1) / 2 + np.array([0, -.01 * H]), a1]), False, 6), taper(13, Wi * .9), inkc, covH)
+    # thin strand lines from the parting along the flow (A6 "thin streaks"; DEV refs show a few fine strands per
+    # clump, hair2 H2-5 "no more than five to eight per area")
+    for k in range(int(rng.integers(5, 9))):
+        u1 = (rng.random() * 2 - 1) * .34
+        u0 = part_u + (u1 - part_u) * .3
+        v1 = .22 + rng.random() * .14
+        sp = np.array([(u0, .03), ((u0 + u1) / 2, .12), (u1, v1)])
+        Q = crv(lay.px(lay.surf(sp[:, 0], sp[:, 1], lt * .6, flat), sp[:, 1]), False, 8)
+        cv.line(Q, taper(len(Q), Wi * .75, ends=.35), mix(hair_deep, inkc, .5), covH, alpha=.85)
     # ---- outline the whole front hair now (A5, as laid)
     cv.line(Pf, W, inkc, closed=True)
     # ---- zigzag highlight band at ~0.2 H below the crown, following the dome, on the lit side (A6, H2-7, H2-14)
