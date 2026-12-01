@@ -1,5 +1,5 @@
 # Foot checklist (from docs/research17/units/hand_foot.md critic checklist 16-19 + rules 31-35)
-Unit foot_L. Foot frame (hands lane, 08:40): origin ankle (talus top), +y forward, +z up, +x lateral (right foot).
+Unit foot_L. Foot frame = body's ANKLE frame (hands 09:02): origin ankle, x lateral, y up, z forward (toes), floor y = -ankle_h.
 
 | id | mistake to avoid | type | how it is judged |
 |---|---|---|---|
