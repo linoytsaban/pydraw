@@ -976,8 +976,6 @@ def portrait(person, n=48, return_info=False, fig=None):
     draw_ears(G, L, HM["front"] if HM["style"] != "bald" else np.zeros((n, n), bool))
     # ---- 6 features (X8)
     info = draw_features(G, L, light, None)
-    if L.get("kit") is not None:
-        _kit_glasses(G, L)
     # ---- 7 material lines: hair over skin (X6), ramp step (X5), shirt meets neck / hair
     skin = G.mask(S0, S1, S2)
     hair_px = G.mask(H0, H1, H2) & (HM["front"] | HM["back"])
@@ -1434,35 +1432,6 @@ def layout_from_fig(fig, person=None):
     return L
 
 
-def _kit_beard(L):
-    """kit2 (CLAIMed 15:20): the kit layout's beard (L.beard outline) as front hair, with the mouth left open so the
-    mouth glyph still lands on skin (critic10 14:54: prompted beards were missing on the kit path). knob px_kitbeard"""
-    n = L["n"]
-    b = L.get("beard")
-    if b is None or not knob("px_kitbeard"):
-        return np.zeros((n, n), bool)
-    m = poly_mask(np.asarray(b["outline"], np.float32), n)
-    mo = L["feat"]["mouth"]
-    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32) + 0.5
-    hw = max(2.0, 0.5 * float(mo.get("kit_w", 0)) + 1.0)
-    m &= ~((np.abs(xx - mo["x"]) <= hw) & (np.abs(yy - mo["y"]) <= 1.6))
-    return m
-
-
-def _kit_glasses(G, L):
-    """kit2 (CLAIMed 15:20): the kit layout's glasses (L.glasses lens outlines, bridge) as 1 px near-black lines on
-    skin only (never over the eye glyphs). knob px_kitbeard"""
-    g = L.get("glasses")
-    if g is None or not knob("px_kitbeard"):
-        return
-    for s_, lens in g["lens"].items():
-        P = np.asarray(lens, np.float32)
-        P = np.vstack([P, P[:1]])
-        G.line([(int(round(x)), int(round(y))) for x, y in P], K, only=SKIN_KEYS)
-    br = np.asarray(g["bridge"], np.float32)
-    G.line([(int(round(x)), int(round(y))) for x, y in br], K, only=SKIN_KEYS)
-
-
 def hair_from_fig(L):
     """the kit's hair layout as this drawer's masks: front (cap, bangs, side / top locks in front of the face, bun),
     back (the back mass and every lock behind the head), the parting point the 2-3 pixel locks radiate from (X4)"""
@@ -1478,9 +1447,7 @@ def hair_from_fig(L):
                 front |= poly_mask(lk.poly(), n)
             if HL.back is not None:
                 front |= poly_mask(np.asarray(HL.back), n)
-        front |= _kit_beard(L)
         return dict(front=front, back=back, part=(L["cx"], L["top"]), style="bald", R=R, cap=front, tie=None)
-    front |= _kit_beard(L)
     if HL.cap is not None:
         front |= poly_mask(np.asarray(HL.cap), n)
     if HL.back is not None:
