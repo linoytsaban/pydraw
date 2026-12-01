@@ -193,6 +193,26 @@ def px_eligible(cv, D, verb, text=""):
     return True
 
 
+def _scene_grade(rgb, L):
+    """critic9 11:39 (night tile): the sprite is lit by depict's studio light; the scene's own Light (time of day,
+    night, dusk tint) is applied on top as a per-channel ratio to a neutral day light, measured on a grey card
+    turned toward the viewer - so a white T-shirt is a dim blue-grey on a night street like everything else"""
+    if L is None or not hasattr(L, "shade"):
+        return rgb
+    try:
+        from pydraw.shading import Light
+        day = Light((-.5, -.6, .6))
+        ns = [(x, y, np.sqrt(max(0.0, 1 - x * x - y * y))) for x in (-.6, 0, .6) for y in (-.6, 0, .6)]
+        a = np.mean([L.shade((180, 180, 180), *n) for n in ns], 0)
+        b = np.mean([day.shade((180, 180, 180), *n) for n in ns], 0)
+        k = np.clip(a / np.maximum(b, 1.0), .2, 1.15)
+    except Exception:
+        return rgb
+    if np.allclose(k, 1, atol=.03):
+        return rgb
+    return np.clip(rgb.astype(float) * k, 0, 255).astype(np.uint8)
+
+
 def px_person(cv, ctx, inst, D, verb):
     """draw the accepted anatomy man into the pixel canvas: rendered at 2-4x (trace <= 768 px), reduced, features
     redrawn, then pasted with the object id and people part ids. Returns True when drawn."""
@@ -214,6 +234,7 @@ def px_person(cv, ctx, inst, D, verb):
     G = C.trace(part, C.View(yaw=yaw, size=T, margin=.02), size=T)
     G["colors"] = colors
     rgb = R.pixel(G, S, skin=rgb01(D["skin"]))
+    rgb = _scene_grade(rgb, D.get("L"))
     hitc = G["hit"].reshape(S, over, S, over).mean((1, 3))
     alpha = hitc >= .4
     mats = G["mat"].reshape(S, over, S, over)[:, over // 2, :, over // 2]

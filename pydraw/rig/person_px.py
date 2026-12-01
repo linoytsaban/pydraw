@@ -261,8 +261,9 @@ def draw(cv, ctx, inst, D):
     v = _verb(D, inst)
     if v is None:
         return False
-    if knob("anatpx", "0"):
-        # wave 17 wiring trial (depict, critic9 10:57): the accepted anatomy man for one big plain standing adult man
+    if knob("anatpx", "1"):
+        # wave 17 (depict; critic9 10:57 trial, 11:39 ON after the scene-grade fix): the accepted anatomy man for one big
+        # plain standing adult man (reach rules in pydraw.anatomy.hooks.px_eligible); PYDRAW_EXP anatpx=0 = old drawer
         from ..anatomy import hooks as _anat
         if _anat.px_person(cv, ctx, inst, D, v):
             return True
