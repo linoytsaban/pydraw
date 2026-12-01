@@ -126,6 +126,17 @@ def _probe(part, o, u, maxd, n=240):
     return o + u * b
 
 
+def bust_hull(T, H):
+    """an ellipsoid through the chest peaks (pecs / breasts): cloth spans from peak to peak, no under-breast fold and no
+    two domes show through a shirt or a bodice (R26, critic9 r3)"""
+    lm = T.landmarks()
+    nb = T.J["neck_base"]
+    pk = lm["nipple_l"]
+    c = _v((0, pk[1] + .06 * H, nb[2] - .05 * H))
+    r = _v((abs(pk[0]) + .26 * H, .52 * H, pk[2] - c[2] + .065 * H))
+    return c, r
+
+
 def _bounds_of(parts, pad):
     lo = np.min([p.bounds()[0] for p in parts], 0) - pad
     hi = np.max([p.bounds()[1] for p in parts], 0) + pad
@@ -155,6 +166,7 @@ def tshirt(J, T, arms, fem, child, fat):
     hem_w = max(cw * 1.02, hipw + .06) + .04 * fat
     zc = nb[2] + (cd_front - tab["rib_r"][2] * 1.05) * .5 * H - .03 * H
     depth_top = (cd_front + tab["rib_r"][2] * 1.05) * .5
+    bh_c, bh_r = bust_hull(T, H)
     hull_c = T.C.w(*tab["rib_c"]) + T.C.R[1] * .04 * H
     hull_r = (_v(tab["rib_r"]) + _v((.09, .04, .14 + .08 * fem))) * H
     nav = lm["navel"]
@@ -197,6 +209,7 @@ def tshirt(J, T, arms, fem, child, fat):
             # and bridges the hollows, R26)
             d = smin(d, ellipsoid(p, hull_c, hull_r, T.C.R), .06 * H)
             d = smin(d, ellipsoid(p, belly_c, belly_r, T.C.R), .08 * H)   # spans the navel / rectus hollows
+            d = smin(d, ellipsoid(p, bh_c, bh_r, T.C.R), .12 * H)
         return d
     clips = []
     # neckline: a crew neck - everything above a plane from just above the pit (front) to above the nape (back),
@@ -217,7 +230,7 @@ def tshirt(J, T, arms, fem, child, fat):
     clips.append(_plane(_v((0, hem_y, 0)), (0, -1, 0)))         # the hem
     lo, hi = _bounds_of([T] + list(arms), .3 * H)
     lo[1] = hem_y - .3 * H
-    return [Garment("tshirt", CLOTH, outer, clips, .04 * H, lo, hi)]
+    return [Garment("tshirt", CLOTH, outer, clips, .05 * H, lo, hi)]
 
 
 def trousers(J, T, legs, fem, child, fat):
@@ -249,7 +262,7 @@ def trousers(J, T, legs, fem, child, fat):
                 Lt = float(np.linalg.norm(hem - top))
                 tk = float(np.linalg.norm(knee - top)) / Lt
                 ts = [0, tk * .5, tk, 1]
-                rs = _v([.40 * (1 + .08 * fem), .33, .265, .27]) * H * gq
+                rs = _v([.40 * (1 + .08 * fem), .35, .30, .29]) * H * gq   # wide over the knee: it drapes, no ball
                 d = smin(d, profile_tube(p, top, hem, ts, rs, 1.08, (0, 0, 1), (3, .012 * H, .8)), .08 * H)
         return d
     clips = [_plane(_v((0, top_y, 0)), (0, 1, 0)), _plane(_v((0, hem_y, 0)), (0, -1, 0))]
@@ -279,6 +292,7 @@ def dress(J, T, arms, legs, fem, child, fat):
     zf, zb = nav[2] + .01 * H, nb[2] - tab["rib_r"][2] * H
     belly_c = _v((0, nav[1], (zf + zb) / 2))
     belly_r = _v(((tab["waist"] + .05) * H, .40 * H, (zf - zb) / 2))
+    bh_c, bh_r = bust_hull(T, H)
 
     def outer(p):
         d = T.eval(p) - ease
@@ -294,11 +308,19 @@ def dress(J, T, arms, legs, fem, child, fat):
             cw = abs(pk[0]) / H + .16
             ts = [0, tt(waist_y + .05 * H), tt(waist_y), tt(hip_y + .05 * H), tt(hip_y - .3 * H), 1]
             rs = _v([cw, tab["waist"] + .07, tab["waist"] + .07, hipw - .02, hipw + .03, hipw + .30]) * H
-            d = smin(d, profile_tube(p, a, b, ts, rs, .80, (0, 0, 1), (7, .05 * H, .45)), .06 * H)
+            d = smin(d, profile_tube(p, a, b, ts, rs, .80, (0, 0, 1), (6, .085 * H, .35)), .06 * H)
             d = smin(d, ellipsoid(p, belly_c, belly_r, T.C.R), .08 * H)    # spans the navel hollow
+            d = smin(d, ellipsoid(p, bh_c, bh_r, T.C.R), .12 * H)
         return d
     under = lm["armpit_f_l"][1] + .06 * H
-    clips = [_plane(_v((0, hem_y, 0)), (0, -1, 0))]
+    zc0 = z0
+
+    def hem_clip(p, zc0=zc0):
+        # the hem follows the folds: the crests (out) hang a little lower than the troughs (est .05 H)
+        ang = np.arctan2((p[:, 2] - zc0) / .8, p[:, 0])
+        yh = hem_y + .05 * H * np.cos(6 * ang + 1.3 * np.sin(2 * ang))
+        return yh - p[:, 1]
+    clips = [hem_clip]
     # the neckline: the bodice stops a little above the armpit line, with a soft scoop in front; the straps are round
     # tubes laid over the shoulder (they sit on the high point, the trapezius, and fall to the bodice front and back)
 
