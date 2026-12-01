@@ -1,0 +1,26 @@
+# PORTRAIT24 (critic10, wave 18), frozen before any style lane merged. style|prompt. Render: seed 0, size 512
+# (pixel: plot default pixel path at size 384). Varied age, sex, hair style + colour, skin tone, front and 3/4.
+pixel|pixel art portrait of a young woman with long straight black hair, front view
+pixel|pixel art head and shoulders portrait of an old man with a white beard and short grey hair, three-quarter view
+pixel|pixel art portrait of a teenage boy with curly red hair and freckles, front view
+pixel|pixel art bust portrait of a middle-aged woman with dark brown skin and her black hair in a bun, three-quarter view
+pixel|pixel art close-up portrait of a smiling girl with a blonde ponytail, front view
+pixel|pixel art portrait of a bald man with a dark beard and tan skin, three-quarter view
+anime|anime portrait of a girl with long blue hair and bangs, front view, cel shaded
+anime|anime style head and shoulders portrait of a young man with spiky black hair, three-quarter view
+anime|cel shaded anime portrait of a woman with a pink shoulder-length bob and a gentle smile, front view
+anime|anime portrait of an old woman with grey hair in a bun, three-quarter view
+anime|manga style portrait of a boy with short brown hair and dark skin, front view
+anime|anime portrait of a woman with a blonde ponytail and green eyes, three-quarter view
+ink|pen and ink portrait of an old woman with curly white hair, three-quarter view
+ink|pen and ink head and shoulders portrait of a young man with short wavy black hair, front view
+ink|pencil portrait of a girl with long straight hair, front view
+ink|charcoal portrait of a bearded old man, three-quarter view
+ink|pen and ink portrait of a woman with her hair in a bun, front view
+ink|pencil drawing, bust portrait of a teenage boy with short curly hair and dark skin, three-quarter view
+paint|oil painting portrait of a young woman with long auburn hair, three-quarter view
+paint|oil painting head and shoulders portrait of an old man with a grey beard, front view
+paint|watercolor portrait of a girl with a short black bob and dark skin, front view
+paint|painted portrait of a middle-aged man with short brown hair, three-quarter view
+paint|gouache portrait of an elderly woman with white hair in a bun, front view
+paint|realistic oil portrait of a young man with curly black hair and brown skin, three-quarter view
