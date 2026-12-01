@@ -1,0 +1,1384 @@
+"""Anime / cel / cartoon / comic / manga portrait (wave 18, anime lane). Pure code, CPU, no images or models.
+
+Draws head + neck + shoulders + collar in the ARTIST'S ORDER (copy_rules C9) from a style canon with RANGES (A1), the
+person's params and a pose (front or three-quarter):
+    back hair -> shoulders/clothes -> neck -> (ears behind) -> face plate -> (ear in 3/4) -> designed shadows (A2)
+    -> blush, eyes (A4), nose, mouth (A7) -> front hair: cap, bangs, side locks as ribbons with a dark half (A6)
+    -> hair highlight zigzag + streaks (A6) -> brows over the bangs, deferred interior ink (A5).
+Every shape is inked as it is laid (A5), so later shapes hide earlier lines (occlusion for free).
+
+Sources for every canon number (never one picture's coordinates):
+  docs/research18/copy_rules.md A1-A7 (Wikipe-tan study: ONE example, so only as one end of a range),
+  docs/research17/styles.md table E (anime shounen/shoujo rows: eye_y 0.55e, eye_h 0.12-0.16e, line 0.015-0.02e,
+  2-3 tones), rules 25/26/28 (one shadow tone per material, cast shadows under hair and chin, highlight band),
+  docs/research17/faces.md F32-F36 (eye one eye apart, L-mark nose, small pouty mouth, tsurime/tareme +-12 deg,
+  lash length by sex, highlights on the light side), G37-G39, H table (anime eye 0.50-0.55, V chin),
+  docs/research17/units/hair2.md H2-3 (lift 0.06-0.12 H, short/curly to 0.15), H2-5, H2-10..H2-16, recipes s.10.
+
+Interfaces (the kit lane owns pydraw/figure/{kit,canon,layout,hairlayout}.py; until those land this module carries
+small stand-ins with the same roles, marked STAND-IN):
+    params_from_prompt(prompt, seed) -> dict          STAND-IN for layout.params
+    layout(params, size)               -> Layout      STAND-IN for layout.layout (head units -> pixels)
+    hair_layout(params)                -> dict        STAND-IN for hairlayout.hair_layout
+    draw(lay, hl, params)              -> uint8 HxWx3 (the anime renderer: this lane's product)
+    render(prompt, seed=0, size=512)   -> uint8 HxWx3
+Knob: PYDRAW_EXP anime2d=0 makes render() return None (callers fall back to their old path).
+"""
+import os
+import re
+import numpy as np
+from PIL import Image, ImageDraw
+
+F32 = np.float32
+
+
+def knob(name, default=1.0):
+    ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    try:
+        return float(ev.get(name, default))
+    except ValueError:
+        return default
+
+
+# ====================================================================================== 2D primitives (STAND-IN kit)
+SS = 4      # supersampling for coverage (analytic-quality AA at the final size; no image files)
+
+
+def crv(pts, closed=True, n=8):
+    """Catmull-Rom through pts, n samples per span (from out/copy17/anime/code/kit2d.py, reusable code)"""
+    P = np.asarray(pts, float)
+    if len(P) < 3:
+        return np.vstack([np.linspace(P[0], P[-1], n + 1)]) if len(P) == 2 else P
+    Q = np.vstack([P[-1], P, P[0], P[1]]) if closed else np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]])
+    t = np.linspace(0, 1, n, endpoint=False)[:, None]
+    out = []
+    for i in range(1, len(Q) - 2):
+        p0, p1, p2, p3 = Q[i - 1], Q[i], Q[i + 1], Q[i + 2]
+        out.append(0.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t
+                          + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3))
+    if not closed:
+        out.append(P[-1][None])
+    return np.vstack(out)
+
+
+def poly_pts(pts, sharp=(), n=8):
+    """closed curve through pts; indices in `sharp` are corners (lock tips, spike gaps) - kit2d.poly_pts"""
+    if not sharp:
+        return crv(pts, True, n)
+    P = list(pts)
+    m = len(P)
+    sharp = sorted(set(i % m for i in sharp))
+    segs = []
+    for j, s in enumerate(sharp):
+        e = sharp[(j + 1) % len(sharp)]
+        idx = list(range(s, e + 1)) if e > s else list(range(s, m)) + list(range(0, e + 1))
+        seg = [P[i] for i in idx]
+        if len(seg) == 2:
+            segs.append(np.linspace(seg[0], seg[1], n + 1)[:-1])
+        else:
+            segs.append(crv(seg, False, n)[:-1])
+    return np.vstack(segs)
+
+
+class Canvas:
+    """float RGB canvas; shapes return full-frame coverage so later shapes can be clipped to them"""
+
+    def __init__(self, S, bg):
+        self.S = S
+        self.img = np.ones((S, S, 3), F32) * np.asarray(bg, F32) / 255.0
+
+    def _box(self, P, pad):
+        x0 = int(max(0, np.floor(P[:, 0].min() - pad)))
+        y0 = int(max(0, np.floor(P[:, 1].min() - pad)))
+        x1 = int(min(self.S, np.ceil(P[:, 0].max() + pad)))
+        y1 = int(min(self.S, np.ceil(P[:, 1].max() + pad)))
+        return x0, y0, x1, y1
+
+    def _down(self, m, box):
+        x0, y0, x1, y1 = box
+        a = np.asarray(m, F32).reshape(y1 - y0, SS, x1 - x0, SS).mean((1, 3)) / 255.0
+        cov = np.zeros((self.S, self.S), F32)
+        cov[y0:y1, x0:x1] = a
+        return cov
+
+    def cover(self, P):
+        P = np.asarray(P, float)
+        box = self._box(P, 2)
+        x0, y0, x1, y1 = box
+        if x1 <= x0 or y1 <= y0 or len(P) < 3:
+            return np.zeros((self.S, self.S), F32)
+        m = Image.new("L", ((x1 - x0) * SS, (y1 - y0) * SS), 0)
+        ImageDraw.Draw(m).polygon([((x - x0) * SS, (y - y0) * SS) for x, y in P], fill=255)
+        return self._down(m, box)
+
+    def stroke_cov(self, P, w, closed=False):
+        P = np.asarray(P, float)
+        w = np.broadcast_to(np.asarray(w, float), (len(P),)).copy()
+        if closed:
+            P = np.vstack([P, P[:1]])
+            w = np.append(w, w[0])
+        box = self._box(P, w.max() / 2 + 2)
+        x0, y0, x1, y1 = box
+        if x1 <= x0 or y1 <= y0:
+            return np.zeros((self.S, self.S), F32)
+        m = Image.new("L", ((x1 - x0) * SS, (y1 - y0) * SS), 0)
+        d = ImageDraw.Draw(m)
+        Q = (P - [x0, y0]) * SS
+        r = w * SS / 2
+        for i in range(len(Q) - 1):
+            a, b = Q[i], Q[i + 1]
+            t = b - a
+            L = np.hypot(*t)
+            if L < 1e-6:
+                continue
+            nrm = np.array([-t[1], t[0]]) / L
+            d.polygon([tuple(a + nrm * r[i]), tuple(b + nrm * r[i + 1]), tuple(b - nrm * r[i + 1]),
+                       tuple(a - nrm * r[i])], fill=255)
+        for i in range(len(Q)):
+            if r[i] > .35:
+                d.ellipse([Q[i][0] - r[i], Q[i][1] - r[i], Q[i][0] + r[i], Q[i][1] + r[i]], fill=255)
+        return self._down(m, box)
+
+    def paint(self, cov, col, alpha=1.0):
+        a = (np.clip(cov, 0, 1) * alpha)[..., None]
+        self.img = self.img * (1 - a) + np.asarray(col, F32)[None, None] / 255.0 * a
+
+    def fill(self, P, col, clip=None, alpha=1.0):
+        c = self.cover(P)
+        if clip is not None:
+            c = c * clip
+        self.paint(c, col, alpha)
+        return c
+
+    def line(self, P, w, col, clip=None, closed=False, alpha=1.0):
+        c = self.stroke_cov(P, w, closed)
+        if clip is not None:
+            c = c * clip
+        self.paint(c, col, alpha)
+        return c
+
+    def u8(self):
+        return (np.clip(self.img, 0, 1) * 255 + .5).astype(np.uint8)
+
+
+def taper(n, w0, w1=None, wmid=None, ends=0.15):
+    """pen taper: thin -> wmid -> thin (kit2d.taper)"""
+    t = np.linspace(0, 1, n)
+    wm = w0 if wmid is None else wmid
+    w1 = w0 if w1 is None else w1
+    base = np.where(t < .5, w0 + (wm - w0) * t * 2, wm + (w1 - wm) * (t - .5) * 2)
+    env = np.clip(np.minimum(t, 1 - t) / max(ends, 1e-3), 0, 1) ** .6
+    return base * (.25 + .75 * env)
+
+
+def ribbon(P, w):
+    """closed polygon of a ribbon of per-point width w along polyline P; returns (poly, left, right)"""
+    P = np.asarray(P, float)
+    T = np.gradient(P, axis=0)
+    T /= np.linalg.norm(T, axis=1, keepdims=True) + 1e-9
+    N = np.stack([-T[:, 1], T[:, 0]], 1)
+    L, R = P + N * w[:, None] / 2, P - N * w[:, None] / 2
+    return np.vstack([L, R[::-1]]), L, R
+
+
+# ====================================================================================== colour helpers (A3)
+def _hsv(c):
+    import colorsys
+    return colorsys.rgb_to_hsv(*(np.asarray(c, float) / 255))
+
+
+def _rgb(h, s, v):
+    import colorsys
+    return tuple(int(round(x * 255)) for x in colorsys.hsv_to_rgb(h % 1, min(max(s, 0), 1), min(max(v, 0), 1)))
+
+
+def mul(c, m):
+    return tuple(int(np.clip(round(a * b), 0, 255)) for a, b in zip(c, m))
+
+
+def mix(a, b, t):
+    return tuple(int(round(x + (y - x) * t)) for x, y in zip(a, b))
+
+
+INK = (50, 45, 35)                       # A3: warm near-black ink
+SKIN_SH_MUL = (0.92, 0.77, 0.64)         # A3: skin shadow, warmer, never purple
+HAIR_SH_MUL = (0.66, 0.72, 0.74)         # A3 (one reference): used only as the value step; hue kept below
+
+
+def skin_shadow(c):
+    """A3 skin shadow x(0.92,0.77,0.64) for light skin; deep skin gets the same warm direction with a smaller value
+    drop (a 0.64 blue multiplier on brown skin goes muddy-red; research17 rule 25: shadow a little darker, hue-shifted)"""
+    v = max(c) / 255.0
+    k = 1.0 if v > .8 else .85 + .15 * (v - .45) / .35 if v > .45 else .85
+    return mul(c, [1 - (1 - m) * k for m in SKIN_SH_MUL])
+
+
+def hair_tones(c):
+    """hair base / shadow / deep / highlight in the SAME hue (A3: hair shadow keeps the hue; A6 light:dark ~50/50)"""
+    h, s, v = _hsv(c)
+    sh = _rgb(h + .01, min(1, s * 1.12 + .04), v * .70)
+    deep = _rgb(h + .02, min(1, s * 1.2 + .06), v * .50)
+    hi = _rgb(h, s * .35, min(1, v * 1.25 + .25))
+    return c, sh, deep, hi
+
+
+def cloth_shadow(c):
+    """A3: white cloth -> neutral grey x0.83; coloured cloth keeps its hue, one step darker"""
+    h, s, v = _hsv(c)
+    if s < .12:
+        return mul(c, (.83, .83, .83))
+    return _rgb(h + .01, min(1, s * 1.08), v * .74)
+
+
+# palettes = ranges of anime base colours (cel base tones are lighter and cleaner than photo colours: styles.md r25)
+SKINS = {"light": (252, 228, 206), "fair": (250, 222, 196), "medium": (238, 196, 158), "tan": (218, 170, 128),
+         "brown": (176, 122, 86), "dark": (124, 82, 58)}
+HAIRS = {"black": (62, 60, 78), "brown": (128, 86, 60), "dark brown": (88, 60, 46), "blonde": (240, 208, 128),
+         "red": (196, 82, 52), "auburn": (150, 66, 44), "grey": (176, 176, 182), "white": (232, 232, 236),
+         "silver": (200, 204, 214), "blue": (96, 140, 196), "pink": (240, 150, 178), "green": (100, 170, 120),
+         "purple": (140, 104, 176), "orange": (236, 140, 64), "teal": (80, 160, 164)}
+EYES = {"blue": (70, 120, 200), "brown": (120, 76, 48), "green": (70, 140, 80), "grey": (110, 120, 136),
+        "hazel": (140, 110, 60), "black": (60, 52, 50), "amber": (196, 130, 40), "red": (190, 50, 50),
+        "purple": (130, 80, 170), "violet": (130, 80, 170)}
+CLOTHES = {"white": (240, 238, 232), "black": (52, 52, 60), "red": (200, 60, 60), "blue": (70, 110, 190),
+           "navy": (40, 52, 90), "green": (70, 140, 90), "yellow": (240, 200, 80), "pink": (236, 150, 170),
+           "purple": (130, 90, 170), "grey": (150, 150, 156), "gray": (150, 150, 156), "brown": (130, 90, 60),
+           "orange": (230, 130, 60), "teal": (60, 150, 150), "beige": (220, 200, 170), "cream": (240, 230, 205)}
+BGS = [(236, 240, 246), (246, 238, 232), (238, 244, 236), (246, 236, 240), (240, 238, 248)]
+
+
+# ====================================================================================== params (STAND-IN for layout)
+def _has(words, *ks):
+    return any(k in words for k in ks)
+
+
+def params_from_prompt(prompt, seed=0):
+    """prompt words + seed -> person params. STAND-IN until pydraw/figure/layout.py posts its params; same keys."""
+    rng = np.random.default_rng(seed * 7919 + 17)
+    t = prompt.lower().replace("-", " ")
+    w = set(re.findall(r"[a-z]+", t))
+    if _has(w, "baby", "toddler", "child", "kid", "boy", "girl", "little", "children", "schoolboy", "schoolgirl") \
+            and not _has(w, "teen", "teenage", "teenager", "old", "elderly"):
+        age = "child"
+    elif _has(w, "teen", "teenage", "teenager", "student", "highschool", "adolescent", "youth"):
+        age = "teen"
+    elif _has(w, "old", "elderly", "grandmother", "grandfather", "grandma", "grandpa", "aged", "senior", "granny"):
+        age = "elderly"
+    else:
+        age = "adult"
+    if _has(w, "woman", "girl", "female", "lady", "grandmother", "grandma", "granny", "she", "her", "mother",
+            "schoolgirl", "queen", "princess", "actress", "women"):
+        sex = "f"
+    elif _has(w, "man", "boy", "male", "guy", "grandfather", "grandpa", "he", "his", "father", "schoolboy", "king",
+              "prince", "gentleman", "men"):
+        sex = "m"
+    else:
+        sex = "f" if rng.random() < .5 else "m"
+    # hair style (hair2.md s.10: short, long straight, shoulder bob, ponytail, curly, bun)
+    if _has(w, "ponytail", "pony"):
+        hs = "ponytail"
+    elif _has(w, "bun", "buns", "updo", "chignon"):
+        hs = "bun"
+    elif _has(w, "curly", "afro", "curls", "coily", "frizzy", "wavy"):
+        hs = "curly"
+    elif _has(w, "bob", "shoulder") or "shoulder length" in t:
+        hs = "bob"
+    elif _has(w, "long"):
+        hs = "long"
+    elif _has(w, "short", "cropped", "buzzed", "spiky", "pixie", "crew"):
+        hs = "short"
+    else:
+        r = rng.random()
+        if sex == "m":
+            hs = "short" if r < .85 else "curly"
+        elif age == "elderly":
+            hs = "bun" if r < .4 else "bob" if r < .8 else "short"
+        else:
+            hs = "long" if r < .4 else "bob" if r < .65 else "ponytail" if r < .85 else "short"
+    # colours: the word before "hair" / "eyes" / "skin" / garment, else seeded defaults
+    def before(noun, table):
+        m = re.findall(r"((?:[a-z]+ ){1,2})" + noun, t + " ")
+        for g in [x for grp in m for x in grp.split()][::-1]:
+            for k in table:
+                if g == k or (g == "blond" and k == "blonde") or (g == "golden" and k == "blonde") or \
+                        (g == "gray" and k == "grey") or (g == "ginger" and k == "red"):
+                    return k
+        return None
+    hc = None
+    for noun in ("hair", "ponytail", "bob", "bun", "curls", "braid", "afro", "locks"):
+        hc = hc or before(noun, HAIRS)
+    if hc is None:
+        for k in ("blonde", "blond", "redhead", "ginger", "brunette"):
+            if k in w:
+                hc = {"blond": "blonde", "redhead": "red", "ginger": "red", "brunette": "brown"}.get(k, k)
+    if hc is None:
+        hc = "grey" if age == "elderly" and rng.random() < .55 else \
+            "white" if age == "elderly" else ["black", "brown", "dark brown", "blonde", "black", "brown"][rng.integers(6)]
+    ec = before("eye", EYES) or ("blue" if hc in ("blonde", "blue", "silver") else
+                                 ["brown", "brown", "blue", "green", "grey"][rng.integers(5)])
+    sk = None
+    for k, v in (("dark", "dark"), ("black", "dark"), ("deep", "dark"), ("brown", "brown"), ("tan", "tan"),
+                 ("tanned", "tan"), ("olive", "medium"), ("fair", "fair"), ("pale", "light"), ("light", "light")):
+        if re.search(r"\b" + k + r"(?: |\-)?(?:skin|skinned|complexion)", t):
+            sk = v
+            break
+    if sk is None:
+        sk = ["light", "fair", "medium", "tan", "brown", "dark"][rng.integers(6)]
+    # pose
+    yaw = 0.0
+    if re.search(r"three ?quarter|3/4|turned|turning|looking (?:left|right|aside|away|to the side)|side view|angle", t):
+        yaw = 0.52 * (1 if "right" in w else -1 if "left" in w else (1 if rng.random() < .5 else -1))
+    smile = 1.0 if _has(w, "smiling", "smile", "smiles", "happy", "cheerful", "grinning", "joyful") else 0.0
+    garment, gcol = "shirt", None
+    for g in ("hoodie", "sweater", "jumper", "turtleneck", "suit", "jacket", "blazer", "dress", "shirt", "tshirt",
+              "t", "uniform", "blouse", "kimono", "coat", "cardigan", "top"):
+        if g in w:
+            garment = {"jumper": "sweater", "turtleneck": "sweater", "blazer": "suit", "jacket": "suit", "t": "tshirt",
+                       "blouse": "shirt", "top": "tshirt", "coat": "suit", "cardigan": "sweater"}.get(g, g)
+            gcol = before({"tshirt": "t shirt", "t": "t shirt"}.get(g, g), CLOTHES)
+            break
+    else:
+        garment = ["tshirt", "shirt", "sweater", "tshirt"][rng.integers(4)]
+    if gcol is None:
+        gcol = list(CLOTHES)[rng.integers(len(CLOTHES))]
+    return dict(age=age, sex=sex, hair_style=hs, hair_color=hc, eye_color=ec, skin=sk, yaw=float(yaw), pitch=0.0,
+                roll=0.0, smile=smile, garment=garment, garment_color=gcol, seed=int(seed), glasses=_has(w, "glasses"))
+
+
+# ====================================================================================== canon (A1 as ranges)
+def _lerp(r, t):
+    return r[0] + (r[1] - r[0]) * t
+
+
+# Each value is a RANGE in head heights H (crown = 0, chin = 1). The person picks a point in the range from age/sex
+# (t) plus a small seeded jitter. Ends of the ranges: Wikipe-tan study A1 (child-like end) and research17 styles.md
+# table E / faces.md H (adult: eye line 0.50-0.55 of the head incl. hair => ~0.58-0.62 from the skull crown).
+CANON = dict(
+    eye_y=(0.585, 0.665),        # A1 0.66 (child end); faces.md H anime 0.50-0.55 of head+hair (adult end)
+    eye_w=(0.175, 0.24),         # A1 0.24 (child end); faces.md anime ~0.2 of head width
+    eye_h_ratio=(0.55, 1.0),     # opening height / width: male adult narrow (styles.md shounen eye_h .12) .. child 1.0
+    eye_sep=(0.30, 0.35),        # A1 0.33 centre spacing; faces.md F32 "one eye apart"
+    nose_y=(0.78, 0.82),         # A1 0.80
+    mouth_y=(0.88, 0.915),       # A1 0.91
+    mouth_w=(0.08, 0.12),        # A1 closed width 0.10
+    neck_hw=(0.075, 0.115),      # A1 neck width 0.17 (half .085); male wider
+    skull_hw=(0.37, 0.44),       # head width / H: anime heads wide (Wikipe-tan face ~0.8 H wide); child widest
+    jaw_hw=(0.21, 0.31),         # V chin small jaw (faces.md H), male/child wider
+    chin_hw=(0.035, 0.10),
+    sh_hw=(0.55, 0.88),          # A1 head:shoulders ~1.2:1 (child); styles.md sh_w 1.1-2.0 head widths (e)
+    line=(0.0072, 0.0095),       # A5 0.0076 H; styles.md anime line 0.015-0.02 of height e (a looser end)
+    bang_end=(0.40, 0.60),       # A6 bangs end 0.56-0.60 (eye level, long styles); shorter for short male cuts
+    gap_peak=(0.28, 0.36),       # A6 spike gaps peaking at 0.30-0.36 H
+)
+
+
+def canon_for(p):
+    rng = np.random.default_rng(p.get("seed", 0) * 131 + 5)
+    j = lambda: (rng.random() - .5) * .25                     # seed jitter, a quarter of the range at most
+    age, fem = p["age"], p["sex"] == "f"
+    youth = {"child": 1.0, "teen": .62, "adult": .3, "elderly": .15}[age]
+    c = {}
+    c["eye_y"] = _lerp(CANON["eye_y"], np.clip(youth * .9 + (.1 if fem else 0) + j() * .3, 0, 1))
+    c["eye_w"] = _lerp(CANON["eye_w"], np.clip(youth * .75 + (.18 if fem else 0) + j() * .3, 0, 1))
+    c["eye_hr"] = _lerp(CANON["eye_h_ratio"], np.clip(youth * .6 + (.32 if fem else 0) - (.15 if age == "elderly" else 0)
+                                                     + j() * .4, 0, 1))
+    c["eye_sep"] = _lerp(CANON["eye_sep"], np.clip(.5 + youth * .3 + j(), 0, 1))
+    c["nose_y"] = _lerp(CANON["nose_y"], np.clip(.5 + j(), 0, 1))
+    c["mouth_y"] = _lerp(CANON["mouth_y"], np.clip(.5 + youth * .3 + j(), 0, 1))
+    c["mouth_w"] = _lerp(CANON["mouth_w"], np.clip(.35 + (.0 if fem else .35) + j(), 0, 1))
+    c["neck_hw"] = _lerp(CANON["neck_hw"], np.clip((.15 if fem else .75) - (.15 if age == "child" else 0) + j(), 0, 1))
+    c["skull_hw"] = _lerp(CANON["skull_hw"], np.clip(youth * .8 + (0 if fem else .12) + j(), 0, 1))
+    c["jaw_hw"] = _lerp(CANON["jaw_hw"], np.clip((.15 if fem else .7) + (.45 if age == "child" else 0) + j(), 0, 1))
+    c["chin_hw"] = _lerp(CANON["chin_hw"], np.clip((.1 if fem else .75) + (.35 if age == "child" else 0) + j(), 0, 1))
+    c["sh_hw"] = _lerp(CANON["sh_hw"], np.clip({"child": 0, "teen": .3, "adult": .55, "elderly": .5}[age]
+                                               + (0 if fem else .4) + j(), 0, 1))
+    c["line"] = _lerp(CANON["line"], np.clip(.5 + j(), 0, 1))
+    c["youth"] = youth
+    return c
+
+
+# ====================================================================================== layout (STAND-IN)
+class Layout:
+    """head-unit model -> pixels. Head units: u right, v down from the skull crown (0) to the chin (1), z toward the
+    viewer. Sections: half-width a(v), front zf(v), back zb(v). A yaw rotation about the vertical axis projects
+    x = u cos(yaw) + z sin(yaw); the silhouette of a section is x_c +- sqrt((a cos)^2 + (b sin)^2) (an ellipse
+    section; this is how 3/4 views get the straight far contour and the pointed chin, X9 / A4)."""
+
+    def __init__(self, p, size=512):
+        self.p, self.S = p, size
+        self.c = c = canon_for(p)
+        self.yaw = p.get("yaw", 0.0)
+        self.Hpx = size * (0.43 if p["age"] != "child" else 0.47)       # head ~ 45% of a portrait frame
+        self.cy0 = size * (0.17 if p["hair_style"] not in ("bun", "curly") else 0.21)
+        self.cx = size * 0.5 - np.sin(self.yaw) * size * 0.04
+        R, aj, ac = c["skull_hw"], c["jaw_hw"], c["chin_hw"]
+        self.R = R
+        fem = p["sex"] == "f"
+        old = p["age"] == "elderly"
+        vk = np.array([0.0, .05, .12, .22, .33, .45, .52, .60, .68, .76, .84, .91, .96, 1.0])
+        crane = lambda v: R * np.sqrt(np.clip(1 - ((.45 - v) / .45) ** 2, 0, 1))
+        a_cheek = R * (.98 if p["age"] == "child" else .95)
+        a76 = a_cheek * (.93 if fem else .97) + (.01 if p["age"] == "child" else 0)
+        ak = np.array([crane(0) + .02, crane(.05), crane(.12), crane(.22), crane(.33), R, R * .995, a_cheek * .995,
+                       a_cheek, a76, aj, (aj + ac) * (.55 if fem else .62), ac * 1.25 + .01, ac])
+        if old:
+            ak[9:12] *= 1.02
+        zfk = np.array([.0, .2, .3, .37, .41, .43, .43, .43, .43, .43, .42, .41, .39, .37])
+        zbk = np.array([.0, -.20, -.30, -.38, -.42, -.43, -.43, -.41, -.36, -.24, -.08, .10, .24, .33])
+        self._vk, self._ak, self._zfk, self._zbk = vk, ak, zfk, zbk
+
+    # ---- section functions (smooth monotone interpolation)
+    def _i(self, k, v):
+        from scipy.interpolate import PchipInterpolator
+        return PchipInterpolator(self._vk, k, extrapolate=True)(np.clip(v, 0, 1))
+
+    def a(self, v):
+        return self._i(self._ak, v)
+
+    def zc_b(self, v):
+        zf, zb = self._i(self._zfk, v), self._i(self._zbk, v)
+        return (zf + zb) / 2, (zf - zb) / 2
+
+    def px(self, x, v):
+        """head-plane (already rotated) x and v -> pixel"""
+        return np.stack([self.cx + np.asarray(x) * self.Hpx, self.cy0 + np.asarray(v) * self.Hpx], -1)
+
+    def silhouette_x(self, v, lift=0.0, side=1):
+        a = self.a(v) + lift
+        zc, b = self.zc_b(v)
+        b = b + lift
+        cs, sn = np.cos(self.yaw), np.sin(self.yaw)
+        return zc * sn + side * np.sqrt((a * cs) ** 2 + (b * sn) ** 2)
+
+    def surf(self, u, v, lift=0.0, flat=0.55):
+        """a point on the FRONT surface at (u, v), projected (x, v). `flat` flattens the face plane for features so
+        the far eye stays ~0.6x the near one (A4) instead of the anatomical ~0.4x"""
+        u, v = np.asarray(u, float), np.asarray(v, float)
+        a = self.a(v) + lift
+        zc, b = self.zc_b(v)
+        q = np.clip(1 - (u / np.maximum(a, 1e-3)) ** 2, 0, 1)
+        z = zc + (b + lift) * (flat + (1 - flat) * np.sqrt(q)) * np.sqrt(q) ** flat
+        return u * np.cos(self.yaw) + z * np.sin(self.yaw)
+
+    def P(self, u, v, lift=0.0, z=None, flat=0.55):
+        """project a head-unit point to pixels; z=None = on the front surface"""
+        u, v = np.asarray(u, float), np.asarray(v, float)
+        x = self.surf(u, v, lift, flat) if z is None else u * np.cos(self.yaw) + z * np.sin(self.yaw)
+        return self.px(x, v)
+
+    def face_poly(self, v0=0.0, v1=1.0, n=70):
+        v = np.linspace(v0, v1, n)
+        L = self.px(self.silhouette_x(v, side=-1), v)
+        Rr = self.px(self.silhouette_x(v, side=1), v)
+        return np.vstack([Rr, L[::-1]])
+
+
+def layout(p, size=512):
+    return Layout(p, size)
+
+
+# ====================================================================================== hair layout (STAND-IN)
+def hair_layout(p):
+    """the hair as DATA in head units (shared by all styles; the kit lane owns the real one). Keys:
+    style, part (u of the parting, None = no part), lift (top, side), bangs (list of (u_tip, v_tip) with the gap peaks
+    between them), side_end (v of the side-lock tips, None = no side locks), back_end (v of the back mass bottom,
+    None = none), back_hw (half width at the bottom), tail / bun dicts, curly flag, spikes (top silhouette tips)."""
+    rng = np.random.default_rng(p.get("seed", 0) * 977 + 3)
+    hs, fem, age = p["hair_style"], p["sex"] == "f", p["age"]
+    part = (rng.random() - .5) * .3 if rng.random() < .7 else 0.0
+    lift_top = {"short": .085, "long": .05, "bob": .06, "ponytail": .035, "curly": .15, "bun": .035}[hs]   # H2-3
+    lift_side = {"short": .03, "long": .035, "bob": .045, "ponytail": .02, "curly": .12, "bun": .02}[hs]
+    if hs in ("long", "bob"):
+        bang_end = _lerp(CANON["bang_end"], .7 + rng.random() * .3)           # A6 eye level 0.56-0.60
+    elif hs == "short":
+        bang_end = _lerp(CANON["bang_end"], (.0 if not fem else .45) + rng.random() * .3)
+    else:
+        bang_end = _lerp(CANON["bang_end"], .35 + rng.random() * .4)
+    if age == "elderly" and not fem:
+        bang_end = .28 + rng.random() * .04                    # receding: forehead shows, no fringe (H2-26)
+    nb = int(rng.integers(4, 7)) if hs != "short" or fem else int(rng.integers(5, 8))    # A6: 4-6 bang ribbons
+    span = .36 if hs != "curly" else .40
+    xs = np.linspace(-span, span, nb + 1)
+    xs = xs + np.r_[0, (rng.random(nb - 1) - .5) * (2 * span / nb) * .35, 0]
+    bangs = []
+    for i in range(nb):
+        ut = (xs[i] + xs[i + 1]) / 2 + (part * .3 if abs(part) > 0 else 0)
+        centre = 1 - abs(ut) / span                                      # longest in the middle, shorter to the sides
+        vt = bang_end - (1 - centre) * .05 + (rng.random() - .5) * .05
+        bangs.append((ut, vt))
+    gaps = [(xs[i], _lerp(CANON["gap_peak"], rng.random()) - (.06 if hs == "short" and not fem else 0))
+            for i in range(1, nb)]
+    if age == "elderly" and not fem:
+        gaps = [(g[0], .23 + rng.random() * .03) for g in gaps]
+    side_end = {"short": .60 if not fem else .74, "long": 1.55 + rng.random() * .2, "bob": .98 + rng.random() * .08,
+                "ponytail": .78, "curly": None, "bun": .74}[hs]
+    back_end = {"short": None, "long": (side_end or 0) + .05, "bob": (side_end or 0) - .02, "ponytail": None,
+                "curly": .95 + rng.random() * .25 if fem else .70, "bun": None}[hs]
+    back_hw = {"long": .60, "bob": .50, "curly": .70 if fem else .55}.get(hs, 0)
+    hl = dict(style=hs, part=part, lift=(lift_top, lift_side), bangs=bangs, gaps=gaps, side_end=side_end,
+              back_end=back_end, back_hw=back_hw, spiky=(hs == "short" and not fem and rng.random() < .7),
+              seed=p.get("seed", 0))
+    if hs == "ponytail":
+        s = 1 if rng.random() < .5 else -1                                # H2-15: tie slightly to one side
+        if abs(p.get("yaw", 0)) > .05:
+            s = -int(np.sign(p["yaw"]))                                    # 3/4: the tail shows behind, ear side
+        hl["tail"] = dict(side=s, tie=(.18 * s, .16), out=.58 + rng.random() * .1, end=1.25 + rng.random() * .2,
+                          w=.20)
+    if hs == "bun":
+        hl["bun"] = dict(u=(rng.random() - .5) * .1, v=-.07, r=.15 + rng.random() * .03)
+    if hs == "curly":
+        hl["curly"] = True
+    return hl
+
+
+# ====================================================================================== the renderer
+class _Ink:
+    """deferred strokes (A5: interior lines and brows drawn after the hair)"""
+
+    def __init__(self):
+        self.items = []
+
+
+def draw(lay, hl, p):
+    S = lay.S
+    H = lay.Hpx
+    c = lay.c
+    rng = np.random.default_rng(p.get("seed", 0) * 31337 + 11)
+    fem, age = p["sex"] == "f", p["age"]
+    yaw = lay.yaw
+    sgn = 1 if yaw > 0.05 else -1 if yaw < -0.05 else (1 if rng.random() < .5 else -1)
+    lightdir = sgn                     # light comes from the side the face looks toward; shadow on the ear side (A2a)
+    W = max(1.35, c["line"] * H)       # A5 outline weight
+    Wi = W * .7                        # A5 interior lines
+    bg = BGS[p.get("seed", 0) % len(BGS)]
+    cv = Canvas(S, bg)
+
+    skin = SKINS[p["skin"]]
+    skin_sh = skin_shadow(skin)
+    skin_deep = skin_shadow(skin_sh)
+    hair, hair_sh, hair_deep, hair_hi = hair_tones(HAIRS[p["hair_color"]])
+    if p["hair_color"] in ("white", "grey", "silver", "blonde"):
+        hair_hi = (255, 255, 255)
+    cloth = CLOTHES.get(p["garment_color"], (150, 150, 156))
+    cloth_sh = cloth_shadow(cloth)
+    inkc = INK
+
+    def shape(P, col, clip=None, line=True, w=W):
+        cov = cv.fill(P, col, clip)
+        if line:
+            cv.line(P, w, inkc, None, closed=True)
+        return cov
+
+    def ink(P, w, clip=None, col=None):
+        P = np.asarray(P, float)
+        ww = taper(len(P), w) if np.isscalar(w) else np.interp(np.linspace(0, 1, len(P)), np.linspace(0, 1, len(w)), w)
+        return cv.line(P, ww, col or inkc, clip)
+
+    lt, ls = hl["lift"]
+    hs = hl["style"]
+    deferred = []
+
+    # ---------------------------------------------------------------- geometry shared by several passes
+    face = lay.face_poly()
+    # hair cap outer contour: lifted sections; v from vs (side start) over the top
+    def cap_outer(v_lo, n=40, lift_t=lt, lift_s=ls):
+        v = np.linspace(v_lo, 0, n)
+        lift = lift_s + (lift_t - lift_s) * np.clip(1 - v / .45, 0, 1) ** 2
+        vv = v - lift_t * np.clip(1 - v / .45, 0, 1) ** 3 * .0
+        top_v = -lift_t
+        vv = np.where(v < .02, v, v)
+        Lx = lay.silhouette_x(v, lift, -1)
+        Rx = lay.silhouette_x(v, lift, +1)
+        # dome: points near v=0 rise to -lift_t
+        vy = v - lift * np.clip(1 - v / .3, 0, 1) ** 1.5
+        left = lay.px(Lx, vy)
+        right = lay.px(Rx, vy)
+        return left, right, top_v
+
+    # ---------------------------------------------------------------- 1 BACK HAIR (behind everything) - A6, H2-10
+    shift_back = -np.sin(yaw) * .20                                   # back hair sits behind: shifts away in 3/4
+    tail = hl.get("tail")
+    if tail is not None:
+        s = tail["side"]
+        x_tie = tail["tie"][0] * np.cos(yaw) - .35 * np.sin(yaw)
+        spine = np.array([(x_tie, tail["tie"][1]), (x_tie + s * .30, .22), (x_tie + s * tail["out"], .55),
+                          (x_tie + s * (tail["out"] + .02), .95), (x_tie + s * (tail["out"] - .08), tail["end"])])
+        Pt = lay.px(*crv(spine, False, 10).T)
+        n = len(Pt)
+        tt = np.linspace(0, 1, n)
+        wpx = tail["w"] * H * (np.sin(np.clip(tt, .02, 1) * np.pi * .85 + .25) ** .8) * (1 - tt * .55) + 2
+        poly, Lr, Rr = ribbon(Pt, wpx)
+        covT = shape(poly, hair_sh)
+        for k in (-.22, .18):                                          # lit locks inside the tail (copy_b tails method)
+            Q = Pt + (Lr - Pt) * k * 2
+            cv.line(Q[1:-2], taper(n - 3, wpx.max() * .28, ends=.3), hair, covT)
+        # the tie: a small band across the tail near its root (a scrunchie in the cloth colour)
+        k0 = max(2, int(.07 * n))
+        tdir = Pt[k0 + 1] - Pt[k0 - 1]
+        tdir /= np.linalg.norm(tdir) + 1e-9
+        nrm = np.array([-tdir[1], tdir[0]])
+        tw = wpx[k0] * .62
+        tie = np.array([Pt[k0] + nrm * tw - tdir * .018 * H, Pt[k0] + nrm * tw + tdir * .018 * H,
+                        Pt[k0] - nrm * tw + tdir * .018 * H, Pt[k0] - nrm * tw - tdir * .018 * H])
+        shape(crv(tie, True, 4), CLOTHES.get(p["garment_color"], (200, 60, 60)) if p["garment_color"] not in
+              (p["hair_color"],) else (200, 60, 60), w=Wi)
+        # split tip (H2-15)
+        tip = Pt[-1]
+        for d in (-.06, .05):
+            Q = np.array([Pt[-4], tip + np.array([d * H, .02 * H])])
+            ink(crv([Pt[-5], (Pt[-4] + Q[1]) / 2, Q[1]], False, 6), Wi)
+    if hs == "bun":
+        b = hl["bun"]
+        bc = lay.px(b["u"] * np.cos(yaw) - .2 * np.sin(yaw), b["v"] - lt * .5)
+        r = b["r"] * H
+        ang = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+        bun_p = np.stack([bc[0] + r * np.cos(ang) * 1.05, bc[1] + r * .9 * np.sin(ang)], 1)
+        covB = shape(bun_p, hair)
+        # A3/H2-16: a pair of larger shadows on its bottom + wrap arcs like a ball of yarn
+        cv.fill(np.stack([bc[0] + r * np.cos(ang) * 1.05, bc[1] + r * .9 * np.sin(ang) + r * .45], 1), hair_sh,
+                covB * (1 - cv.cover(np.stack([bc[0] - lightdir * r * .2 + r * np.cos(ang) * .9,
+                                               bc[1] - r * .15 + r * .8 * np.sin(ang)], 1))))
+        for k, a0 in enumerate((.5, 1.6, 2.6)):
+            aa = np.linspace(a0, a0 + 1.6, 12)
+            rr = r * (.55 + .12 * k)
+            ink(np.stack([bc[0] + rr * np.cos(aa), bc[1] + rr * .8 * np.sin(aa) + r * .05], 1), Wi)
+    covBack = None
+    rng_c = np.random.default_rng(p.get("seed", 0) * 17 + 1)
+    if hl.get("curly"):
+        covBack = _curly(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, inkc, lightdir, None, skin_sh,
+                         np.random.default_rng(p.get("seed", 0) * 17 + 1), "back")
+    if hl["back_end"] is not None and not hl.get("curly"):
+        be, bw = hl["back_end"], hl["back_hw"]
+        nt = int(5 + rng.integers(0, 3))
+        # outline: from the temple outward and down; bottom = lock tips with V notches (H2-5, H2-11)
+        pts, sharp = [], []
+        top = [(-lay.R - ls, .42), (-lay.R - ls - .02, .62)]
+        pts += [(x + shift_back, y) for x, y in top]
+        pts.append((-bw * (.85 if hs == "bob" else 1) + shift_back, be * .75 + .2))
+        bx = np.linspace(-bw, bw, nt + 1)
+        for i in range(nt):
+            xa, xb = bx[i], bx[i + 1]
+            xm = (xa + xb) / 2
+            depth = .05 + rng.random() * .05
+            if hs == "bob":                                           # bell: tips curve inward (hair2 s.10)
+                pts.append((xa * .92 + shift_back, be - .03))
+                sharp.append(len(pts) - 1)
+                pts.append((xm * .9 + shift_back, be + .02 + (rng.random() - .5) * .03))
+                sharp.append(len(pts) - 1)
+            else:
+                pts.append((xa + shift_back, be - depth))
+                sharp.append(len(pts) - 1)
+                pts.append((xm + shift_back, be + (rng.random() - .5) * .08))
+                sharp.append(len(pts) - 1)
+        pts.append((bw + shift_back, be - .06))
+        sharp.append(len(pts) - 1)
+        pts.append((bw * (.85 if hs == "bob" else 1) + shift_back, be * .75 + .2))
+        pts += [(lay.R + ls + .02 + shift_back, .62), (lay.R + ls + shift_back, .42), (shift_back, .2)]
+        Pb = lay.px(*np.asarray(pts).T)
+        Pb = poly_pts(Pb, sharp=tuple(sharp), n=8)
+        covBack = shape(Pb, hair_sh)                                  # back hair is the darker "tent" (H2-6)
+        for k in range(3):                                            # a few lit locks inside it (A6 light/dark)
+            x0 = (-.35 + .35 * k) + shift_back + (rng.random() - .5) * .1
+            sp = lay.px(np.array([x0, x0 * 1.25, x0 * 1.3 + (rng.random() - .5) * .05]),
+                        np.array([.55, (.55 + be) / 2, be - .04]))
+            Q = crv(sp, False, 10)
+            cv.line(Q, taper(len(Q), .055 * H, ends=.25), hair, covBack)
+
+    # ---------------------------------------------------------------- 2 BODY: shoulders + clothes (torso turns half)
+    tyaw = yaw * .5
+    nk = c["neck_hw"]
+    v_sh = 1.30 if age != "child" else 1.22
+    if age == "elderly":
+        v_sh += .03
+    sw = c["sh_hw"]
+    cs = np.cos(tyaw)
+    xs0 = -np.sin(yaw) * .10
+    vb = (S - lay.cy0) / H + .1
+    neck_base = 1.14 if age != "child" else 1.08
+    body = [(xs0 - nk * 1.4, neck_base), (xs0 - (nk + .5 * (sw - nk)) * cs, v_sh - .06), (xs0 - sw * cs, v_sh + .07),
+            (xs0 - (sw + .06) * cs, v_sh + .25), (xs0 - (sw + .1) * cs, vb), (xs0 + (sw + .1) * cs, vb),
+            (xs0 + (sw + .06) * cs, v_sh + .25), (xs0 + sw * cs, v_sh + .07), (xs0 + (nk + .5 * (sw - nk)) * cs, v_sh - .06),
+            (xs0 + nk * 1.4, neck_base)]
+    Pbody = poly_pts(lay.px(*np.asarray(body).T), sharp=(0, 4, 5, 9), n=8)
+    # neck first (it is under the collar)
+    xn = -np.sin(yaw) * .12
+    vneck0 = .80
+    # the neck runs on into the chest skin that shows inside the neckline (no background holes)
+    neck = [(xn - nk, vneck0), (xn - nk * 1.02, 1.0), (xn - nk * 1.5, neck_base + .04), (xn - nk * 3.2, neck_base + .32),
+            (xn + nk * 3.2, neck_base + .32), (xn + nk * 1.5, neck_base + .04), (xn + nk * 1.02, 1.0), (xn + nk, vneck0)]
+    Pn = lay.px(*np.asarray(neck).T)
+    Pneck = poly_pts(Pn, sharp=(0, 3, 4, 7), n=8)
+    covN = cv.fill(Pneck, skin_sh)                                    # A2d neck fully shaded ...
+    for side_pts in (neck[:3], neck[5:]):
+        ink(crv(lay.px(*np.asarray(side_pts).T), False, 6), W)
+    # ... except a small lit wedge low on the lit side, plus the lit chest below the collar-bone shadow
+    lw = [(xn + lightdir * nk * .70, 1.0), (xn + lightdir * nk * 1.02, .99), (xn + lightdir * nk * 1.45, neck_base + .04),
+          (xn + lightdir * nk * 1.1, neck_base + .05)]
+    cv.fill(crv(lay.px(*np.asarray(lw).T), True, 6), skin, covN)
+    chest = [(xn - nk * 3.2, neck_base + .12), (xn, neck_base + .09), (xn + nk * 3.2, neck_base + .12),
+             (xn + nk * 3.2, neck_base + .35), (xn - nk * 3.2, neck_base + .35)]
+    cv.fill(crv(lay.px(*np.asarray(chest).T), True, 6), skin, covN)
+    if not fem and age in ("adult", "elderly"):
+        deferred.append(("ink", crv(lay.px(np.array([xn - .01, xn + .005, xn + .015]), np.array([.99, 1.01, 1.0])),
+                                    False, 5), Wi * .9))
+    if age == "elderly":
+        for k in range(2):
+            vv = .96 + .06 * k
+            deferred.append(("ink", crv(lay.px(np.array([xn - nk * .8, xn, xn + nk * .7]),
+                                               np.array([vv, vv + .015, vv])), False, 6), Wi * .7))
+    # clothes
+    covC = cv.cover(Pbody)
+    g = p["garment"]
+    # neckline polygon (skin shows inside it)
+    if g in ("tshirt", "dress", "kimono"):
+        nl = [(xs0 - nk * 1.6, neck_base - .01), (xs0 - nk * 1.0, neck_base + .09), (xs0, neck_base + .13),
+              (xs0 + nk * 1.0, neck_base + .09), (xs0 + nk * 1.6, neck_base - .01)]
+    elif g == "sweater" or g == "hoodie":
+        nl = [(xs0 - nk * 1.45, neck_base - .06), (xs0 - nk * 1.1, neck_base + .02), (xs0, neck_base + .04),
+              (xs0 + nk * 1.1, neck_base + .02), (xs0 + nk * 1.45, neck_base - .06)]
+    else:   # shirt / suit / uniform: a V opening under the collar
+        nl = [(xs0 - nk * 1.5, neck_base - .02), (xs0 - nk * .5, neck_base + .14), (xs0, neck_base + .22),
+              (xs0 + nk * .5, neck_base + .14), (xs0 + nk * 1.5, neck_base - .02)]
+    Pnl = lay.px(*np.asarray(nl).T)
+    hole = cv.cover(np.vstack([crv(Pnl, False, 6), lay.px(np.array([xs0 + nk * 1.6, xs0 - nk * 1.6]),
+                                                          np.array([neck_base - .3, neck_base - .3]))]))
+    covCloth = np.clip(covC - hole, 0, 1)
+    cv.paint(covCloth, cloth)
+    # A2/A3 cloth shadows: chin/neck cast shadow below the neckline, a shadow-side band, 2-4 fold wedges (styles r33)
+    shside = -lightdir
+    band = [(xs0 + shside * sw * cs * .55, v_sh - .04), (xs0 + shside * (sw + .12) * cs, v_sh + .1),
+            (xs0 + shside * (sw + .14) * cs, vb), (xs0 + shside * sw * cs * .62, vb), (xs0 + shside * sw * .7 * cs, v_sh + .3)]
+    cv.fill(crv(lay.px(*np.asarray(band).T), True, 6), cloth_sh, covCloth)
+    cast = crv(np.vstack([Pnl + np.array([0, .045 * H]), Pnl[::-1] + np.array([0, -.01 * H])]), True, 4)
+    cv.fill(cast, cloth_sh, covCloth)
+    # the arm/torso separation: one curved line from under each shoulder cap with a fold shadow beside it (styles r33:
+    # anime folds 2-4 as cel shadow shapes)
+    for side in (-1, 1):
+        xa = xs0 + side * (sw - .13) * cs
+        arm = [(xa + side * .05, v_sh + .14), (xa, v_sh + .30), (xa - side * .005, vb)]
+        Pa = lay.px(*np.asarray(arm).T)
+        if side == shside:
+            continue
+        fold = np.vstack([crv(Pa, False, 6), lay.px(np.array([xa - side * .05, xa - side * .02]), np.array([vb, v_sh + .3]))])
+        cv.fill(fold, cloth_sh, covCloth)
+        deferred.append(("ink", crv(Pa, False, 6), Wi))
+    cv.line(Pbody, W, inkc, closed=True, clip=1 - hole)
+    ink(crv(Pnl, False, 6), W)
+    if g in ("shirt", "suit", "uniform"):                             # collar flaps: two pointed shapes on the V
+        for s in (-1, 1):
+            fl = [(xs0 + s * nk * 1.55, neck_base - .03), (xs0 + s * nk * 0.35, neck_base + .17),
+                  (xs0 + s * nk * 1.3, neck_base + .23), (xs0 + s * nk * 2.3, neck_base + .08)]
+            Pf = lay.px(*np.asarray(fl).T)
+            ccol = (240, 238, 232) if g == "suit" else cloth
+            cf = shape(Pf, ccol, w=W * .9)
+            if s == shside:
+                cv.fill(Pf + np.array([lightdir * .02 * H, .02 * H]), cloth_shadow(ccol), cf)
+                cv.line(Pf, W * .9, inkc, closed=True)
+        if g == "suit":
+            for s in (-1, 1):
+                lap = [(xs0 + s * nk * 2.3, neck_base + .06), (xs0 + s * nk * 0.5, neck_base + .45),
+                       (xs0 + s * nk * 0.2, vb), (xs0 + s * nk * 4.2, vb), (xs0 + s * nk * 3.4, neck_base + .2)]
+                deferred.append(("ink", crv(lay.px(*np.asarray(lap[:3]).T), False, 6), W))
+    if g == "hoodie":
+        for s in (-1, 1):
+            deferred.append(("ink", crv(lay.px(np.array([xs0 + s * nk * .6, xs0 + s * nk * .7]),
+                                               np.array([neck_base + .04, neck_base + .3])), False, 4), Wi))
+
+    # ---------------------------------------------------------------- 3 EARS (front view: behind the face plate)
+    eye_y = c["eye_y"]
+    ear_top, ear_bot = eye_y - .03, c["nose_y"] + .025
+    ears = []
+    if abs(yaw) < .2:
+        for s in (-1, 1):
+            xb = lay.silhouette_x(np.array([(ear_top + ear_bot) / 2]), 0, s)[0]
+            e = [(xb - s * .02, ear_top + .01), (xb + s * .045, ear_top - .005), (xb + s * .07, ear_top + .05),
+                 (xb + s * .06, ear_bot - .06), (xb + s * .03, ear_bot), (xb - s * .02, ear_bot - .02)]
+            ears.append((s, lay.px(*np.asarray(e).T)))
+        for s, Pe in ears:
+            covE = shape(crv(Pe, True, 6), skin_sh)                  # A2f ear in shadow tone
+            inner = Pe.mean(0) + (Pe - Pe.mean(0)) * .5 + np.array([-s * .005 * H, 0])
+            deferred.append(("ink", crv(inner[[1, 2, 3, 4]], False, 5), Wi * .8))
+    # ---------------------------------------------------------------- 4 FACE PLATE
+    covF = shape(face, skin)
+    if abs(yaw) >= .2:
+        s = -sgn                                                          # the near (ear) side
+        xb = lay.surf(np.array([s * lay.a(np.array([.7]))[0] * .97]), np.array([.7]), flat=1.0)[0]
+        xb = s * lay.a(np.array([.7]))[0] * np.cos(yaw) - .06 * np.sin(yaw)
+        e = [(xb + s * .005, ear_top + .02), (xb - s * .035, ear_top - .005), (xb - s * .085, ear_top + .04),
+             (xb - s * .09, ear_bot - .07), (xb - s * .055, ear_bot), (xb, ear_bot - .025)]
+        Pe = lay.px(*np.asarray(e).T)
+        covE = shape(crv(Pe, True, 6), skin_sh)
+        cv.fill(crv(Pe.mean(0) + (Pe - Pe.mean(0)) * .55 + np.array([s * .01 * H, 0]), True, 6), skin_deep, covE)
+        inner = Pe.mean(0) + (Pe - Pe.mean(0)) * .6
+        deferred.append(("ink", crv(inner[[1, 2, 3, 4]], False, 5), Wi * .8))
+
+    # ---------------------------------------------------------------- 5 DESIGNED SHADOWS on the face (A2)
+    # (a) far-contour band: a designed shape hugging the shadow-side contour, ~0.05 H at the temple widening to
+    # ~0.08 H at the jaw and running into the chin (A2a; built as an explicit inset of the contour, not N.L)
+    sd = -lightdir
+    vband = np.linspace(.36, 1.0, 40)
+    xo = lay.silhouette_x(vband, 0, sd) + sd * .02
+    wv = (.045 + .025 * np.clip((vband - .5) / .35, 0, 1)) * np.clip((vband - .36) / .08, 0, 1) ** .7
+    xchin = (lay.silhouette_x(np.array([1.0]), 0, 1) + lay.silhouette_x(np.array([1.0]), 0, -1))[0] / 2
+    xi = xo - sd * wv
+    blend = np.clip((vband - .92) / .08, 0, 1) ** 1.5
+    xi = xi * (1 - blend) + (xchin + sd * .005) * blend
+    band = np.vstack([lay.px(xo, vband), lay.px(np.array([xo[-1], xchin]), np.array([1.03, 1.03])),
+                      lay.px(xi[::-1], vband[::-1])])
+    cv.fill(crv(band[::2], True, 3), skin_sh, covF)
+    # temple: the band continues up under the hair as the 0.02 H rim (A2b) - drawn with the bang shadow below
+
+    # ---------------------------------------------------------------- 6 FEATURES
+    # light-side sign helpers
+    gaze = .55 * sgn if abs(yaw) > .05 else (rng.random() - .5) * .4
+    ew, ehr = c["eye_w"], c["eye_hr"]
+    sep = c["eye_sep"]
+    smile = p.get("smile", 0.0)
+    eyes_px = []
+    for s in (-1, 1):
+        u = s * sep / 2
+        ctr = lay.P(u, eye_y)
+        # foreshortening of the glyph width from the surface (A4: far eye ~0.6x in 3/4)
+        du = .03
+        dx = (lay.surf(u + du, eye_y) - lay.surf(u - du, eye_y)) / (2 * du)
+        wscale = float(np.clip(dx / np.cos(yaw) if abs(yaw) > .05 else 1.0, .55, 1.05))
+        if abs(yaw) > .05:
+            wscale = 1.0 if s == sgn * -1 else max(.6, wscale)
+            wscale = 1.0 if (s * sgn) < 0 else .62
+        eyes_px.append((s, ctr, wscale))
+    for s, ctr, wscale in eyes_px:
+        _eye(cv, ctr, ew * H * wscale, ew * H * ehr, s, gaze, p, c, W, inkc, EYES.get(p["eye_color"], (120, 76, 48)),
+             skin_sh, smile, lightdir, deferred)
+    # blush (A7 subset): soft ovals + 3 hatch ticks, for children, young women, and any smile
+    if (age == "child" or (fem and age in ("teen", "adult") and rng.random() < .6) or smile > 0) and p["skin"] not in ("dark",):
+        Y, X = np.mgrid[0:S, 0:S].astype(F32) + .5
+        for s, ctr, wscale in eyes_px:
+            bx, by = ctr[0] + s * .01 * H * wscale, ctr[1] + ew * H * ehr * .75 + .05 * H
+            rx, ry = .075 * H * wscale, .03 * H
+            gss = np.exp(-(((X - bx) / rx) ** 2 + ((Y - by) / ry) ** 2) * 1.6)
+            cv.paint(gss * covF, (240, 150, 150), .35)
+            for k in (-1, 0, 1):
+                x0 = bx + k * .022 * H * wscale
+                cv.line(np.array([(x0, by + .012 * H), (x0 + .012 * H, by - .012 * H)]), taper(2, Wi * .8),
+                        mix((200, 100, 100), skin, .2), covF)
+    # nose (A1: 0.80, a 0.03 H mark; A2e wedge on the dark side; faces.md F32 L-mark, no bridge)
+    ny = c["nose_y"]
+    nx = lay.P(0, ny, flat=.35)
+    nose_tip = nx + np.array([sgn * .012 * H * abs(np.sin(yaw)) * 3, 0])
+    wedge = np.array([nose_tip + np.array([-lightdir * .004 * H, -.045 * H]), nose_tip + np.array([-lightdir * .03 * H, .005 * H]),
+                      nose_tip + np.array([lightdir * .002 * H, .008 * H])])
+    cv.fill(crv(wedge, True, 4), skin_sh, covF)
+    ink(crv(np.array([nose_tip + np.array([-lightdir * .018 * H, .004 * H]), nose_tip + np.array([0, .012 * H]),
+                      nose_tip + np.array([lightdir * .008 * H, .006 * H])]), False, 4), Wi * (1.1 if not fem else .9))
+    if abs(yaw) > .2:                                                     # 3/4: the near-side nose line, short
+        ink(crv(np.array([nose_tip + np.array([sgn * .005 * H, -.05 * H]), nose_tip + np.array([sgn * .016 * H, -.012 * H]),
+                          nose_tip + np.array([sgn * .006 * H, .006 * H])]), False, 4), Wi * .8)
+    # mouth (A7: neutral line / gentle smile); width A1 0.10
+    my = c["mouth_y"]
+    mc = lay.P(0, my, flat=.4)
+    mw = c["mouth_w"] * H * (1 if abs(yaw) < .2 else .8)
+    mc = mc + np.array([sgn * .02 * H * abs(np.sin(yaw)) * 1.5, 0])
+    if smile > 0:
+        if age == "child" or (fem and age == "teen"):
+            # small open smile: a D shape, dark mouth + tongue disc (A7)
+            top = np.array([mc + np.array([-mw * .55, -.005 * H]), mc + np.array([0, -.002 * H]), mc + np.array([mw * .55, -.005 * H])])
+            mpoly = np.vstack([crv(top, False, 6), crv(np.array([mc + np.array([mw * .5, -.004 * H]), mc + np.array([0, .045 * H]),
+                                                                  mc + np.array([-mw * .5, -.004 * H])]), False, 8)])
+            cm = shape(mpoly, (170, 80, 70), w=Wi)
+            cv.fill(crv(np.array([mc + np.array([-mw * .25, .03 * H]), mc + np.array([0, .018 * H]), mc + np.array([mw * .25, .03 * H]),
+                                  mc + np.array([0, .05 * H])]), True, 5), (225, 130, 120), cm)
+            ink(crv(top, False, 6), np.array([.5, 1.2, 1.2, .5]) * W)
+        else:
+            Pm = crv(np.array([mc + np.array([-mw * .55, -.016 * H]), mc + np.array([-mw * .2, .006 * H]), mc + np.array([mw * .2, .006 * H]),
+                               mc + np.array([mw * .55, -.016 * H])]), False, 6)
+            ink(Pm, np.array([.4, 1.0, 1.1, 1.0, .4]) * W * .95)
+    else:
+        Pm = crv(np.array([mc + np.array([-mw * .45, -.002 * H]), mc + np.array([0, .003 * H]), mc + np.array([mw * .45, -.003 * H])]), False, 6)
+        ink(Pm, np.array([.35, 1.0, .35]) * W * .9)
+    if not (smile > 0 and (age == "child" or (fem and age == "teen"))):
+        cv.fill(crv(np.array([mc + np.array([-mw * .2, .03 * H]), mc + np.array([mw * .25, .03 * H]), mc + np.array([0, .042 * H])]),
+                    True, 4), skin_sh, covF)                                  # lower-lip shadow tick (designed)
+    if age == "elderly":                                                      # age lines (interior weight)
+        for s in (-1, 1):
+            x0 = mc[0] + s * mw * .75
+            deferred.append(("ink", crv(np.array([(x0 + s * .02 * H, ny * H + lay.cy0 + .0 * H), (x0 + s * .025 * H, mc[1] - .02 * H),
+                                                  (x0 + s * .01 * H, mc[1] + .015 * H)]), False, 5), Wi * .8))
+
+    if p.get("glasses"):                                                      # simple frames (thin ink, A5 interior)
+        lens = []
+        for s_, ctr, wscale in eyes_px:
+            gw, gh = ew * H * wscale * .68, ew * H * max(ehr, .6) * .62
+            a = np.linspace(0, 2 * np.pi, 28, endpoint=False)
+            Pg = np.stack([ctr[0] + gw * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .5,
+                           ctr[1] + .01 * H + gh * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** .5], 1)
+            cv.paint(cv.cover(Pg), (255, 255, 255), .18)
+            cv.line(Pg, W * .95, inkc, closed=True)
+            lens.append((s_, ctr, gw))
+        (s1, c1, g1), (s2, c2, g2) = sorted(lens, key=lambda l: l[1][0])
+        ink(crv(np.array([c1 + np.array([g1, -.0 * H]), (c1 + c2) / 2 + np.array([0, -.012 * H]),
+                          c2 + np.array([-g2, 0])]), False, 4), W * .8)
+        for s_, ctr, gw in lens:
+            if abs(yaw) < .2 or s_ == -sgn:
+                e0 = ctr + np.array([s_ * gw, -.005 * H])
+                ink(np.array([e0, e0 + np.array([s_ * .09 * H, .005 * H])]), W * .8)
+
+    # ---------------------------------------------------------------- 7 FRONT HAIR: cap + bangs + side locks (A6)
+    if hl.get("curly"):
+        covH = _curly(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, inkc, lightdir, covF, skin_sh,
+                      np.random.default_rng(p.get("seed", 0) * 17 + 2), "front")
+    else:
+        covH = _front_hair(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, inkc, lightdir, covF, skin_sh,
+                           rng, deferred)
+    if hs == "ponytail" and tail is not None:                                 # the tie on top of the cap edge
+        s = tail["side"]
+        tc = lay.px(tail["tie"][0] * np.cos(yaw) - .35 * np.sin(yaw) + s * .27, .2)
+        pass
+
+    # ---------------------------------------------------------------- 8 BROWS over the bangs + deferred ink (A5)
+    for s, ctr, wscale in eyes_px:
+        bw_ = ew * H * wscale * (1.05 if fem else 1.15)
+        by = ctr[1] - ew * H * ehr * .5 - (.055 if fem else .04) * H - (.01 if age == "child" else 0) * H
+        inner = ctr[0] - s * bw_ * .5
+        outer = ctr[0] + s * bw_ * .55
+        arch = (.022 if fem else .010) * H
+        pts = np.array([(inner, by + .006 * H), (ctr[0] + s * bw_ * .05, by - arch), (outer, by + arch * .3)])
+        wb = (np.array([.9, 1.2, .5]) * W) if fem else (np.array([2.2, 2.0, 1.0]) * W * (1.15 if age == "elderly" else 1))
+        bcol = mix(hair_deep, inkc, .55) if p["hair_color"] not in ("white", "grey", "silver") else mix(hair_sh, inkc, .3)
+        Pb = crv(pts, False, 6)
+        cv.line(Pb, np.interp(np.linspace(0, 1, len(Pb)), [0, .5, 1], wb), bcol)
+    for kind, P, w in deferred:
+        if kind == "ink":
+            ink(P, w)
+    return cv.u8()
+
+
+def vv_mask(S, y0):
+    """1 below y0 (soft): the far-contour band starts at the temple, not on the cranium"""
+    yy = np.arange(S, dtype=F32)[:, None] + .5
+    return np.broadcast_to(np.clip((yy - y0) / 6 + .5, 0, 1), (S, S))
+
+
+# ====================================================================================== the eye glyph (A4)
+def _eye(cv, ctr, ew, eh, side, gaze, p, c, W, inkc, iris_col, skin_sh, smile, lightdir, deferred):
+    """parameterised anime eye in its own unit box: x toward the OUTER corner, y down.
+    opening: upper lid arch peaking past the centre, flatter lower lid; iris fills ~3/4 of the opening and runs
+    under the upper lid, nearly ink-dark with colour only in a 2-tone bottom crescent; highlight in the upper quarter
+    on the light side + an outer sliver; grey lid-shadow band; upper lash wedge 3-4x the outline weight (lighter
+    for men); short lower stroke under the iris; params: gaze, roll (with the head), openness (smile), age."""
+    fem, age = p["sex"] == "f", p["age"]
+    tilt = np.radians(-6 if fem else -3) * (1 if age != "elderly" else -.5)       # tsurime/tareme +-12 max (F33)
+    hh = eh / 2
+    lower_raise = .82 if smile > 0 else 1.0
+    ca, sa = np.cos(tilt), np.sin(tilt)
+
+    def T(pts):
+        pts = np.asarray(pts, float)
+        x = pts[:, 0] * ew
+        y = pts[:, 1] * hh
+        X = x * ca - y * sa
+        Y = x * sa + y * ca
+        return np.stack([ctr[0] + side * X, ctr[1] + Y], 1)
+
+    upper = [(-.5, .15), (-.38, -.55), (-.08, -.98), (.22, -.95), (.44, -.55), (.53, -.05)]
+    lower = [(.53, -.05), (.45, .45 * lower_raise), (.2, .86 * lower_raise), (-.12, .88 * lower_raise), (-.38, .62 * lower_raise)]
+    opening = T(upper + lower)
+    Pop = crv(opening, True, 6)
+    sclera = (252, 252, 250)
+    covS = cv.fill(Pop, sclera)
+    # lid shadow band (grey) under the upper lid (A4)
+    Pu = crv(T(upper), False, 8)
+    cv.line(Pu + np.array([0, hh * .16]), hh * .42, mix(sclera, (150, 150, 165), .6), covS)
+    # iris: fills ~3/4 of the opening width, taller than the opening (runs under the lid)
+    gx = gaze * side * .12
+    irx = .30 if age != "elderly" else .25
+    iry = 1.08 if age != "elderly" else .95
+    ang = np.linspace(0, 2 * np.pi, 36, endpoint=False)
+    icx, icy = .02 + gx, .08
+    iris_pts = T(np.stack([icx + irx * np.cos(ang), icy + iry * np.sin(ang)], 1))
+    dark = mix(inkc, iris_col, .22)
+    covI = cv.fill(iris_pts, dark, covS)
+    # colour crescent at the bottom: two tones
+    cres1 = T(np.stack([icx + irx * .92 * np.cos(ang), icy + .38 + iry * .62 * np.sin(ang)], 1))
+    cv.fill(cres1, iris_col, covI * (1 - cv.cover(T(np.stack([icx + irx * 1.2 * np.cos(ang), icy - .15 + iry * .62 * np.sin(ang)], 1)))))
+    light2 = mix(iris_col, (255, 255, 255), .45)
+    cres2 = T(np.stack([icx + irx * .6 * np.cos(ang), icy + .72 + iry * .32 * np.sin(ang)], 1))
+    cv.fill(cres2, light2, covI * (1 - cv.cover(T(np.stack([icx + irx * .9 * np.cos(ang), icy + .45 + iry * .35 * np.sin(ang)], 1)))))
+    # pupil: a darker oval in the upper middle
+    cv.fill(T(np.stack([icx + irx * .45 * np.cos(ang), icy - .1 + iry * .5 * np.sin(ang)], 1)), mix(inkc, (0, 0, 0), .3), covI)
+    # highlights: big one in the upper quarter on the light side, sliver on the other edge (A4, faces.md F34)
+    hl_side = lightdir * side            # +1 = toward this eye's outer corner
+    hx = icx + hl_side * irx * .35
+    hsz = .12 if age != "elderly" else .08
+    cv.fill(T(np.stack([hx + hsz * np.cos(ang), icy - .42 + hsz * 1.9 * np.sin(ang)], 1)), (255, 255, 255), covS)
+    cv.fill(T(np.stack([icx - hl_side * irx * .6 + .04 * np.cos(ang), icy + .3 + .14 * np.sin(ang)], 1)), (255, 255, 255), covI)
+    # upper lash wedge: thick, thickest toward the outer corner, runs into a flick (A4)
+    lw = W * (3.4 if fem else 2.3) * (.85 if age == "elderly" else 1) * (1.05 if age == "child" else 1)
+    wprof = np.array([.25, .55, .8, .95, 1.0, .9]) * lw
+    Pl = crv(T([(-.52, .2), (-.38, -.55), (-.08, -.98), (.22, -.95), (.44, -.55), (.56, -.05)]), False, 8)
+    cv.line(Pl, np.interp(np.linspace(0, 1, len(Pl)), np.linspace(0, 1, 6), wprof), inkc)
+    if fem and age != "child":
+        fl = T([(.48, -.35), (.62, -.55), (.72, -.62)])
+        cv.line(crv(fl, False, 4), taper(9, lw * .55, ends=.5)[:len(crv(fl, False, 4))], inkc)
+    # outer edge stroke + short lower stroke under the iris (A4)
+    cv.line(crv(T([(.53, -.05), (.52, .25), (.44, .5)]), False, 4), np.array([.8, .7, .5, .4, .3, .2, .2, .2, .2])[:9] * lw * .5, inkc)
+    lo = crv(T([(-.15 + gx * .8, .88 * lower_raise + .04), (.05 + gx * .8, .94 * lower_raise + .04), (.25 + gx * .8, .82 * lower_raise + .04)]), False, 5)
+    cv.line(lo, taper(len(lo), W * (1.0 if fem else .85), ends=.4), inkc)
+    # crease line above (adults, women) and eye bags (elderly) - interior weight (A5)
+    if age in ("adult", "elderly") or (fem and age == "teen"):
+        cr = crv(T([(-.25, -1.25), (.1, -1.42), (.42, -1.05)]), False, 5)
+        deferred.append(("ink", cr, W * .55))
+    if age == "elderly":
+        bag = crv(T([(-.3, 1.25), (.05, 1.4), (.35, 1.2)]), False, 5)
+        deferred.append(("ink", bag, W * .55))
+
+
+# ====================================================================================== front hair (A6)
+def _front_hair(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, inkc, lightdir, covF, skin_sh, rng,
+                deferred):
+    """cap + bangs + side locks as ONE silhouette (tips and V gaps, C5), then the bang ribbons with a dark half from
+    ~35% of their length (A6), big dark masses on the shadow side, the bang shadow on the face (A2b/c), a zigzag
+    highlight band at ~0.2 H below the crown following the dome + thin streaks (A6, hair2 H2-7/H2-14)."""
+    yaw = lay.yaw
+    lt, ls = hl["lift"]
+    hs = hl["style"]
+    fem = p["sex"] == "f"
+    bangs, gaps = hl["bangs"], hl["gaps"]
+    se = hl["side_end"]
+    flat = .7
+    # ---- the silhouette, built in head units then projected
+    # side-lock geometry (in head units): the lock hangs from the temple, covering the cheek edge
+    v_side_top = .42
+    pts, sharp = [], []
+
+    def sideline(s, v):
+        """outer x of the hair at height v on side s (rotated head-plane x)"""
+        lift = ls + (lt - ls) * np.clip(1 - v / .45, 0, 1) ** 2
+        return lay.silhouette_x(np.asarray(v), lift, s)
+
+    # outer contour: from the left side-lock tip up and over the crown to the right tip
+    vmax = se if se is not None else .55
+    left_out, right_out = [], []
+    vs = np.linspace(min(vmax, .62), 0.0, 22)
+    for v in vs:
+        lift = ls + (lt - ls) * np.clip(1 - v / .45, 0, 1) ** 2
+        vy = v - lift * np.clip(1 - v / .30, 0, 1) ** 1.5
+        left_out.append((float(sideline(-1, v)), float(vy)))
+        right_out.append((float(sideline(1, v)), float(vy)))
+    # spiky top silhouette (C5 "silhouette = tips and breaks", hair2 H2-11 short messy)
+    outer = left_out + right_out[::-1]
+    outer = np.asarray(outer)
+    nsp = (7 + int(rng.integers(0, 3))) if hl.get("spiky") else (3 if hs == "short" else 0)
+    if nsp:
+        # spike tips on the upper silhouette, swept outward-and-back along the flow (C5, hair2 H2-11), each between two
+        # V notches set slightly inside the outline
+        n = len(outer)
+        idx = np.linspace(int(n * .12), int(n * .88), nsp).astype(int)
+        idx = np.unique(np.clip(idx + rng.integers(-1, 2, len(idx)), 1, n - 2))
+        o2, sh2 = [], []
+        ctr = np.array([outer[:, 0].mean(), .40])
+        big = .06 if hl.get("spiky") else .03
+        for i in range(n):
+            if i in idx:
+                a, b = outer[i - 1], outer[i + 1]
+                m = outer[i]
+                d = m - ctr
+                d /= np.linalg.norm(d) + 1e-9
+                side = np.sign(m[0] - ctr[0]) or 1
+                ang = np.radians(28) * side                 # sweep toward the outside / back
+                d = np.array([d[0] * np.cos(ang) - d[1] * np.sin(ang), d[0] * np.sin(ang) + d[1] * np.cos(ang)])
+                inset = (ctr - m) / (np.linalg.norm(ctr - m) + 1e-9) * .012
+                o2.append(m + inset)
+                sh2.append(len(o2) - 1)
+                o2.append(m + d * big * (.7 + rng.random() * .6) + (b - a) * .2)
+                sh2.append(len(o2) - 1)
+            else:
+                o2.append(outer[i])
+        outer = np.asarray(o2)
+        spikes_sharp = sh2
+    else:
+        spikes_sharp = []
+    # long styles: below the temple the side lock widens and falls past the jaw
+    def lock_pts(s):
+        """outer then inner edge of the side lock on side s; returns (outer list top->tip, inner list tip->top)"""
+        if se is None:
+            return [], []
+        xo = float(sideline(s, .62))
+        yawk = np.sin(yaw)
+        out_, in_ = [], []
+        if se > .7:
+            for v in np.linspace(.68, se - .05, 6):
+                widen = .02 + .1 * np.clip((v - .7) / .8, 0, 1) if hs == "long" else .02 - .02 * np.clip((v - .7) / .3, 0, 1)
+                out_.append((xo + s * widen, v))
+        tipx = xo - s * (.07 if hs != "bob" else .13)
+        tip = (tipx, se)
+        x_in_top = float(lay.surf(np.array([s * lay.R * .9]), np.array([v_side_top]))[0])
+        if hs == "bob":
+            inner = [(tipx - s * .02, se - .08), (xo - s * .16, .82), (x_in_top - s * .01, .6)]
+        elif hs == "long":
+            inner = [(tipx - s * .03, se - .12), (xo - s * .14, 1.05), (xo - s * .14, .82), (x_in_top - s * .01, .62)]
+        else:
+            inner = [(tipx - s * .02, se - .1), (x_in_top + s * .0, (se + v_side_top) / 2 + .02)]
+        return out_ + [tip], inner
+
+    lo, li = lock_pts(-1)
+    ro, ri = lock_pts(1)
+    # assemble: left tip -> left outer (bottom->top) ... crown ... right outer (top->bottom) -> right tip ->
+    #           right inner -> bangs right->left -> left inner
+    seq = []
+    seq += [(x, y, 0) for x, y in lo[::-1][:1]]                    # left tip first
+    seq += [(x, y, 0) for x, y in lo[::-1][1:]]
+    base = len(seq)
+    seq += [(x, y, 0) for x, y in outer]
+    sharp += [base + i for i in spikes_sharp]
+    seq += [(x, y, 0) for x, y in ro]
+    if ro:
+        sharp.append(len(seq) - 1)                                  # right tip
+    if lo:
+        sharp.append(0)
+    seq += [(x, y, 0) for x, y in ri]
+    # bangs: right temple -> left temple, alternating tips and gap peaks (projected on the surface)
+    bl = sorted(bangs, key=lambda b: -b[0])
+    gl = sorted(gaps, key=lambda g: -g[0])
+    bang_pts = []
+    xr = float(lay.surf(np.array([lay.R * .92]), np.array([.4]), lt * .3, flat)[0])
+    for i, (ut, vt) in enumerate(bl):
+        xt = float(lay.surf(np.array([ut]), np.array([vt]), .02, flat)[0])
+        bang_pts.append((xt, vt, 1))
+        if i < len(gl):
+            ug, vg = gl[i]
+            xg = float(lay.surf(np.array([ug]), np.array([vg]), .03, flat)[0])
+            bang_pts.append((xg, vg, 1))
+    if se is None or se < .5:
+        bang_pts = [(xr, .45 if se is None else se, 0)] + bang_pts
+    seq += bang_pts
+    seq += [(x, y, 0) for x, y in li]
+    arr = np.asarray([(x, y) for x, y, _ in seq])
+    for i, (_, _, f) in enumerate(seq):
+        if f:
+            sharp.append(i)
+    Ppx = lay.px(arr[:, 0], arr[:, 1])
+    Pf = poly_pts(Ppx, sharp=tuple(sorted(set(sharp))), n=7)
+    covH_only = cv.cover(Pf)
+
+    # ---- A2b/c: the bang silhouette shifted ~0.02 H down and away from the light, clipped to the face (cast shadow),
+    # plus a 0.02 H rim under the hair
+    sh_shift = np.array([-lightdir * .02 * H, .035 * H])
+    cast = cv.cover(Pf + sh_shift)
+    cv.paint(covF * cast * (1 - covH_only), skin_sh)
+
+    cv.paint(covH_only, hair)
+    covH = covH_only
+    # ---- shadow-side dark mass on the cap (A6: big dark masses on the turning side): cap minus cap shifted to light
+    shifted = cv.cover(Pf + np.array([lightdir * .10 * H, .03 * H]))
+    cv.paint(covH * (1 - shifted), hair_sh)
+    # under-layer darkness near the bang tips + side-lock inner edges (clumps cast shadows on each other, H2-6)
+    # ---- bang ribbons: root near the parting, tip at the bang tip; dark half from ~35% length (A6)
+    part_u = hl["part"] or 0.0
+    root_v = .02
+    nb = len(bangs)
+    widths = []
+    xs_sorted = sorted([b[0] for b in bangs])
+    spacing = (xs_sorted[-1] - xs_sorted[0]) / max(1, nb - 1) if nb > 1 else .2
+    for i, (ut, vt) in enumerate(sorted(bangs, key=lambda b: b[0])):
+        ur = part_u + (ut - part_u) * .35
+        mid_u = part_u + (ut - part_u) * .8
+        sp = np.array([(ur, root_v - lt * .5), (mid_u, (root_v + vt) * .45), (ut, vt)])
+        xs_ = lay.surf(sp[:, 0], np.clip(sp[:, 1], 0, 1), .03, flat)
+        Q = crv(lay.px(xs_, sp[:, 1]), False, 10)
+        n = len(Q)
+        t = np.linspace(0, 1, n)
+        w = spacing * H * 1.05 * np.clip((1 - t) ** .5 + .08, 0, 1.1)
+        w[-3:] = w[-4] * np.array([.6, .3, .05])
+        poly, Lr, Rr = ribbon(Q, w)
+        cr = cv.cover(poly) * covH
+        # dark half: the side away from the light, from ~35% of the length (A6)
+        k = int(.35 * n)
+        dside = Lr if (ut - part_u) * lightdir >= 0 else Rr
+        darkside_is_left = (np.mean(Lr[:, 0] - Rr[:, 0]) * lightdir) < 0
+        half = np.vstack([(Lr if darkside_is_left else Rr)[k:], Q[k:][::-1]])
+        cv.fill(half, hair_sh, cr)
+        # lock separation lines: interior weight, from mid-length to the tip, along both ribbon edges (A5)
+        for E in (Lr, Rr):
+            seg = E[int(.45 * n):-1]
+            if len(seg) > 2:
+                cv.line(seg, np.linspace(Wi * .3, Wi, len(seg)), inkc, covH)
+    # side locks: one ribbon each with a dark inner half
+    if se is not None:
+        for s in (-1, 1):
+            xo = float(lay.silhouette_x(np.array([.62]), ls, s)[0])
+            x_in = float(lay.surf(np.array([s * lay.R * .9]), np.array([.45]))[0])
+            sp = np.array([(x_in + s * .03, .30), ((x_in + xo) / 2, (se + .3) / 2), (xo - s * (.08 if hs != "bob" else .12), se - .02)])
+            Q = crv(lay.px(sp[:, 0], sp[:, 1]), False, 10)
+            n = len(Q)
+            t = np.linspace(0, 1, n)
+            w = .09 * H * np.clip((1 - t) ** .5 + .1, 0, 1)
+            poly, Lr, Rr = ribbon(Q, w)
+            cr = cv.cover(poly) * covH
+            inner_is_left = np.mean(Lr[:, 0] - Rr[:, 0]) * s < 0
+            half = np.vstack([(Lr if inner_is_left else Rr)[int(.2 * n):], Q[int(.2 * n):][::-1]])
+            cv.fill(half, hair_sh, cr)
+            seg = (Rr if inner_is_left else Lr)[int(.4 * n):-1]
+            cv.line(seg, np.linspace(Wi * .3, Wi, len(seg)), inkc, covH)
+    # parting line (hair2 H2-12) and crown flow lines toward the back (interior weight)
+    if hl["part"] is not None and hs not in ("bun", "ponytail"):
+        pu = hl["part"]
+        p0 = lay.P(np.array([pu]), np.array([.02]), lt * .7, flat=flat)[0]
+        p1 = lay.P(np.array([pu + .01]), np.array([.16]), .02, flat=flat)[0]
+        cv.line(crv(np.array([p0 + np.array([0, -.04 * H]), p0, p1]), False, 5), taper(11, Wi), inkc, covH)
+    if hs in ("bun", "ponytail"):                                   # gathering lines toward the tie / bun (H2-15)
+        for k in (-1, 1):
+            a0 = lay.P(np.array([k * .25]), np.array([.15]), lt, flat=flat)[0]
+            a1 = lay.px(np.array([k * .05 + (hl.get("tail", {}) or {}).get("tie", (0, 0))[0] * .5]), np.array([-.02]))[0]
+            cv.line(crv(np.array([a0, (a0 + a1) / 2 + np.array([0, -.01 * H]), a1]), False, 6), taper(13, Wi * .9), inkc, covH)
+    # ---- outline the whole front hair now (A5, as laid)
+    cv.line(Pf, W, inkc, closed=True)
+    # ---- zigzag highlight band at ~0.2 H below the crown, following the dome, on the lit side (A6, H2-7, H2-14)
+    vb = .17 + rng.random() * .05
+    us = np.linspace(-.34, .34, 15) + lightdir * .06
+    teeth = []
+    amp = .045
+    for i, u in enumerate(us):
+        v = vb + .25 * u * u - (amp if i % 2 else 0) + (.012 if i % 4 == 1 else 0)
+        teeth.append((float(lay.surf(np.array([u]), np.array([max(v, 0.01)]), lt * .9, flat)[0]), v))
+    Z = lay.px(*np.asarray(teeth).T)
+    # broken between locks: draw in 2-3 runs
+    cut = sorted(rng.choice(np.arange(3, len(Z) - 3), 2, replace=False))
+    for a, b in ((0, cut[0]), (cut[0] + 1, cut[1]), (cut[1] + 1, len(Z) - 1)):
+        seg = Z[a:b + 1]
+        if len(seg) >= 2:
+            Q = np.vstack([np.linspace(seg[i], seg[i + 1], 5)[:-1] for i in range(len(seg) - 1)] + [seg[-1:]])
+            wv = np.full(len(Q), .014 * H)
+            cv.line(Q, taper(len(Q), .016 * H, ends=.08), hair_hi, covH * (1 - shifted * 0))
+    # thin streaks along the lock direction on the lit side (A6)
+    for k in range(3):
+        u0 = lightdir * (.12 + .1 * k) + (rng.random() - .5) * .05
+        v0 = vb + .06 + rng.random() * .04
+        a0 = lay.P(np.array([u0]), np.array([v0]), lt * .5, flat=flat)[0]
+        a1 = lay.P(np.array([u0 * 1.1]), np.array([v0 + .08]), .03, flat=flat)[0]
+        cv.line(np.array([a0, a1]), taper(2, .009 * H), hair_hi, covH)
+    return covH
+
+
+def _scallop(P, k, bulge, rng, outward, cap=1e9):
+    """split polyline P (pixels) into k arcs that bulge toward `outward` (+1 = left normal); returns points and the
+    indices of the notches between arcs (sharp corners, C5 "silhouette = breaks")"""
+    L = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+    cuts = np.sort(np.r_[0, rng.uniform(.08, .92, k - 1), 1]) * L[-1]
+    cuts = np.r_[0, np.cumsum(np.diff(cuts) * .6 + L[-1] / k * .4)]
+    cuts = cuts / cuts[-1] * L[-1]
+    out, sharp = [], []
+    for i in range(k):
+        t = np.linspace(cuts[i], cuts[i + 1], 9)
+        Q = np.stack([np.interp(t, L, P[:, 0]), np.interp(t, L, P[:, 1])], 1)
+        d = Q[-1] - Q[0]
+        n = np.array([-d[1], d[0]]) / (np.hypot(*d) + 1e-9) * outward
+        h = np.sin(np.linspace(0, np.pi, 9)) * min(np.hypot(*d) * bulge, cap) * (.7 + .6 * rng.random())
+        sharp.append(len(out))
+        out.extend(Q[:-1] + n * h[:-1, None])
+    out.append(P[-1])
+    sharp.append(len(out) - 1)
+    return np.asarray(out), sharp
+
+
+def _curly(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, inkc, lightdir, covF, skin_sh, rng,
+           which="front"):
+    """curly / coily hair (hair2 H2-23): an irregular scalloped cloud (never a sphere) from the jaw over the crown,
+    one hair tone with a dark lower/shadow-side mass (H2-6 receding layer darker), C-shaped curl marks inside and
+    highlight specks on the outer turns of the lit side (H2-14); the front piece is a scalloped hairline."""
+    yaw = lay.yaw
+    lt, ls = hl["lift"]
+    be = hl["back_end"]
+    fem = p["sex"] == "f"
+    if which == "back":
+        shift_back = -np.sin(yaw) * .22
+        bw = hl["back_hw"]
+        vs = np.linspace(be, 0, 26)
+        lift = ls + (lt - ls) * np.clip(1 - vs / .45, 0, 1) ** 2
+        if not fem:
+            lift = lift * (1 - .6 * np.clip((vs - .4) / .3, 0, 1))
+        wid = np.where(vs > .5, (lay.R + ls) + (bw - lay.R - ls) * np.clip((vs - .5) / max(be - .5, .1), 0, 1) ** .7,
+                       0)
+        left = []
+        right = []
+        for v, l, wd in zip(vs, lift, wid):
+            xl = lay.silhouette_x(np.array([v]), l, -1)[0] + shift_back * (v > .3)
+            xr = lay.silhouette_x(np.array([v]), l, 1)[0] + shift_back * (v > .3)
+            if wd:
+                xl, xr = min(xl, -wd + shift_back), max(xr, wd + shift_back)
+            vy = v - l * np.clip(1 - v / .3, 0, 1) ** 1.5
+            left.append((xl, vy))
+            right.append((xr, vy))
+        bot = [(right[0][0] * .55, be + .02), (0.0 + shift_back, be + .05), (left[0][0] * .55, be + .02)]
+        P = lay.px(*np.asarray(left + right[::-1] + bot + [left[0]]).T)
+        k = 15 + int(rng.integers(0, 5))
+        Ps, sharp = _scallop(P, k, .34, rng, -1, cap=.05 * H)
+        Pc = poly_pts(Ps, sharp=tuple(sharp), n=4)
+        cov = cv.fill(Pc, hair)
+        # dark mass: lower part and the shadow side (cloud minus cloud shifted up toward the light)
+        up = cv.cover(Pc * np.array([1, 1]) + np.array([lightdir * .09 * H, -.16 * H]))
+        cv.paint(cov * (1 - up), hair_sh)
+        cv.line(Pc, W, inkc, closed=True)
+        _curl_marks(cv, Pc, cov, H, Wi, inkc, hair_hi, lightdir, rng, 26)
+        return cov
+    # front: cranium cap above a scalloped hairline (covers the face plate's cranium)
+    vs = np.linspace(.50, 0, 16)
+    lift = (ls * .5) + (lt * .6 - ls * .5) * np.clip(1 - vs / .45, 0, 1) ** 2
+    left = [(lay.silhouette_x(np.array([v]), l, -1)[0], v - l * np.clip(1 - v / .3, 0, 1) ** 1.5) for v, l in zip(vs, lift)]
+    right = [(lay.silhouette_x(np.array([v]), l, 1)[0], v - l * np.clip(1 - v / .3, 0, 1) ** 1.5) for v, l in zip(vs, lift)]
+    us = np.linspace(.40, -.40, 15)
+    hv = .27 + .10 * (np.abs(us) / .4) ** 2.2 + .04 * (not fem)
+    hairline = [(float(lay.surf(np.array([u]), np.array([v]), .03, .7)[0]), v) for u, v in zip(us, hv)]
+    Hl = lay.px(*np.asarray(hairline).T)
+    Hs, sharp = _scallop(Hl, 7 + int(rng.integers(0, 2)), .42, rng, -1, cap=.035 * H)
+    top = lay.px(*np.asarray(left + right[::-1]).T)
+    Pc = np.vstack([top, Hs])
+    sharpall = tuple(i + len(top) for i in sharp)
+    Pc = poly_pts(Pc, sharp=sharpall + (0, len(top) - 1), n=4)
+    cast = cv.cover(Pc + np.array([-lightdir * .02 * H, .03 * H]))
+    cv.paint(covF * cast, skin_sh)                                  # A2c bang shadow on the forehead
+    cov = cv.fill(Pc, hair)
+    up = cv.cover(Pc + np.array([lightdir * .06 * H, -.05 * H]))
+    cv.paint(cov * (1 - up), hair_sh)
+    cv.line(Hs, W, inkc)
+    _curl_marks(cv, Pc, cov, H, Wi, inkc, hair_hi, lightdir, rng, 10)
+    return cov
+
+
+def _curl_marks(cv, P, cov, H, Wi, inkc, hi, lightdir, rng, n):
+    """C-shaped curl marks (interior ink, the shadow inside each curve) + highlight ticks on the lit outer turns"""
+    x0, y0 = P.min(0)
+    x1, y1 = P.max(0)
+    m = 0
+    tries = 0
+    while m < n and tries < n * 8:
+        tries += 1
+        x, y = x0 + rng.random() * (x1 - x0), y0 + rng.random() * (y1 - y0)
+        xi, yi = int(np.clip(x, 0, cv.S - 1)), int(np.clip(y, 0, cv.S - 1))
+        if cov[yi, xi] < .99:
+            continue
+        r = (.03 + rng.random() * .025) * H
+        a0 = rng.random() * 2 * np.pi
+        aa = a0 + np.linspace(0, 3.6, 10)
+        C = np.stack([x + r * np.cos(aa), y + r * .8 * np.sin(aa)], 1)
+        cv.line(C, taper(10, Wi * .9, ends=.3), inkc, cov)
+        if (x - (x0 + x1) / 2) * lightdir > -.05 * (x1 - x0) and y < (y0 + y1) / 2 + .1 * (y1 - y0):
+            ah = np.linspace(-2.4, -1.4, 5)
+            Hh = np.stack([x + r * 1.1 * np.cos(ah), y + r * .9 * np.sin(ah)], 1)
+            cv.line(Hh, taper(5, .011 * H, ends=.4), hi, cov)
+        m += 1
+
+
+# ====================================================================================== entry points
+def render(prompt, seed=0, size=512, params=None):
+    if knob("anime2d", 1.0) == 0:
+        return None
+    p = params or params_from_prompt(prompt, seed)
+    lay = layout(p, size)
+    hl = hair_layout(p)
+    return draw(lay, hl, p)
+
+
+if __name__ == "__main__":
+    import sys
+    img = render(sys.argv[1] if len(sys.argv) > 1 else "anime portrait of a girl", int(sys.argv[2]) if len(sys.argv) > 2 else 0)
+    Image.fromarray(img).save(sys.argv[3] if len(sys.argv) > 3 else "/tmp/anime.png")
