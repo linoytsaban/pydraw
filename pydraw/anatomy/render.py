@@ -12,7 +12,7 @@
                                clean orphan clusters, selective outline
 
 Knobs (PYDRAW_EXP name=0 turns a rule off): askin (five-term skin light; off = plain lambert), azone (face colour
-zones), apore (skin detail normals), asclera (sclera tint), aface (face-space cel threshold; off = N.L), ahatch (line-art shadow hatching), afringe (fringe cast band), aredraw
+zones), apore (skin detail normals), asclera (sclera tint), aface (face-space cel threshold; off = N.L), ahatch (line-art shadow hatching), asmooth (pixel tones from smoothed luminance), afringe (fringe cast band), aredraw
 (pixel landmark redraw), aclean (pixel orphan cleanup), aoutline (pixel selective outline).
 """
 import os
@@ -459,6 +459,14 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=3):
         n = tones if s.sum() >= 6 else 1
         rp = _ramp(cs, n) if n > 1 else cs.mean(0, keepdims=True)
         lum = cs @ np.array((.3, .59, .11))
+        if _knob("asmooth") and n > 1:
+            # rule: tone bands follow the big form, not every bump - pick the tone from the luminance smoothed inside
+            # the material (normalised Gaussian, ~0.7 px at the target size)
+            from scipy.ndimage import gaussian_filter
+            full = np.zeros((size, size))
+            full[s] = lum
+            wgt = gaussian_filter(s.astype(float), .7)
+            lum = (gaussian_filter(full, .7) / np.maximum(wgt, 1e-6))[s]
         rl = rp @ np.array((.3, .59, .11))
         out[s] = rp[np.abs(lum[:, None] - rl[None]).argmin(1)]
     out[~fg] = bg
