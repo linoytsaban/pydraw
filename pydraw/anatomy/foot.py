@@ -51,11 +51,11 @@ PLAN = [(.000, HEEL_Z), (.085, -.215), (.112, -.12), (.118, .05), (.140, .26), (
 # segments sweeping up ("ski slope"), twice the size of the second; small toes 3 segments pitched DOWN ("can never
 # curve up"), roots on a curve slanting back so the little-toe root is .28 L from the tip.
 TOES = [
-    dict(name="big", root=(-.105, .490), segs=(.150, .115), w=.124, h=.100, pitch=(3, 6), yaw=-3),
-    dict(name="second", root=(-.030, .470), segs=(.110, .062, .052), w=.070, h=.074, pitch=(2, -16, -8), yaw=1),
-    dict(name="third", root=(.030, .450), segs=(.098, .056, .048), w=.067, h=.071, pitch=(1, -18, -9), yaw=4),
-    dict(name="fourth", root=(.083, .440), segs=(.084, .050, .044), w=.064, h=.068, pitch=(0, -20, -10), yaw=7),
-    dict(name="little", root=(.130, .432), segs=(.066, .044, .040), w=.062, h=.064, pitch=(-2, -22, -12), yaw=12),
+    dict(name="big", root=(-.105, .480), segs=(.150, .125), w=.128, h=.098, pitch=(2, 13), yaw=-3, rr=.30),
+    dict(name="second", root=(-.030, .462), segs=(.120, .066, .056), w=.072, h=.070, pitch=(6, -26, -12), yaw=1),
+    dict(name="third", root=(.030, .445), segs=(.106, .060, .050), w=.069, h=.067, pitch=(6, -28, -12), yaw=4),
+    dict(name="fourth", root=(.083, .432), segs=(.092, .054, .046), w=.066, h=.064, pitch=(5, -30, -12), yaw=7),
+    dict(name="little", root=(.130, .430), segs=(.072, .046, .042), w=.064, h=.060, pitch=(3, -30, -14), yaw=12),
 ]
 
 
@@ -85,7 +85,9 @@ def _top_h(x, z):
     """r31-r32: height of the dorsal surface above the floor: high at the instep over the talus, falling as a
     'deck of cards' to the metatarsal heads; the top plane sits toward the inner (medial) side"""
     base = _sprofile(z, (-.25, -.05, .10, .47), (.150, .245, .215, .088))
-    med = .030 * np.clip((.06 - x) / .2, 0, 1) * np.clip(1 - np.abs(z - .15) / .35, 0, 1)
+    mx = np.clip((.06 - x) / .2, 0, 1)
+    mz = np.clip(1 - np.abs(z - .15) / .35, 0, 1)
+    med = .030 * (mx * mx * (3 - 2 * mx)) * (mz * mz * (3 - 2 * mz))      # smooth: no crease along the instep
     return base + med
 
 
@@ -123,7 +125,7 @@ def foot_sdf(p, shoe=False):
     leg = np.sqrt((x / hw) ** 2 + ((z - zc) / hd) ** 2) * np.minimum(hw, hd) - np.minimum(hw, hd)
     leg = np.maximum(leg, -(yy + .02))
     leg = np.maximum(leg, yy - .50)
-    d = smin(d, leg * .9, .07)
+    d = smin(d, leg * .9, .09)
     d = smin(d, round_cone(p, np.array([0, FLOOR + .10, -.17], F32), np.array([0, .25, -.105], F32), .040, .032),
              .05)                                                                 # the tendon into the heel
     # ankle bones (r33): inner one HIGHER, outer one LOWER and further back
@@ -136,12 +138,15 @@ def foot_sdf(p, shoe=False):
         dt = None
         for j, (a, R, L, w, h) in enumerate(ch):
             last = j == len(ch) - 1
-            s = seg_box(p, a, R, L * (.80 if last else 1.0), w, w * (.92 if not last else .88), h, h * .92, rr=.42)
-            if last:   # a rounded tip with the pad underneath
-                s = smin(s, ell(p, a + R[1] * (.78 * L) - R[2] * (.08 * h), (.48 * w, .30 * L, .44 * h), R), .2 * w)
-            pad = ell(p, a + R[1] * (.5 * L) - R[2] * (.22 * h), (.44 * w, .45 * L, .30 * h), R)
+            # r35 / Hampton: toes are boxes (flat on top, the big toe "closer to a box" and facing up), joints
+            # overlapping so a bent toe shows a knuckle, not a gap; the tip is a wedge with the pad under it
+            ov0 = .25 * w if j > 0 else 0.0
+            s = seg_box(p, a - R[1] * ov0, R, L + ov0, w, w * (.94 if not last else .86), h, h * (.95 if not last else .62),
+                        rr=t.get("rr", .34), jb=.06)
+            pad = ell(p, a + R[1] * ((.5 if not last else .62) * L) - R[2] * (.20 * h),
+                      (.44 * w, (.45 if not last else .36) * L, .30 * h), R)
             s = smin(s, pad, .15 * w)
-            dt = s if dt is None else smin(dt, s, .08 * w)
+            dt = s if dt is None else smin(dt, s, .16 * w)
         # toes are separate (small k): never one paddle; the big toe stands apart (r35 "separated by a gap")
         d = smin(d, dt, .035 if t["name"] != "big" else .04)
         a, R, L, w, h = ch[-1]
@@ -262,7 +267,7 @@ class Foot(Part):
                 for th in np.linspace(0, 2 * math.pi, 13):
                     al = .58 + .28 * math.cos(th)
                     pts.append(a + R[1] * (al * L) + R[0] * (.36 * w * math.sin(th)) + R[2] * (.5 * h))
-                out[f"nail_toe_{t['name']}"] = Line(self._out(np.array(pts)), "nail", .6, closed=True)
+                out[f"nail_toe_{t['name']}"] = Line(self._out(np.array(pts)), "nail", .35, closed=True)
         else:   # the sole edge and the collar are the lines a shoe is drawn with
             pts = [(x, FLOOR + .018, z) for x, z in PLAN + PLAN[:1]]
             out["sole_edge"] = Line(self._out(np.array(pts)), "contour", 1.0, closed=True)
