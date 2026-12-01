@@ -86,9 +86,9 @@ class Arm(Part):
         U.ell(S, .48, 0, -fu * .5, (.135 * g + fu, .62, .155 * g + fu), 0)
         # the deltoid (R11): an inverted triangle cap; the ball over the shoulder + the tail wedging into the outer
         # groove halfway down (insertion at .5); its outer edge sticks out past the rib cage (ck3)
-        dm = lerp(1.0, mus ** .6, .7)
+        dm = lerp(1.0, mus ** .6, .7) * (1 - .3 * child)   # a child's shoulder is a soft round, not a muscle cap
         c_d = U.at(.06, .07, .0)
-        r_d = _v((.18 * dm, .30, .23 * dm)) * H * gd
+        r_d = _v((.16 * dm, .30, .22 * dm)) * H * gd
         S.add(lambda p, c=c_d, r=r_d, R=U.Rm: ellipsoid(p, c, r, R), k=kU, bound=(c_d, float(r_d.max())))
         _cone(S, U.at(.18, .08 * dm, .0), U.at(.50, .07, .0), .14 * H * gd * dm, .06 * H * g, kU)
         L["deltoid_ins_" + sd] = U.at(.5, .15 * g, 0)
