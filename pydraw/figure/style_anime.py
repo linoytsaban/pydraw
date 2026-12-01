@@ -748,7 +748,28 @@ def draw(lay, hl, p):
             (xs0 - (sw + .06) * cs, v_sh + .25), (xs0 - (sw + .1) * cs, vb), (xs0 + (sw + .1) * cs, vb),
             (xs0 + (sw + .06) * cs, v_sh + .25), (xs0 + sw * cs, v_sh + .07), (xs0 + (nk + .5 * (sw - nk)) * cs, v_sh - .06),
             (xs0 + nk * 1.4, neck_base)]
-    Pbody = poly_pts(lay.px(*np.asarray(body).T), sharp=(0, 4, 5, 9), n=8)
+    half = vb > 2.4                                                   # half-body framing: waist + hanging arms
+    if half:
+        vw = v_sh + 2.1
+        body = [body[0], body[1], body[2], (xs0 - (sw - .05) * cs, v_sh + .5), (xs0 - sw * .78 * cs, vw),
+                (xs0 - sw * .84 * cs, vb), (xs0 + sw * .84 * cs, vb), (xs0 + sw * .78 * cs, vw),
+                (xs0 + (sw - .05) * cs, v_sh + .5), body[-3], body[-2], body[-1]]
+    Pbody = poly_pts(lay.px(*np.asarray(body).T), sharp=(0, 5, 6, 11) if half else (0, 4, 5, 9), n=8)
+    if half:
+        for sd_ in (-1, 1):
+            sh_ = np.array([xs0 + sd_ * (sw - .02) * cs, v_sh + .12])
+            el = np.array([xs0 + sd_ * (sw + .10) * cs, v_sh + 1.35])
+            wr = np.array([xs0 + sd_ * (sw + .02) * cs, v_sh + 2.45])
+            spine_ = crv(lay.px(*np.array([sh_, el, wr]).T), False, 10)
+            wa = np.linspace(.30, .22, len(spine_)) * H
+            arm, _, _ = ribbon(spine_, wa)
+            ca_ = shape(arm, cloth)
+            if sd_ == -lightdir:
+                cv.fill(arm + np.array([lightdir * .08 * H, 0]), cloth_sh, ca_ * (1 - cv.cover(arm + np.array([lightdir * .08 * H, 0])) * 0))
+                cv.line(arm, W, inkc, closed=True)
+            hc_ = lay.px(*(wr + np.array([0, .16]))) 
+            a_ = np.linspace(0, 2 * np.pi, 18, endpoint=False)
+            shape(np.stack([hc_[0] + .085 * H * np.cos(a_), hc_[1] + .13 * H * np.sin(a_)], 1), skin)
     # neck first (it is under the collar)
     xn = -np.sin(yaw) * .12
     vneck0 = .80
@@ -1156,7 +1177,7 @@ def _eye(cv, ctr, ew, eh, side, gaze, p, c, W, inkc, iris_col, skin_sh, smile, l
     cv.line(lo, taper(len(lo), W * (1.0 if fem else .85), ends=.4), inkc)
     # crease line above (adults, women) and eye bags (elderly) - interior weight (A5)
     if age in ("adult", "elderly") or (fem and age == "teen"):
-        cr = crv(T([(-.25, -1.25), (.1, -1.42), (.42, -1.05)]), False, 5)
+        cr = crv(T([(-.12, -1.12), (.15, -1.24), (.40, -1.0)]), False, 5)
         deferred.append(("ink", cr, W * .55))
     if age == "elderly":
         bag = crv(T([(-.3, 1.25), (.05, 1.4), (.35, 1.2)]), False, 5)
@@ -1296,6 +1317,16 @@ def _front_hair(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, ink
             bang_pts.append((xg, vg, 1))
     if se is None or se < .5:
         bang_pts = [(xr, .45 if se is None else se, 0)] + bang_pts
+    elif abs(yaw) > .2 and hl.get("fringe") != "none":
+        # 3/4: the near temple is wide; the hair edge rises to the temple hairline between the outer bang and the side
+        # lock instead of cutting across the forehead in one diagonal (a V gap, A6)
+        nr = -int(np.sign(yaw))
+        ut, vt_ = nr * .37, .41
+        xt_ = float(lay.surf(np.array([ut]), np.array([vt_]), .03, flat)[0])
+        if nr > 0:
+            bang_pts = [(xt_, vt_, 1)] + bang_pts
+        else:
+            bang_pts = bang_pts + [(xt_, vt_, 1)]
     seq += bang_pts
     seq += [(x, y, 0) for x, y in li]
     arr = np.asarray([(x, y) for x, y, _ in seq])
