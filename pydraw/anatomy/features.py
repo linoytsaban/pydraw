@@ -80,6 +80,8 @@ class _Placed:
             dd, mm = self._eye(q, dd, mm)
         else:
             dd, mm = sculpt_compose(self.model.S, q, dd, mm)
+            if hasattr(self.model, "post_mat"):
+                mm = self.model.post_mat(q, mm)
         d = d.copy()
         m = m.copy()
         d[sel] = dd * self.u

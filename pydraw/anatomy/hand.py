@@ -42,7 +42,7 @@ def ell_frame(p, c, R, rad):
     return _core.ellipsoid(p, c, rad, R)
 
 
-def seg_box(p, a, R, L, wa, wb, da, db, rr=.35, jb=0.0, jw=.22):
+def seg_box(p, a, R, L, wa, wb, da, db, rr=.35, jb=0.0, jw=.22, jb1=None):
     """rule r10: a finger segment is a ROUNDED BOX (not a tube) from a along R[1] of length L, tapering in width
     wa->wb and depth da->db; edge radius rr*min(width, depth). R rows = (u lateral, v along, w dorsal).
     jb: the joints are wider than the shaft - the width swells by jb (fraction) toward both ends over jw of the
@@ -53,7 +53,8 @@ def seg_box(p, a, R, L, wa, wb, da, db, rr=.35, jb=0.0, jw=.22):
     if jb:
         e0 = np.clip(1 - t / jw, 0, 1)
         e1 = np.clip(1 - (1 - t) / jw, 0, 1)
-        hw = hw * (1 + jb * (e0 * e0 * (3 - 2 * e0) + e1 * e1 * (3 - 2 * e1)))
+        jb1 = jb if jb1 is None else jb1
+        hw = hw * (1 + jb * e0 * e0 * (3 - 2 * e0) + jb1 * e1 * e1 * (3 - 2 * e1))
     hd = .5 * (da + (db - da) * t)
     r = rr * 2 * np.minimum(hw, hd)
     qx = np.abs(q[:, 0]) - (hw - r)
@@ -152,7 +153,7 @@ STATES = {
                  thumb=dict(abd=36, ante=30, roll=62, mcp=6, ip=8)),
     "curl": dict(fl=[(14, 22, 9), (20, 30, 13), (26, 38, 18), (33, 47, 24)], spread=3.5,
                  thumb=dict(abd=24, ante=48, roll=85, mcp=16, ip=22)),
-    "fist": dict(fl=[(74, 98, 62), (84, 104, 68), (88, 105, 70), (90, 105, 70)], spread=-1.5, wmul=1.08,
+    "fist": dict(fl=[(78, 100, 72), (88, 105, 76), (90, 105, 78), (90, 105, 78)], spread=-1.5, wmul=1.08,
                  thumb=dict(abd=22, ante=35, roll=90, mcp=40, ip=35, target="over_middle")),
 }
 
@@ -372,6 +373,8 @@ def _palm(p, sk):
         rr = (.050, .056, .049, .042)[i]
         c = sk.mcp[f] + np.array([0, -.010, .018], F32)
         d = smin(d, ell_frame(p, c, I, (rr, .050, .040)), .025)
+    # r2: the back is arched, highest over the middle metacarpal, falling to the thumb web and the little-finger side
+    d = smin(d, ell_frame(p, np.array([xm, .27, -.010], F32), _rotz(0), (.20, .27, .075)), .06)
     # r21 / r28: the extensor tendons fan from the knuckles toward the middle of the wrist, a low ridge each on the
     # flat back (visible as soft light/dark lines, never as cords)
     wc = np.array([0.0, .02, .040], F32)
@@ -438,17 +441,21 @@ def _finger(p, chain, joint=1.12, nails=True):
         ov0 = .30 * s.wa if j > 0 else 0.0
         ov1 = .30 * s.wb if not last else 0.0
         a = s.a + R[2] * (.06 * s.da) - R[1] * ov0
+        # knobs only where the artist draws them (critic9 r3): one at the PIP, a smaller one at the DIP, none at the
+        # MCP start or the tip - so the back of a finger is a straight line with two soft knobs, never ribbed
+        k_in = (0.0, jb, .6 * jb)[min(j, 2)] if len(chain) == 3 else (0.0, .6 * jb)[min(j, 1)]
+        k_out = (jb, .6 * jb, 0.0)[min(j, 2)] if len(chain) == 3 else (.6 * jb, 0.0)[min(j, 1)]
         if not last:
-            db = seg_box(p, a, R, s.L + ov0 + ov1, s.wa, s.wb, .86 * s.da, .86 * s.db, rr=.32, jb=jb)
-            pad_c = s.a + R[1] * (.50 * s.L) - R[2] * (.16 * s.da)
-            pr = (.40 * s.wa, .40 * s.L, .32 * s.da)
+            db = seg_box(p, a, R, s.L + ov0 + ov1, s.wa, s.wb, .86 * s.da, .86 * s.db, rr=.40, jb=k_in, jb1=k_out)
+            pad_c = s.a + R[1] * (.50 * s.L) - R[2] * (.24 * s.da)
+            pr = (.33 * s.wa, .40 * s.L, .30 * s.da)
         else:   # r10 / Proko: the fingertip is an upswept wedge - flat on top, thinning toward the tip, the pad
             # sweeping up underneath to meet it (never a ball)
-            db = seg_box(p, a, R, s.L + ov0, s.wa, .86 * s.wb, .80 * s.da, .52 * s.db, rr=.32, jb=jb * .8, jw=.18)
-            pad_c = s.a + R[1] * (.62 * s.L) - R[2] * (.14 * s.da)
-            pr = (.40 * s.wa, .36 * s.L, .30 * s.da)
-        db = smin(db, ell_frame(p, pad_c, R, pr), .16 * s.wa)
-        d = db if d is None else smin(d, db, .20 * s.wa)
+            db = seg_box(p, a, R, s.L + ov0, s.wa, .86 * s.wb, .80 * s.da, .52 * s.db, rr=.46, jb=k_in, jb1=0.0, jw=.18)
+            pad_c = s.a + R[1] * (.62 * s.L) - R[2] * (.20 * s.da)
+            pr = (.35 * s.wa, .36 * s.L, .30 * s.da)
+        db = smin(db, ell_frame(p, pad_c, R, pr), .12 * s.wa)       # pads only on the palm side
+        d = db if d is None else smin(d, db, .04 * s.wa)    # small k: overlapping boxes + a big k = a bulge band
     dn = None
     if nails:
         # r15: the nail is a thin shell over the TOP of the distal segment's own flesh, from halfway up the segment
@@ -568,7 +575,7 @@ def sdf(p, sk, arm=True, nails=True):
             dnail = np.minimum(dnail, dn)
     th = sk.segs["thumb"]
     dt, dn = bounded(lambda q: _thumb(q, sk, nails), None, None, .13, th)
-    d = smin(d, dt, .065)
+    d = smin(d, dt, .08)
     if dn is not None:
         dnail = np.minimum(dnail, dn)
     dw, _ = bounded(lambda q: _webs(q, sk), np.array([.02, .5, -.02], F32), np.array([-.02, .6, -.02], F32), .30)

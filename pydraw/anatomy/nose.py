@@ -119,13 +119,14 @@ class _Nose:
         for s in (-1, 1):
             c = self.nostril * (s, 1, 1)
             R = rot_x(0.3)
-            S.carve(lambda q, c=c, R=R: ellipsoid(q, c, (0.045, 0.045, p["nostril_len"] * 0.8), R), 0.012, MOUTH,
-                    (c, 0.2))
+            # kept inside the wing: never opens through the wing's side (profile shows no hole) [N8]
+            S.carve(lambda q, c=c, R=R: smax(ellipsoid(q, c, (0.045, 0.045, p["nostril_len"] * 0.8), R),
+                                             np.abs(q[:, 0]) - a * 0.5, 0.01), 0.012, MOUTH, (c, 0.2))
             tail = c + np.array([-s * 0.03, 0.004, 0.075])
             S.carve(lambda q, t=tail: ellipsoid(q, t, (0.02, 0.028, 0.055)), 0.01, MOUTH, (tail, 0.1))
         # alar crease: the wing sits in a groove against the cheek (on a head too)
         for s in (-1, 1):
-            c = self.ala * (s, 1, 1) + (s * 0.13, 0.02, -0.06)
+            c = self.ala * (s, 1, 1) + (s * 0.16, 0.025, -0.07)
             S.carve(lambda q, c=c: ellipsoid(q, c, (0.025, 0.08, 0.05)), 0.05, None, (c, 0.15))
         if self.context:
             S.inter(lambda q: ellipsoid(q, (0, -0.45, -0.25), (0.9, 0.95, 0.9)), 0.08)
