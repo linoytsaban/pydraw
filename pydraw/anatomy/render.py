@@ -417,16 +417,22 @@ def _ramp(cols, n=3):
         sel = np.abs(lum - q) <= (np.ptp(lum) / (2 * n) + 1e-3)
         out.append(cols[sel].mean(0) if sel.any() else cols.mean(0))
     out = np.array(out)
+    # rule: the ramp is pulled 15% toward its middle tone (no glaring top step), light tones a little warmer, dark a
+    # little cooler (hue shift, Tuts+ pixel portrait: ~10% steps)
+    mid = out.mean(0, keepdims=True)
+    out = mid + (out - mid) * .85
     shift = np.linspace(-1, 1, n)[:, None]
-    out = out + shift * np.array((.02, .01, -.025)) * (shift > 0) + shift * np.array((.0, .0, -.03)) * (shift < 0)
+    out = out + shift * np.array((.012, .006, -.015)) * (shift > 0) + shift * np.array((.0, .0, -.025)) * (shift < 0)
     return np.clip(out, 0, 1)
 
 
-def pixel(G, size, shaded=None, skin=None, bg=BG, tones=3):
+def pixel(G, size, shaded=None, skin=None, bg=BG, tones=None):
     """pixel art at `size` x `size` from the hero G-buffer (uint8 HxWx3). Steps: majority material per cell,
     per-material tone ramp, landmark redraw of the face features, orphan cleanup, selective outline."""
     S = G["size"]
     f = S // size
+    if tones is None:
+        tones = 4 if size >= 96 else 3      # rule: a 128 px study carries 4 tones, small sprites 3
     assert f * size == S, "size must divide the G-buffer size"
     img = shade(G, skin, bg) if shaded is None else shaded
     mat = np.where(G["hit"], G["mat"].astype(np.int32), -1)
