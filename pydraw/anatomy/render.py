@@ -261,7 +261,15 @@ def edge_maps(G):
         h2 = np.roll(np.roll(hit, dy, 0), dx, 1)
         both = hit & h2
         jump = np.abs(dz - z2) * sc           # px of depth per px step
-        dep = np.maximum(dep, (both & (jump > 2.5)).astype(F32))
+        # rule: a nail plate's rim is not an overlap edge (thin raised plate -> a black blob at toe / finger size)
+        m2 = np.roll(np.roll(mat, dy, 0), dx, 1)
+        nailrim = (mat == NAIL) | (m2 == NAIL)
+        # rule: a grazing surface changes depth fast without any overlap - the jump must beat what the normals on
+        # both sides predict (slope = tan of the surface tilt, px of depth per px)
+        sl = np.sqrt(Nv[..., 0] ** 2 + Nv[..., 1] ** 2) / np.maximum(np.abs(Nv[..., 2]), .12)
+        sl2 = np.roll(np.roll(sl, dy, 0), dx, 1)
+        pred = np.minimum(np.minimum(sl, sl2), 8.0) * 1.5
+        dep = np.maximum(dep, (both & (jump > 2.5 + pred) & ~nailrim).astype(F32))
         n2 = np.roll(np.roll(Nv, dy, 0), dx, 1)
         cosang = (Nv * n2).sum(-1)
         cre = np.maximum(cre, np.clip((.82 - cosang) / .12, 0, 1) * both)
