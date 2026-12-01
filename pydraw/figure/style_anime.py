@@ -466,10 +466,25 @@ class Layout:
         x = self.surf(u, v, lift, flat) if z is None else u * np.cos(self.yaw) + z * np.sin(self.yaw)
         return self.px(x, v)
 
+    def contour_x(self, v, side):
+        """the face contour; in 3/4 the FAR side runs from the cheekbone (a small bump under the eye) in a straight,
+        slightly convex line to a pointed chin (X9: "far contour straight, chin pointed"; anime 3/4 convention)"""
+        v = np.asarray(v, float)
+        x = self.silhouette_x(v, 0, side)
+        if abs(self.yaw) < .05 or side != np.sign(self.yaw):
+            return x
+        v1 = self.c["eye_y"] + .03
+        x1 = float(self.silhouette_x(np.array([v1]), 0, side)[0])
+        x2 = float(self.silhouette_x(np.array([1.0]), 0, side)[0])
+        t = np.clip((v - v1) / (1 - v1), 0, 1)
+        line = x1 + (x2 - x1) * t ** 1.6
+        bump = side * .012 * np.exp(-((v - v1 + .01) / .04) ** 2) * min(1, abs(self.yaw) / .4)
+        return np.where(v > v1, line, x) + bump
+
     def face_poly(self, v0=0.0, v1=1.0, n=70):
         v = np.linspace(v0, v1, n)
-        L = self.px(self.silhouette_x(v, side=-1), v)
-        Rr = self.px(self.silhouette_x(v, side=1), v)
+        L = self.px(self.contour_x(v, -1), v)
+        Rr = self.px(self.contour_x(v, 1), v)
         return np.vstack([Rr, L[::-1]])
 
 
@@ -788,7 +803,8 @@ def draw(lay, hl, p):
     eye_y = c["eye_y"]
     ear_top, ear_bot = eye_y - .03, c["nose_y"] + .025
     ears = []
-    if abs(yaw) < .2:
+    ears_hidden = hs in ("long", "bob", "curly") and not (hs == "curly" and not fem)    # long hair covers the ears
+    if abs(yaw) < .2 and not ears_hidden:
         for s in (-1, 1):
             xb = lay.silhouette_x(np.array([(ear_top + ear_bot) / 2]), 0, s)[0]
             e = [(xb - s * .02, ear_top + .01), (xb + s * .045, ear_top - .005), (xb + s * .07, ear_top + .05),
@@ -800,7 +816,7 @@ def draw(lay, hl, p):
             deferred.append(("ink", crv(inner[[1, 2, 3, 4]], False, 5), Wi * .8))
     # ---------------------------------------------------------------- 4 FACE PLATE
     covF = shape(face, skin)
-    if abs(yaw) >= .2:
+    if abs(yaw) >= .2 and not ears_hidden:
         s = -sgn                                                          # the near (ear) side
         xb = lay.surf(np.array([s * lay.a(np.array([.7]))[0] * .97]), np.array([.7]), flat=1.0)[0]
         xb = s * lay.a(np.array([.7]))[0] * np.cos(yaw) - .06 * np.sin(yaw)
@@ -817,7 +833,7 @@ def draw(lay, hl, p):
     # ~0.08 H at the jaw and running into the chin (A2a; built as an explicit inset of the contour, not N.L)
     sd = -lightdir
     vband = np.linspace(.36, 1.0, 40)
-    xo = lay.silhouette_x(vband, 0, sd) + sd * .02
+    xo = lay.contour_x(vband, sd) + sd * .02
     wv = (.045 + .025 * np.clip((vband - .5) / .35, 0, 1)) * np.clip((vband - .36) / .08, 0, 1) ** .7
     xchin = (lay.silhouette_x(np.array([1.0]), 0, 1) + lay.silhouette_x(np.array([1.0]), 0, -1))[0] / 2
     xi = xo - sd * wv
@@ -845,6 +861,11 @@ def draw(lay, hl, p):
         if abs(yaw) > .05:
             wscale = 1.0 if s == sgn * -1 else max(.6, wscale)
             wscale = 1.0 if (s * sgn) < 0 else .62
+        if abs(yaw) > .05 and s == sgn:                                   # far eye stays inside the far contour
+            xc = float(lay.px(lay.contour_x(np.array([eye_y]), s), np.array([eye_y]))[0][0])
+            lim = xc - s * (ew * H * wscale * .5 + .03 * H)
+            if (ctr[0] - lim) * s > 0:
+                ctr = np.array([lim, ctr[1]])
         eyes_px.append((s, ctr, wscale))
     for s, ctr, wscale in eyes_px:
         _eye(cv, ctr, ew * H * wscale, ew * H * ehr, s, gaze, p, c, W, inkc, EYES.get(p["eye_color"], (120, 76, 48)),
