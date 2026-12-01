@@ -392,7 +392,7 @@ def neck_sdf(p, L):
     # throat (larynx + trachea): a narrower tube in front, from under the jaw to the pit
     hy = L["hyoid"]
     thr = round_cone(p, np.array([0, hy[1] - 0.02, hy[2] - 0.05], F32), pit + np.array([0, 0.03, -0.045], F32), 0.075, 0.06)
-    d = smin(d, thr, 0.06)
+    d = smin(d, thr, 0.09)
     if knob("hd_scm") > 0 and float(L["_fat"]) < 0.6:
         # sternomastoid V: mastoid (behind the ear) to the pit, two muscles not meeting (gap ~ one eye width, Proko)
         scm = round_cone(q, L["mastoid_L"] + np.array([-0.01, -0.01, 0.01], F32),
@@ -407,7 +407,7 @@ def neck_sdf(p, L):
     # larynx: a wedge, sharper in men (90 vs 120 deg, Proko)
     lar = ellipsoid(p, np.array([0, hy[1] - 0.085, hy[2] - 0.035 + 0.012 * s], F32),
                     np.array([0.03 + 0.005 * s, 0.035 + 0.015 * s, 0.03], F32))
-    d = smin(d, lar, 0.035 - 0.02 * s)
+    d = smin(d, lar, 0.06 - 0.03 * s)
     # cut the column below by a plane lower in front than at the back (R9)
     c7 = L["c7"]
     n = np.array([0.0, (pit - c7)[2], -(pit - c7)[1]], F32)
