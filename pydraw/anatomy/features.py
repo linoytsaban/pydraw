@@ -111,7 +111,10 @@ class Face(Part):
     who: 'woman', 'man', 'old man', 'girl', ... (head.HeadParams.of); hair: a hair style for head's hair.py or None."""
     name = "face"
 
-    def __init__(self, who="woman", hair=None, neck=True, parts=("eye", "nose", "mouth", "ear"), **kw):
+    def __init__(self, who="woman", hair=None, neck=True, parts=("eye", "nose", "mouth", "ear"), legible=0.0, **kw):
+        """legible 0..1: for a head drawn small (body scale, < ~100 px tall) open the eye to the top of the research
+        ranges (MRD1 .175 W, MRD2 .26 W), lift the brow a little (gap .44 W) and thin the lash, so the eye keeps its opening and a
+        visible iris instead of a squinting slit (critic9 10:36). Off at 0 (portraits)."""
         from . import head as H
         from . import eye as E, nose as N, mouth as M, ear as A
         self.sculpt = on("featsculpt")
@@ -131,7 +134,10 @@ class Face(Part):
         fem = 1.0 - float(L["_sex"])
         if "eye" in parts:
             for side, sfx in ((1, "_L"), (-1, "_R")):
-                m = E._Eye(context=False, fem=fem, ball_r=min(0.5, float(L["_eye_r"]) / W))
+                lg = float(np.clip(legible, 0, 1)) if on("featlegible") else 0.0
+                m = E._Eye(context=False, fem=fem, ball_r=min(0.5, float(L["_eye_r"]) / W),
+                           mrd1=0.137 + 0.038 * lg, mrd2=0.23 + 0.03 * lg, brow_gap=0.40 + 0.04 * lg,
+                           lash_t=0.022 * (1 - 0.3 * lg), crease=0.10 + 0.03 * lg)
                 m._lines = m.build_lines()
                 m.lo, m.hi = (-0.95, -0.62, -0.3), (0.95, 0.85, 0.62)
                 self.fp.append(_Placed("eye", m, L["eye" + sfx], W, side, sfx))
