@@ -26,3 +26,6 @@ time,lane,sha,part,hero,drawn,pixel,overall,verdict,fails
 10:12,features,46cb4ce,ear,3.25,,,3.25,not yet,"bead tragus/antitragus/helix root"
 10:12,features,46cb4ce,mouth,2.75,,,2.75,not yet,"slit line past corners; pale rim; pill lips"
 10:12,features,46cb4ce,face on head,3.25,,,3.25,not yet,"mouth weakest"
+10:16,head,753f0bb,head,3.0,,,3.0,not yet,"seam across lower face at mouth line; flat hair panels no crown volume, jagged hem; neck oval ring; baby adult"
+10:19,body,4cd9df3,person clothed,3.25,3.0,3.0,3.0,not yet,"hair box under jaw (woman); cloth shows pecs/breasts/knees; hem jagged; back pear; dress cone + cups"
+10:21,depict,e17a54a,depiction,3.5,3.0,3.25,3.25,not yet,"64px 3/4 mouth blob; iris bleed"
