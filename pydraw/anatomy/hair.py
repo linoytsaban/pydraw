@@ -164,12 +164,12 @@ class Hair:
         d = (r - 1.0) * np.minimum(rx, rzb) * 0.8
         # the face opening: hair frames the face (beside it, behind the cheek) and, below the chin, falls BEHIND
         # the neck and over the shoulders - it never covers the face, the throat or the chest
-        xo = 0.262 + 0.015 * fall
-        face = np.maximum(xo - np.abs(x), 0.03 - z)                  # >0 outside the face opening
+        xo = float(self.L["_half_w"]) * 0.84 + 0.015 * fall
+        face = np.maximum(xo - np.abs(x), 0.03 - z - 0.10 * np.clip((float(self.L["mouth_c"][1]) - y) / 0.15, 0, 1))                  # >0 outside the face opening
         chin_y = float(self.L["chin"][1])
-        zl = -0.03 + 0.09 * np.clip((np.abs(x) - 0.22) / 0.18, 0.0, 1.0)
+        zl = -0.07 + 0.09 * np.clip((np.abs(x) - 0.22) / 0.18, 0.0, 1.0)
         low = zl - z                                                   # >0 behind the low cut
-        wy = np.clip((chin_y + 0.06 - y) / 0.12, 0.0, 1.0)
+        wy = np.clip((float(self.L["mouth_c"][1]) - y) / 0.12, 0.0, 1.0)   # below the mouth: behind the jaw
         fo = face * (1 - wy) + low * wy
         d = smax(d, -fo, 0.07)                                         # a rounded front edge, not a wall
         # top: blends into the shell; bottom: lock ends staggered and tapered
