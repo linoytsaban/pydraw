@@ -32,7 +32,10 @@ CANON = {
         "jaw_w": (0.42, 0.56, "HD jaw_angle x (0.66..0.87 of half width by sex)"),
         "chin_w": (0.10, 0.18, "H17 S7 female v-shaped narrow, male square broad"),
         "neck_w": (0.43, 0.56, "H17 N4 neck diameter 0.49 H f / 0.56 H m"),
-        "neck_len": (0.30, 0.42, "HD neck length 0.5 H axis, visible front ~0.3-0.4 H"),
+        "neck_len": (0.27, 0.36, "kit2: chin -> pit = 0.85 neck_len + 0.02 = 0.25-0.33 H (Loomis 8-head chart: the pit 1/4-1/3 H under the chin, my reading); was 0.30-0.42 = paint lane 15:02 'long necks'"),
+        "neckline_depth": (0.00, 0.12, "kit2 my est.: crew neck at the pit (0-0.04 H) .. scoop ~0.12 H below it; replaces the seeded 0.08-0.24 (paint lane 15:02 'chest reads as a bib')"),
+        "neckline_w": (1.15, 1.55, "kit2 my est.: neckline half width = neck half width x 1.15-1.55 (crew hugs the neck; boat/scoop wider)"),
+        "trap_rise": (0.10, 0.14, "kit2: the trapezius meets the side of the neck 0.10-0.14 H above the pit (H17 N3/N7 'well above the pit'; was a fixed 0.09)"),
         "shoulder_w": (1.65, 1.90, "H17 N8 biacromial 1.71 f / 1.84 m"),
         "deltoid_w": (2.05, 2.30, "H17 N8 bideltoid 2.11 f / 2.25 m"),
         "waist_w": (1.15, 1.45, "my est. (ANSUR-scale waist breadth ~1.3 H); half-body only"),
@@ -56,6 +59,7 @@ CANON = {
     # --------------------------------------------------------------------------------------- painted
     "paint": {
         "edge_soft": (0.013, 0.035, "RULES P-R5 3-8 px at H ~230 (Sargent copy head height; paint lane 14:37)"),
+        "head_cc_in_frame": (0.42, 0.52, "kit2: paint lane 14:37 asked CROWN-CHIN 0.42-0.52 of the frame (Sargent copy17 ~0.45); head_in_frame below counts the hair, which left paint heads at 0.36-0.43"),
         "head_in_frame": (0.42, 0.52, "paint lane 14:37: painted head-and-shoulders keeps shoulders + ground in (Sargent copy17 crown-chin ~0.45 of the frame; P-R8 needs the torso)"),
         "bands": (3, 4, "RULES P-R1 3-4 value bands"),
     },

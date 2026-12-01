@@ -19,6 +19,11 @@ How it is built (2D-first, 3D-assisted):
  5 framing: head with hair ~70% of a portrait frame (X9; canon head_in_frame range per style), looking room on the
    side the face points to.
 
+Prompt words (kit2): "<colour> skin|skinned|complexion" beats hair words; bare colour words count as skin only before a
+person noun; "wavy" = Person.wavy (any length); beard colour words -> Person.beard_color (and L.beard['color'],
+V.materials['beard']); "bangs / fringe / side-swept / slicked back" -> Person.fringe; Pose.light_side from "light /
+lit / window light from the (upper) left|right" (-1 / +1, viewer's frame); "turned / facing / looking (to the) left".
+
 Sign conventions: yaw > 0 = the face turns toward the viewer's RIGHT (+x in the image); then the subject's LEFT side
 (+x, names *_L) is the FAR side. pitch > 0 = looking up. roll > 0 = the head tilts clockwise on screen.
 Image coordinates: pixels, x right, y DOWN.
@@ -55,14 +60,18 @@ F32 = np.float32
 class Person:
     """who is drawn: age (years), sex (0 female .. 1 male), build (0 slim .. 1 heavy), skin (0 very light .. 1 very
     dark), hair_style (short, long, bob, ponytail, curly, bun, buzz, bald), hair_color (a word or None = seeded),
-    eye_color, cloth_color, beard (None/'short'/'full'/'mustache'), glasses, seed"""
+    eye_color, cloth_color, beard (None/'short'/'full'/'mustache'), beard_color (a word or None = the hair colour),
+    glasses, wavy (bool: a wave in the locks, any length; 'curly' stays its own style), seed"""
 
     def __init__(self, age=30.0, sex=0.0, build=0.5, skin=0.25, hair_style="long", hair_color=None, eye_color=None,
-                 cloth_color=None, beard=None, glasses=False, seed=0, expression="neutral"):
+                 cloth_color=None, beard=None, glasses=False, seed=0, expression="neutral", wavy=False,
+                 beard_color=None, fringe=None):
         self.age, self.sex, self.build, self.skin = float(age), float(sex), float(build), float(skin)
         self.hair_style, self.hair_color, self.eye_color = hair_style, hair_color, eye_color
         self.cloth_color, self.beard, self.glasses, self.seed = cloth_color, beard, glasses, int(seed)
         self.expression = expression
+        self.wavy, self.beard_color = bool(wavy), beard_color      # kit2: added fields (API stays: nothing renamed)
+        self.fringe = fringe                                        # None | 'none' | 'full' | 'side' | 'spiky' (asked)
 
     def __repr__(self):
         return ("Person(age=%g, sex=%g, build=%g, skin=%.2f, hair=%s %s, beard=%s, seed=%d)"
@@ -74,7 +83,9 @@ class Person:
         r = C.rng_for(seed, "person", t)
         has = lambda *ws: any((" " + w + " ") in t for w in ws)
         # sex
-        if has("woman", "women", "girl", "lady", "female", "mother", "grandmother", "queen", "she", "her", "princess",
+        if has("bearded", "beard", "mustache", "moustache") and not has("woman", "girl", "lady"):
+            sex = 1.0
+        elif has("woman", "women", "girl", "lady", "female", "mother", "grandmother", "queen", "she", "her", "princess",
                "actress", "daughter", "wife", "bride", "nun"):
             sex = 0.0
         elif has("man", "men", "boy", "male", "father", "grandfather", "king", "he", "his", "gentleman", "prince",
@@ -100,23 +111,32 @@ class Person:
             build = 0.2
         elif has("heavy", "fat", "chubby", "stocky", "plump", "muscular", "burly", "large"):
             build = 0.85
-        # skin
+        # skin. A colour word written right before "skin / skinned / complexion / skin tone" wins outright (anime lane
+        # 15:02: "a white bun and brown skin" read as light skin, because 'white' came first); otherwise a skin word
+        # counts only when it is not the colour of a hair / beard / garment noun.
         skin = None
-        for w, v in sorted(_skin_words().items(), key=lambda kv: -len(kv[0])):
-            if has(w) and not re.search(r"\b" + re.escape(w) + r"\s+(hair|hat|shirt|eyes|dress|coat|jacket|sweater|"
-                                                                     r"background|top|hoodie|suit|cap|scarf|beard)", t):
+        m = re.search(r"\b(very dark|very light|very pale|dark brown|deep brown|light brown|medium brown|golden brown|"
+                      r"olive|tan|tanned|brown|dark|deep|black|ebony|light|fair|pale|white|medium|beige|bronze|"
+                      r"caramel|porcelain|ivory|freckled)[ -](?:skin|skinned|complexion|skin tone|toned)\b", t)
+        if m:
+            skin = _SKIN_PHRASE.get(m.group(1), _skin_words().get(m.group(1)))
+        if skin is None:
+            for w, v in sorted(_skin_words().items(), key=lambda kv: -len(kv[0])):
+                if not has(w) or re.search(r"\b" + re.escape(w) + r"[ -]+(?:[\w-]+[ -]+)?" + _NOT_SKIN_NOUN, t):
+                    continue
+                # a bare colour / light word ('light', 'dark', 'white', 'brown', ...) is a skin word only when it
+                # describes the person ("a black woman", "a pale young man"), never "light from the left"
+                if w in _AMBIG_SKIN and not re.search(r"\b" + re.escape(w) + r"[ -]+(?:[\w-]+[ -]+)?" + _PERSON_NOUN, t):
+                    continue
                 skin = v
                 break
-        if has("dark-skinned", "dark skinned", "dark skin"):
-            skin = 0.85
-        if has("pale skin", "fair skin", "fair-skinned"):
-            skin = 0.05
         if skin is None:
             skin = float(np.clip(r.choice([0.05, 0.15, 0.25, 0.35, 0.5, 0.65, 0.8, 0.9]) + r.normal(0, .03), 0, 1))
         # hair colour
         hc = None
         m = re.search(r"\b(black|dark|brown|brunette|chestnut|auburn|red|ginger|copper|blonde|blond|golden|platinum|"
-                      r"grey|gray|silver|white|blue|pink|purple|green|teal|orange)(?:[ -]haired|\s+(?:[\w-]+\s+){0,2}(?:hair|bob|bun|"
+                      r"grey|gray|silver|white|blue|pink|purple|green|teal|orange)(?:[ -]haired|\s+(?:(?!beard|bearded|skin|eyes|eyed|"
+                      r"moustache|mustache|stubble|and|with)[\w-]+\s+){0,2}(?:hair|bob|bun|"
                       r"ponytail|curls|braid|braids|afro|locks|mane))", t)
         if m:
             hc = m.group(1)
@@ -130,13 +150,17 @@ class Person:
         hs = None
         for words, s in ((("bald",), "bald"), (("ponytail", "pony tail", "pony-tail"), "ponytail"),
                          (("bun", "topknot", "updo", "chignon"), "bun"),
-                         (("curly", "curls", "afro", "coily", "frizzy", "wavy"), "curly"),
+                         (("curly", "curls", "afro", "coily", "frizzy", "ringlets"), "curly"),
                          (("bob", "shoulder-length", "shoulder length", "bobbed"), "bob"),
                          (("buzz", "buzzcut", "buzz cut", "crew cut", "shaved"), "buzz"),
                          (("long",), "long"), (("short",), "short")):
             if has(*words):
                 hs = s
                 break
+        # wavy is its own texture (ink lane 14:58: "wavy" drew curls): a length style + Person.wavy
+        wavy = has("wavy", "waves", "wavy-haired", "beach waves", "tousled")
+        if hs is None and wavy:
+            hs = "short" if sex > .5 else "long"
         if hs is None:
             if sex > .5:
                 hs = "bald" if age > 60 and r.random() < .25 else ("short" if r.random() < .85 else "curly")
@@ -156,18 +180,46 @@ class Person:
                       r"robe|tunic|uniform|scarf|kimono)", t)
         if m:
             cc = m.group(1)
-        beard = None
+        beard, beard_color = None, None
         if sex > .5 and age >= 16:
-            if has("beard", "bearded"):
-                beard = "full"
-            elif has("mustache", "moustache"):
-                beard = "mustache"
-            elif has("stubble", "goatee"):
+            if has("stubble", "goatee", "short beard", "stubbled", "five o'clock shadow"):
                 beard = "short"
+            elif has("beard", "bearded", "beards"):
+                beard = "full"
+            elif has("mustache", "moustache", "mustached", "moustached"):
+                beard = "mustache"
+        m = re.search(r"\b(black|dark|brown|red|ginger|auburn|blonde|blond|golden|grey|gray|silver|white|salt-and-pepper)"
+                      r"\s+(?:[\w-]+\s+)?(?:beard|mustache|moustache|stubble|goatee)", t)
+        if beard and m:
+            beard_color = {"salt-and-pepper": "grey", "gray": "grey", "blond": "blonde", "ginger": "red"}.get(m.group(1), m.group(1))
+        if hc is None and beard_color is not None and hs != "bald":
+            hc = beard_color          # unprompted hair follows the beard ("an old man with a grey beard")
+        # fringe asked for in words (None = the hair layout's style / seed rule decides)
+        fringe = None
+        if re.search(r"\b(no bangs|no fringe|without bangs|slicked[ -]back|swept[ -]back|bare forehead|high forehead)\b", t):
+            fringe = "none"
+        elif re.search(r"\b(side[ -]swept|side bangs|side fringe|swept bangs|side part(?:ed)?)\b", t):
+            fringe = "side"
+        elif re.search(r"\b(spiky|spikey|spiked)\b", t):
+            fringe = "spiky"
+        elif re.search(r"\b(bangs|fringe|blunt bangs)\b", t):
+            fringe = "full"
         glasses = has("glasses", "spectacles", "eyeglasses", "bespectacled")
         expr = "smile" if has("smile", "smiling", "happy", "cheerful", "grin", "grinning") else "neutral"
         return cls(age=age, sex=sex, build=build, skin=skin, hair_style=hs, hair_color=hc, eye_color=ec,
-                   cloth_color=cc, beard=beard, glasses=glasses, seed=seed, expression=expr)
+                   cloth_color=cc, beard=beard, glasses=glasses, seed=seed, expression=expr, wavy=wavy,
+                   beard_color=beard_color, fringe=fringe)
+
+
+_SKIN_PHRASE = {"very dark": 0.95, "very light": 0.04, "very pale": 0.0, "dark brown": 0.8, "deep brown": 0.85,
+                "light brown": 0.5, "medium brown": 0.6, "golden brown": 0.5, "deep": 0.92, "medium": 0.35,
+                "beige": 0.2, "bronze": 0.5, "caramel": 0.55, "porcelain": 0.02, "ivory": 0.05}
+_NOT_SKIN_NOUN = (r"(?:hair|haired|hat|shirt|eyes|eyed|dress|coat|jacket|sweater|background|top|hoodie|suit|cap|scarf|"
+                  r"beard|bearded|bun|bob|ponytail|curls|braid|braids|locks|mane|moustache|mustache|stubble|goatee|"
+                  r"light|lighting|ground|wall|backdrop|glasses|robe|cloak|tunic|blouse|clothes|clothing)\b")
+_AMBIG_SKIN = {"light", "dark", "white", "black", "brown", "pale", "fair", "tan"}
+_PERSON_NOUN = (r"(?:man|woman|men|women|girl|boy|person|lady|child|kid|guy|gentleman|teen|teenager|grandmother|"
+                r"grandfather|grandma|grandpa|mother|father|baby|toddler|king|queen|prince|princess|elder|nun|monk)\b")
 
 
 def _skin_words():
@@ -179,9 +231,10 @@ class Pose:
     """head yaw / pitch / roll in degrees (see the module docstring for signs); torso_yaw defaults to a fraction of
     the head yaw (P-R8: separate head and torso yaw)"""
 
-    def __init__(self, yaw=0.0, pitch=0.0, roll=0.0, torso_yaw=None):
+    def __init__(self, yaw=0.0, pitch=0.0, roll=0.0, torso_yaw=None, light_side=None):
         self.yaw, self.pitch, self.roll = float(yaw), float(pitch), float(roll)
         self.torso_yaw = 0.35 * self.yaw if torso_yaw is None else float(torso_yaw)
+        self.light_side = light_side       # kit2: -1 light from the viewer's left, +1 right, None = layout picks
 
     def __repr__(self):
         return "Pose(yaw=%.0f, pitch=%.0f, roll=%.0f, torso=%.0f)" % (self.yaw, self.pitch, self.roll, self.torso_yaw)
@@ -192,10 +245,25 @@ class Pose:
         r = C.rng_for(seed, "pose", t)
         has = lambda *ws: any((" " + w + " ") in t for w in ws)
         sgn = 1.0 if r.random() < .5 else -1.0
-        if has("looking left", "facing left", "turned left"):
-            sgn = -1.0
-        if has("looking right", "facing right", "turned right"):
-            sgn = 1.0
+        # the turn direction in the viewer's frame ("turned left" = the face points to the image left), with the
+        # little words people put in between (ink lane 14:58: "turned to the left" was ignored)
+        md = re.search(r"\b(?:turned|turning|turns|facing|faces|looking|looks|glancing|gazing|angled|head turned)\s+"
+                       r"(?:slightly\s+|a little\s+|a bit\s+|partly\s+)?(?:to(?:wards?)?\s+|toward\s+)?"
+                       r"(?:the\s+|her\s+|his\s+|their\s+)?(left|right)\b", t)
+        dirn = None
+        if md:
+            dirn = -1.0 if md.group(1) == "left" else 1.0
+            sgn = dirn
+        # light direction (viewer's frame): "light from the left", "lit from the right", "window light from the
+        # upper left", "left lighting", "lit on the right side"
+        ml = re.search(r"\b(?:light|lit|lighting|lighted|illuminated|sunlight|sunlit|lamplight|candlelight|window|"
+                       r"lamp|sun|key light)\b(?:\s+[\w-]+){0,3}?\s+(?:from|on)\s+(?:the\s+)?(?:viewer'?s?\s+)?"
+                       r"(?:upper\s+|top\s+|lower\s+|far\s+)?(left|right)\b", t)
+        if not ml:
+            ml = re.search(r"\b(left|right)[ -](?:lit|lighting|light|side lighting|side light)\b", t)
+        light_side = None
+        if ml:
+            light_side = -1 if ml.group(1) == "left" else 1
         if has("three-quarter", "three quarter", "3/4", "three-quarters", "quarter view", "turned", "angled"):
             yaw = sgn * r.uniform(28, 38)
         elif has("profile", "side view", "side-view", "from the side"):
@@ -203,7 +271,7 @@ class Pose:
         elif has("front", "frontal", "facing the viewer", "facing the camera", "front view", "straight on",
                   "looking at the viewer", "looking at the camera", "symmetrical"):
             yaw = r.uniform(-4, 4)
-        elif has("looking left", "looking right", "facing left", "facing right"):
+        elif dirn is not None:
             yaw = sgn * r.uniform(22, 32)
         else:
             yaw = r.uniform(-6, 6) if r.random() < .45 else sgn * r.uniform(22, 36)
@@ -215,7 +283,7 @@ class Pose:
         roll = r.normal(0, 2.5)
         if has("tilted", "tilting", "head tilt"):
             roll = sgn * 9.0
-        return cls(yaw, pitch, roll)
+        return cls(yaw, pitch, roll, light_side=light_side)
 
 
 # ------------------------------------------------------------------------------------------------ rotation helpers
@@ -379,6 +447,8 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
     hif = cn["head_in_frame"]
     hif = {"closeup": min(0.86, hif * 1.18), "portrait": hif, "bust": hif * 0.84, "half": hif * 0.48}[framing]
     Hpx = hif * size / (1.0 + extra_top)
+    if "head_cc_in_frame" in cn:          # kit2: a canon that states crown-chin (no hair) per frame (paint)
+        Hpx = cn["head_cc_in_frame"] * {"closeup": 1.18, "portrait": 1.0, "bust": 0.84, "half": 0.48}[framing] * size
     # the shoulders must start inside the frame (X9: shoulders start at the jaw line): cap H so the acromion line
     # lands at <= 0.92 of the frame (portrait), 0.82 (bust)
     nb_est = -0.5 - cn["neck_len"] * 0.85 - 0.10
@@ -410,7 +480,9 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
         Lo.far, Lo.near = "L", "R"
     rl = C.rng_for(seed, "light")
     # light: short lighting by default (from the side the face turns toward) unless frontal, where the seed picks
-    if abs(pose.yaw) > 8:
+    if getattr(pose, "light_side", None) in (-1, 1):
+        Lo.light_side = int(pose.light_side)            # asked for in the prompt
+    elif abs(pose.yaw) > 8:
         Lo.light_side = 1 if pose.yaw > 0 else -1
         if rl.random() < 0.3:
             Lo.light_side = -Lo.light_side
@@ -527,7 +599,7 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
     Lo.projT = projT
     for s, sx in (("L", 1.0), ("R", -1.0)):
         # the trapezius meets the side of the neck well above the pit (H17 N3, N7: lower in front, higher behind)
-        pt["neck_base_" + s] = projT((sx * nw / 2 * 1.08, nb_y + 0.09, -0.08))[0]
+        pt["neck_base_" + s] = projT((sx * nw / 2 * 1.08, nb_y + cn.get("trap_rise", 0.09), -0.08))[0]
         pt["shoulder_" + s] = projT((sx * sw / 2, nb_y - 0.10 - 0.03 * person.sex, -0.06))[0]
         pt["deltoid_" + s] = projT((sx * dw / 2, nb_y - 0.34, -0.02))[0]
         pt["neck_top_" + s] = proj(P3["neck_top_" + s])[0]
@@ -551,8 +623,11 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
     Lo.torso_sharp = [0, len(Lo.torso) - 1]
     # clothes: a crew / scoop neckline below the pit, chest skin above it
     rn = C.rng_for(seed, "neckline")
-    depth = 0.08 + 0.16 * rn.random() * (1 - person.sex * 0.5)
-    wid = nw / 2 * (1.25 + 0.6 * rn.random())
+    # kit2: depth and width from canon ranges (neckline_depth / neckline_w); men's necklines sit higher (my est.)
+    dlo, dhi = C.table(style).get("neckline_depth", (0.0, 0.12))[:2]
+    wlo, whi = C.table(style).get("neckline_w", (1.15, 1.55))[:2]
+    depth = dlo + (dhi - dlo) * rn.random() * (1 - person.sex * 0.5)
+    wid = nw / 2 * (wlo + (whi - wlo) * rn.random())
     nlL = projT((wid, nb_y - 0.04, 0.02))[0]
     nlR = projT((-wid, nb_y - 0.04, 0.02))[0]
     nlC = projT((0, nb_y - 0.04 - depth, 0.14))[0]
@@ -616,6 +691,7 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
                               a[2] + (float(A["chin"][2]) - a[2]) * k))
             Lo.beard = dict(kind=person.beard, outline=proj(np.array(upper + lower)),
                             mouth_hole=Lo.mouth["lower"], drop=drop)
+        Lo.beard["color"] = getattr(person, "beard_color", None)       # kit2: the beard's colour word (None = hair)
     Lo.glasses = None
     if person.glasses:
         rg = C.rng_for(seed, "glasses")

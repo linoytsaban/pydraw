@@ -207,4 +207,15 @@ def plan(style, person, seed=0, bg=None):
             "ink": np.array(INK_WARM, F32), "lips": np.clip(skin * np.array([0.95, 0.72, 0.70], F32), 0, 1)}
     shd = {"skin": shadow(skin, "skin", seed), "hair": shadow(hair, "hair", seed), "cloth": shadow(cloth, "cloth", seed),
            "eyes": shadow(eyes, "eye", seed), "bg": np.asarray(bg, F32) * 0.8}
+    # kit2: the beard material (Person.beard_color; else the hair colour, greyer with age: a beard greys first)
+    if getattr(person, "beard", None):
+        bc = getattr(person, "beard_color", None)
+        if bc:
+            beard, _ = hair_rgb(bc, seed + 1, person.age, person.skin)
+        else:
+            beard = hair.copy()
+            if person.age >= 50 and luma(hair) < 0.6:
+                beard = np.clip(hair + (np.array(HAIR["grey"], F32) - hair) * min(1.0, (person.age - 45) / 30), 0, 1)
+        mats["beard"] = beard
+        shd["beard"] = shadow(beard, "hair", seed)
     return ValuePlan(style, bands, mats, shd, notes)

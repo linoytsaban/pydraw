@@ -166,3 +166,174 @@ def test_fig_masks():
     M = FG.fig_masks(fig)
     assert M["face"].sum() > 300 and M["hair"].sum() > 100 and M["beard"].sum() > 20
     assert M["figure"].max() == 1.0 and M["figure"].shape == (96, 96)
+
+
+# ------------------------------------------------------------------------------------------- kit2 (wave 18 round 2)
+def test_kit2_skin_wins_over_hair_words():
+    p = Person.from_text("an old woman with a white bun and brown skin", 0)            # anime lane 15:02
+    assert p.skin > 0.55 and p.hair_color == "white" and p.hair_style == "bun"
+    p = Person.from_text("a woman with dark brown skin and black hair in a bun", 0)
+    assert p.skin >= 0.75 and p.hair_color == "black"
+    # 'light' in a lighting phrase and 'white' in 'white beard' are never skin words: word values are exact
+    # (0.15, 0.12), a seeded skin carries noise
+    for seed in range(8):
+        assert Person.from_text("portrait of a man with dark hair, soft light from the right", seed).skin not in (0.15, 0.85)
+        assert Person.from_text("an old man with a white beard, light from the left", seed).skin not in (0.15, 0.12)
+    assert Person.from_text("a black woman with short hair", 0).skin > 0.8
+    assert Person.from_text("a dark-skinned girl", 0).skin > 0.8
+
+
+def test_kit2_wavy_ponytail_beard_glasses_parse():
+    p = Person.from_text("a young man with short wavy black hair, front view", 0)
+    assert p.hair_style == "short" and p.wavy and p.hair_color == "black"
+    p = Person.from_text("a woman with long wavy red hair", 0)
+    assert p.hair_style == "long" and p.wavy
+    assert Person.from_text("a woman with curly hair", 0).hair_style == "curly"
+    p = Person.from_text("an old man with a white beard and short grey hair", 0)
+    assert p.beard == "full" and p.beard_color == "white" and p.hair_color == "grey"
+    p = Person.from_text("an old man with a grey beard", 0)
+    assert p.beard_color == "grey" and p.hair_color == "grey"            # unprompted hair follows the beard
+    p = Person.from_text("a bald man with a dark beard and tan skin", 0)
+    assert p.beard and p.beard_color == "dark" and p.hair_style == "bald" and abs(p.skin - 0.45) < 0.01
+    p = Person.from_text("charcoal portrait of a bearded old man", 0)
+    assert p.sex == 1 and p.beard == "full"
+    p = Person.from_text("a man with glasses and stubble", 0)
+    assert p.glasses and p.beard == "short"
+    assert Person.from_text("a girl with bangs", 0).fringe == "full"
+    assert Person.from_text("a woman with slicked back hair", 0).fringe == "none"
+
+
+def test_kit2_pose_light_and_turn_words():
+    for seed in range(5):
+        assert Pose.from_text("portrait, light from the left", seed).light_side == -1
+        assert Pose.from_text("portrait, lit from the upper right", seed).light_side == 1
+        assert Pose.from_text("portrait, window light from the right", seed).light_side == 1
+        assert Pose.from_text("portrait of a woman", seed).light_side is None
+        assert Pose.from_text("portrait, head turned to the left", seed).yaw < -15
+        assert Pose.from_text("portrait, turned right", seed).yaw > 15
+        assert Pose.from_text("portrait, looking to the right", seed).yaw > 15
+        fig = FG.build_figure("portrait of a man, three-quarter view, light from the left", "paint", 128, seed)
+        assert fig.layout.light_side == -1
+        fig = FG.build_figure("portrait of a man, three-quarter view, light from the right", "paint", 128, seed)
+        assert fig.layout.light_side == 1
+
+
+def test_kit2_beard_and_glasses_reach_the_layout_every_style():
+    for st in ("pixel", "anime", "ink", "paint"):
+        for t in ("portrait of an old man with a white beard", "portrait of a bald man with a dark beard",
+                  "charcoal portrait of a bearded old man", "portrait of a man with glasses"):
+            fig = FG.build_figure(t, st, 96, 0)
+            if "glasses" in t:
+                assert fig.layout.glasses is not None
+            else:
+                assert fig.layout.beard is not None and "beard" in fig.plan.materials
+    fig = FG.build_figure("portrait of an old man with a white beard and black hair", "paint", 96, 0)
+    assert V.luma(fig.plan.materials["beard"]) > V.luma(fig.plan.materials["hair"]) + 0.3
+
+
+def test_kit2_fringe_odds():
+    def frac(hs, sex, style, n=60):
+        return np.mean([build_hair(build(Person(age=30, sex=sex, hair_style=hs, seed=s), Pose(0, 0, 0), style, 96, seed=s),
+                                   style, s).fringe == "none" for s in range(n)])
+    assert frac("short", 1, "ink") > 0.45                  # men's short hair mostly without a fringe
+    assert frac("bun", 0, "paint") > 0.5                   # buns mostly without
+    assert frac("long", 0, "anime") < 0.35                 # anime long hair mostly with bangs (A6)
+    P = Person.from_text("portrait of a man with short hair and bangs", 1)
+    assert build_hair(build(P, Pose(0, 0, 0), "ink", 96), "ink").fringe == "full"
+
+
+def _mask(P, S=256):
+    return K.shape_mask(np.asarray(P, float), S, S, aa=False) > 0.5
+
+
+@pytest.mark.parametrize("hs", ["long", "bob", "curly", "short", "ponytail", "bun"])
+@pytest.mark.parametrize("style", ["real", "anime"])
+def test_kit2_locks_never_cover_the_eyes(hs, style):
+    for yaw in (0, 32, -32):
+        for seed in range(3):
+            P = Person(age=30, sex=0, hair_style=hs, seed=seed, wavy=seed == 1)
+            L = build(P, Pose(yaw, 0, 0), style, 256, seed=seed)
+            HL = build_hair(L, style, seed)
+            eyes = _mask(L.eyes["L"]["outline"]) | _mask(L.eyes["R"]["outline"])
+            for lk in HL.locks:
+                if lk.group == "side":      # bangs may reach the brows in anime (A6); back / tail locks hang behind (z < -1)
+                    assert not (_mask(lk.poly()) & eyes).any(), (hs, style, yaw, seed, lk)
+            if HL.cap is not None and style == "real":
+                assert (_mask(HL.cap) & eyes).sum() <= 2, (hs, yaw, seed)
+
+
+def test_kit2_side_locks_taper_and_curve():
+    P = Person(age=30, sex=0, hair_style="long", seed=4, wavy=True)
+    L = build(P, Pose(0, 0, 0), "real", 256, seed=4)
+    side = [lk for lk in build_hair(L, "real", 4).locks if lk.group == "side"]
+    assert len(side) >= 4
+    for lk in side:
+        assert lk.w1 < 0.35 * lk.w0                         # tapered, not a rail
+        sp = K.resample(lk.spine, 2.0)
+        chord = sp[-1] - sp[0]
+        n = np.array([-chord[1], chord[0]]) / np.linalg.norm(chord)
+        assert np.ptp((sp - sp[0]) @ n) > 0.01 * L.H        # the spine bends
+    # neighbours are not parallel copies: the gap between two locks of a side changes along the length
+    a, b = side[0], side[1]
+    m = min(len(a.spine), len(b.spine))
+    gap = np.hypot(*(K.resample(a.spine, 1.0)[:m] - K.resample(b.spine, 1.0)[:m]).T)
+    assert np.ptp(gap) > 0.02 * L.H
+
+
+def test_kit2_bob_one_mass_to_the_jaw_and_3q_skull_cover():
+    P = Person(age=30, sex=0, hair_style="bob", seed=2)
+    L = build(P, Pose(0, 0, 0), "real", 256, seed=2)
+    HL = build_hair(L, "real", 2)
+    cap = _mask(HL.cap)
+    face = _mask(L.face)
+    # rows from the temple to the jaw: cap hair right outside the face contour on both sides (no ear-muff gap)
+    for y in np.linspace(L.pt["brow_mid_L"][1], L.pt["mouth_c"][1], 6).astype(int):
+        xs = np.nonzero(face[y])[0]
+        for x in (xs.min() - 2, xs.max() + 2):
+            assert cap[y, x], (y, x)
+    assert np.nonzero(cap)[0].max() < L.pt["chin"][1] + 0.12 * L.H     # ends near the jaw, not the shoulders
+    # a turned short haircut: the back of the skull on the near side is hair down to the ear row
+    P = Person(age=30, sex=1, hair_style="short", seed=1)
+    L = build(P, Pose(32, 0, 0), "real", 256, seed=1)
+    HL = build_hair(L, "real", 1)
+    cap = _mask(HL.cap)
+    face = _mask(L.face)
+    ear = L.ears[L.near]
+    back = -1                                   # yaw > 0: the back of the head is on the image left
+    eo = np.asarray(ear["outline"])
+    for y in (int(eo[:, 1].min() - 0.03 * L.H), int(ear["c"][1])):     # above the ear and beside it
+        xs = np.nonzero(face[y])[0]
+        assert cap[y, xs.min() + 1], y                                  # just inside the back silhouette
+
+
+def test_kit2_canon_neck_neckline_paint_frame():
+    for seed in range(4):
+        fig = FG.build_figure("oil painting portrait of a woman", "paint", 256, seed)
+        L = fig.layout
+        assert 0.42 <= L.H / 256 <= 0.52 + 1e-3
+        chin_pit = (L.pt["pit"][1] - L.pt["chin"][1]) / L.H
+        assert 0.18 < chin_pit < 0.36, chin_pit
+        nlc = L.neckline[2]
+        assert (nlc[1] - L.pt["pit"][1]) / L.H < 0.16          # the neckline sits near the pit: no bib
+    T = C.table("ink")
+    assert T["line_accent"][:2] == (0.0073, 0.0122) and T["face_paper"][:2] == (0.55, 0.65)
+
+
+def test_kit2_bald_young_man_has_skull_arc():
+    P = Person(age=30, sex=1, hair_style="bald", seed=0)
+    HL = build_hair(build(P, Pose(-30, 0, 0), "ink", 128), "ink")
+    assert HL.cap is None and len(HL.cap_outer) > 3
+
+
+def test_kit2_ink_and_pixel_draw_the_beard(monkeypatch):
+    t = "portrait of a bald man with a dark beard, front view"
+    for st in ("pixel", "ink"):
+        monkeypatch.setenv("PYDRAW_EXP", "")
+        a, fig = FG.render_figure(t, st, 256, 0)
+        monkeypatch.setenv("PYDRAW_EXP", "px_kitbeard=0,inkbeard=0")
+        b, _ = FG.render_figure(t, st, 256, 0)
+        Lb = fig.rebuild(size=256).layout
+        m = _mask(Lb.beard["outline"])
+        da = a.astype(float).mean(2)[m].mean()
+        db = b.astype(float).mean(2)[m].mean()
+        assert da < db - 15, (st, da, db)

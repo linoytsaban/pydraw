@@ -1387,7 +1387,75 @@ class InkPortrait:
         # 3 hair on top; the lines it covers are papered out first (C9: later layers hide lines)
         self.pen.erase(hair.front_m | hair.back_m)
         self.hair_strokes()
+        if knob("inkbeard"):
+            self.beard()
+            self.glasses()
         return self.finish()
+
+    def beard(self):
+        """kit2 (CLAIMed on the board 15:20): the kit layout's beard (L.beard) as short tapered flicks that run down and
+        out from the moustache and along the jaw (R1 flow, R2 density from value: dark beards dense, white beards a
+        few light flicks + the shadow-side edge), the mouth left open (F2 keeps its slit). knob inkbeard"""
+        L, pen, rng, Hh = self.L, self.pen, self.rng, self.Hh
+        b = getattr(L, "beard", None)
+        if b is None:
+            return
+        m = poly_mask(np.asarray(b["outline"], float), self.W, self.H)
+        mo = L.mouth
+        mc = np.asarray(mo["c"], float)
+        mw = float(mo["w"])
+        hole = ((self.xx - mc[0]) / (0.62 * mw + 0.02 * Hh)) ** 2 + ((self.yy - mc[1]) / (0.035 * Hh)) ** 2 < 1
+        m &= ~hole
+        if not m.any():
+            return
+        pen.erase(m, keep=0.35)
+        col = getattr(L.person, "beard_color", None) or getattr(L.person, "hair_color", None) or \
+            ("grey" if L.person.age > 55 else "dark")
+        val = HAIR_VALUE.get(col, .45)
+        cx = float(np.mean(L.midline[:, 0]))
+        up = mc[1] - 0.05 * Hh
+        step = Hh * (0.020 if val > .4 else 0.028)
+        ys, xs = np.nonzero(m[::max(1, int(step)), ::max(1, int(step))])
+        ys = ys * max(1, int(step)) + .5
+        xs = xs * max(1, int(step)) + .5
+        for x, y in zip(xs, ys):
+            x += rng.normal(0, step * .35)
+            y += rng.normal(0, step * .35)
+            dx = (x - cx) / max(1.0, 0.5 * mw + 0.1 * Hh)
+            shade = 0.5 + 0.5 * np.clip((x - cx) * self.sh / (0.3 * Hh), -1, 1)       # the shadow side denser
+            if rng.random() > 0.35 + 0.65 * val * (0.6 + 0.6 * shade):
+                continue
+            if y < up + 0.03 * Hh and abs(x - mc[0]) < 0.6 * mw:                     # moustache: out from the philtrum
+                d = np.array([np.sign(dx) * 1.0, 0.55])
+            else:                                                                   # beard: down, out along the jaw
+                d = np.array([0.45 * np.clip(dx, -1.2, 1.2), 1.0])
+            d = d / np.linalg.norm(d)
+            ln = Hh * rng.uniform(0.035, 0.065)
+            a = np.array([x, y])
+            mid = a + d * ln * .5 + np.array([-d[1], d[0]]) * rng.normal(0, .12) * ln
+            pen.stroke(np.array([a, mid, a + d * ln]), 0.7 + 1.1 * val, kind="taper", alpha=0.55 + 0.45 * val,
+                       clip=m)
+        # the beard's lower edge on the shadow side: a broken firm line (I1)
+        o = np.asarray(b["outline"], float)
+        low = o[o[:, 1] > mc[1] + 0.06 * Hh]
+        low = low[(low[:, 0] - cx) * self.sh > -0.05 * Hh]
+        if len(low) > 2:
+            low = low[np.argsort(low[:, 0])]
+            pen.stroke(low, 1.2 + 0.8 * val, kind="swell", alpha=0.7)
+
+    def glasses(self):
+        """kit2: the kit layout's glasses (L.glasses lens outlines + bridge + the visible arms), one even form line"""
+        L, pen = self.L, self.pen
+        g = getattr(L, "glasses", None)
+        if g is None:
+            return
+        for lens in g["lens"].values():
+            P = np.asarray(lens, float)
+            pen.stroke(np.vstack([P, P[:1]]), 1.8, kind="even", alpha=0.9)
+        pen.stroke(np.asarray(g["bridge"], float), 1.8, kind="even", alpha=0.9)
+        for s_, a in g["arms"].items():
+            if L.ears[s_]["visible"]:
+                pen.stroke(np.asarray(a, float), 1.5, kind="even", alpha=0.8)
 
     def finish(self):
         ink = self.pen.image()

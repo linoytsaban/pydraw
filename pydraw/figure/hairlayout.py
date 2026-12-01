@@ -16,7 +16,11 @@ irregular cloud of lobes, never a circle (H2-23).
 Fields (2D pixel arrays, image y down):
   style ('short','long','bob','ponytail','curly','bun','buzz','bald'), fringe ('none','full','side','spiky')
   cap        closed outline of the hair over the skull (outer silhouette over the top + the hairline across the
-             forehead); None when bald
+             forehead); None when bald. kit2: for bob / long / curly the cap runs down the sides as ONE mass to the
+             jaw (bob: curled-in tips); a turned head's near side covers the back of the skull down to the nape
+             (round the ear for short / tied hair). Draw it AFTER the face plate.
+  cap_outer  open outer edge of the cap (R bottom -> over the top -> L bottom); bald: the bare skull's top arc
+  wavy       bool (Person.wavy): side locks carry a wave; fringe also honours Person.fringe (asked in words)
   back       closed outline of the hair BEHIND the head / neck / shoulders (draw before the face and torso), or None
   hairline   open curve where hair meets the forehead skin (temple R -> centre -> temple L)
   parting    dict(root (2D), line (open curve hairline -> crown), side (-1 left, 0 centre, +1 right in image))
@@ -29,7 +33,8 @@ Fields (2D pixel arrays, image y down):
   troughs    [(curve, amp, sigma_px)] darkness ridges (seams between locks, the turning side, under bangs, the nape)
   crests     [(curve, amp, sigma_px)] the highlight band (A6 ~0.33 H from the crown; H2-7 a band following the skull)
   highlight  open curve of the highlight band (same as crests[0][0])
-  tie        2D point (ponytail) or None;  bun  dict(c, rx, ry, outline) or None
+  side locks never cover an eye; on the far side of a turned head they stay beyond the far face contour (and z < -1)
+  tie        2D point (ponytail; on the visible side of the back of the head, the tail swings out past the neck) or None;  bun  dict(c, rx, ry, outline) or None
   lift       hair lift at the crown (H units);  light_side copied from the layout
 Lock: spine (Nx2), w0 (root width px), w1 (tip width px), tip ('point','round','flat'), group, side (-1/+1 image side
   of the parting), dark (fraction of the length after which the lock is dark on one side, A6 ~0.35), z (draw order),
@@ -96,18 +101,34 @@ def _phi_at(L, theta, y_canon):
     return float(np.interp(y_canon, ys, ph))
 
 
-def _pick_fringe(style, hs, r, sex, age):
+def _pick_fringe(style, hs, r, sex, age, asked=None):
+    """the fringe: the prompt's word wins (Person.fringe); else odds by style, hair style, sex and age. Not everyone
+    gets a fringe (ink lane 14:58: fringe=full/spiky on almost everyone). Odds are my est. from the DEV refs' spread
+    (critic10 refbench: ink/paint men and tied-back hair show the forehead; anime girls mostly have bangs, A6)."""
     if hs in ("bald", "buzz"):
         return "none"
+    if asked in ("none", "full", "side", "spiky"):
+        return asked
     if style == "anime":
-        return "full" if r.random() < .8 else "side"
-    if hs == "short":
-        return ["none", "side", "spiky"][int(r.integers(0, 3))] if sex > .5 else ["side", "full", "none"][int(r.integers(0, 3))]
-    if hs in ("ponytail", "bun"):
-        return ["none", "side", "full"][int(r.integers(0, 3))]
-    if hs == "curly":
-        return "none" if r.random() < .6 else "full"
-    return ["none", "side", "full", "side"][int(r.integers(0, 4))]
+        odds = {"short": ((("full", .35), ("spiky", .30), ("side", .20), ("none", .15)) if sex > .5 else
+                          (("full", .55), ("side", .30), ("none", .15))),
+                "ponytail": (("none", .45), ("side", .30), ("full", .25)), "bun": (("none", .50), ("side", .30), ("full", .20)),
+                "curly": (("full", .45), ("none", .55))}.get(hs, (("full", .60), ("side", .28), ("none", .12)))
+    else:
+        odds = {"short": ((("none", .65), ("side", .25), ("spiky", .10)) if sex > .5 else
+                          (("none", .40), ("side", .35), ("full", .25))),
+                "ponytail": (("none", .70), ("side", .20), ("full", .10)), "bun": (("none", .75), ("side", .18), ("full", .07)),
+                "curly": (("none", .75), ("full", .25)), "bob": (("full", .40), ("side", .30), ("none", .30))
+                }.get(hs, (("none", .45), ("side", .30), ("full", .25)))
+    if age > 60:            # older sitters: the forehead shows more often (fringe odds halved, my est.)
+        odds = tuple((k, p * (0.5 if k != "none" else 1.0)) for k, p in odds)
+    tot = sum(p for k, p in odds)
+    u = r.random() * tot
+    for k, p in odds:
+        u -= p
+        if u <= 0:
+            return k
+    return odds[-1][0]
 
 
 def build(L, style=None, seed=None, fringe=None):
@@ -124,7 +145,8 @@ def build(L, style=None, seed=None, fringe=None):
     cn = L.canon
     H = L.H
     yf = lambda f: 0.5 - f
-    HL.fringe = fringe or _pick_fringe(style, hs, r, P.sex, P.age)
+    HL.fringe = fringe or _pick_fringe(style, hs, r, P.sex, P.age, getattr(P, "fringe", None))
+    HL.wavy = bool(getattr(P, "wavy", False))
     lift = L.hair_lift
     proj = L.proj
 
@@ -157,6 +179,9 @@ def build(L, style=None, seed=None, fringe=None):
     if hs == "bald":
         HL.highlight = None
         HL.lift = 0.0
+        # the bare skull's top arc (temple R -> crown -> temple L): styles that trace an outer hair line need one
+        # even when there is no hair (ink crashed on a young bald man: no cap, no back, no locks)
+        HL.cap_outer = _top_arc(L.cranium, L.pt["brow_mid_L"][1] * 0.5 + L.pt["brow_mid_R"][1] * 0.5)
         _bald_fringe(L, HL, r, sp)
         return HL
 
@@ -188,8 +213,19 @@ def build(L, style=None, seed=None, fringe=None):
     # orient top_arc from R end to L end
     if np.hypot(*(np.asarray(top_arc[0]) - eR)) > np.hypot(*(np.asarray(top_arc[0]) - eL)):
         top_arc = top_arc[::-1]
-    HL.cap = np.vstack([np.array(top_arc), HL.hairline[::-1][1:-1]])
-    HL.cap_outer = np.array(top_arc)
+    # ---- the hair length (H units, head frame y) --------------------------------------------------------------
+    length = {"short": yf(cn["eye_y"]), "buzz": yf(cn["brow_y"]), "bob": -0.5 - 0.10 * r.uniform(0.5, 1.5),
+              "long": -0.5 - r.uniform(1.0, 1.6), "curly": (-0.5 - r.uniform(0.0, 0.8)) if P.sex < .5 else yf(0.75),
+              "ponytail": yf(cn["eye_y"]), "bun": yf(cn["eye_y"])}[hs]
+    HL.length = length
+    # ---- the sides (kit2): the cap continues down the sides of the head as ONE mass with the top -------------------
+    # bob / long / curly: a side mass from the temple to the jaw (bob: curled-in tips at the jaw; paint lane 14:37 +
+    # 15:02 "bob ear-muffs"); a turned head: the back of the skull on the near side is hair down to the nape (paint
+    # lane 15:01 "hair covers the side/back of the skull in 3/4"); a far side never crosses the far face contour.
+    outR, inR, outL, inL = _side_extensions(L, HL, r, hs, hullP, top_arc)
+    HL.cap_outer = np.array(outR + list(top_arc) + outL, F32)
+    HL._cap_inner = (np.array(inL, F32).reshape(-1, 2), np.array(inR, F32).reshape(-1, 2))
+    HL.cap = _assemble_cap(HL)
 
     # ---- the highlight band (A6 ~0.33 H from the crown; H2-7 follows the skull) --------------------------------
     hy = cn.get("highlight_y", 0.33)
@@ -198,10 +234,6 @@ def build(L, style=None, seed=None, fringe=None):
     HL.crests.append((HL.highlight, 0.8, 0.05 * H))
 
     # ---- sections per hair style ---------------------------------------------------------------------------------
-    length = {"short": yf(cn["eye_y"]), "buzz": yf(cn["brow_y"]), "bob": -0.5 - 0.10 * r.uniform(0.5, 1.5),
-              "long": -0.5 - r.uniform(1.0, 1.6), "curly": (-0.5 - r.uniform(0.0, 0.8)) if P.sex < .5 else yf(0.75),
-              "ponytail": yf(cn["eye_y"]), "bun": yf(cn["eye_y"])}[hs]
-    HL.length = length
     _back_mass(L, HL, r, sp, hs, length)
     _side_locks(L, HL, r, sp, hs, length, style)
     _top_locks(L, HL, r, sp, hs, part_th)
@@ -237,6 +269,153 @@ def build(L, style=None, seed=None, fringe=None):
     HL.tips = [lk.spine[-1] for lk in HL.locks if lk.tip != "flat"]
     HL.locks.sort(key=lambda k: k.z)
     return HL
+
+
+def _top_arc(P, y_cut):
+    """the part of a closed outline above image row y_cut, as one open curve (left to right in the image)"""
+    P = np.asarray(P, F32)
+    above = P[:, 1] < y_cut
+    if above.all() or not above.any():
+        return P[np.argsort(P[:, 0])]
+    k = int(np.argmin(above))                  # first point below the cut: start the walk there
+    Q = np.roll(P, -k, axis=0)
+    a = Q[Q[:, 1] < y_cut]
+    return a if a[0, 0] < a[-1, 0] else a[::-1]
+
+
+def _row_x(P, y, sgn):
+    """the extreme x (toward image side sgn) where the closed polygon P crosses image row y, or None"""
+    P = np.asarray(P, np.float64)
+    A, B = P, np.roll(P, -1, axis=0)
+    m = (A[:, 1] - y) * (B[:, 1] - y) <= 0
+    m &= np.abs(B[:, 1] - A[:, 1]) > 1e-9
+    if not m.any():
+        return None
+    t = (y - A[m, 1]) / (B[m, 1] - A[m, 1])
+    xs = A[m, 0] + t * (B[m, 0] - A[m, 0])
+    return float(xs.max() if sgn > 0 else xs.min())
+
+
+def _img_sign(L, s):
+    """image side (+1 right, -1 left) of the subject side s"""
+    o = "R" if s == "L" else "L"
+    d = float(L.eyes[s]["c"][0] - L.eyes[o]["c"][0])
+    return 1.0 if d > 0 else -1.0
+
+
+def _eye_guard_x(L, s, sgn, margin):
+    """the x a hair edge on image side sgn must stay beyond so it never covers that side's eye (or brow end)"""
+    xs = [float(np.max(np.asarray(L.eyes[s]["outline"])[:, 0] * sgn)), float(np.max(np.asarray(L.brows[s])[:, 0] * sgn))]
+    return (max(xs) + margin) * sgn
+
+
+def _side_extensions(L, HL, r, hs, hullP, top_arc):
+    """outer and inner edges that continue the cap down the sides. Returns outR (bottom -> top, ending before the
+    top arc), inR (R hairline end -> down), outL (top -> bottom), inL (bottom -> up to the L hairline end). Empty
+    lists = the cap ends at that temple as before."""
+    H = L.H
+    pt = L.pt
+    turned = abs(L.yaw) > 12
+    chin_y = float(pt["chin"][1])
+    crown_y = float(pt["crown"][1])
+    res = {}
+    HL._side_edges = {}
+    for s in ("R", "L"):
+        sgn = _img_sign(L, s)
+        near = turned and s == L.near
+        far = turned and s == L.far
+        end = np.asarray(top_arc[0] if s == "R" else top_arc[-1], np.float64)       # hull vertex at the temple
+        hl_end = np.asarray(HL.hairline[0] if s == "R" else HL.hairline[-1], np.float64)
+        mass = hs in ("bob", "long") or (hs == "curly" and L.person.sex < .5)
+        if mass:
+            if hs == "bob":
+                y_end = chin_y - (0.10 - 0.08 * r.random()) * H                # the jaw, a little above the chin
+            else:
+                y_end = float(pt["mouth_c"][1]) + 0.04 * H                     # long: the jaw row; locks go on
+        elif near and hs not in ("buzz",):
+            y_end = float(pt["ear_bot_" + s][1]) + 0.06 * H                    # the nape behind the ear
+        else:
+            res[s] = ([], [])
+            continue
+        y0 = max(float(end[1]), float(hl_end[1]) - 0.02 * H)
+        ys = np.linspace(y0, y_end, 9)[1:]
+        # outer edge: the shell's silhouette on this side, then straight down (long: a little flare)
+        last = None
+        outer = []
+        flare = {"long": 0.05, "curly": 0.10, "bob": 0.02}.get(hs, 0.0) * H
+        for k, y in enumerate(ys):
+            x = _row_x(hullP, y, sgn)
+            if x is None:
+                x = last if last is not None else float(end[0])
+                x = x + sgn * flare / len(ys)
+            last = x
+            outer.append((x, y))
+        # inner edge
+        ear = L.ears[s]
+        eo = np.asarray(ear["outline"], np.float64)
+        if near:
+            # in front of the ear (sideburn) for a mass that covers the ear; round the back of the ear for short hair
+            front_x = float(np.min(eo[:, 0] * -sgn) * -sgn)        # the ear edge toward the face
+            back_x = float(np.max(eo[:, 0] * sgn) * sgn)
+            et, eb = float(np.min(eo[:, 1])), float(np.max(eo[:, 1]))
+            if mass:
+                inner = [(front_x - sgn * 0.01 * H, max(y0, et)), (front_x - sgn * 0.015 * H, eb)]
+                inner += [(front_x - sgn * 0.02 * H, y) for y in ys if y > eb + 0.02 * H]
+            else:
+                inner = [(front_x - sgn * 0.005 * H, et + 0.02 * H), ((front_x + back_x) / 2, et - 0.02 * H),
+                         (back_x + sgn * 0.006 * H, et + 0.25 * (eb - et)), (back_x + sgn * 0.01 * H, eb),
+                         (back_x + sgn * 0.06 * H, y_end)]
+            # never inside the face features: a mass on the near side keeps off the near eye
+            gx = _eye_guard_x(L, s, sgn, 0.05 * H)
+            inner = [((max(x * sgn, gx * sgn)) * sgn, y) for x, y in inner]
+        else:
+            inner = []
+            gx = _eye_guard_x(L, s, sgn, 0.05 * H)
+            for y in ys:
+                fx = _row_x(L.face, y, sgn)
+                if fx is None:
+                    fx = inner[-1][0] if inner else float(hl_end[0])
+                inset = (0.005 if far else -0.035) * H           # far: just outside the contour; front: over the edge
+                x = fx + sgn * inset
+                if y < float(pt["nose_base"][1]) + 0.04 * H:      # eye rows: never over the eye or the brow end
+                    x = max(x * sgn, gx * sgn) * sgn
+                if far:
+                    x = max(x * sgn, (fx + sgn * 0.005 * H) * sgn) * sgn
+                inner.append((x, y))
+        # keep the outer edge outside the inner one
+        inner_y = np.array([q[1] for q in inner]) if inner else None
+        outer = [((max(xo * sgn, (np.interp(yo, inner_y, [q[0] for q in inner]) + sgn * 0.04 * H) * sgn) * sgn
+                   if inner else xo), yo) for xo, yo in outer]
+        # bottom tips (H2-5: never a flat cut). bob: the ends curl in under the jaw
+        xo, yb = outer[-1]
+        xi = inner[-1][0] if inner else xo - sgn * 0.08 * H
+        if hs == "bob":
+            outer.append((xo - sgn * 0.25 * abs(xo - xi), yb + 0.05 * H))
+            outer.append((xo - sgn * 0.60 * abs(xo - xi), yb + 0.045 * H))
+            inner.append((xi + sgn * 0.12 * abs(xo - xi), yb + 0.015 * H))
+        elif mass:
+            outer.append(((xo + xi) / 2 + sgn * 0.1 * abs(xo - xi), yb + 0.06 * H))
+        else:
+            outer.append(((xo + xi) / 2, yb + 0.03 * H))
+        HL._side_edges[s] = (list(outer[:len(ys)]), list(inner[:len(ys)]) if mass else [], near, far, mass)
+        res[s] = (outer, inner)
+    outR, inR = res["R"]
+    outL, inL = res["L"]
+    # orientation: outR bottom -> top, outL top -> bottom, inL bottom -> top, inR top -> bottom
+    return outR[::-1], inR, outL, inL[::-1]
+
+
+def _assemble_cap(HL):
+    """cap = outer edge (R bottom -> over the top -> L bottom) + L inner edge up + hairline L -> R + R inner edge
+    down (closed)"""
+    inL, inR = HL._cap_inner
+    parts = [np.asarray(HL.cap_outer, F32)]
+    if len(inL):
+        parts.append(inL)
+    parts.append(np.asarray(HL.hairline[::-1][1:-1], F32))
+    if len(inR):
+        parts.append(inR)
+    return np.vstack(parts)
 
 
 def _bald_fringe(L, HL, r, sp):
@@ -305,51 +484,125 @@ def _back_mass(L, HL, r, sp, hs, length):
         HL.locks.append(Lock(spine, 0.30 * H, 0.0, "point", "back", int(np.sign(u - .5)), z=-2 + 0.01 * i))
 
 
+def _lock_w(lk, t):
+    """the ribbon width of lock lk at length fraction t (kit.ribbon's law)"""
+    return lk.w0 + (lk.w1 - lk.w0) * t ** 1.2 + lk.bulge * math.sin(math.pi * t) * lk.w0
+
+
+def _keep_off_face(L, lk, s, far):
+    """push a lock's spine outward (image side of subject side s) so its inner edge never covers that side's eye /
+    brow, and on the far side of a turned head never crosses the far face contour (ink lane 14:58: the far lock
+    covered the far eye; style lanes that ignore lock.z still get a clean face)"""
+    H = L.H
+    sgn = _img_sign(L, s)
+    gx = _eye_guard_x(L, s, sgn, 0.04 * H)
+    ylim = float(L.pt["nose_base"][1]) + 0.04 * H
+    chin_y = float(L.pt["chin"][1])
+    sp = np.asarray(lk.spine, np.float64).copy()
+    d = np.r_[0, np.cumsum(np.hypot(*np.diff(sp, axis=0).T))]
+    t = d / max(d[-1], 1e-6)
+    last_fx = None
+    for i in range(len(sp)):
+        x, y = sp[i]
+        half = _lock_w(lk, t[i]) / 2
+        req = None
+        if y < ylim:
+            req = gx
+        if far:
+            fx = _row_x(L.face, y, sgn) if y < chin_y else None
+            fx = fx if fx is not None else last_fx          # below the chin: keep hanging beyond the contour
+            last_fx = fx
+            if fx is not None:
+                req = fx + sgn * 0.005 * H if req is None else max(req * sgn, (fx + sgn * 0.005 * H) * sgn) * sgn
+        if req is not None:
+            x = max(x * sgn, (req + sgn * half) * sgn) * sgn
+        sp[i, 0] = x
+    if far:
+        # a far lock hangs: once pushed out it does not hook back in under the eye (no '[' brackets)
+        sp[:, 0] = np.maximum.accumulate(sp[:, 0] * sgn) * sgn
+    lk.spine = sp.astype(F32)
+    return lk
+
+
+def _wave(spine, amp, wl, ph):
+    """offset a polyline sideways by a sine along its length (a lock's S curve / wave)"""
+    P = np.asarray(spine, np.float64)
+    d = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+    T = np.gradient(P, axis=0)
+    T /= np.maximum(np.hypot(T[:, 0], T[:, 1]), 1e-6)[:, None]
+    N = np.stack([-T[:, 1], T[:, 0]], 1)
+    k = np.sin(np.pi * np.clip(d / max(d[-1], 1e-6), 0, 1))          # no shift at the root, most mid-length
+    off = amp * np.sin(2 * np.pi * d / max(wl, 1e-6) + ph) * (0.35 + 0.65 * k)
+    return (P + N * off[:, None]).astype(F32)
+
+
 def _side_locks(L, HL, r, sp, hs, length, style):
-    """locks beside the face, in front of the ears / shoulders (H2-10); short hair: small temple locks"""
+    """locks beside the face (H2-10). bob / long / curly: 2-3 tapered, curving clumps per side laid ON the side
+    mass of the cap (_side_extensions) and, for long hair, falling on past the jaw with staggered tips (H2-5) and an
+    S curve or a wave (Person.wavy); never parallel rails (ink lane 15:07 comb). Short / tied hair: a small temple
+    lock. Every lock keeps off the eyes; the far side of a turned head stays beyond the far contour."""
     H = L.H
     yf = lambda f: 0.5 - f
     cn = L.canon
     proj = L.proj
     if hs in ("buzz",):
         return
+    wavy = bool(getattr(L.person, "wavy", False)) or hs == "curly"
+    crown_y = float(L.pt["crown"][1])
     for s, sx in (("L", 1.0), ("R", -1.0)):
         far = (s == L.far) and abs(L.yaw) > 8
-        root = sp(sx * math.radians(78), _phi_at(L, sx * math.radians(78), yf(cn["brow_y"] - 0.06)))
-        if hs in ("short", "ponytail", "bun"):
+        sgn = _img_sign(L, s)
+        edges = getattr(HL, "_side_edges", {}).get(s)
+        if hs in ("short", "ponytail", "bun") or not (edges and edges[4]):
             if hs != "short" and r.random() < .5:
                 continue
+            if hs == "short" and L.person.sex > .5 and r.random() < .5:
+                continue                                    # many short men's cuts: no temple lock at all
+            if far:
+                continue                                    # the far temple is hidden behind the turned face
+            root = sp(sx * math.radians(78), _phi_at(L, sx * math.radians(78), yf(cn["brow_y"] - 0.06)))
             tip_y = yf(cn["eye_y"] + 0.05) if hs == "short" else yf(cn["nose_y"] + 0.05)
             tip = root + np.array([sx * 0.01, 0, 0.0])
             tip[1] = tip_y
             mid = (root + tip) / 2 + np.array([sx * 0.03, 0, 0.02])
-            w0, tipk = 0.10 * H, "point"
-        else:
-            # the lock grows from INSIDE the cap (upper temple) and hugs the head over the ear row, so cap and side
-            # lock read as one mass (paint lane 14:37: no ear-muff gap), then falls (H2-10)
-            th0 = sx * math.radians(68)
-            root = sp(th0, _phi_at(L, th0, yf(cn["hairline_y"] + 0.10)))
-            ear = sp(sx * math.radians(80), _phi_at(L, sx * math.radians(80), yf(cn["brow_y"] + 0.10)))
-            yend = length if hs != "bob" else -0.5 - 0.05
-            if hs == "curly":
-                yend = max(length, -0.75)
-            tip = np.array([sx * (L.cranium_r[0] + 0.02 + (0.10 if hs == "long" else 0.04)), yend, 0.05])
-            mid = np.array([sx * (L.cranium_r[0] + 0.05), (ear[1] + yend) / 2, 0.08])
-            w0, tipk = (0.16 if hs != "long" else 0.20) * H, "point"
-            if hs == "bob":
-                tip[0] = sx * (L.cranium_r[0] - 0.03)            # a bob curls in under the jaw
-            spine = proj(np.array([root, ear, mid, tip]))
-        if hs in ("short", "ponytail", "bun"):
-            spine = proj(np.array([root, mid, tip]))
-        # side locks in front of the shoulders: split into 2 clumps whose tips differ (H2-5)
-        nsplit = 2 if hs in ("long", "bob", "curly") else 1
-        for k in range(nsplit):
-            off = (k - (nsplit - 1) / 2) * 0.07 * H
-            sp2 = spine + np.array([off * sx, 0])
-            sp2[-1] = sp2[-1] + np.array([r.normal(0, .03) * H, -abs(r.normal(0, .06)) * H * k])
-            # far side in a turned view: the lock hangs BEHIND the far cheek (z < -1 = draw before the face)
-            HL.locks.append(Lock(sp2, w0 * (0.8 if k else 1.0), 0.0, tipk, "side", int(sx),
-                                 z=(-1.5 if far else 1.0) + 0.01 * k))
+            lk = Lock(proj(np.array([root, mid, tip])), 0.08 * H, 0.0, "point", "side", int(sgn),
+                      z=(-1.5 if far else 1.0))
+            HL.locks.append(_keep_off_face(L, lk, s, far))
+            continue
+        outer, inner, near, far_, mass = edges
+        if not inner:
+            continue
+        ys = np.array([q[1] for q in outer])
+        xo = np.array([q[0] for q in outer])
+        xi = np.interp(ys, np.array([q[1] for q in inner]), np.array([q[0] for q in inner]))
+        n = {"long": 3, "bob": 2, "curly": 2}.get(hs, 2)
+        if far:
+            n = 2
+        y_tip0 = crown_y + (0.5 - length) * H
+        for k in range(n):
+            f = (k + 0.5) / n * 0.8 + 0.1 + r.uniform(-0.06, 0.06)     # across the mass, inner -> outer
+            xs = xi + (xo - xi) * f
+            pts = [(float(x), float(y)) for x, y in zip(xs, ys)][1:]
+            wmass = float(np.median(np.abs(xo - xi)))
+            w0 = float(np.clip(wmass / n * r.uniform(0.95, 1.35), 0.05 * H, 0.17 * H))
+            if hs == "long":
+                # fall on past the jaw: flare a little outward, staggered tips (H2-5)
+                yb = pts[-1][1]
+                y_tip = y_tip0 - r.uniform(0.0, 0.25) * H * (1 if k % 2 else 0.5)
+                x_b = pts[-1][0]
+                drift = sgn * r.uniform(-0.02, 0.08) * H
+                for u in np.linspace(0.25, 1.0, 4):
+                    pts.append((x_b + drift * u, yb + (y_tip - yb) * u))
+            elif hs == "bob":
+                xb, yb = pts[-1]
+                pts.append((xb - sgn * 0.05 * H, yb + 0.04 * H))       # the end curls in under the jaw
+            spine = np.array(pts, F32)
+            amp = (0.035 if wavy else 0.012) * H * r.uniform(0.7, 1.3)
+            wl = (0.32 if wavy else 0.9) * H * r.uniform(0.8, 1.25)
+            spine = _wave(spine, amp, wl, r.uniform(0, 2 * np.pi))
+            lk = Lock(spine, w0, 0.012 * H * r.uniform(0.6, 1.4), "point", "side", int(sgn),
+                      z=(-1.5 if far else 1.0) + 0.01 * k, bulge=r.uniform(0.10, 0.30))
+            HL.locks.append(_keep_off_face(L, lk, s, far))
 
 
 def _top_locks(L, HL, r, sp, hs, part_th):
@@ -416,13 +669,17 @@ def _ponytail(L, HL, r, sp):
     """tie behind the head slightly to one side; a question-mark tail with a split tip (H2-15)"""
     H = L.H
     side = r.choice([-1, 1])
-    tie3 = sp(math.pi + side * math.radians(25), math.radians(15))
-    HL.tie = L.proj(tie3[None])[0]
     face_dir = math.sin(math.radians(L.yaw))
     back = -1 if face_dir > 0.05 else (1 if face_dir < -0.05 else side)
+    # kit2: the tie sits on the side of the back of the head that shows (a turned head: the near side), and the tail
+    # swings out past the head and neck silhouette so it reads in any view (ink lane 14:58: "man with a ponytail"
+    # drew no tail)
+    cands = [L.proj(sp(math.pi + sd * math.radians(28), math.radians(15))[None])[0] for sd in (-1, 1)]
+    HL.tie = max(cands, key=lambda q: (q[0] - L.pt["head_c"][0]) * back)
     t0 = HL.tie
-    spine = [t0, t0 + np.array([back * 0.25 * H, 0.25 * H]), t0 + np.array([back * 0.30 * H, 0.65 * H]),
-             t0 + np.array([back * 0.18 * H, 0.95 * H])]
+    out = (0.34 if abs(L.yaw) < 15 else 0.28) * H
+    spine = [t0, t0 + np.array([back * out * 0.8, 0.22 * H]), t0 + np.array([back * out, 0.62 * H]),
+             t0 + np.array([back * out * 0.65, 0.95 * H])]
     zt = -2.5 if abs(L.yaw) < 50 else 1.0
     HL.locks.append(Lock(spine, 0.24 * H, 0.0, "point", "tail", back, z=zt, bulge=0.25))
     sp2 = [p + np.array([back * 0.04 * H, 0]) for p in spine]
@@ -470,7 +727,7 @@ def _curly_lobes(L, HL, r):
         c = arc.mean(0)
         sgn = np.sign(((arc - c) * nrm).sum(1).mean()) or 1
         arc2 = arc + nrm * bump[:, None] * sgn
-        HL.cap = np.vstack([arc2, HL.hairline[::-1][1:-1]])
         HL.cap_outer = arc2
+        HL.cap = _assemble_cap(HL)
     if HL.back is not None:
         HL.back = lobify(HL.back, 0.05 * H, 11)
