@@ -407,7 +407,7 @@ def cel(G, skin=None, bg=BG):
     shadow = median_filter(shadow.astype(np.uint8), size=k).astype(bool) & hit
     # ... and no islands: shadow (or light) pieces smaller than ~0.15% of the figure merge into their surroundings
     from scipy.ndimage import label
-    amin = max(12, int(hit.sum() * .0015))
+    amin = max(12, int(hit.sum() * .005))
     for val in (True, False):
         lab, nl = label((shadow == val) & hit)
         if nl:
@@ -564,6 +564,18 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=None):
             base = out[sk].mean(0) if sk.any() else np.array(MAT_RGB[SKIN], F32)
             out[eyec] = base * .9
             win = np.where(eyec, SKIN, win)
+    if _knob("aredraw") and hp is not None and hp < 48:
+        # rule: below ~48 px of head the lip masses are noise that reads as an open mouth - they become the local
+        # skin and the mouth is redrawn as a slit from the lip line
+        mm = np.isin(win, (LIP, MOUTH, TEETH))
+        if mm.any():
+            from scipy.ndimage import uniform_filter
+            sk = np.isin(win, (SKIN, LID)).astype(float)
+            num = np.stack([uniform_filter(out[..., i] * sk, 5, mode="constant") for i in range(3)], -1)
+            den = uniform_filter(sk, 5, mode="constant")[..., None]
+            loc = np.where(den > 1e-6, num / np.maximum(den, 1e-6), out)
+            out[mm] = loc[mm]
+            win = np.where(mm, SKIN, win)
     # 3 cluster cleanup: orphan pixels take the majority of their 8 neighbours (inside the same material only)
     if _knob("aclean"):
         out = _orphans(out, win, keep)
@@ -610,15 +622,18 @@ def _orphans(out, win, keep):
     return o
 
 
-def _put(out, keep, x, y, c):
+def _put(out, keep, x, y, c, rel=None):
     H, W = keep.shape
     xi, yi = int(np.floor(x)), int(np.floor(y))
     if 0 <= xi < W and 0 <= yi < H:
-        out[yi, xi] = c
+        if rel is not None and keep[yi, xi]:
+            return
+        # rel: the mark is at least this much darker than what it is drawn on (a slit stays a slit in shadow too)
+        out[yi, xi] = c if rel is None else np.minimum(c, _hue_shadow(out[yi, xi]) * rel)
         keep[yi, xi] = True
 
 
-def _line_px(out, keep, xy, c, vis=None, win=None):
+def _line_px(out, keep, xy, c, vis=None, win=None, rel=None):
     """1 px line through projected points (DDA), only on the figure and where visible"""
     for i in range(len(xy) - 1):
         if vis is not None and not (vis[i] and vis[i + 1]):
@@ -630,7 +645,7 @@ def _line_px(out, keep, xy, c, vis=None, win=None):
             xi, yi = int(np.floor(x)), int(np.floor(y))
             if win is not None and not (0 <= yi < win.shape[0] and 0 <= xi < win.shape[1] and win[yi, xi] >= 0):
                 continue
-            _put(out, keep, x, y, c)
+            _put(out, keep, x, y, c, rel)
 
 
 def _redraw(G, out, keep, win, size, f, skin):
@@ -650,6 +665,7 @@ def _redraw(G, out, keep, win, size, f, skin):
         head_px = abs(cr[1] - ch[1]) * sc
     dark = np.clip(skin_c * np.array((.5, .38, .38)), 0, 1)
     eye_c = np.array((.16, .1, .09), F32)
+    lid_rows = {}
     bx = [xy[:, 0].mean() * sc for name, L, xy, vis in G["lines2d"] if L.kind == "brow" and L.redraw]
     brow_mid = float(np.mean(bx)) if len(bx) >= 2 else None
     ey_ = [e for e in (g2("pupil_l", "eye_l"), g2("pupil_r", "eye_r")) if e is not None]
@@ -673,18 +689,38 @@ def _redraw(G, out, keep, win, size, f, skin):
                 q, qv = q[ok], (None if qv is None else qv[ok])
                 if len(q) < 2:
                     continue
-            if head_px is not None and head_px < 28 and eye_row is not None:
+            bc = np.array(MAT_RGB[BROW], F32) * .8
+            if head_px is not None and head_px < 28:
+                # rule: a small brow is one row tall and a dark SKIN tone (the eyes stay the darkest marks)
+                q = q.copy()
+                q[:, 1] = np.floor(np.median(q[:, 1])) + .5
+                bc = np.clip(skin_c * np.array((.58, .45, .42)), 0, 1)
+            if head_px is not None and head_px < 48 and eye_row is not None:
                 # rule: one skin row between brow and eye at small sizes (else brow + eye fuse into a dark block)
                 q = q.copy()
                 top = np.floor(eye_row) - (1 if head_px >= 24 else 0)          # the eye's top row
                 q[:, 1] += min(0.0, (top - 2) - np.floor(q[:, 1].max()))
-            _line_px(out, keep, q, np.array(MAT_RGB[BROW], F32) * .8, qv, win)
+            _line_px(out, keep, q, bc, qv, win)
         elif L.kind == "lip":
             if head_px is not None and head_px < 8:
                 continue
             mc = np.clip(np.array(MAT_RGB[LIP], F32) * .55, 0, 1)
             # rule: the mouth at small size is a short line, narrower than the eyes' span
             q = p if head_px is None or head_px >= 20 else p[len(p) // 5: len(p) - len(p) // 5]
+            if head_px is not None and head_px < 48:
+                # a closed neutral mouth = ONE dark slit row (corners may drop a row at >= 24 px), then at most one
+                # lighter lip row under its middle; never dark around red
+                q = q.copy()
+                row = np.floor(np.median(q[:, 1]))
+                q[:, 1] = row + .5
+                mc = np.clip(skin_c * np.array((.55, .38, .38)), 0, 1)
+                _line_px(out, keep, q, mc, vis, win, rel=.72)
+                if head_px >= 24 and len(q) >= 4:
+                    m4 = q[len(q) // 4: len(q) - len(q) // 4].copy()
+                    m4[:, 1] += 1
+                    lc = np.clip(np.array(MAT_RGB[LIP], F32) * .5 + skin_c * .45, 0, 1)
+                    _line_px(out, keep, m4, lc, None, win)
+                continue
             _line_px(out, keep, q, mc, vis, win)
         elif L.kind == "nostril":
             if head_px is not None and head_px < 14:
@@ -698,6 +734,10 @@ def _redraw(G, out, keep, win, size, f, skin):
             if head_px is not None and head_px < 40:
                 continue
             _line_px(out, keep, p, eye_c, vis, win)
+            if vis is None or vis.any():
+                for (xx, yy) in p[vis] if vis is not None else p:
+                    c_ = int(np.floor(xx))
+                    lid_rows[c_] = min(lid_rows.get(c_, 1e9), int(np.floor(yy)))
     # eyes: from the eye landmarks (pupil centre), symmetric columns when the view is frontal
     # the pupil landmark (front of the eye) if the part gives one, else the eye landmark
     eyes = [(k, e) for k, e in (("l", g2("pupil_l", "eye_l")), ("r", g2("pupil_r", "eye_r"))) if e is not None and e[2]]
@@ -726,6 +766,11 @@ def _redraw(G, out, keep, win, size, f, skin):
             yaw = G["view"].yaw
             pos = [max(pos, key=lambda q: q[0]) if yaw >= 0 else min(pos, key=lambda q: q[0])]
     for x, y in pos:
+        lr = [lid_rows[c] for c in (int(np.floor(x)) - 1, int(np.floor(x)), int(np.floor(x)) + 1) if c in lid_rows]
+        if lr and head_px is not None and head_px < 64:
+            # rule: under ~64 px of head the iris hangs from the lid line (one pixel below it), never crossed by it
+            _put(out, keep, x, min(lr) + 1.5, eye_c)
+            continue
         if head_px is not None and head_px >= 24:
             # 2 px tall iris with a light catch pixel on the light side
             _put(out, keep, x, y, eye_c)
