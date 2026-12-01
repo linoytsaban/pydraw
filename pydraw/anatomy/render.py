@@ -96,19 +96,23 @@ def _face_zones(G, A, skin):
     brow = (b_ - o) @ np.asarray(f["y"], float) / H if b_ is not None else .07
     nose = (n_ - o) @ np.asarray(f["y"], float) / H if n_ is not None else brow - .29
     c = A[s]
-    top = np.clip((fy - brow) / .06, 0, 1)
-    low = np.clip((nose - fy) / .06, 0, 1)
+    # rule (zones, not bands): wide smoothstep ramps (~.15 H) centred on the brow and nose-base lines, small amounts
+    def sstep(x):
+        x = np.clip(x, 0, 1)
+        return x * x * (3 - 2 * x)
+    top = sstep((fy - brow) / .3 + .5)
+    low = sstep((nose - fy) / .3 + .5)
     mid = np.clip(1 - top - low, 0, 1)
-    c = c + top[:, None] * np.array((.03, .02, -.03)) + mid[:, None] * np.array((.04, -.02, -.02)) \
-        + low[:, None] * np.array((-.03, -.005, .01))
-    # warm cheeks / nose / ears (radial falloff in metres scaled by H)
-    for keys, r, amt in ((("cheekbone_l",), .1, .05), (("cheekbone_r",), .1, .05), (("nose_tip",), .06, .05),
-                         (("ear_l", "ear_canal_l"), .08, .06), (("ear_r", "ear_canal_r"), .08, .06)):
+    c = c + top[:, None] * np.array((.015, .01, -.015)) + mid[:, None] * np.array((.02, -.01, -.01)) \
+        + low[:, None] * np.array((-.015, -.003, .006))
+    # warm cheeks / nose / ears: broad Gaussian falloff (no disc edge, no ring)
+    for keys, r, amt in ((("cheekbone_l",), .12, .035), (("cheekbone_r",), .12, .035), (("nose_tip",), .07, .035),
+                         (("ear_l", "ear_canal_l"), .09, .04), (("ear_r", "ear_canal_r"), .09, .04)):
         q = lm_get(lm, *keys)
         if q is None:
             continue
-        d = np.linalg.norm(P - q, axis=1) / (r * H)
-        w = np.clip(1 - d, 0, 1) ** 2
+        d2 = (np.linalg.norm(P - q, axis=1) / (r * H)) ** 2
+        w = np.exp(-1.5 * d2)
         c = c + w[:, None] * np.array((.4, -.25, -.2)) * amt * 2
     A[s] = np.clip(c, 0, 1)
 
