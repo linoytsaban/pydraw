@@ -1055,7 +1055,11 @@ def _planes(cv, Lo, p, C, s, sc, m_face, rng):
     pts[-3] = np.array([hd.cx + sd * u * .9, hd.top + u * 1.06])
     pts[-2] = np.array([hd.cx + sd * u * .9, hd.top + u * .6])
     pts[-1] = np.array([hd.cx + sd * u * .9, hd.top + u * .10])
-    m_sh = poly_mask(cv, pts, 3.5 * sc) * m_face
+    # edge of the shadow shape: firm along the nose (a plane break), soft on the round cheek and jaw (P-R5, research16 rule 4)
+    firm, soft_ = poly_mask(cv, pts, 2.5 * sc), poly_mask(cv, pts, 8 * sc)
+    nx = hd.P(0, hd.nose_y - .1, .08)[0]
+    near_nose = np.clip(1 - np.abs(np.arange(cv.W, dtype=np.float32)[None, :] - nx) / (.10 * u), 0, 1)
+    m_sh = (firm * near_nose + soft_ * (1 - near_nose)) * m_face
     if pattern == "rembrandt":     # the lit triangle on the shadow-side cheek, bounded by the nose and cheek shadows
         tri = poly_mask(cv, [P(sd * x, y, .02) for x, y in [(.075, ey + .07), (.21, ey + .06), (.09, ny - .005)]], 3 * sc)
         m_sh = m_sh * (1 - tri * .9)
@@ -1135,7 +1139,7 @@ def _features(cv, Lo, p, C, s, sc, m_face, rng):
         w, h = e["w"], e["h"] * (1 - .15 * p.get("smile", 0))
         inner, outer = e["inner"], e["outer"]
         shadowed = e["side"] == sd
-        dim = .9 if shadowed else 1.0
+        dim = .95 if shadowed else 1.0
         # socket: one soft mass above and around the eye (merges into the shadow on the shadow side)
         put(cv, ell_mask(cv, cx, cy - h * .6, w * 1.35, h * 2.2, 5 * sc), C["socket"], .5 if shadowed else .38)
         # upper lid fold shadow
@@ -1197,7 +1201,7 @@ def _features(cv, Lo, p, C, s, sc, m_face, rng):
     up = [P(-mw, my - sm, .01), P(-mw * .45, my - lp * 1.1, .03), P(-mw * .12, my - lp * 1.2, .035), P(0, my - lp * .9, .035),
           P(mw * .12, my - lp * 1.2, .035), P(mw * .45, my - lp * 1.1, .03), P(mw, my - sm, .01), P(mw * .4, my + .002, .035),
           P(-mw * .4, my + .002, .035)]
-    put(cv, poly_mask(cv, up, 1.2 * sc), C["lip_up"], .85)
+    put(cv, poly_mask(cv, up, 1.2 * sc), C["lip_up"], .95)
     lo = [P(-mw * .8, my + .002 - sm * .5, .02), P(-mw * .3, my + lp * 1.5, .035), P(mw * .3, my + lp * 1.5, .035), P(mw * .8, my + .002 - sm * .5, .02)]
     put(cv, poly_mask(cv, lo, 2.0 * sc), C["lip_lo"], .65)
     put(cv, ell_mask(cv, *P(-sd * mw * .25, my + lp * .9, .04), u * mw * .25, u * lp * .45, 1.8 * sc), C["skin_hi"], .25)
