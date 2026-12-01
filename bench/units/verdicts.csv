@@ -34,3 +34,6 @@ time,lane,sha,part,hero,drawn,pixel,overall,verdict,fails
 10:36,features,65aae28,ear,3.5,,,3.5,ACCEPT,""
 10:36,features,65aae28,mouth,3.0,,,3.0,not yet,"flat uniform almond: upper not darker, no corner pits, weak under-lip shadow"
 10:36,features,65aae28,face on head,3.25,,,3.25,not yet,"mouth"
+10:40,body,de7a33a,person clothed,3.25,,,3.25,not yet,"muscle relief through T-shirt; hair box (head); tiny squinting eyes at body scale; broad square shoulders"
+10:44,depict,0c9d38d,depiction(head/face),3.5,3.0,3.5,3.5,ACCEPT,"open: line-art fingers, toenails, 32px mouth"
+10:44,head,79154b8,head,3.0,,,3.0,not yet,"light band under mouth; woman hair artifacts (holes at ear, jaw blob, slivers, scraggly hem)"
