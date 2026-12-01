@@ -727,7 +727,7 @@ class InkPortrait:
             lo = lo[::-1]
         upc = spline(up, step=1.0)
         # F1: the upper lid is the eye: heavy, arched, thickest at the outer corner, running into the lashes
-        k = 0.75 + 0.25 * fs
+        k = 0.9 + 0.1 * fs
         pen.stroke(upc, 2.2 * acc * k, "rflick" if acc == 1 else "even")
         pen.stroke(sub(upc, .4, 1.0), 4.4 * acc * k * (1.0 - 0.25 * self.child), "rflick" if acc == 1 else "even")
         oc = upc[-1]
@@ -846,7 +846,10 @@ class InkPortrait:
             rw, rh = nw * .30 * k, u(.010) * k
             tilt = -xs_ * 0.35
             pts = [p + [math.cos(a) * rw, math.sin(a) * rh + math.cos(a) * rw * tilt] for a in np.linspace(0, 2 * math.pi, 9)[:-1]]
-            pen.fill(pts, (0.95 if k == 1 else .85) * self.acc)
+            pen.fill(pts, (0.95 if k == 1 else .6) * self.acc)
+        ns = np.asarray(nos[sh] if nos[sh] is not None else base + [sh * nw * .42, 0], float)
+        hatch_family(pen, bez([ns + [-sh * nw * .5, u(.018)], ns + [0, u(.024)], ns + [sh * nw * .5, u(.016)], ns + [sh * nw * .7, -u(.004)]]),
+                     3, 1.4 * sc, .55, .4, (0, 0), (.2, .2), "swell", alpha=.7, rng=rng)
         # the under-plane of the tip: a short band; the cast shadow of the nose on the lip, away from the light
         under = [tip + [-nw * .55, u(.018)], tip + [nw * .55, u(.018)], base + [nw * .45, u(.012)], base + [-nw * .45, u(.012)]]
         patch(pen, under, 4 * sh, 1.9 * sc, .55, .55, kind="swell", rng=rng)
@@ -969,9 +972,9 @@ class InkPortrait:
         cx_s = rx if sh > 0 else lx
         dist = (cx_s[:, None] - X) * sh
         # a turned head's far side is foreshortened: its shadow band is narrower on the page (and stops short of the eye)
-        bw = 0.21 if L.yaw * sh <= 8 else 0.21 - 0.09 * min(1.0, abs(L.yaw) / 35)
+        bw = 0.26 if L.yaw * sh <= 8 else 0.26 - 0.1 * min(1.0, abs(L.yaw) / 35)
         band = np.clip(1 - dist / u(bw), 0, 1) ** 1.1
-        t = np.clip((us - 0.18) / 0.74, 0, 1) ** 0.8 * band * 0.86 * vert
+        t = np.clip((us - 0.08) / 0.84, 0, 1) ** 0.8 * band * 0.9 * vert
         # darker skin: the whole face a middle value (C1), a light even tone the hatching carries everywhere but the
         # lit planes (forehead, cheekbone, nose ridge stay lighter)
         skin = float(getattr(L.person, "skin", 0.2) or 0.0)
