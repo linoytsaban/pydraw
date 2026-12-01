@@ -828,7 +828,7 @@ def draw_features(G, L, light, pal_keys):
         by = y0 - (2 if row in ("C", "D") else 3) - (1 if (masc < 0.5 or child > 0.5) and row != "C" else 0)
         bl = max(2, int(round(gw * 1.05)))
         bx = x0 + (gw - bl) // 2
-        thick = 2 if row in ("E", "F") or (row == "D" and masc > 0.5) else 1
+        thick = 2 if (row in ("E", "F") and masc >= 0.5) or (row == "F") or (row == "D" and masc > 0.5) else 1
         inner_left = s > 0
         for i in range(bl):
             t = i / max(1, bl - 1)
@@ -880,7 +880,7 @@ def draw_features(G, L, light, pal_keys):
                 if row == "C":
                     k = S0 if i != 1 else K
                 dy = -1 if (smile and (i == 0 or i == mw - 1) and row != "C") else 0
-                G.px([(mx0 + i, my + dy)], k, only=SKIN_KEYS)
+                G.px([(mx0 + i, my + dy)], k, only=SKIN_KEYS + (H0, H1, H2))
             if row in ("D", "E", "F"):
                 # lower lip: a lit-shadow cap under the centre (1 row), upper-lip shade for women from E
                 G.line([(mx0 + 1, my + 2), (mx0 + mw - 2, my + 2)], S1, only=(S2,))
@@ -966,6 +966,8 @@ def portrait(person, n=48, return_info=False, fig=None):
     G.fill(neck, S0)
     _neckline(G, L, sh, neck, light)
     G.fill(head, S2)
+    # what is left of the back mass after the body and head went over it is the visible back hair
+    HM["back"] = HM["back"] & (G.a == K)
     # ---- 4 face ramp (X7)
     _face_shading(G, L, head & ~HM["front"], light, HM)
     # ---- 5 hair: the dark mass, then lit locks, seams, highlight clusters (X3, X4)
@@ -975,12 +977,20 @@ def portrait(person, n=48, return_info=False, fig=None):
     # ears after the hair: they sit in a notch of short hair, over a bald horseshoe, under long curtains
     draw_ears(G, L, HM["front"] if HM["style"] != "bald" else np.zeros((n, n), bool))
     # ---- 6 features (X8)
+    if L.get("beard") and knob("px_beard"):
+        _beard(G, L, light, HM)
     info = draw_features(G, L, light, None)
+    if L.get("glasses") and knob("px_glasses"):
+        _glasses(G, L, light)
     # ---- 7 material lines: hair over skin (X6), ramp step (X5), shirt meets neck / hair
     skin = G.mask(S0, S1, S2)
     hair_px = G.mask(H0, H1, H2) & (HM["front"] | HM["back"])
     if knob("px_hairline"):
-        G.fill(hair_px & touch4(skin) & (HM["front"]), K)
+        # thin locks (<= 3 px across) keep their colour: the outline already bounds them
+        hf = HM["front"]
+        thick = (shift(hf, 1, 0) & shift(hf, 2, 0)) | (shift(hf, -1, 0) & shift(hf, -2, 0)) | \
+                (shift(hf, 0, -1) & shift(hf, 0, -2))
+        G.fill(hair_px & touch4(skin) & hf & thick, K)
     if knob("px_rampstep"):
         # X5: where a lit hair colour meets the dark mass on its SHADOW side (away from the light, or below) it steps
         # down through the shadow tone; the lit side keeps its hard edge
@@ -1011,12 +1021,12 @@ def _neckline(G, L, sh, neck, light):
     """the garment opening: crew (round), V or open collar, by seed; the skin of the chest under it in shadow tones"""
     n, H, rng = L["n"], L["H"], L["rng"]
     kind = ("crew", "v", "collar")[int(rng.integers(3))]
-    if L.get("neckline") is not None and len(L["neckline"]) >= 3:
+    if L.get("chest_skin") is not None and len(L["chest_skin"]) >= 3:
         kind = "kit"
     nx, nw, top = L["neck_cx"], L["neck_w"], L["top"]
     y0 = top + 1.02 * H
     if kind == "kit":
-        m = poly_mask(L["neckline"], n) & sh
+        m = poly_mask(L["chest_skin"], n) & sh
     elif kind == "crew":
         m = ellipse_mask(nx, y0, nw * 1.25, 0.10 * H, n) & sh
     elif kind == "v":
@@ -1037,8 +1047,14 @@ def _neckline(G, L, sh, neck, light):
     G.fill(edge, C0, only=(C1,))
     G.fill(sh & ring(m | neck) & ~m & ~neck, C0, only=(C1,))
     # neck: in shadow (X9) with a lit strip on the light side
-    lit = neck & ~shift(neck, -light, 0) if False else neck & ((xx - nx) * light > nw * 0.35)
-    G.fill(lit, S1)
+    # X9 neck in shadow, but a big neck all in the shadow tone reads as a dark slab: the light-side 40% is the mid
+    # tone, and the jaw's cast shadow (2-3 px under the head) stays in the shadow tone across the whole neck
+    lit = neck & ((xx - nx) * light > -nw * 0.15)
+    head = poly_mask(L["hull"], n)
+    cast = np.zeros_like(neck)
+    for k in range(1, max(2, int(round(0.07 * H))) + 1):
+        cast |= shift(head, 0, -k)
+    G.fill(lit & ~cast, S1)
 
 
 def _face_shading(G, L, face, light, HM):
@@ -1123,6 +1139,8 @@ def _hair_locks(G, L, HM, light):
     for b in bounds:
         # the dark mass shows between locks: at the parting a short wedge (the part line seen from the front), elsewhere
         # a 1 px seam of the dark mass that opens a little toward the tips (X4: big locks, not a comb)
+        if b == pa and HM.get("part_line") is not None:
+            continue
         if b == pa:
             # the part line seen from the front: a short dark V that closes as the two locks meet lower down
             reach = 0.16 * H
@@ -1134,6 +1152,15 @@ def _hair_locks(G, L, HM, light):
             # between locks on one side: a shadow-tone seam (X4), opening to the dark mass only near the tips
             seams |= (np.abs(ang - b) * np.maximum(dist, 1.0) < 0.5) & (dist > 0.10 * H)
     lit = front & ~gap
+    if HM.get("part_line") is not None and len(HM["part_line"]) >= 2:
+        # the kit's part line (hairline -> crown): a 1 px dark line, drawn only on its front half (it turns away)
+        pl = HM["part_line"]
+        pts = pl[: max(2, int(len(pl) * 0.6))]
+        pm = np.zeros((n, n), bool)
+        for x, y in line_px([tuple(p) for p in pts]):
+            if 0 <= x < n and 0 <= y < n:
+                pm[y, x] = True
+        lit &= ~(pm & front)
     # the back mass: lit only in its outer column on the light side
     G.fill(lit, H1)
     G.fill(seams & lit, H0)
@@ -1185,7 +1212,9 @@ def _hair_locks(G, L, HM, light):
             G.fill(tail & ~shift(tail, -light, 0), H0)
             G.fill(tail & (np.abs(yy - ty - 0.25 * H) < max(1.0, 0.04 * H)) & ((xx - tx) * light > -0.02 * H), H2,
                    only=(H1,))
-            G.fill(ellipse_mask(tx, ty, max(1.0, 0.05 * H), max(1.0, 0.05 * H), n), K)
+            if HM.get("part_line") is None:
+                tie_m = ellipse_mask(tx, ty, max(1.0, 0.05 * H), max(1.0, 0.05 * H), n) & allh
+                G.fill(tie_m, K)
 
 
 def _curls(G, L, allh, light):
@@ -1428,8 +1457,14 @@ def layout_from_fig(fig, person=None):
              masc=P["masc"], part_side=int(getattr(fig.hair, "parting", {}).get("side", 1) or 1) if fig.hair else 1,
              proj=None, rng=rng, light=light, kit=KL, hl=fig.hair,
              neckline=np.asarray(KL.neckline, np.float32) if getattr(KL, "neckline", None) is not None else None,
+             chest_skin=np.asarray(KL.chest_skin, np.float32) if getattr(KL, "chest_skin", None) is not None else None,
              beard=getattr(KL, "beard", None), glasses=getattr(KL, "glasses", None))
     return L
+
+
+def _below_none(m):
+    """pixels with hair both above and below in the same column within 2 px (an interior slit, not a fringe edge)"""
+    return (shift(m, 0, -1) | shift(m, 0, -2)) & (shift(m, 0, 1) | shift(m, 0, 2))
 
 
 def hair_from_fig(L):
@@ -1446,8 +1481,8 @@ def hair_from_fig(L):
             for lk in HL.locks:
                 front |= poly_mask(lk.poly(), n)
             if HL.back is not None:
-                front |= poly_mask(np.asarray(HL.back), n)
-        return dict(front=front, back=back, part=(L["cx"], L["top"]), style="bald", R=R, cap=front, tie=None)
+                back |= poly_mask(np.asarray(HL.back), n)
+        return dict(front=front, back=back & ~front, part=(L["cx"], L["top"]), style="bald", R=R, cap=front, tie=None)
     if HL.cap is not None:
         front |= poly_mask(np.asarray(HL.cap), n)
     if HL.back is not None:
@@ -1475,7 +1510,53 @@ def hair_from_fig(L):
     else:
         part = (L["cx"], L["top"])
     R = dict(HAIR_RECIPE.get(st, HAIR_RECIPE["short"]))
-    hm = dict(front=front, back=back, part=part, style=st, R=R, cap=front, tie=tie)
+    # pixel masses (X4: 2-3 big locks, not a comb): close the 1 px slits between the kit's lock ribbons; the lock tips
+    # (the silhouette breaks) stay because closing only fills gaps narrower than 2 px
+    grown = front | shift(front, 1, 0) | shift(front, -1, 0) | shift(front, 0, 1) | shift(front, 0, -1)
+    closed = grown & shift(grown, 1, 0) & shift(grown, -1, 0) & shift(grown, 0, 1) & shift(grown, 0, -1)
+    front = front | (closed & ~poly_mask(L["hull"], n)) | (closed & _below_none(front))
+    hm = dict(front=front, back=back, part=part, style=st, R=R, cap=front, tie=tie, part_line=line)
     if st == "ponytail" and tie is not None:
         hm["tail_mask"] = back.copy()
     return hm
+
+
+def _beard(G, L, light, HM):
+    """a beard / moustache is a hair mass on the jaw (C5, X3-X4 at small scale): the hair's lit tone with the shadow
+    tone on its underside and shadow side, broken highlight specks on the lit upper part; the mouth stays open"""
+    n, H = L["n"], L["H"]
+    B = L["beard"]
+    m = poly_mask(np.asarray(B["outline"], np.float32), n) & poly_mask(L["hull"], n) | \
+        (poly_mask(np.asarray(B["outline"], np.float32), n) & ~G.mask(BG, C0, C1))
+    if B.get("mouth_hole") is not None and len(B["mouth_hole"]) >= 3:
+        m &= ~poly_mask(np.asarray(B["mouth_hole"], np.float32), n)
+    if not m.any():
+        return
+    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32) + 0.5
+    G.fill(m, H1)
+    under = m & ~shift(m, 0, max(1, int(0.05 * H)))
+    G.fill(under, H0)
+    G.fill(m & ((xx - L["cx"]) * light < -0.15 * H), H0)
+    ys = np.nonzero(m)[0]
+    top_y = ys.min()
+    rng = L["rng"]
+    specks = m & (yy < top_y + 0.10 * H + 2) & ((xx - L["cx"]) * light > 0) & \
+        (((xx.astype(int) * 3 + yy.astype(int) * 5 + int(rng.integers(5))) % 5) == 0)
+    G.fill(specks, H2, only=(H1,))
+    HM["front"] = HM["front"] | m
+
+
+def _glasses(G, L, light):
+    """glasses: pixel-perfect K rims (X10), the bridge and the arms to the ear; a 1 px glint on the light side"""
+    n = L["n"]
+    gl = L["glasses"]
+    for s, lens in gl["lens"].items():
+        P = [tuple(p) for p in np.asarray(lens, np.float32)]
+        G.line(P + [P[0]], K)
+        Pa = np.asarray(lens, np.float32)
+        gx = Pa[:, 0].max() - 1 if light > 0 else Pa[:, 0].min() + 1
+        gy = Pa[:, 1].min() + 1
+        G.px([(int(gx), int(gy))], W, only=SKIN_KEYS)
+    G.line([tuple(p) for p in np.asarray(gl["bridge"], np.float32)], K)
+    for s, arm in gl["arms"].items():
+        G.line([tuple(p) for p in np.asarray(arm, np.float32)], K, only=SKIN_KEYS + HAIR_KEYS)

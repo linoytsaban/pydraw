@@ -70,3 +70,17 @@ def test_render_contract():
         framing = "portrait"
     out = sp.render(Fig(), 64, 2, [])
     assert out.shape == (64, 64, 3)
+
+
+def test_kit_figure_path():
+    figure = pytest.importorskip("pydraw.figure")
+    if not hasattr(figure, "build_figure"):
+        pytest.skip("kit lane not merged")
+    for i, t in enumerate(["portrait of a bearded old man with glasses, three-quarter view",
+                           "a girl with a blonde ponytail, front view", "a woman with curly red hair"]):
+        fig = figure.build_figure(t, "pixel", 64, i)
+        tr = []
+        img = sp.render(fig, 64, i, tr)
+        assert img.shape == (64, 64, 3) and img.dtype == np.uint8
+        assert len({tuple(c) for c in img.reshape(-1, 3)}) <= 9
+        assert tr and "figure/pixel" in tr[-1]
