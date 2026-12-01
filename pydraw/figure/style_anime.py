@@ -210,8 +210,10 @@ def skin_shadow(c):
     deep for the DEV range: critic10 skin_band_rel DEV 0.21-0.51, ours was 0.65-0.80) for light skin; deep skin gets the same warm direction with a smaller value
     drop (a 0.64 blue multiplier on brown skin goes muddy-red; research17 rule 25: shadow a little darker, hue-shifted)"""
     v = max(c) / 255.0
-    k = 1.0 if v > .8 else .85 + .15 * (v - .45) / .35 if v > .45 else .85
-    return mul(c, [1 - (1 - m ** .72) * k for m in SKIN_SH_MUL])
+    # relative band depth roughly constant across skin values (critic10 skin_band_rel is relative to the face L*):
+    # light skin a shallower step, deep skin a deeper one
+    e = float(np.interp(v, [.45, .95], [1.0, .55]))
+    return mul(c, [m ** e for m in SKIN_SH_MUL])
 
 
 def hair_tones(c):
@@ -363,9 +365,9 @@ def _lerp(r, t):
 # table E / faces.md H (adult: eye line 0.50-0.55 of the head incl. hair => ~0.58-0.62 from the skull crown).
 CANON = dict(
     eye_y=(0.585, 0.665),        # A1 0.66 (child end); faces.md H anime 0.50-0.55 of head+hair (adult end)
-    eye_w=(0.175, 0.24),         # A1 0.24 (child end); faces.md anime ~0.2 of head width
+    eye_w=(0.20, 0.265),         # A1 0.24; critic10 DEV anime eye dark width 0.29-0.39 of the face width (7 refs)
     eye_h_ratio=(0.55, 1.0),     # opening height / width: male adult narrow (styles.md shounen eye_h .12) .. child 1.0
-    eye_sep=(0.30, 0.35),        # A1 0.33 centre spacing; faces.md F32 "one eye apart"
+    eye_sep=(0.32, 0.37),        # A1 0.33; critic10 DEV iod / face width 0.52-0.62
     nose_y=(0.78, 0.82),         # A1 0.80
     mouth_y=(0.88, 0.915),       # A1 0.91
     mouth_w=(0.08, 0.12),        # A1 closed width 0.10
