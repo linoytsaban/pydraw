@@ -1,0 +1,1293 @@
+{
+ "about": "figcritic reference bench (wave 18, critic10). DEV references only: style lanes MAY look at these. Images live in /home/ubuntu/pydraw/out/refbench/<style>/dev/<id>/ (never committed). The HELD-OUT references (same sources and licences: CC0 / public domain / CC BY / CC BY-SA) are listed privately by critic10 and must not be opened by any lane (out/refbench/<style>/heldout/). crop = [x0, y0, x1, y1] in the downloaded file's pixels; lm = hand-marked landmarks in crop pixels (eye_a = the eye on the image's left), eyes/mouth snapped to the darkest 8 % within 0.18 IOD. Attribution: credit the authors below on anything shared (CC BY / CC BY-SA).",
+ "counts": {
+  "anime": {
+   "dev": 7,
+   "heldout": 6
+  },
+  "pixel": {
+   "dev": 6,
+   "heldout": 6
+  },
+  "painted": {
+   "dev": 6,
+   "heldout": 4
+  },
+  "ink": {
+   "dev": 6,
+   "heldout": 4
+  }
+ },
+ "refs": [
+  {
+   "id": "an_mangacol",
+   "style": "anime",
+   "source": "Wikimedia Commons",
+   "title": "File:Manga colored.svg",
+   "page": "https://commons.wikimedia.org/wiki/File:Manga_colored.svg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/43/Manga_colored.svg/1280px-Manga_colored.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "licence": "CC BY 3.0",
+   "author": "Niabot",
+   "local": "anime/dev/an_mangacol/img.png",
+   "crop": null,
+   "lm": {
+    "eye_a": [
+     400.5,
+     706.6
+    ],
+    "eye_b": [
+     719.0,
+     708.3
+    ],
+    "nose": [
+     504.0,
+     834.0
+    ],
+    "mouth": [
+     533.0,
+     924.0
+    ],
+    "chin": [
+     586.0,
+     1046.0
+    ],
+    "crown": [
+     600.0,
+     230.0
+    ],
+    "face_a": [
+     341.0,
+     834.0
+    ],
+    "face_b": [
+     790.0,
+     834.0
+    ]
+   },
+   "note": "3/4, short spiky orange hair"
+  },
+  {
+   "id": "an_mangagrey",
+   "style": "anime",
+   "source": "Wikimedia Commons",
+   "title": "File:Manga grayscale.svg",
+   "page": "https://commons.wikimedia.org/wiki/File:Manga_grayscale.svg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Manga_grayscale.svg/1280px-Manga_grayscale.svg.png?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "licence": "CC BY-SA 3.0",
+   "author": "Niabot",
+   "local": "anime/dev/an_mangagrey/img.png",
+   "crop": null,
+   "lm": {
+    "eye_a": [
+     299.7,
+     915.4
+    ],
+    "eye_b": [
+     763.6,
+     916.6
+    ],
+    "nose": [
+     466.0,
+     1106.0
+    ],
+    "mouth": [
+     492.0,
+     1198.0
+    ],
+    "chin": [
+     533.0,
+     1388.0
+    ],
+    "crown": [
+     633.0,
+     107.0
+    ],
+    "face_a": [
+     183.0,
+     1106.0
+    ],
+    "face_b": [
+     966.0,
+     1106.0
+    ]
+   },
+   "note": "manga line art, greyscale"
+  },
+  {
+   "id": "an_wikipetan",
+   "style": "anime",
+   "source": "Wikimedia Commons",
+   "title": "File:Wikipe-tan face.svg (copy17 anime study reference)",
+   "page": "https://commons.wikimedia.org/wiki/File:Wikipe-tan_face.svg",
+   "download": null,
+   "licence": "CC BY-SA 3.0",
+   "author": "Kasuga (vector: Actam)",
+   "local": "anime/dev/an_wikipetan/img.png",
+   "crop": null,
+   "lm": {
+    "eye_a": [
+     240.2,
+     416.8
+    ],
+    "eye_b": [
+     406.3,
+     392.4
+    ],
+    "nose": [
+     276.0,
+     465.0
+    ],
+    "mouth": [
+     295.6,
+     497.5
+    ],
+    "chin": [
+     314.0,
+     568.0
+    ],
+    "crown": [
+     306.0,
+     17.0
+    ],
+    "face_a": [
+     161.0,
+     465.0
+    ],
+    "face_b": [
+     487.0,
+     465.0
+    ]
+   },
+   "note": "copy17 reference; front, open smile"
+  },
+  {
+   "id": "an_za_beard",
+   "style": "anime",
+   "source": "OpenGameArt",
+   "title": "LPCportrait22.png",
+   "page": "https://opengameart.org/content/anime-portrait-for-lpc-characters",
+   "download": "https://opengameart.org/sites/default/files/LPCportrait22.png",
+   "licence": "CC BY-SA 3.0",
+   "author": "ZaPaper",
+   "local": "anime/dev/an_za_beard/img.png",
+   "crop": [
+    0,
+    0,
+    300,
+    380
+   ],
+   "lm": {
+    "eye_a": [
+     109.6,
+     124.0
+    ],
+    "eye_b": [
+     180.2,
+     124.8
+    ],
+    "nose": [
+     143.9,
+     154.4
+    ],
+    "mouth": [
+     141.8,
+     181.8
+    ],
+    "chin": [
+     145.5,
+     231.2
+    ],
+    "crown": [
+     133.4,
+     17.0
+    ],
+    "face_a": [
+     88.9,
+     154.4
+    ],
+    "face_b": [
+     206.2,
+     154.4
+    ]
+   },
+   "note": "bearded man, top-left frame"
+  },
+  {
+   "id": "an_za_boy",
+   "style": "anime",
+   "source": "OpenGameArt",
+   "title": "LPCportrait5.png",
+   "page": "https://opengameart.org/content/anime-portrait-for-lpc-characters",
+   "download": "https://opengameart.org/sites/default/files/LPCportrait5.png",
+   "licence": "CC BY-SA 3.0",
+   "author": "ZaPaper",
+   "local": "anime/dev/an_za_boy/img.png",
+   "crop": [
+    300,
+    380,
+    600,
+    760
+   ],
+   "lm": {
+    "eye_a": [
+     98.1,
+     102.6
+    ],
+    "eye_b": [
+     148.6,
+     106.3
+    ],
+    "nose": [
+     131.8,
+     142.3
+    ],
+    "mouth": [
+     114.1,
+     166.3
+    ],
+    "chin": [
+     121.3,
+     200.5
+    ],
+    "crown": [
+     105.1,
+     8.9
+    ],
+    "face_a": [
+     76.8,
+     142.3
+    ],
+    "face_b": [
+     165.7,
+     142.3
+    ]
+   },
+   "note": "young man, dark hair"
+  },
+  {
+   "id": "an_za_darkhair",
+   "style": "anime",
+   "source": "OpenGameArt",
+   "title": "LPCportrait1.png",
+   "page": "https://opengameart.org/content/anime-portrait-for-lpc-characters",
+   "download": "https://opengameart.org/sites/default/files/LPCportrait1.png",
+   "licence": "CC BY-SA 3.0",
+   "author": "ZaPaper",
+   "local": "anime/dev/an_za_darkhair/img.png",
+   "crop": [
+    300,
+    380,
+    600,
+    760
+   ],
+   "lm": {
+    "eye_a": [
+     107.5,
+     149.6
+    ],
+    "eye_b": [
+     178.6,
+     143.1
+    ],
+    "nose": [
+     150.0,
+     178.0
+    ],
+    "mouth": [
+     147.4,
+     201.1
+    ],
+    "chin": [
+     150.0,
+     228.0
+    ],
+    "crown": [
+     146.0,
+     26.0
+    ],
+    "face_a": [
+     93.0,
+     178.0
+    ],
+    "face_b": [
+     206.0,
+     178.0
+    ]
+   },
+   "note": "gentle smile frame"
+  },
+  {
+   "id": "an_za_deep_woman",
+   "style": "anime",
+   "source": "OpenGameArt",
+   "title": "LPCportrait27_0.png",
+   "page": "https://opengameart.org/content/anime-portrait-for-lpc-characters",
+   "download": "https://opengameart.org/sites/default/files/LPCportrait27_0.png",
+   "licence": "CC BY-SA 3.0",
+   "author": "ZaPaper",
+   "local": "anime/dev/an_za_deep_woman/img.png",
+   "crop": [
+    0,
+    0,
+    300,
+    380
+   ],
+   "lm": {
+    "eye_a": [
+     132.6,
+     135.1
+    ],
+    "eye_b": [
+     192.9,
+     140.9
+    ],
+    "nose": [
+     173.8,
+     170.6
+    ],
+    "mouth": [
+     170.9,
+     196.2
+    ],
+    "chin": [
+     173.8,
+     231.2
+    ],
+    "crown": [
+     133.4,
+     17.0
+    ],
+    "face_a": [
+     113.2,
+     170.6
+    ],
+    "face_b": [
+     214.3,
+     170.6
+    ]
+   },
+   "note": "deep skin, top-left neutral frame"
+  },
+  {
+   "id": "ik_durer_mother",
+   "style": "ink",
+   "source": "Wikimedia Commons",
+   "title": "File:Albrecht Dürer - Portrait of the Artist's Mother - WGA07073.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Albrecht_D%C3%BCrer_-_Portrait_of_the_Artist%27s_Mother_-_WGA07073.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/Albrecht_D%C3%BCrer_-_Portrait_of_the_Artist%27s_Mother_-_WGA07073.jpg/1280px-Albrecht_D%C3%BCrer_-_Portrait_of_the_Artist%27s_Mother_-_WGA07073.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "licence": "Public domain",
+   "author": "Albrecht Dürer",
+   "local": "ink/dev/ik_durer_mother/img.jpg",
+   "crop": [
+    0,
+    0,
+    1262,
+    1780
+   ],
+   "lm": {
+    "eye_a": [
+     298.0,
+     651.6
+    ],
+    "eye_b": [
+     467.9,
+     634.1
+    ],
+    "nose": [
+     321.9,
+     810.5
+    ],
+    "mouth": [
+     358.4,
+     882.0
+    ],
+    "chin": [
+     397.7,
+     1045.3
+    ],
+    "crown": [
+     492.3,
+     155.3
+    ],
+    "face_a": [
+     189.4,
+     780.2
+    ],
+    "face_b": [
+     643.8,
+     780.2
+    ]
+   },
+   "note": "charcoal, 3/4, old woman"
+  },
+  {
+   "id": "ik_gibson",
+   "style": "ink",
+   "source": "Wikimedia Commons",
+   "title": "File:Gibson Girl by Charles Dana Gibson.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Gibson_Girl_by_Charles_Dana_Gibson.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/e/ef/Gibson_Girl_by_Charles_Dana_Gibson.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "licence": "Public domain",
+   "author": "Charles Dana Gibson",
+   "local": "ink/dev/ik_gibson/img.jpg",
+   "crop": [
+    0,
+    0,
+    981,
+    1196
+   ],
+   "lm": {
+    "eye_a": [
+     339.4,
+     599.3
+    ],
+    "eye_b": [
+     556.7,
+     597.5
+    ],
+    "nose": [
+     453.0,
+     682.0
+    ],
+    "mouth": [
+     440.0,
+     767.5
+    ],
+    "chin": [
+     463.1,
+     867.7
+    ],
+    "crown": [
+     483.5,
+     40.7
+    ],
+    "face_a": [
+     292.6,
+     682.0
+    ],
+    "face_b": [
+     636.2,
+     682.0
+    ]
+   },
+   "note": "copy17 reference (Gibson Girl head)"
+  },
+  {
+   "id": "ik_holbein_man",
+   "style": "ink",
+   "source": "Wikimedia Commons",
+   "title": "File:Hans Holbein the Younger - An unidentified man RL 12221.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Hans_Holbein_the_Younger_-_An_unidentified_man_RL_12221.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b9/Hans_Holbein_the_Younger_-_An_unidentified_man_RL_12221.jpg/960px-Hans_Holbein_the_Younger_-_An_unidentified_man_RL_12221.jpg",
+   "licence": "Public domain",
+   "author": "Hans Holbein the Younger",
+   "local": "ink/dev/ik_holbein_man/img.jpg",
+   "crop": [
+    53,
+    30,
+    886,
+    951
+   ],
+   "lm": {
+    "eye_a": [
+     330.7,
+     314.5
+    ],
+    "eye_b": [
+     446.5,
+     315.1
+    ],
+    "nose": [
+     348.0,
+     398.6
+    ],
+    "mouth": [
+     362.3,
+     483.1
+    ],
+    "chin": [
+     410.7,
+     549.0
+    ],
+    "crown": [
+     473.3,
+     110.4
+    ],
+    "face_a": [
+     310.4,
+     398.6
+    ],
+    "face_b": [
+     523.5,
+     398.6
+    ]
+   },
+   "note": "chalk, 3/4"
+  },
+  {
+   "id": "ik_holbein_more",
+   "style": "ink",
+   "source": "Wikimedia Commons",
+   "title": "File:Thomas More, drawing by Hans Holbein the Younger.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Thomas_More,_drawing_by_Hans_Holbein_the_Younger.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/14/Thomas_More%2C_drawing_by_Hans_Holbein_the_Younger.jpg/500px-Thomas_More%2C_drawing_by_Hans_Holbein_the_Younger.jpg",
+   "licence": "Public domain",
+   "author": "Hans Holbein the Younger",
+   "local": "ink/dev/ik_holbein_more/img.jpg",
+   "crop": [
+    18,
+    0,
+    500,
+    640
+   ],
+   "lm": {
+    "eye_a": [
+     310.7,
+     239.5
+    ],
+    "eye_b": [
+     400.2,
+     245.3
+    ],
+    "nose": [
+     363.3,
+     309.1
+    ],
+    "mouth": [
+     360.3,
+     376.3
+    ],
+    "chin": [
+     356.5,
+     438.5
+    ],
+    "crown": [
+     261.1,
+     64.0
+    ],
+    "face_a": [
+     281.6,
+     309.1
+    ],
+    "face_b": [
+     431.4,
+     309.1
+    ]
+   },
+   "note": "chalk, 3/4"
+  },
+  {
+   "id": "ik_kollwitz",
+   "style": "ink",
+   "source": "Wikimedia Commons",
+   "title": "File:Self-Portrait (Selbstbildnis) MET DP844995.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Self-Portrait_(Selbstbildnis)_MET_DP844995.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/13/Self-Portrait_%28Selbstbildnis%29_MET_DP844995.jpg/960px-Self-Portrait_%28Selbstbildnis%29_MET_DP844995.jpg",
+   "licence": "CC0",
+   "author": "Käthe Kollwitz",
+   "local": "ink/dev/ik_kollwitz/img.jpg",
+   "crop": [
+    0,
+    54,
+    960,
+    1160
+   ],
+   "lm": {
+    "eye_a": [
+     376.7,
+     415.7
+    ],
+    "eye_b": [
+     591.9,
+     417.5
+    ],
+    "nose": [
+     481.3,
+     528.5
+    ],
+    "mouth": [
+     490.1,
+     635.7
+    ],
+    "chin": [
+     493.6,
+     725.9
+    ],
+    "crown": [
+     493.6,
+     145.9
+    ],
+    "face_a": [
+     283.8,
+     528.5
+    ],
+    "face_b": [
+     691.1,
+     528.5
+    ]
+   },
+   "note": "lithograph/drawing, front"
+  },
+  {
+   "id": "ik_sargent_yeats",
+   "style": "ink",
+   "source": "Wikimedia Commons",
+   "title": "File:Portrait drawing of WB Yeats by JS Sargent.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Portrait_drawing_of_WB_Yeats_by_JS_Sargent.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/81/Portrait_drawing_of_WB_Yeats_by_JS_Sargent.jpg/960px-Portrait_drawing_of_WB_Yeats_by_JS_Sargent.jpg",
+   "licence": "Public domain",
+   "author": "John Singer Sargent",
+   "local": "ink/dev/ik_sargent_yeats/img.jpg",
+   "crop": [
+    0,
+    0,
+    960,
+    1120
+   ],
+   "lm": {
+    "eye_a": [
+     400.8,
+     381.8
+    ],
+    "eye_b": [
+     547.8,
+     362.7
+    ],
+    "nose": [
+     484.5,
+     489.9
+    ],
+    "mouth": [
+     475.3,
+     540.9
+    ],
+    "chin": [
+     511.4,
+     651.3
+    ],
+    "crown": [
+     457.6,
+     99.6
+    ],
+    "face_a": [
+     363.4,
+     489.9
+    ],
+    "face_b": [
+     619.0,
+     489.9
+    ]
+   },
+   "note": "charcoal"
+  },
+  {
+   "id": "pt_carmela",
+   "style": "painted",
+   "source": "Wikimedia Commons",
+   "title": "File:John Singer Sargent - Carmela Bertagna (c. 1880).jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:John_Singer_Sargent_-_Carmela_Bertagna_(c._1880).jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/John_Singer_Sargent_-_Carmela_Bertagna_%28c._1880%29.jpg/1280px-John_Singer_Sargent_-_Carmela_Bertagna_%28c._1880%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "licence": "Public domain",
+   "author": "John Singer Sargent",
+   "local": "painted/dev/pt_carmela/img.jpg",
+   "crop": [
+    127,
+    102,
+    1105,
+    1183
+   ],
+   "lm": {
+    "eye_a": [
+     435.5,
+     422.7
+    ],
+    "eye_b": [
+     549.7,
+     423.2
+    ],
+    "nose": [
+     493.1,
+     512.7
+    ],
+    "mouth": [
+     507.4,
+     570.4
+    ],
+    "chin": [
+     502.9,
+     644.0
+    ],
+    "crown": [
+     507.8,
+     129.1
+    ],
+    "face_a": [
+     374.9,
+     504.5
+    ],
+    "face_b": [
+     604.7,
+     504.5
+    ]
+   },
+   "note": "copy17 reference (same painting, Commons full file)"
+  },
+  {
+   "id": "pt_pareja",
+   "style": "painted",
+   "source": "Wikimedia Commons",
+   "title": "File:Retrato de Juan Pareja (detail), by Diego Velázquez.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Retrato_de_Juan_Pareja_(detail),_by_Diego_Vel%C3%A1zquez.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/0/0d/Retrato_de_Juan_Pareja_%28detail%29%2C_by_Diego_Vel%C3%A1zquez.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "licence": "Public domain",
+   "author": "Diego Velázquez",
+   "local": "painted/dev/pt_pareja/img.jpg",
+   "crop": [
+    67,
+    2,
+    842,
+    1008
+   ],
+   "lm": {
+    "eye_a": [
+     392.4,
+     368.5
+    ],
+    "eye_b": [
+     513.6,
+     369.1
+    ],
+    "nose": [
+     463.5,
+     446.8
+    ],
+    "mouth": [
+     451.6,
+     488.0
+    ],
+    "chin": [
+     460.3,
+     599.3
+    ],
+    "crown": [
+     412.3,
+     120.0
+    ],
+    "face_a": [
+     336.1,
+     435.9
+    ],
+    "face_b": [
+     575.7,
+     435.9
+    ]
+   },
+   "note": ""
+  },
+  {
+   "id": "pt_rembrandt63",
+   "style": "painted",
+   "source": "Wikimedia Commons",
+   "title": "File:Rembrandt, Self Portrait at the Age of 63.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Rembrandt,_Self_Portrait_at_the_Age_of_63.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Rembrandt%2C_Self_Portrait_at_the_Age_of_63.jpg/1280px-Rembrandt%2C_Self_Portrait_at_the_Age_of_63.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "licence": "Public domain",
+   "author": "Rembrandt",
+   "local": "painted/dev/pt_rembrandt63/img.jpg",
+   "crop": [
+    209,
+    101,
+    996,
+    971
+   ],
+   "lm": {
+    "eye_a": [
+     351.4,
+     322.2
+    ],
+    "eye_b": [
+     466.3,
+     320.2
+    ],
+    "nose": [
+     407.4,
+     400.8
+    ],
+    "mouth": [
+     397.3,
+     456.1
+    ],
+    "chin": [
+     407.4,
+     518.7
+    ],
+    "crown": [
+     380.4,
+     104.5
+    ],
+    "face_a": [
+     279.4,
+     400.8
+    ],
+    "face_b": [
+     508.4,
+     400.8
+    ]
+   },
+   "note": ""
+  },
+  {
+   "id": "pt_serov_girl",
+   "style": "painted",
+   "source": "Wikimedia Commons",
+   "title": "File:Valentin Aleksandrovič Serov - Portrait study of a young girl - M.Ob.1168 MNW - National Museum in Warsaw.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Valentin_Aleksandrovi%C4%8D_Serov_-_Portrait_study_of_a_young_girl_-_M.Ob.1168_MNW_-_National_Museum_in_Warsaw.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/Valentin_Aleksandrovi%C4%8D_Serov_-_Portrait_study_of_a_young_girl_-_M.Ob.1168_MNW_-_National_Museum_in_Warsaw.jpg/1280px-Valentin_Aleksandrovi%C4%8D_Serov_-_Portrait_study_of_a_young_girl_-_M.Ob.1168_MNW_-_National_Museum_in_Warsaw.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "licence": "Public domain",
+   "author": "Valentin Serov",
+   "local": "painted/dev/pt_serov_girl/img.jpg",
+   "crop": [
+    134,
+    294,
+    1117,
+    1381
+   ],
+   "lm": {
+    "eye_a": [
+     386.3,
+     372.5
+    ],
+    "eye_b": [
+     587.0,
+     357.9
+    ],
+    "nose": [
+     483.6,
+     463.8
+    ],
+    "mouth": [
+     496.7,
+     567.9
+    ],
+    "chin": [
+     500.3,
+     647.4
+    ],
+    "crown": [
+     483.6,
+     130.0
+    ],
+    "face_a": [
+     300.0,
+     463.8
+    ],
+    "face_b": [
+     683.9,
+     463.8
+    ]
+   },
+   "note": ""
+  },
+  {
+   "id": "pt_sorolla_woman",
+   "style": "painted",
+   "source": "Wikimedia Commons",
+   "title": "File:Joaquín Sorolla y Bastida - Retrato de una mujer.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Joaqu%C3%ADn_Sorolla_y_Bastida_-_Retrato_de_una_mujer.jpg",
+   "download": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5a/Joaqu%C3%ADn_Sorolla_y_Bastida_-_Retrato_de_una_mujer.jpg/1280px-Joaqu%C3%ADn_Sorolla_y_Bastida_-_Retrato_de_una_mujer.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+   "licence": "Public domain",
+   "author": "Joaquín Sorolla",
+   "local": "painted/dev/pt_sorolla_woman/img.jpg",
+   "crop": [
+    0,
+    0,
+    1280,
+    1529
+   ],
+   "lm": {
+    "eye_a": [
+     479.6,
+     515.1
+    ],
+    "eye_b": [
+     714.7,
+     526.3
+    ],
+    "nose": [
+     581.4,
+     657.8
+    ],
+    "mouth": [
+     593.6,
+     766.7
+    ],
+    "chin": [
+     599.6,
+     886.7
+    ],
+    "crown": [
+     545.1,
+     130.8
+    ],
+    "face_a": [
+     381.6,
+     657.8
+    ],
+    "face_b": [
+     799.5,
+     657.8
+    ]
+   },
+   "note": ""
+  },
+  {
+   "id": "pt_stasov",
+   "style": "painted",
+   "source": "Wikimedia Commons",
+   "title": "File:Ilja Jefimowitsch Repin - Portrait of Vladimir Stasov.jpg",
+   "page": "https://commons.wikimedia.org/wiki/File:Ilja_Jefimowitsch_Repin_-_Portrait_of_Vladimir_Stasov.jpg",
+   "download": "https://upload.wikimedia.org/wikipedia/commons/d/d5/Ilja_Jefimowitsch_Repin_-_Portrait_of_Vladimir_Stasov.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+   "licence": "Public domain",
+   "author": "Ilya Repin",
+   "local": "painted/dev/pt_stasov/img.jpg",
+   "crop": [
+    122,
+    22,
+    1100,
+    1103
+   ],
+   "lm": {
+    "eye_a": [
+     414.1,
+     376.9
+    ],
+    "eye_b": [
+     567.6,
+     377.3
+    ],
+    "nose": [
+     489.2,
+     467.0
+    ],
+    "mouth": [
+     478.6,
+     531.1
+    ],
+    "chin": [
+     505.3,
+     643.9
+    ],
+    "crown": [
+     489.2,
+     129.2
+    ],
+    "face_a": [
+     328.4,
+     467.0
+    ],
+    "face_b": [
+     650.1,
+     467.0
+    ]
+   },
+   "note": ""
+  },
+  {
+   "id": "px_cobra_beard",
+   "style": "pixel",
+   "source": "OpenGameArt",
+   "title": "portraits.png",
+   "page": "https://opengameart.org/content/32x32-fantasy-portrait-set",
+   "download": "https://opengameart.org/sites/default/files/portraits.png",
+   "licence": "CC BY 3.0",
+   "author": "CobraLad",
+   "local": "pixel/dev/px_cobra_beard/img.png",
+   "crop": [
+    5,
+    7,
+    37,
+    39
+   ],
+   "lm": {
+    "eye_a": [
+     13.0,
+     12.0
+    ],
+    "eye_b": [
+     24.0,
+     12.0
+    ],
+    "nose": [
+     21.0,
+     17.0
+    ],
+    "mouth": [
+     23.0,
+     24.5
+    ],
+    "chin": [
+     22.0,
+     30.0
+    ],
+    "crown": [
+     20.0,
+     0.0
+    ],
+    "face_a": [
+     10.0,
+     17.0
+    ],
+    "face_b": [
+     27.0,
+     17.0
+    ]
+   },
+   "note": "32 px tile"
+  },
+  {
+   "id": "px_cobra_dark",
+   "style": "pixel",
+   "source": "OpenGameArt",
+   "title": "portraits.png",
+   "page": "https://opengameart.org/content/32x32-fantasy-portrait-set",
+   "download": "https://opengameart.org/sites/default/files/portraits.png",
+   "licence": "CC BY 3.0",
+   "author": "CobraLad",
+   "local": "pixel/dev/px_cobra_dark/img.png",
+   "crop": [
+    71,
+    7,
+    103,
+    39
+   ],
+   "lm": {
+    "eye_a": [
+     16.0,
+     13.7
+    ],
+    "eye_b": [
+     25.9,
+     13.4
+    ],
+    "nose": [
+     21.8,
+     18.5
+    ],
+    "mouth": [
+     21.8,
+     24.0
+    ],
+    "chin": [
+     21.8,
+     27.7
+    ],
+    "crown": [
+     20.4,
+     2.2
+    ],
+    "face_a": [
+     12.3,
+     18.5
+    ],
+    "face_b": [
+     29.3,
+     18.5
+    ]
+   },
+   "note": "32 px tile"
+  },
+  {
+   "id": "px_hyp_boy",
+   "style": "pixel",
+   "source": "OpenGameArt",
+   "title": "cyber_faces_pixelated.png",
+   "page": "https://opengameart.org/content/cyberpunk-portraits",
+   "download": "https://opengameart.org/sites/default/files/cyber_faces_pixelated.png",
+   "licence": "CC0",
+   "author": "Hyptosis",
+   "local": "pixel/dev/px_hyp_boy/img.png",
+   "crop": [
+    0,
+    0,
+    32,
+    32
+   ],
+   "lm": {
+    "eye_a": [
+     18.5,
+     15.5
+    ],
+    "eye_b": [
+     26.0,
+     15.5
+    ],
+    "nose": [
+     25.0,
+     19.0
+    ],
+    "mouth": [
+     23.0,
+     22.5
+    ],
+    "chin": [
+     22.0,
+     26.0
+    ],
+    "crown": [
+     18.0,
+     1.5
+    ],
+    "face_a": [
+     13.0,
+     19.0
+    ],
+    "face_b": [
+     29.0,
+     19.0
+    ]
+   },
+   "note": "32 px tile"
+  },
+  {
+   "id": "px_neko",
+   "style": "pixel",
+   "source": "OpenGameArt",
+   "title": "nekoportrait-expression1.png",
+   "page": "https://opengameart.org/content/nekomimi-girl-portrait",
+   "download": "https://opengameart.org/sites/default/files/nekoportrait-expression1.png",
+   "licence": "CC0",
+   "author": "Cawfeecrow",
+   "local": "pixel/dev/px_neko/img.png",
+   "crop": null,
+   "lm": {
+    "eye_a": [
+     49.3,
+     53.9
+    ],
+    "eye_b": [
+     72.8,
+     54.1
+    ],
+    "nose": [
+     65.9,
+     61.9
+    ],
+    "mouth": [
+     62.7,
+     70.6
+    ],
+    "chin": [
+     64.0,
+     76.6
+    ],
+    "crown": [
+     64.0,
+     14.0
+    ],
+    "face_a": [
+     49.0,
+     62.0
+    ],
+    "face_b": [
+     78.0,
+     62.0
+    ]
+   },
+   "note": "144 px"
+  },
+  {
+   "id": "px_phx2",
+   "style": "pixel",
+   "source": "OpenGameArt",
+   "title": "25_portrait_pixel_art_pack1.zip: Pixel_art_Portrait_2.png",
+   "page": "https://opengameart.org/content/25-portrait-pixel-art-pack1",
+   "download": "https://opengameart.org/sites/default/files/25_portrait_pixel_art_pack1.zip",
+   "licence": "CC0",
+   "author": "phoenix1291",
+   "local": "pixel/dev/px_phx2/img.png",
+   "crop": null,
+   "lm": {
+    "eye_a": [
+     6.5,
+     8.5
+    ],
+    "eye_b": [
+     11.5,
+     8.5
+    ],
+    "nose": [
+     9.0,
+     10.5
+    ],
+    "mouth": [
+     9.0,
+     12.5
+    ],
+    "chin": [
+     9.0,
+     14.5
+    ],
+    "crown": [
+     8.0,
+     0.5
+    ],
+    "face_a": [
+     3.5,
+     10.5
+    ],
+    "face_b": [
+     14.5,
+     10.5
+    ]
+   },
+   "note": "25 px"
+  },
+  {
+   "id": "px_warped1",
+   "style": "pixel",
+   "source": "OpenGameArt / pixelgameart.org",
+   "title": "Warped Character Pro portraits1.png (Warped Portraits Files)",
+   "page": "https://opengameart.org/content/warped-character-pro",
+   "download": null,
+   "licence": "CC0 (public domain, public-license.txt in the pack)",
+   "author": "Luis Zuno (ansimuz)",
+   "local": "pixel/dev/px_warped1/img.png",
+   "crop": null,
+   "lm": {
+    "eye_a": [
+     14.5,
+     22.5
+    ],
+    "eye_b": [
+     24.5,
+     22.5
+    ],
+    "nose": [
+     16.0,
+     27.0
+    ],
+    "mouth": [
+     17.0,
+     32.0
+    ],
+    "chin": [
+     21.0,
+     37.0
+    ],
+    "crown": [
+     24.0,
+     2.0
+    ],
+    "face_a": [
+     11.0,
+     27.0
+    ],
+    "face_b": [
+     29.0,
+     27.0
+    ]
+   },
+   "note": "copy17 reference"
+  }
+ ]
+}
