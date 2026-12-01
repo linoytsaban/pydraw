@@ -158,9 +158,9 @@ def shade(G, skin=None, bg=BG):
     if _knob("askin"):
         # 1 key: wrapped diffuse whose wrap is widest in red (light scattered under the skin leaks past the
         #   terminator), and a shadow whose penumbra goes warm (s, s^1.5, s^2)
-        wrap = np.where(skinlike[:, None], np.array((.42, .2, .14)), np.array((.08, .08, .08)))
+        wrap = np.where(skinlike[:, None], np.array((.5, .22, .14)), np.array((.08, .08, .08)))
         key = np.clip((ndl[:, None] + wrap) / (1 + wrap), 0, 1) ** 1.6
-        shc = np.stack([sh, sh ** 1.5, sh ** 2], -1)
+        shc = np.stack([sh ** .8, sh ** 1.6, sh ** 2.2], -1)
         shc = np.where(skinlike[:, None], shc, sh[:, None])
         c_key = np.array((1.0, .9, .8)) * 1.95 * key * shc
         # 2 sky fill from above, by n.y, occluded
@@ -188,8 +188,17 @@ def shade(G, skin=None, bg=BG):
     lit += ((M == NAIL) * spec ** 40 * .3 * sh)[:, None]
     lit += ((M == HAIR) * spec ** 14 * .1 * sh)[:, None] * np.array((1, .9, .75))
     # tone map: gentle shoulder
-    lit = lit / (1 + .25 * lit)
-    out[idx] = _srgb(lit * 1.12)
+    # tone map on luminance, hue kept (a per-channel shoulder clips red first and drifts highlights to cream-yellow)
+    lum = lit @ np.array((.2126, .7152, .0722))
+    lm2 = lum / (1 + .25 * lum)
+    lit = lit * (lm2 / np.maximum(lum, 1e-6))[:, None] * 1.12
+    # bright light desaturates a little (film shoulder), so the lit top is a lighter skin, neither cream nor orange
+    l2 = lit @ np.array((.2126, .7152, .0722))
+    k = np.clip((l2 - .45) * .5, 0, .2)[:, None]
+    lit = lit + (l2[:, None] - lit) * k
+    mx = lit.max(1, keepdims=True)
+    lit = np.where(mx > 1, lit / np.maximum(mx, 1e-6), lit)          # never clip a channel: scale the colour
+    out[idx] = _srgb(lit)
     return out
 
 
@@ -299,8 +308,14 @@ def lineart(G, ink=(.1, .08, .08), paper=(.98, .97, .94), base=None):
         # shadow and cast shadows; never on the lit side, never past the contour
         L = np.asarray(G["light"], float)
         ndl = (G["Nv"] * L).sum(-1)
-        dark = np.clip((.15 - ndl) / .35, 0, 1) * G["hit"]
-        dark = np.maximum(dark, np.clip((.5 - G["shadow"]) * 2, 0, 1) * G["hit"])
+        dark = np.clip((-.05 - ndl) / .3, 0, 1) * G["hit"]                 # core shadow only, no half-tones
+        dark = np.maximum(dark, np.clip((.4 - G["shadow"]) * 2.5, 0, 1) * G["hit"])
+        f = G["part"].face_frame()
+        if f is not None:
+            # rule: no hatching on the front of the face (it reads as an engraving filter); sides and neck keep it
+            Hs = float(f.get("scale", .23))
+            w_ = ((G["P"].astype(float) - np.asarray(f["origin"], float)) @ np.asarray(f["z"], float)) / Hs
+            dark = dark * ~(np.isin(G["mat"], (SKIN, LID, LIP)) & (w_ > .2))
         dark = gaussian_filter(dark.astype(F32), 1.5 * w)
         yy, xx = np.mgrid[0:S, 0:S].astype(F32)
         per = 7 * w
@@ -366,6 +381,13 @@ def cel(G, skin=None, bg=BG):
         band = np.clip(1 - np.abs(v - (vb + vn) / 2) / ((vb - vn) / 2 + 1e-6), 0, 1)
         thr = reach - .1 * band * (abs(th) > .25)
         fs = face & (away > thr) & (w > -.2)
+        # rule: the nose casts its own shape onto the far cheek - inside the nose band, close to the midline, on the
+        # side away from the light, the turning planes of the nose go to shadow
+        nr = lm_get(lm, "nose_root") if lm_get(lm, "nose_root") is not None else b_
+        if n_ is not None and nr is not None and abs(th) > .15:
+            vr = ((nr - o) @ np.asarray(f["y"], float)) / H
+            nb_ = (v < vr + .02) & (v > vn - .01) & (away > -.01) & (away < .1) & (w > .25)
+            fs |= face & nb_ & (ndl < .35)
         side = face & (w <= -.2) & (ndl < .05)
         # under the nose and under the lower lip / chin: a fixed under-plane threshold (light is from above)
         under = face & (Nv[..., 1] < -.75)
@@ -383,6 +405,16 @@ def cel(G, skin=None, bg=BG):
     from scipy.ndimage import median_filter
     k = max(3, (S // 100) | 1)
     shadow = median_filter(shadow.astype(np.uint8), size=k).astype(bool) & hit
+    # ... and no islands: shadow (or light) pieces smaller than ~0.15% of the figure merge into their surroundings
+    from scipy.ndimage import label
+    amin = max(12, int(hit.sum() * .0015))
+    for val in (True, False):
+        lab, nl = label((shadow == val) & hit)
+        if nl:
+            sizes = np.bincount(lab.ravel())
+            small = (sizes < amin)
+            small[0] = False
+            shadow[small[lab]] = not val
     base = A
     sh = _hue_shadow(base)
     col = np.where(shadow[..., None], sh, base)
@@ -417,22 +449,41 @@ def cel(G, skin=None, bg=BG):
 
 
 # ------------------------------------------------------------------------------------------------ pixel art
-def _ramp(cols, n=3):
-    """n tones of one material from its shaded pixels: luminance quantiles, then hue-shifted (light warm, dark cool)"""
-    lum = cols @ np.array((.3, .59, .11))
-    qs = np.quantile(lum, np.linspace(.12, .88, n))
+def _hsv(c):
+    import colorsys
+    return np.array(colorsys.rgb_to_hsv(*np.clip(c, 0, 1)))
+
+
+def _rgb(h):
+    import colorsys
+    return np.array(colorsys.hsv_to_rgb(h[0] % 1, np.clip(h[1], 0, 1), np.clip(h[2], 0, 1)))
+
+
+def _ramp(cols, n=3, mat=None):
+    """n tones of one material, SYNTHESISED like a pixel artist builds a ramp (not sampled from the render, whose
+    shadows mix in the blue sky fill and go grey): levels evenly spaced in luminance between the material's dark and
+    light ends; each level = the lit colour moved in HSV - value to the level, darker tones shift hue (skin toward
+    red, other materials toward blue-violet) and gain saturation, the top tone shifts a little toward yellow but
+    keeps its saturation (never cream)."""
+    W = np.array((.3, .59, .11))
+    lum = cols @ W
+    lo, hi = np.quantile(lum, .06), np.quantile(lum, .94)
+    top = cols[lum >= np.quantile(lum, .7)].mean(0)
+    h, sat, v = _hsv(top)
+    skinlike = mat in SKINLIKE
+    target = 0.0 if skinlike else 250 / 360
     out = []
-    for q in qs:
-        sel = np.abs(lum - q) <= (np.ptp(lum) / (2 * n) + 1e-3)
-        out.append(cols[sel].mean(0) if sel.any() else cols.mean(0))
-    out = np.array(out)
-    # rule: the ramp is pulled 15% toward its middle tone (no glaring top step), light tones a little warmer, dark a
-    # little cooler (hue shift, Tuts+ pixel portrait: ~10% steps)
-    mid = out.mean(0, keepdims=True)
-    out = mid + (out - mid) * .85
-    shift = np.linspace(-1, 1, n)[:, None]
-    out = out + shift * np.array((.012, .006, -.015)) * (shift > 0) + shift * np.array((.0, .0, -.025)) * (shift < 0)
-    return np.clip(out, 0, 1)
+    for i, l in enumerate(np.linspace(lo, hi, n)):
+        t = 1 - i / max(n - 1, 1)                      # 1 = darkest, 0 = lightest
+        d = ((target - h + .5) % 1) - .5              # signed hue distance to the shadow target
+        hh = h + np.clip(d, -1, 1) * (.06 if skinlike else .05) * t / max(abs(d), 1e-6) * min(abs(d), .1) / .1
+        if t == 0:
+            hh = h + (((60 / 360 - h + .5) % 1) - .5) * .06
+        ss = sat * (1 + (.35 if skinlike else .2) * t)
+        c = _rgb((hh, ss, v))
+        c = c * (l / max(c @ W, 1e-6))                  # set the tone's luminance
+        out.append(np.clip(c, 0, 1))
+    return np.array(out)
 
 
 def pixel(G, size, shaded=None, skin=None, bg=BG, tones=None):
@@ -441,7 +492,7 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=None):
     S = G["size"]
     f = S // size
     if tones is None:
-        tones = 4 if size >= 96 else 3      # rule: a 128 px study carries 4 tones, small sprites 3
+        tones = 4 if size >= 48 else 3      # rule: light / mid / shadow + a core-shadow tone from 48 px, 3 below
     assert f * size == S, "size must divide the G-buffer size"
     img = shade(G, skin, bg) if shaded is None else shaded
     mat = np.where(G["hit"], G["mat"].astype(np.int32), -1)
@@ -481,7 +532,7 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=None):
         s = win == m
         cs = col[s]
         n = tones if s.sum() >= 6 else 1
-        rp = _ramp(cs, n) if n > 1 else cs.mean(0, keepdims=True)
+        rp = _ramp(cs, n, int(m)) if n > 1 else cs.mean(0, keepdims=True)
         lum = cs @ np.array((.3, .59, .11))
         if _knob("asmooth") and n > 1:
             # rule: tone bands follow the big form, not every bump - pick the tone from the luminance smoothed inside
@@ -513,7 +564,7 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=None):
         _redraw(G, out, keep, win, size, f, skin)
     # 5 selective outline: the outer ring of the figure in a darker hue of its own fill, lighter on the lit side
     if _knob("aoutline"):
-        _sel_outline(G, out, win, keep, size)
+        _sel_outline(G, out, win, keep, size, bg)
     return (np.clip(out, 0, 1) * 255 + .5).astype(np.uint8)
 
 
@@ -646,7 +697,7 @@ def _redraw(G, out, keep, win, size, f, skin):
             _put(out, keep, x, y, eye_c)
 
 
-def _sel_outline(G, out, win, keep, size):
+def _sel_outline(G, out, win, keep, size, bg=BG):
     fg = win >= 0
     edge = np.zeros_like(fg)
     for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
@@ -674,5 +725,10 @@ def _sel_outline(G, out, win, keep, size):
         if keep[y, x]:
             continue
         if l:
-            continue             # rule (D10): no outline on the lit side; the light edge is the fill itself
+            # rule (D10): no outline on the lit side - unless the fill and the background are too close to read
+            # (light skin on a light ground), then a soft mid tone only
+            c0 = out[y, x]
+            if abs(float(c0 @ np.array((.3, .59, .11))) - float(np.asarray(bg) @ np.array((.3, .59, .11)))) < .1:
+                out[y, x] = _hue_shadow(c0) * .95 + .02
+            continue
         out[y, x] = _hue_shadow(out[y, x]) * .6
