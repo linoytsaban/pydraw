@@ -864,16 +864,25 @@ def draw(lay, hl, p):
     # (a) far-contour band: a designed shape hugging the shadow-side contour, ~0.05 H at the temple widening to
     # ~0.08 H at the jaw and running into the chin (A2a; built as an explicit inset of the contour, not N.L)
     sd = -lightdir
-    vband = np.linspace(.36, 1.0, 40)
-    xo = lay.contour_x(vband, sd) + sd * .02
-    wv = (.045 + .025 * np.clip((vband - .5) / .35, 0, 1)) * np.clip((vband - .36) / .08, 0, 1) ** .7
-    xchin = (lay.silhouette_x(np.array([1.0]), 0, 1) + lay.silhouette_x(np.array([1.0]), 0, -1))[0] / 2
-    xi = xo - sd * wv
-    blend = np.clip((vband - .92) / .08, 0, 1) ** 1.5
-    xi = xi * (1 - blend) + (xchin + sd * .005) * blend
-    band = np.vstack([lay.px(xo, vband), lay.px(np.array([xo[-1], xchin]), np.array([1.03, 1.03])),
-                      lay.px(xi[::-1], vband[::-1])])
-    cv.fill(crv(band[::2], True, 3), skin_sh, covF)
+    vband = np.linspace(.36, 1.0, 48)
+    xo = lay.contour_x(vband, sd)
+    xchin = (lay.contour_x(np.array([1.0]), 1) + lay.contour_x(np.array([1.0]), -1))[0] / 2
+    O = lay.px(np.r_[xo, xchin], np.r_[vband, 1.0])                      # the shadow-side contour down to the chin
+    T_ = np.gradient(O, axis=0)
+    T_ /= np.linalg.norm(T_, axis=1, keepdims=True) + 1e-9
+    Nn = np.stack([-T_[:, 1], T_[:, 0]], 1)
+    cen = np.array([lay.cx, lay.cy0 + .6 * H])
+    Nn *= np.sign(((cen - O) * Nn).sum(1, keepdims=True) + 1e-9)       # inward normals
+    arc = np.r_[0, np.cumsum(np.hypot(*np.diff(O, axis=0).T))]
+    t = arc / arc[-1]
+    vv_ = np.r_[vband, 1.0]
+    wv = (.045 + .025 * np.clip((vv_ - .5) / .35, 0, 1)) * np.clip((vv_ - .36) / .08, 0, 1) ** .7
+    wv *= np.clip((1 - t) / .12, 0, 1) ** .8                            # runs into the chin
+    Iw = O + Nn * (wv * H)[:, None]
+    k_ = np.exp(-np.linspace(-2, 2, 9) ** 2)
+    Iw = np.stack([np.convolve(np.pad(Iw[:, j], 4, mode="edge"), k_ / k_.sum(), mode="valid") for j in (0, 1)], 1)
+    band = np.vstack([O - Nn * .02 * H, Iw[::-1]])
+    cv.fill(band, skin_sh, covF)
     # temple: the band continues up under the hair as the 0.02 H rim (A2b) - drawn with the bang shadow below
 
     # ---------------------------------------------------------------- 6 FEATURES
@@ -1187,7 +1196,7 @@ def _front_hair(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, ink
     # spiky top silhouette (C5 "silhouette = tips and breaks", hair2 H2-11 short messy)
     outer = left_out + right_out[::-1]
     outer = np.asarray(outer)
-    nsp = (7 + int(rng.integers(0, 3))) if hl.get("spiky") else (3 if hs == "short" else 0)
+    nsp = (7 + int(rng.integers(0, 3))) if hl.get("spiky") else 0
     if nsp:
         # spike tips on the upper silhouette, swept outward-and-back along the flow (C5, hair2 H2-11), each between two
         # V notches set slightly inside the outline
@@ -1216,7 +1225,16 @@ def _front_hair(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, ink
         outer = np.asarray(o2)
         spikes_sharp = sh2
     else:
+        # neat cuts read as a helmet: break the outline with 2-3 small V notches (faces.md G38, C5)
+        n = len(outer)
+        idx = np.unique(rng.integers(int(n * .2), int(n * .8), 3))
+        ctr = np.array([outer[:, 0].mean(), .40])
+        outer = outer.copy()
         spikes_sharp = []
+        for i in idx:
+            d = ctr - outer[i]
+            outer[i] = outer[i] + d / (np.linalg.norm(d) + 1e-9) * .022
+            spikes_sharp += [i - 1, i, i + 1]
     # long styles: below the temple the side lock widens and falls past the jaw
     def lock_pts(s):
         """outer then inner edge of the side lock on side s; returns (outer list top->tip, inner list tip->top)"""
