@@ -261,6 +261,11 @@ def draw(cv, ctx, inst, D):
     v = _verb(D, inst)
     if v is None:
         return False
+    if knob("anatpx", "0"):
+        # wave 17 wiring trial (depict, critic9 10:57): the accepted anatomy man for one big plain standing adult man
+        from ..anatomy import hooks as _anat
+        if _anat.px_person(cv, ctx, inst, D, v):
+            return True
     name, act, opts = v
     formed = _formed(D, inst)
     if mode == "2" and not formed and (not (name in POSED or act in POSED_ACTS) or (D["h"] > cv.h * .7

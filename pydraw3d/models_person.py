@@ -357,6 +357,14 @@ def m_person(col, inst=None):
             out_.front = "-z"
             out_.grip = {"guitar": .5, "violin": .5, "drum": .0, "umbrella": .05, "cup": .4, "microphone": .55}
             return out_
+    if os.environ.get("PYDRAW_EXP", "").find("anat3d=1") >= 0:
+        # wave 17 wiring trial (depict, critic9 10:57; PYDRAW_EXP anat3d=1, default off): the accepted anatomy man
+        from pydraw.anatomy import hooks as _anat
+        got = _anat.p3_person(name, ra, la, skin, hair, top, bottom, shoes, female, child, old, bald, e.get("beard"),
+                              e.get("expression"), look, chibi, prop, holding, inter, sleep, yaw,
+                              getattr(inst, "facing", None))
+        if got is not None:
+            return got
     # ---- proportions (standing adult; children get a big head and a shorter body)
     hr = .066 if not female else .063
     HC = np.array([0, .895, 0])

@@ -58,6 +58,8 @@ def albedo(G, skin=None, zones=True):
         tbl[SKIN] = tbl[LID] = tuple(sk)
         tbl[LIP] = tuple(np.clip(np.array(sk) * (.86, .62, .66), 0, 1))
         tbl[NAIL] = tuple(np.clip(np.array(sk) * 1.02 + (.02, .02, .03), 0, 1))
+    for m, c in (G.get("colors") or {}).items():
+        tbl[m] = tuple(c)                   # per-figure colours (the prompt's shirt / trousers / shoes / hair / skin)
     for m, c in tbl.items():
         A[mat == m] = c
     idx = np.nonzero(hit)
@@ -728,6 +730,8 @@ def _redraw(G, out, keep, win, size, f, skin):
     lm = G["lm2d"]
     sc = 1.0 / f
     skin_c = np.array(MAT_RGB[SKIN] if skin is None else SKIN_TONES.get(skin, skin), F32)
+    if (G.get("colors") or {}).get(SKIN) is not None:
+        skin_c = np.array(G["colors"][SKIN], F32)
     head_px = None
     def g2(*names):
         for n in names:
