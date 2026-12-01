@@ -25,3 +25,12 @@ Unit H = crown -> chin. Head frame: +y up, +z toward the face front, x lateral, 
 | H20 | pixel eyes asymmetric by 1 px, unreadable silhouette | eye | pixel panels at 64 / 32 / 16 px head |
 | H21 | eye spacing / face fifths | meas | inter-pupil distance in [0.36, 0.44] x face width (zygion_L - zygion_R, the bizygomatic width; cheekbone_L is the prominence) |
 | H22 | male square vs female round | eye | sex parameter visibly changes jaw and brow |
+
+## Blocking by-eye items added after the user's review (12:35, recalibration; judged against Loomis plates / model sheets)
+| id | mistake to avoid | type | how it is judged |
+|---|---|---|---|
+| H23 | box cranium / flat back of skull / flat lid | eye | profile: the back of the skull a round mass, fuller and further back than the face is deep |
+| H24 | face as a flat mask in profile | eye | profile: brow, cheek, muzzle and chin on a curved barrel; the features sit IN the form |
+| H25 | neck plugged under the chin, notch, flat cut | eye | the neck rises from behind the jaw and under the ear, leans forward into the shoulders, no cut |
+| H26 | hair as a helmet / curtain slab | eye | volume over the skull, flow from the parting, locks breaking the silhouette, a soft hem |
+| H27 | young faces gaunt, old or harsh | eye | girl / woman / child: full cheeks, no hollows, light brows, open eyes |
