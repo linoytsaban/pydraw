@@ -206,11 +206,12 @@ HAIR_SH_MUL = (0.66, 0.72, 0.74)         # A3 (one reference): used only as the 
 
 
 def skin_shadow(c):
-    """A3 skin shadow x(0.92,0.77,0.64) for light skin; deep skin gets the same warm direction with a smaller value
+    """A3 skin shadow x(0.92,0.77,0.64) taken to the power 0.72 (one reference's multiplier made the shadow band too
+    deep for the DEV range: critic10 skin_band_rel DEV 0.21-0.51, ours was 0.65-0.80) for light skin; deep skin gets the same warm direction with a smaller value
     drop (a 0.64 blue multiplier on brown skin goes muddy-red; research17 rule 25: shadow a little darker, hue-shifted)"""
     v = max(c) / 255.0
     k = 1.0 if v > .8 else .85 + .15 * (v - .45) / .35 if v > .45 else .85
-    return mul(c, [1 - (1 - m) * k for m in SKIN_SH_MUL])
+    return mul(c, [1 - (1 - m ** .72) * k for m in SKIN_SH_MUL])
 
 
 def hair_tones(c):
@@ -427,9 +428,11 @@ class Layout:
         vk = np.array([0.0, .05, .12, .22, .33, .45, .52, .60, .68, .76, .84, .91, .96, 1.0])
         crane = lambda v: R * np.sqrt(np.clip(1 - ((.45 - v) / .45) ** 2, 0, 1))
         a_cheek = R * (.98 if p["age"] == "child" else .95)
-        a76 = a_cheek * (.93 if fem else .97) + (.01 if p["age"] == "child" else 0)
+        # below the eyes the anime face tapers at once toward the V chin (critic10 DEV iod / face width at the nose
+        # 0.52-0.62: the cheek line at the nose is ~0.55-0.6 of the face, not the cranium width)
+        a76 = aj + (a_cheek - aj) * (.42 if fem else .55) + (.02 if p["age"] == "child" else 0)
         ak = np.array([crane(0) + .02, crane(.05), crane(.12), crane(.22), crane(.33), R, R * .995, a_cheek * .995,
-                       a_cheek, a76, aj, (aj + ac) * (.55 if fem else .62), ac * 1.25 + .01, ac])
+                       a_cheek * .96, a76, aj, (aj + ac) * (.55 if fem else .62), ac * 1.25 + .01, ac])
         if old:
             ak[9:12] *= 1.02
         zfk = np.array([.0, .2, .3, .37, .41, .43, .43, .43, .43, .43, .42, .41, .39, .37])
@@ -899,7 +902,9 @@ def draw(lay, hl, p):
     arc = np.r_[0, np.cumsum(np.hypot(*np.diff(O, axis=0).T))]
     t = arc / arc[-1]
     vv_ = np.r_[vband, 1.0]
-    wv = (.045 + .025 * np.clip((vv_ - .5) / .35, 0, 1)) * np.clip((vv_ - .36) / .08, 0, 1) ** .7
+    # width: A2a 0.05 -> 0.08 H is one reference; the DEV refs hold less skin in shadow (critic10 skin_shadow_frac
+    # DEV <= 0.14 of the inner skin), so the band runs 0.035 -> 0.055 H
+    wv = (.035 + .02 * np.clip((vv_ - .5) / .35, 0, 1)) * np.clip((vv_ - .36) / .08, 0, 1) ** .7
     wv *= np.clip((1 - t) / .12, 0, 1) ** .8                            # runs into the chin
     Iw = O + Nn * (wv * H)[:, None]
     k_ = np.exp(-np.linspace(-2, 2, 9) ** 2)
@@ -960,6 +965,9 @@ def draw(lay, hl, p):
                           nose_tip + np.array([sgn * .006 * H, .006 * H])]), False, 4), Wi * .8)
     # mouth (A7: neutral line / gentle smile); width A1 0.10
     my = c["mouth_y"]
+    # the mouth line is a warm lip-brown, not the ink black (A7 copy mouth colour; critic10 DEV mouth_rel <= 0.73)
+    sl = (0.299 * skin[0] + 0.587 * skin[1] + 0.114 * skin[2]) / 255
+    mouthc = mix(inkc, (150, 70, 60), .5 * float(np.clip((sl - .35) / .45, 0, 1)))   # stays readable on deep skin
     mc = lay.P(0, my, flat=.4)
     mw = c["mouth_w"] * H * (1 if abs(yaw) < .2 else .8)
     mc = mc + np.array([sgn * .02 * H * abs(np.sin(yaw)) * 1.5, 0])
@@ -976,10 +984,10 @@ def draw(lay, hl, p):
         else:
             Pm = crv(np.array([mc + np.array([-mw * .55, -.016 * H]), mc + np.array([-mw * .2, .006 * H]), mc + np.array([mw * .2, .006 * H]),
                                mc + np.array([mw * .55, -.016 * H])]), False, 6)
-            ink(Pm, np.array([.4, 1.0, 1.1, 1.0, .4]) * W * .95)
+            ink(Pm, np.array([.45, 1.0, 1.1, 1.0, .45]) * W * 1.3, col=mouthc)
     else:
         Pm = crv(np.array([mc + np.array([-mw * .45, -.002 * H]), mc + np.array([0, .003 * H]), mc + np.array([mw * .45, -.003 * H])]), False, 6)
-        ink(Pm, np.array([.35, 1.0, .35]) * W * .9)
+        ink(Pm, np.array([.45, 1.0, .45]) * W * 1.4, col=mouthc)
     if not (smile > 0 and (age == "child" or (fem and age == "teen"))):
         cv.fill(crv(np.array([mc + np.array([-mw * .2, .03 * H]), mc + np.array([mw * .25, .03 * H]), mc + np.array([0, .042 * H])]),
                     True, 4), skin_sh, covF)                                  # lower-lip shadow tick (designed)
@@ -1054,6 +1062,14 @@ def draw(lay, hl, p):
     for kind, P, w in deferred:
         if kind == "ink":
             ink(P, w)
+    # what was drawn where (the critic verifies claimed features against the picture; the kit layout's own points
+    # come from a different face model, so the anime renderer reports its own)
+    p["_claim"] = dict(eyes={s_: tuple(map(float, c_)) for s_, c_, _ in eyes_px}, nose=tuple(map(float, nose_tip)),
+                       mouth=tuple(map(float, mc)), face=_face_front(lay, face, sgn),
+                       chin=tuple(map(float, lay.px(np.array([(lay.contour_x(np.array([1.0]), 1) +
+                                                               lay.contour_x(np.array([1.0]), -1))[0] / 2]),
+                                                    np.array([1.0]))[0])),
+                       crown=tuple(map(float, lay.px(np.array([0.0]), np.array([0.0]))[0])))
     return cv.u8()
 
 
@@ -1104,6 +1120,19 @@ def skin_of(p):
     return (p.get("rgb") or {}).get("skin") or SKINS.get(p.get("skin"), (238, 196, 158))
 
 
+def _face_front(lay, face, sgn):
+    """the face plate without the back of the skull: in 3/4 the near-side contour behind the ear (hair / nape) is not
+    face, so the claimed face outline stops at the front of the ear"""
+    if abs(lay.yaw) < .2:
+        return face
+    s = -sgn
+    xe = s * lay.a(np.array([.7]))[0] * np.cos(lay.yaw) - .10 * np.sin(lay.yaw) - s * .09
+    xe_px = lay.cx + xe * lay.Hpx
+    F = np.asarray(face, float).copy()
+    F[:, 0] = np.maximum(F[:, 0], xe_px) if s < 0 else np.minimum(F[:, 0], xe_px)
+    return F
+
+
 def vv_mask(S, y0):
     """1 below y0 (soft): the far-contour band starts at the temple, not on the cranium"""
     yy = np.arange(S, dtype=F32)[:, None] + .5
@@ -1142,7 +1171,7 @@ def _eye(cv, ctr, ew, eh, side, gaze, p, c, W, inkc, iris_col, skin_sh, smile, l
     cv.line(Pu + np.array([0, hh * .16]), hh * .42, mix(sclera, (150, 150, 165), .6), covS)
     # iris: fills ~3/4 of the opening width, taller than the opening (runs under the lid)
     gx = gaze * side * .12
-    irx = .30 if age != "elderly" else .25
+    irx = .36 if age != "elderly" else .30          # A4: the iris fills ~3/4 of the opening width
     iry = 1.08 if age != "elderly" else .95
     ang = np.linspace(0, 2 * np.pi, 36, endpoint=False)
     icx, icy = .02 + gx, .08
@@ -1614,7 +1643,15 @@ def render(fig, size=None, seed=0, trace=None):
     if trace is not None:
         trace.append("anime: %s %s %s hair, %s fringe, yaw %.0f deg" % (p["age"], p["sex"], hl["style0"], hl["fringe"],
                                                                          np.degrees(p["yaw"])))
-    return draw(lay, hl, p)
+    img = draw(lay, hl, p)
+    cl = p.get("_claim")
+    if cl:                                    # report the drawn landmarks on the figure (subject's L = viewer's right)
+        L = fig.layout
+        L.pt["eye_R"], L.pt["eye_L"] = np.array(cl["eyes"][-1]), np.array(cl["eyes"][1])
+        L.pt["nose_base"], L.pt["nose_tip"] = np.array(cl["nose"]), np.array(cl["nose"])
+        L.pt["mouth_c"], L.pt["chin"], L.pt["crown"] = np.array(cl["mouth"]), np.array(cl["chin"]), np.array(cl["crown"])
+        L.face = np.asarray(cl["face"], float)
+    return img
 
 
 def render_prompt(prompt, seed=0, size=512, params=None, kit=True):
