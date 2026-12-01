@@ -12,7 +12,7 @@
                                clean orphan clusters, selective outline
 
 Knobs (PYDRAW_EXP name=0 turns a rule off): askin (five-term skin light; off = plain lambert), azone (face colour
-zones), asclera (sclera tint), aface (face-space cel threshold; off = N.L), afringe (fringe cast band), aredraw
+zones), apore (skin detail normals), asclera (sclera tint), aface (face-space cel threshold; off = N.L), afringe (fringe cast band), aredraw
 (pixel landmark redraw), aclean (pixel orphan cleanup), aoutline (pixel selective outline).
 """
 import os
@@ -113,6 +113,23 @@ def _face_zones(G, A, skin):
     A[s] = np.clip(c, 0, 1)
 
 
+def _pores(G, idx, Nv, sel):
+    """detail normals only (never the silhouette): a fine value-noise bump on skin, ~1.5 mm cells at an adult scale,
+    so lit skin is not plastic. Scale follows the face frame (H) when the part has one."""
+    from pydraw3d.sdf import noise3
+    f = G["part"].face_frame()
+    H = float(f.get("scale", .23)) if f else .23
+    P = G["P"][idx][sel].astype(float) / (H * .008)
+    e = .35
+    n0 = noise3(P)
+    g = np.stack([noise3(P + d) - n0 for d in np.eye(3) * e], -1) / e
+    g -= (g * Nv[sel]).sum(-1, keepdims=True) * Nv[sel]
+    out = Nv.copy()
+    nn = Nv[sel] - .035 * g
+    out[sel] = nn / np.linalg.norm(nn, axis=1, keepdims=True)
+    return out
+
+
 def shade(G, skin=None, bg=BG):
     """the hero 3D look (sRGB float HxWx3 0..1)"""
     S = G["size"]
@@ -129,9 +146,11 @@ def shade(G, skin=None, bg=BG):
     ao = G["ao"][idx].astype(float)
     alb = _lin(A[idx])
     M = mat[idx]
+    skinlike = np.isin(M, SKINLIKE)
+    if _knob("apore") and skinlike.any():
+        Nv = _pores(G, idx, Nv, skinlike)
     ndl = Nv @ L
     fres = np.clip(1 - Nv[:, 2], 0, 1)
-    skinlike = np.isin(M, SKINLIKE)
     if _knob("askin"):
         # 1 key: wrapped diffuse whose wrap is widest in red (light scattered under the skin leaks past the
         #   terminator), and a shadow whose penumbra goes warm (s, s^1.5, s^2)
@@ -160,6 +179,8 @@ def shade(G, skin=None, bg=BG):
     eye = np.isin(M, (SCLERA, IRIS, PUPIL, CORNEA))
     lit += (eye * spec ** 120 * 2.5 * sh)[:, None]
     lit += ((M == LIP) * spec ** 24 * .18 * sh)[:, None]
+    # skin: a faint broad sheen (forehead, nose bridge, cheekbone catch the key), never a plastic hot spot
+    lit += ((np.isin(M, (SKIN, LID))) * spec ** 18 * .06 * sh)[:, None] * np.array((1, .95, .9))
     lit += ((M == NAIL) * spec ** 40 * .3 * sh)[:, None]
     lit += ((M == HAIR) * spec ** 14 * .1 * sh)[:, None] * np.array((1, .9, .75))
     # tone map: gentle shoulder
@@ -226,6 +247,28 @@ def edge_maps(G):
     return sil, dep, cre
 
 
+# material pairs whose boundary an artist draws (hairline, lid on the eye, nail plate, cloth edge); skin-lip is left to
+# the lip line, iris/pupil are fills
+_DRAWN_PAIRS = {frozenset(p) for p in ((SKIN, HAIR), (LID, HAIR), (SKIN, SCLERA), (LID, SCLERA), (LID, IRIS), (SKIN, IRIS),
+                                        (SKIN, NAIL), (SKIN, CLOTH), (SKIN, CLOTH2), (CLOTH, CLOTH2), (SKIN, SHOE),
+                                        (CLOTH, SHOE), (CLOTH2, SHOE), (SKIN, BROW), (HAIR, CLOTH), (SCLERA, IRIS))}
+
+
+def mat_edges(G):
+    hit, mat = G["hit"], G["mat"]
+    e = np.zeros(hit.shape, F32)
+    for dy, dx in ((0, 1), (1, 0)):
+        m2 = np.roll(np.roll(mat, dy, 0), dx, 1)
+        h2 = np.roll(np.roll(hit, dy, 0), dx, 1)
+        diff = hit & h2 & (mat != m2)
+        if not diff.any():
+            continue
+        ys, xs = np.nonzero(diff)
+        ok = np.array([frozenset((int(a), int(b))) in _DRAWN_PAIRS for a, b in zip(mat[ys, xs], m2[ys, xs])], bool)
+        e[ys[ok], xs[ok]] = 1
+    return e
+
+
 def lineart(G, ink=(.1, .08, .08), paper=(.98, .97, .94), base=None):
     """line drawing: silhouette heavier, depth jumps medium, creases light, plus the named lines"""
     S = G["size"]
@@ -236,7 +279,8 @@ def lineart(G, ink=(.1, .08, .08), paper=(.98, .97, .94), base=None):
     # rule: line weight by role - outer contour heaviest, overlaps (depth jumps) medium, form creases light
     from scipy.ndimage import grey_dilation, gaussian_filter
     sil2 = grey_dilation(sil, size=(max(2, int(round(2.4 * w))),) * 2)
-    m = np.maximum.reduce([sil2 * 1.0, dep * .9, cre * .55])
+    mb = mat_edges(G)
+    m = np.maximum.reduce([sil2 * 1.0, dep * .9, cre * .55, mb * .8])
     m = np.clip(gaussian_filter(m, .5), 0, 1)
     img = img * (1 - m[..., None]) + np.asarray(ink, F32) * m[..., None]
     for name, L, xy, vis in G["lines2d"]:
@@ -297,7 +341,7 @@ def cel(G, skin=None, bg=BG):
         fs = face & (away > thr) & (w > -.2)
         side = face & (w <= -.2) & (ndl < .05)
         # under the nose and under the lower lip / chin: a fixed under-plane threshold (light is from above)
-        under = face & (Nv[..., 1] < -.55)
+        under = face & (Nv[..., 1] < -.75)
         shadow = np.where(face, fs | side | under | (G["shadow"] < .3), shadow)
     if _knob("afringe"):
         hair = hit & (mat == HAIR)
@@ -370,7 +414,20 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=3):
         fg_ids = ids[ids >= 0]
         fcnt = np.stack([(mc == m).sum(-1) for m in fg_ids], -1)
         fwin = fg_ids[fcnt.argmax(-1)]
-        win = np.where((win < 0) & (fg_cnt >= .4 * f * f), fwin, win)
+        # ... unless the cell is a GAP: a full background column (or row) with figure on both sides of it (between the
+        # legs, between an arm and the body) - gaps keep the silhouette readable
+        fgc = (mc >= 0).reshape(size, size, f, f)
+        colbg = ~fgc.any(2)                                    # (size, size, f): column j all background
+        rowbg = ~fgc.any(3)
+        idx = np.arange(f)
+
+        def gap(bgline, fgany):
+            left = (fgany & (idx < f // 2)).any(-1)
+            right = (fgany & (idx >= f // 2)).any(-1)
+            mid = bgline[..., f // 4: f - f // 4].any(-1)
+            return mid & left & right
+        isgap = gap(colbg, fgc.any(2)) | gap(rowbg, fgc.any(3))
+        win = np.where((win < 0) & (fg_cnt >= .4 * f * f) & ~isgap, fwin, win)
     sel = mc == win[..., None]
     col = (ic * sel[..., None]).sum(2) / np.maximum(sel.sum(-1), 1)[..., None]
     out = np.empty((size, size, 3), F32)
@@ -387,6 +444,16 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=3):
         out[s] = rp[np.abs(lum[:, None] - rl[None]).argmin(1)]
     out[~fg] = bg
     keep = np.zeros((size, size), bool)
+    # rule: below ~24 px of head the sclera / iris pixels are noise - fill them with the surrounding skin (a touch
+    # darker: the socket) and let the redraw place the eye by rule
+    hp = _head_px(G, f)
+    if _knob("aredraw") and hp is not None and hp < 26:
+        eyec = np.isin(win, (SCLERA, IRIS, PUPIL, CORNEA, LASH))
+        if eyec.any():
+            sk = np.isin(win, (SKIN, LID))
+            base = out[sk].mean(0) if sk.any() else np.array(MAT_RGB[SKIN], F32)
+            out[eyec] = base * .9
+            win = np.where(eyec, SKIN, win)
     # 3 cluster cleanup: orphan pixels take the majority of their 8 neighbours (inside the same material only)
     if _knob("aclean"):
         out = _orphans(out, win, keep)
@@ -397,6 +464,13 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=3):
     if _knob("aoutline"):
         _sel_outline(G, out, win, keep, size)
     return (np.clip(out, 0, 1) * 255 + .5).astype(np.uint8)
+
+
+def _head_px(G, f):
+    lm = G["lm2d"]
+    cr = lm.get("crown") or lm.get("crown_L")
+    ch = lm.get("chin")
+    return None if cr is None or ch is None else abs(cr[1] - ch[1]) / f
 
 
 def _orphans(out, win, keep):
@@ -471,7 +545,7 @@ def _redraw(G, out, keep, win, size, f, skin):
             continue
         p = xy * sc
         if L.kind == "brow":
-            if head_px is not None and head_px < 10:
+            if head_px is not None and head_px < 14:
                 continue
             _line_px(out, keep, p, np.array(MAT_RGB[BROW], F32) * .8, vis, win)
         elif L.kind == "lip":
@@ -489,7 +563,8 @@ def _redraw(G, out, keep, win, size, f, skin):
                 j = len(p) // 2
                 _put(out, keep, p[j][0], p[j][1], dark)
         elif L.kind == "lid":
-            if head_px is not None and head_px < 16:
+            # rule: a lid line needs ~3 px of eye; below that the eye is one dark pixel and a lid line only adds a bar
+            if head_px is not None and head_px < 40:
                 continue
             _line_px(out, keep, p, eye_c, vis, win)
     # eyes: from the eye landmarks (pupil centre), symmetric columns when the view is frontal
