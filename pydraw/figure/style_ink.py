@@ -822,11 +822,12 @@ class InkPortrait:
         # F3: the shadow side of the nose, from the lower half of the bridge to the wing (no bridge line). In a turned
         # head whose far side is the shadow side, the nose's own side plane shows: a slightly wider patch.
         far_shadow = (L.yaw * sh > 5)
-        mid = root + (tip - root) * 0.45
-        wd = nw * (0.45 + 0.35 * far_shadow)
-        poly = [mid + [sh * wd * .25, 0], mid + [sh * wd * 1.0, u(.01)], wing_s + [sh * nw * .05, -u(.035)],
-                wing_s + [-sh * nw * .1, -u(.005)], tip + [sh * nw * .22, -u(.005)], tip + [sh * nw * .12, -u(.04)]]
-        patch(pen, poly, 90 - 12 * sh, 1.8 * sc, .65, .75, kind="flick", flip=(sh > 0), rng=rng)
+        wd = nw * (0.55 + 0.35 * far_shadow)
+        side_line = bez([root + (tip - root) * 0.35 + [sh * wd * .35, 0], root + (tip - root) * 0.6 + [sh * wd * .55, 0],
+                         wing_s + [-sh * nw * .1, -u(.05)], wing_s + [-sh * nw * .05, -u(.012)]])
+        n_ = 3 + int(2 * far_shadow) + int(self.old * 2)
+        hatch_family(pen, side_line, n_, sh * 1.6 * sc * (1 if side_line[-1, 1] > side_line[0, 1] else -1) * -1, .75, .45,
+                     (.25, 0), (.55, .1), "rflick", alpha=.8, rng=rng)
         # the wing: a curved stroke round the wing, firm on the shadow side, a light comma on the lit side
         wc = bez([tip + [sh * nw * .25, u(.012)], wing_s + [sh * nw * .05, u(.022)], wing_s + [sh * nw * .3, -u(.002)],
                   wing_s + [sh * nw * .1, -u(.03)]])
@@ -860,6 +861,15 @@ class InkPortrait:
         line = np.asarray(M["line"], float)
         if line[0, 0] > line[-1, 0]:
             line = line[::-1]
+        if len(line) < 6:
+            # a sparse mouth line: the slit as a pen line with a small dip under the lip's tubercle and corners that
+            # turn a little (F2), shortened so the corners fade into the cheeks
+            a, b = line[0], line[-1]
+            m_ = line[len(line) // 2]
+            d = np.linalg.norm(b - a)
+            dip = d * 0.03
+            line = np.array([a + (b - a) * .04, a + (b - a) * .3 + [0, -dip * .2], m_ + [0, dip], a + (b - a) * .7 + [0, -dip * .2],
+                             b - (b - a) * .04])
         slit = spline(line, step=1.0)
         upper = np.asarray(M["upper"], float)
         lower = np.asarray(M["lower"], float)
@@ -869,18 +879,18 @@ class InkPortrait:
         lw = slit[-1, 0] - slit[0, 0]
         # F2: the upper lip in shadow: strokes across the lip that fan with its curve, denser on the shadow side
         if self.acc == 1 and knob("inkhatch"):
-            m = int(lw / (1.3 * sc)) + 3
+            m = int(lw / (1.9 * sc)) + 3
             up_mask = poly_mask(upper, self.W, self.H)
             for k in range(m):
                 f = k / (m - 1)
                 q = slit[int(f * (len(slit) - 1))]
                 g = 2 * f - 1
                 lit = (g * self.ls > 0.15)
-                if rng.random() < (.5 if lit else .1):
+                if rng.random() < (.6 if lit else .15):
                     continue
                 lean = -g * 0.4 * ul
                 a = q + [0, .5]
-                b = q + [lean, -ul * 1.6]
+                b = q + [lean, -ul * 1.6 * rng.uniform(.55, 1.0)]
                 al = (.85 if not lit else .55) * (1 - .35 * self.sex)
                 pen.stroke([a, (a + b) / 2, b], (1.0 if not lit else .7) * (1.15 - .4 * self.sex), "flick", al, clip=up_mask)
         else:
@@ -931,6 +941,109 @@ class InkPortrait:
                              alpha=.8, rng=self.rng)
 
     # ---------------------------------------------------------------- 2 form hatching on the shadow side (H1-H3)
+    def face_tone(self):
+        """the face's value plan (C1, O2): 0 paper .. 1 dark, in face-frame terms (u across from the midline, y down).
+        The shadow side turns dark toward its contour (widest at the cheek and jaw, H2); the socket under the brow and
+        beside the nose; under the cheekbone (adults; more for men and the old); the side of the mouth barrel; the
+        chin's under-plane; the hair's cast shadow under the hairline. The lit side stays paper (I4)."""
+        L, H, W, u = self.L, self.H, self.W, self.u
+        sh = self.sh
+        ys = np.arange(H) + .5
+        o = lambda c: np.argsort(c[:, 1])
+        lx = np.interp(ys, self.left[o(self.left), 1], self.left[o(self.left), 0])
+        rx = np.interp(ys, self.right[o(self.right), 1], self.right[o(self.right), 0])
+        m = np.asarray(L.midline, float)
+        mx = np.interp(ys, m[o(m), 1], m[o(m), 0])
+        X = self.xx
+        uu = np.where(X >= mx[:, None], (X - mx[:, None]) / np.maximum(1, rx - mx)[:, None],
+                      (X - mx[:, None]) / np.maximum(1, mx - lx)[:, None])
+        us = uu * sh                                         # +1 at the shadow contour, -1 at the lit one
+        ytop = float(L.face[:, 1].min())
+        ychin = float(L.pt["chin"][1])
+        yn = (self.yy - ytop) / max(1.0, ychin - ytop)
+        g = lambda x, c, w: np.exp(-((x - c) / w) ** 2)
+        # the turning side: a ramp from ~0.35 of the half width to the contour; strongest at the cheek / jaw
+        vert = 0.55 + 0.45 * np.clip((yn - 0.35) / 0.35, 0, 1) - 0.25 * np.clip((yn - 0.93) / 0.07, 0, 1)
+        t = np.clip((us - 0.30) / 0.62, 0, 1) ** 1.3 * 0.78 * vert
+        ey = float(L.pt["eye_L"][1]); by = float(L.brows["L"][:, 1].mean())
+        nb = float(L.pt["nose_base"][1]); my = float(L.mouth["c"][1]) if "c" in L.mouth else float(L.pt["mouth_c"][1])
+        # sockets: between the brow and the eye beside the nose (both sides, the shadow side darker)
+        for s_ in ("L", "R"):
+            e = L.eyes[s_]
+            inner = np.asarray(e["inner"], float)
+            k = 0.42 if self.side_x[s_] == sh else 0.18
+            t += k * g(X, inner[0] - self.side_x[s_] * e["w"] * .25, e["w"] * .35) * g(self.yy, (inner[1] + by) / 2, (inner[1] - by) * .55 + 1)
+        # under the cheekbone: a soft band from the cheekbone toward the mouth corner, shadow side (adults)
+        cb = L.pt.get("cheekbone_" + self.sname(sh))
+        if cb is not None:
+            k = (0.10 + 0.22 * self.sex + 0.22 * self.old) * (1 - self.child)
+            yb = np.clip((self.yy - cb[1]) / max(1, my - cb[1]), 0, 1)
+            band = g(us, 0.62 - 0.12 * yb, 0.14) * (self.yy > cb[1] + u(.03)) * (self.yy < my + u(.02))
+            t += k * band
+        # the mouth barrel turning on the shadow side; the under-lip hollow; the chin's under-plane
+        t += 0.22 * g(us, 0.45, 0.15) * g(self.yy, my, u(.05))
+        t += 0.30 * g(self.yy, ychin - u(0.015), u(0.022)) * (np.abs(uu) < 0.7)
+        # the hair's cast shadow under the hairline on the shadow side, and the forehead's turning plane
+        hl = self.hair.hairline
+        if hl is not None and len(hl) > 2:
+            h = np.asarray(hl, float)
+            hy = np.interp(X, h[np.argsort(h[:, 0]), 0], h[np.argsort(h[:, 0]), 1], left=np.nan, right=np.nan)
+            hy = np.where(np.isnan(hy), float(L.pt.get("hairline", [0, ytop])[1]), hy)
+            t += (0.30 + 0.25 * self.hair.value) * np.clip(us + .4, 0, 1) * g(self.yy - hy, u(.025), u(.035)) * (self.yy > hy)
+        # break the band's edge (never a ruled wedge, H3): low-frequency noise, and the cheekbone plane catches a
+        # little light even on the shadow side
+        t += (value_noise(H, W, max(6, int(u(.06))), self.rng) - .5) * 0.22 * (t > 0.05)
+        if cb is not None:
+            t -= 0.18 * g(X, cb[0], u(.06)) * g(self.yy, cb[1], u(.04))
+        t *= self.face_m
+        return np.clip(t, 0, 1).astype(np.float32)
+
+    def face_tone_hatch(self, con, inward):
+        """draw the face tone with form-following lines (H1): offsets of the shadow-side contour across the face, each
+        kept only where the tone is dark enough; light tone keeps every 2nd / 3rd line (density from value), the
+        weight follows the tone, the ends lift where the tone fades (H2, H3); the darkest ~5% gets a crossing layer"""
+        pen, sc, rng = self.pen, self.s, self.rng
+        if not knob("inkhatch"):
+            return
+        tone = self.face_tone()
+        self.tone = tone
+        c = resample(con, 1.0)
+        step = 2.35 * sc
+        width = float(np.ptp(self.L.face[:, 0]))
+        n = int(width * 0.62 / step)
+        off = 0.0
+        for k in range(n):
+            off += step * (1 + rng.normal(0, .15))
+            bow = rng.normal(0, 1) * step * .6
+            line = offset_curve(c, inward * off + bow * np.sin(np.linspace(0, np.pi, len(c))))
+            ix = np.clip(line[:, 0].astype(int), 0, self.W - 1)
+            iy = np.clip(line[:, 1].astype(int), 0, self.H - 1)
+            tv = tone[iy, ix]
+            need = 0.14 if k % 3 == 0 else (0.26 if k % 3 == 1 else 0.40)    # density from value
+            keep = tv > need + rng.normal(0, .025)
+            if keep.sum() < 4:
+                continue
+            idx = np.nonzero(keep)[0]
+            for run in np.split(idx, np.nonzero(np.diff(idx) > 2)[0] + 1):
+                if len(run) < 5:
+                    continue
+                i0 = run[0] + int(rng.uniform(0, .12) * len(run))
+                i1 = run[-1] - int(rng.uniform(0, .12) * len(run))
+                if i1 - i0 < 4:
+                    continue
+                seg = line[i0:i1 + 1]
+                wv = 0.35 + 0.85 * tv[i0:i1 + 1]
+                pen.stroke(seg, wv, "swell", 0.9, clip=self.face_m)
+        # the darkest ~5%: a second layer crossing at ~60 deg (separated by a large angle: no moire, research16 #7)
+        dark = tone > np.quantile(tone[self.face_m], 0.95) if self.face_m.any() else tone > 1
+        dark &= tone > 0.68
+        if dark.sum() > 20:
+            ys, xs = np.nonzero(dark)
+            t = tangents(c)
+            ang = math.degrees(math.atan2(t[len(t) // 2, 1], t[len(t) // 2, 0])) + 65 * inward
+            poly = np.array([[xs.min(), ys.min()], [xs.max(), ys.min()], [xs.max(), ys.max()], [xs.min(), ys.max()]], float)
+            patch(pen, poly, ang, 3.0 * sc, .45, .45, kind="swell", rng=rng, trim=.35, clip=dark)
+
     def face_hatching(self):
         pen, sc, L, rng, ff, u = self.pen, self.s, self.L, self.rng, self.ff, self.u
         sh = self.sh
@@ -948,16 +1061,8 @@ class InkPortrait:
         t = tangents(c)
         nrm = np.stack([t[:, 1], -t[:, 0]], 1)
         inward = float(np.sign(np.mean(nrm[:, 0]) * -sh)) or 1.0
-        # H1: cheek lines parallel to the shadow contour; H2: the band narrows away from the edge (trimmed ends grow),
-        # widest at the cheek and jaw; more lines with age and for men (a heavier, bonier face)
-        nh = int(9 + 5 * self.sex + 6 * self.old - 4 * self.child)
-        hatch_family(pen, c, nh, inward * 2.5 * sc, 1.0, .45, (0.14, 0.10), (.36, .42), "flick", clip=self.face_m, rng=rng)
-        # cross-hatch only the darkest 5%: the jaw corner under the cheek on the shadow side
-        jaw = c[(c[:, 1] > Y(.72)) & (c[:, 1] < Y(.93))]
-        if len(jaw) > 6:
-            ang = math.degrees(math.atan2(*(jaw[-1] - jaw[0])[::-1]))
-            poly = np.vstack([jaw, (jaw + [-sh * u(.045), 0])[::-1]])
-            patch(pen, poly, ang + 70 * sh, 2.4 * sc, .5, .55, kind="flick", rng=rng, trim=.3, clip=self.face_m)
+        # H1-H3 from a VALUE PLAN of the face (C1): a tone field drawn with lines parallel to the shadow contour
+        self.face_tone_hatch(c, inward)
         # the contour itself: the shadow-side line, firm, in two or three pen lifts (I1)
         a = 0.0
         cc = resample(con[(con[:, 1] > hair_y) & (con[:, 1] <= ychin + 1)], 1.0)
@@ -973,18 +1078,6 @@ class InkPortrait:
             if len(lc) > 8:
                 a = rng.uniform(.25, .45)
                 pen.stroke(sub(lc, a, a + rng.uniform(.25, .4)), .55, "swell", .75)
-        # under the cheekbone (adults; men and the old more): a short form family on the shadow side
-        cb = pt.get("cheekbone_" + self.sname(sh))
-        if cb is not None and self.child < .6:
-            cbp = np.array([ff(sh * .80, cb[1]), ff(sh * .66, cb[1] + u(.07)), ff(sh * .55, Y(.80))])
-            hatch_family(pen, cbp, int(3 + 3 * self.sex + 3 * self.old), -sh * 2.3 * sc * -1 if False else inward * 2.3 * sc,
-                         .65, .42, (0, 0), (.25, .35), "flick", alpha=.75, clip=self.face_m, rng=rng)
-        # the temple / the forehead edge on the shadow side under the hair
-        tp = np.array([ff(sh * .92, Y(.22)), ff(sh * .95, Y(.32)), ff(sh * .9, Y(.42))])
-        hatch_family(pen, tp, 4, inward * 2.4 * sc, .7, .45, (0, .1), (.3, .2), "flick", alpha=.75, clip=self.face_m, rng=rng)
-        # the chin's under-plane: short strokes following the jaw
-        ch = np.array([ff(-.38, Y(.965)), ff(0, Y(.99)), ff(.38, Y(.965))])
-        hatch_family(pen, ch, 3, -2.0 * sc, .6, .45, (.15, .15), (.35, .3), "swell", alpha=.6, clip=self.face_m, rng=rng)
         # the age marks, all as hatched transitions, firm on the shadow side (crow's feet, folds, forehead lines)
         if self.age > 38:
             k = float(np.clip((self.age - 38) / 30, 0, 1))
@@ -1009,8 +1102,12 @@ class InkPortrait:
                 y = by - u(0.04 + 0.032 * j)
                 if y < hair_y + u(.02):
                     break
-                fl = np.array([ff(x, y + u(.006) * math.cos(x * 4)) for x in np.linspace(-.55, .55, 7)])
-                pen.stroke(sub(resample(fl), rng.uniform(0, .2), rng.uniform(.7, 1.0)), .5, "swell", .5)
+                fl = resample(np.array([ff(x, y - u(.012) * math.cos(x * 2.2)) for x in np.linspace(-.6, .6, 9)]))
+                a0 = rng.uniform(0, .25)
+                while a0 < .85:
+                    a1 = a0 + rng.uniform(.15, .35)
+                    pen.stroke(sub(fl, a0, min(1, a1)), .45, "swell", .45 + .15 * k)
+                    a0 = a1 + rng.uniform(.04, .15)
         # the hair's cast shadow on the forehead: a band under the hairline on the shadow side
         hl = self.hair.hairline
         if hl is not None and len(hl) > 3:
@@ -1051,7 +1148,8 @@ class InkPortrait:
         con = self.left if sh < 0 else self.right
         lit = self.right if sh < 0 else self.left
         jy = ychin - u(.2)
-        jaw = np.vstack([con[con[:, 1] > jy], lit[lit[:, 1] > jy][::-1]])
+        litpart = lit[lit[:, 1] > jy][::-1]
+        jaw = np.vstack([con[con[:, 1] > jy], litpart[:max(2, len(litpart) // 3)]])
         jaw = resample(jaw, 1.0)
         if len(jaw) > 8:
             t = tangents(jaw)
@@ -1161,14 +1259,19 @@ class InkPortrait:
         cos_t, sin_t = np.cos(theta), np.sin(theta)
         stepl = 2.0 * max(.7, sc)
         allm = self.hair.front_m | self.hair.back_m
+        # light hair (blond, grey, white) still reads as hair: its strokes stop at a lower value (thin, sparse lines)
+        stop = min(.11, 0.45 * (0.15 + 0.36 * self.hair.value))
         for sx, sy in seeds:
             i, j = int(sy // st), int(sx // st)
             if not (0 <= i < gh and 0 <= j < gw) or not inside[i, j]:
                 continue
             v0 = val[i, j]
-            if v0 < .14 or rng.random() > .25 + .75 * v0:
+            if v0 < stop + .03 or rng.random() > .25 + .75 * v0:
                 continue
-            if occ[int(sy // 3), int(sx // 3)]:
+            # density from value (R2): light areas keep the hairs apart (up to ~4 cells), dark ones pack them
+            rr = int(round(3.2 * (1 - min(1.0, v0 * 1.4)) ** 1.5))
+            oi0, oj0 = int(sy // 3), int(sx // 3)
+            if occ[max(0, oi0 - rr):oi0 + rr + 1, max(0, oj0 - rr):oj0 + rr + 1].any():
                 continue
             sid += 1
             Lmax = rng.uniform(50, 170) * sc * (1.7 if self.hair.style == "long" else 1.0)   # R1: 50-170 px at H 410
@@ -1180,7 +1283,7 @@ class InkPortrait:
                 n = 0
                 while n * stepl < Lmax / 2:
                     i, j = int(p[1] // st), int(p[0] // st)
-                    if not (0 <= i < gh and 0 <= j < gw) or not inside[i, j] or val[i, j] < .11:
+                    if not (0 <= i < gh and 0 <= j < gw) or not inside[i, j] or val[i, j] < stop:
                         break
                     d = np.array([cos_t[i, j], sin_t[i, j]]) * sgn
                     if prev is not None and d @ prev < 0:
@@ -1297,13 +1400,15 @@ def _common_value(ip, hr, xs, ys):
     """the value terms every hair layout shares: base from the colour, the shadow side, the underside, the darkest dark
     beside the face's shadow side (C1)"""
     L, Hh, sh = ip.L, ip.Hh, ip.sh
-    v = np.full(xs.shape, hr.value, np.float32)
+    # base: the Gibson copy's hair base was 0.30 under troughs 0.5-1.3 and crests -0.9 (copy_b.py hair_fields);
+    # colour words move it: black ~0.38, brown ~0.30, blond / grey ~0.19, white ~0.14
+    v = np.full(xs.shape, 0.15 + 0.36 * hr.value, np.float32)
     hc = np.asarray(L.pt.get("head_c", [ip.W / 2, ip.H / 2]), float)
     nx = np.clip((xs - hc[0]) / (Hh * 0.5), -1.3, 1.3)
-    v += 0.26 * (-nx * ip.ls)
+    v += 0.2 * (-nx * ip.ls)
     ytop = float(L.face[:, 1].min())
     Yn = (ys - ytop) / Hh
-    v += 0.20 * np.clip((Yn - 0.5) / 0.45, 0, 1)
+    v += 0.16 * np.clip((Yn - 0.5) / 0.45, 0, 1)
     con = ip.left if sh < 0 else ip.right
     o = np.argsort(con[:, 1])
     cxr = np.interp(ys, con[o, 1], con[o, 0], left=np.nan, right=np.nan)
@@ -1312,6 +1417,14 @@ def _common_value(ip, hr, xs, ys):
     eye_y = float(L.pt["eye_L"][1])
     v += 0.32 * near * (ys > eye_y - Hh * 0.2)
     return v, nx, Yn
+
+
+def _shape_value(v, hr):
+    """the modulations (light, seams, troughs, crests) scale with the hair's own darkness: light hair keeps the same
+    structure in fewer, finer lines instead of vanishing on its lit side; dark hair reaches the blacks (R2)"""
+    base = 0.15 + 0.36 * hr.value
+    f = min(1.0, base / 0.37)
+    return np.clip(base + (v - base) * f, 0, 1).astype(np.float32)
 
 
 def hair_standin(ip, person, seed=0):
@@ -1542,15 +1655,15 @@ def hair_standin(ip, person, seed=0):
     lc = root_q / lw_q * 2 * np.pi + value_noise(gh, gw, 11, rng) * 2.5
     seam = np.sin(lc + ph3[0]) * .7 + np.sin(lc * 2.3 + ph3[1]) * .3
     v += 0.24 * seam
-    wl = Hh * (0.15 if hr.wavy else 0.30)
-    v += (0.18 if hr.wavy else 0.07) * np.sin(sdist / wl * 2 * np.pi + ph3[2] + root_ang * 5)
+    wl = Hh * (0.15 if hr.wavy else 0.26) * rng.uniform(.85, 1.2)
+    v += (0.22 if hr.wavy else 0.14) * np.sin(sdist / wl * 2 * np.pi + ph3[2] + root_q / lw_q * 1.3)
     q = np.sqrt((dx / A) ** 2 + (dy / B) ** 2)
-    hb = np.exp(-((q - 0.86) / 0.09) ** 2) * (dy < 0) * np.clip(.45 + .9 * nx * ip.ls, 0, 1) * np.clip(.35 + .65 * seam, 0, 1)
-    v -= 0.85 * hb * (1.0 if st != "curly" else .5)
+    hb = np.exp(-((q - 0.86) / (0.09 if st not in ("short",) else 0.05)) ** 2) * (dy < 0) * np.clip(.45 + .9 * nx * ip.ls, 0, 1) * np.clip(.35 + .65 * seam, 0, 1)
+    v -= 0.85 * hb * (1.0 if st != "curly" else .5) * min(1.0, 0.45 + hr.value)
     v += 0.12 * (value_noise(gh, gw, 5, rng) - .5)
     tent = _sample(hr.front_m & ~front, xs, ys) & (Yn > 0.88)
     v += 0.22 * tent
-    hr.val = np.clip(v, 0, 1)
+    hr.val = _shape_value(v, hr)
     hr.step = step
     return hr
 
@@ -1604,12 +1717,31 @@ def hair_from_kit(ip, HL):
         acc[..., 1] += wgt * np.sin(2 * a2)
     hr.theta = 0.5 * np.arctan2(acc[..., 1], acc[..., 0])
     v, nx, Yn = _common_value(ip, hr, xs, ys)
+    tr = np.zeros(xs.shape, np.float32)
     for c, amp, sg in getattr(HL, "troughs", []) or []:
-        v += float(amp) * np.exp(-(_dist_to(c, xs, ys) / max(2.0, float(sg))) ** 2)
+        tr = np.maximum(tr, float(amp) * 1.4 * np.exp(-(_dist_to(c, xs, ys) / max(2.0, float(sg) * 0.6)) ** 2))
+    v += tr
+    # lock structure from the kit's locks (C5, R1): the shadow-side edge of each lock is a dark seam, its lit-side
+    # body lighter, so a mass of rails reads as clumps
+    for lk in HL.locks:
+        sp = np.asarray(lk.spine, float)
+        if len(sp) < 2 or lk.w0 < 3:
+            continue
+        sp = resample(sp, 4.0)
+        if len(sp) < 2:
+            continue
+        t = tangents(sp)
+        nrm = np.stack([t[:, 1], -t[:, 0]], 1)
+        f = np.linspace(0, 1, len(sp))[:, None]
+        w = (lk.w0 + (lk.w1 - lk.w0) * f) / 2
+        side = np.sign(nrm[:, :1] * ip.sh + 1e-6)
+        edge = sp + nrm * w * side * 0.85
+        v += 0.22 * np.exp(-(_dist_to(edge, xs, ys) / max(2.0, Hh * 0.012)) ** 2)
+        v -= 0.10 * np.exp(-(_dist_to(sp - nrm * w * side * 0.3, xs, ys) / max(2.0, Hh * 0.02)) ** 2)
     for c, amp, sg in getattr(HL, "crests", []) or []:
         v -= float(amp) * 1.4 * np.exp(-(_dist_to(c, xs, ys) / max(2.0, float(sg))) ** 2) * np.clip(.5 + .8 * nx * ip.ls, 0, 1)
     v += 0.12 * (value_noise(xs.shape[0], xs.shape[1], 5, ip.rng) - .5)
-    hr.val = np.clip(v, 0, 1)
+    hr.val = _shape_value(v, hr)
     hr.step = step
     return hr
 
@@ -1624,7 +1756,45 @@ def draw(layout, hair_layout=None, medium="pen", seed=0, hair_fn=None):
         hr = hair_from_kit(ip, hair_layout)
     else:
         hr = hair_standin(ip, layout.person, seed)
-    return ip.draw(hr)
+    img = ip.draw(hr)
+    draw.last = ip
+    return img
+
+
+def stats(ip):
+    """the ink lane's own region numbers (C8; critic10's figcritic is the judge): ink coverage of the face (O2 target
+    .10-.18 with ~60% paper), of the hair (Gibson .32), lit / shadow face ink (I1 < 0.5)"""
+    ink = np.clip(ip.pen.image(), 0, 1)
+    hair = ip.hair.front_m | ip.hair.back_m
+    face = ip.face_m & ~hair
+    mid = np.array([ip.ff(0, y)[0] for y in range(ip.H)])[:, None]
+    lit = face & ((ip.xx - mid) * ip.ls > 0)
+    shd = face & ((ip.xx - mid) * ip.ls < 0)
+    f = lambda m: float(ink[m].mean()) if m.any() else 0.0
+    return dict(ink_face=f(face), paper_face=float((ink[face] < .1).mean()) if face.any() else 0, ink_hair=f(hair),
+                lit_shadow=f(lit) / max(1e-6, f(shd)))
+
+
+KNOB = "figink"          # PYDRAW_EXP figink=0 -> the kit's flat demo / old path for ink words
+
+
+def work_size(size, framing):
+    """ink wants room for pen weights: draw at >= 768 px (<= 1024, WAVE18 limit), the kit resizes to `size`"""
+    return int(min(1024, max(size, 768)))
+
+
+def render(fig, size, seed, trace):
+    """kit contract: fig.layout (L), fig.hair (HL), fig.variant ('pencil', 'charcoal', 'pen and ink', ...)"""
+    var = (getattr(fig, "variant", "") or "") + " " + (getattr(fig, "text", "") or "")
+    medium = medium_from_text(var)
+    if knob("inkstand", "0"):
+        # the stand-in layout (dev / A-B only): same prompt, the ink lane's own 2D layout
+        img = render_prompt(fig.text, seed, size, use_kit=False)
+    else:
+        img = draw(fig.layout, fig.hair, medium=medium, seed=seed)
+    if trace is not None:
+        trace.append("style_ink: %s portrait (I1-I4 O1-O3 H1-H3 R1-R3 F1-F3)" % medium)
+    return img
 
 
 def medium_from_text(text):
@@ -1635,15 +1805,12 @@ def medium_from_text(text):
 def render_prompt(prompt, seed=0, size=896, use_kit=None):
     """prompt -> ink portrait. use_kit: None = the kit layout when importable and PYDRAW_EXP inkkit is not 0"""
     if use_kit is None:
-        use_kit = knob("inkkit", "0")
+        use_kit = not knob("inkstand", "0")
     if use_kit:
         try:
-            from pydraw.figure import layout as KL, hairlayout as KH
-            P = KL.Person.from_text(prompt, seed=seed)
-            po = KL.Pose.from_text(prompt, seed=seed)
-            L = KL.build(P, po, style="ink", size=size, framing=KL.framing_from_text(prompt) if hasattr(KL, "framing_from_text") else "portrait")
-            HL = KH.build(L)
-            return draw(L, HL, medium=medium_from_text(prompt), seed=seed)
+            from pydraw import figure as FG
+            fig = FG.build_figure(prompt, "ink", size, seed)
+            return draw(fig.layout, fig.hair, medium=medium_from_text(prompt), seed=seed)
         except ImportError:
             pass
     person = person_from_prompt(prompt, seed)
