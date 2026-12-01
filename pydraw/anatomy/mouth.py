@@ -90,7 +90,7 @@ class _Mouth:
             S.add(muzzle, 0.18, SKIN, None)
             S.add(lambda q: ellipsoid(q, (0, -0.84, -0.19), (0.27, 0.2, 0.19)), 0.16, SKIN, None)
         # the mentolabial groove under the lower lip [M14]
-        S.carve(lambda q: ellipsoid(C(q), (0, -0.57, 0.03), (0.2, 0.045, 0.06)), 0.07, None, None)
+        S.carve(lambda q: ellipsoid(C(q), (0, -0.55, 0.035), (0.2, 0.05, 0.07)), 0.07, None, None)
         # philtrum pillars [M12] (on a head the head's own muzzle surface carries them; only the groove is carved)
         for sg in ((-1, 1) if self.context else ()):
             S.add(lambda q, sg=sg: round_cone(C(q), (sg * 0.045, -0.04, -0.03), (sg * 0.068, -0.225, -0.008), 0.012,
@@ -117,9 +117,10 @@ class _Mouth:
         S.carve(slit, 0.003, MOUTH, None)
         # corners [M9]: a small dark pit where the red ends, the modiolus bump beside it
         for sg in (-1, 1):
-            S.carve(lambda q, sg=sg: sphere(C(q), (sg * m * 0.95, ys - 0.014, -0.025), 0.016), 0.012, MOUTH, None)
-            S.add(lambda q, sg=sg: ellipsoid(C(q), (sg * (m + 0.06), ys - 0.01, -0.06), (0.06, 0.09, 0.05)), 0.05,
-                  SKIN, None)
+            S.carve(lambda q, sg=sg: sphere(C(q), (sg * m * 0.93, ys - 0.014, -0.02), 0.02), 0.012, MOUTH, None)
+            if self.context:     # on a head the head's own cheek carries the modiolus (an added bump stood off it)
+                S.add(lambda q, sg=sg: ellipsoid(C(q), (sg * (m + 0.06), ys - 0.01, -0.06), (0.06, 0.09, 0.05)), 0.05,
+                      SKIN, None)
         # chin mound with two lateral lobes [M14]
 
         if self.context:
@@ -143,9 +144,9 @@ class _Mouth:
         if upper:
             # two wings and the tubercle: the height dips a little either side of the tubercle (the bow)
             # the bow: peaks where the philtral columns land, a shallow dip between; the tubercle bulges FORWARD
-            h = p["upper_h"] * f * (1.0 + 0.1 * np.exp(-((np.abs(s) - 0.06) / 0.035) ** 2)
-                                    - 0.07 * np.exp(-(s / 0.025) ** 2)) * taper
-            t = (0.032 + 0.008 * p["tubercle"] * np.exp(-(s / 0.06) ** 2)) * f * taper + 0.004
+            h = p["upper_h"] * f * (1.0 + 0.16 * np.exp(-((np.abs(s) - 0.06) / 0.035) ** 2)
+                                    - 0.1 * np.exp(-(s / 0.025) ** 2)) * taper
+            t = (0.032 + 0.014 * p["tubercle"] * np.exp(-(s / 0.055) ** 2)) * f * taper + 0.004
             yc = y0 + h
             rc = -0.016 + 0.012 * taper
             k = -0.6                                  # the front turns down
@@ -187,18 +188,29 @@ class _Mouth:
     def paint(self, q, n, mat):
         col = np.full((len(q), 3), np.nan)
         c = self.cyl(q)
+        p = self.p
+        m = p["half_w"]
+        dy = c[:, 1] - self._slit_y(c[:, 0])
+        u = np.abs(c[:, 0]) / m
         lip = mat == LIP
         if lip.any():
-            # lips: the upper a little darker than the lower (it faces down) is left to the light; paint only the
-            # vermilion's own variation: darker and redder toward the slit, lighter toward the border [M16]
-            ys = self.p["slit_y"]
-            k = smoothstep(0.002, 0.045, np.abs(c[lip, 1] - self._slit_y(c[lip, 0])))
-            base = np.array([0.74, 0.42, 0.40])
-            col[lip] = base[None] * (0.32 + 0.68 * k[:, None])      # the wet inner red darkens into the slit
+            # value plan [M16, L3]: the upper red is a plane facing DOWN, one value darker and cooler; the lower red faces
+            # up, lighter, with a soft light on its top-front; both darken into the wet slit and toward the corners
+            up = dy[lip] > 0
+            k = smoothstep(0.002, 0.045, np.abs(dy[lip]))
+            corner = smoothstep(0.55, 0.95, u[lip])
+            upper_c, lower_c = np.array([0.58, 0.30, 0.31]), np.array([0.80, 0.47, 0.44])
+            base = np.where(up[:, None], upper_c[None], lower_c[None])
+            v = (0.35 + 0.65 * k) * (1 - 0.35 * corner)
+            lh = p["lower_h"] * p["fullness"]
+            glow = (~up) * np.exp(-((-dy[lip] - 0.65 * lh) / (0.35 * lh)) ** 2) * (1 - corner) * 0.18
+            col[lip] = base * v[:, None] + glow[:, None]
         mo = mat == MOUTH
         if mo.any():
-            w = smoothstep(0.002, 0.008, np.abs(c[mo, 1] - self._slit_y(c[mo, 0])))[:, None]
-            col[mo] = np.array([0.12, 0.04, 0.04]) * (1 - w) + np.array([0.46, 0.22, 0.2]) * w
+            w = smoothstep(0.002, 0.008, np.abs(dy[mo]))[:, None]
+            corner = smoothstep(0.75, 0.95, u[mo])[:, None]
+            w = w * (1 - corner)                               # the corner pits are the darkest dots [L5, M9]
+            col[mo] = np.array([0.10, 0.03, 0.03]) * (1 - w) + np.array([0.46, 0.22, 0.2]) * w
         return col
 
     def lines(self):

@@ -145,7 +145,7 @@ class Face(Part):
             self.fp.append(_Placed("nose", m, nr, U))
         if "mouth" in parts:
             mc, ml = L["mouth_c"], L["mouth_L"]
-            half = float(ml[0]) / U
+            half = float(ml[0]) / U * 1.08       # corners toward the pupils (head's mouth_L is the skin corner)
             back = max((float(mc[2]) - float(ml[2])) / U, 0.05)
             R = (half * half + back * back) / (2 * back)
             m = M._Mouth(context=False, slit_y=(float(mc[1]) - float(nb[1])) / U, half_w=half, arch_r=R,
