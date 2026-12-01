@@ -12,7 +12,7 @@
                                clean orphan clusters, selective outline
 
 Knobs (PYDRAW_EXP name=0 turns a rule off): askin (five-term skin light; off = plain lambert), azone (face colour
-zones), apore (skin detail normals), asclera (sclera tint), aface (face-space cel threshold; off = N.L), afringe (fringe cast band), aredraw
+zones), apore (skin detail normals), asclera (sclera tint), aface (face-space cel threshold; off = N.L), ahatch (line-art shadow hatching), afringe (fringe cast band), aredraw
 (pixel landmark redraw), aclean (pixel orphan cleanup), aoutline (pixel selective outline).
 """
 import os
@@ -282,6 +282,20 @@ def lineart(G, ink=(.1, .08, .08), paper=(.98, .97, .94), base=None):
     mb = mat_edges(G)
     m = np.maximum.reduce([sil2 * 1.0, dep * .9, cre * .55, mb * .8])
     m = np.clip(gaussian_filter(m, .5), 0, 1)
+    if _knob("ahatch") and G["hit"].any():
+        # rule: the shadow side gets one set of parallel hatch lines (45 deg, from the light), denser in the core
+        # shadow and cast shadows; never on the lit side, never past the contour
+        L = np.asarray(G["light"], float)
+        ndl = (G["Nv"] * L).sum(-1)
+        dark = np.clip((.15 - ndl) / .35, 0, 1) * G["hit"]
+        dark = np.maximum(dark, np.clip((.5 - G["shadow"]) * 2, 0, 1) * G["hit"])
+        dark = gaussian_filter(dark.astype(F32), 1.5 * w)
+        yy, xx = np.mgrid[0:S, 0:S].astype(F32)
+        per = 7 * w
+        ph = np.abs(((xx + yy) / per) % 1 - .5) * per          # px from the nearest hatch line
+        width = .35 + .9 * dark
+        hatch = np.clip(width - ph + .5, 0, 1) * (dark > .12) * .55
+        img = img * (1 - hatch[..., None]) + np.asarray(ink, F32) * hatch[..., None]
     img = img * (1 - m[..., None]) + np.asarray(ink, F32) * m[..., None]
     for name, L, xy, vis in G["lines2d"]:
         wt = LINE_W.get(L.kind, .7) * L.weight * 1.6 * w
