@@ -341,7 +341,7 @@ def cel(G, skin=None, bg=BG):
         fs = face & (away > thr) & (w > -.2)
         side = face & (w <= -.2) & (ndl < .05)
         # under the nose and under the lower lip / chin: a fixed under-plane threshold (light is from above)
-        under = face & (Nv[..., 1] < -.55)
+        under = face & (Nv[..., 1] < -.75)
         shadow = np.where(face, fs | side | under | (G["shadow"] < .3), shadow)
     if _knob("afringe"):
         hair = hit & (mat == HAIR)
@@ -414,7 +414,20 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=3):
         fg_ids = ids[ids >= 0]
         fcnt = np.stack([(mc == m).sum(-1) for m in fg_ids], -1)
         fwin = fg_ids[fcnt.argmax(-1)]
-        win = np.where((win < 0) & (fg_cnt >= .4 * f * f), fwin, win)
+        # ... unless the cell is a GAP: a full background column (or row) with figure on both sides of it (between the
+        # legs, between an arm and the body) - gaps keep the silhouette readable
+        fgc = (mc >= 0).reshape(size, size, f, f)
+        colbg = ~fgc.any(2)                                    # (size, size, f): column j all background
+        rowbg = ~fgc.any(3)
+        idx = np.arange(f)
+
+        def gap(bgline, fgany):
+            left = (fgany & (idx < f // 2)).any(-1)
+            right = (fgany & (idx >= f // 2)).any(-1)
+            mid = bgline[..., f // 4: f - f // 4].any(-1)
+            return mid & left & right
+        isgap = gap(colbg, fgc.any(2)) | gap(rowbg, fgc.any(3))
+        win = np.where((win < 0) & (fg_cnt >= .4 * f * f) & ~isgap, fwin, win)
     sel = mc == win[..., None]
     col = (ic * sel[..., None]).sum(2) / np.maximum(sel.sum(-1), 1)[..., None]
     out = np.empty((size, size, 3), F32)
