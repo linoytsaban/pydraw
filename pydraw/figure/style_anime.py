@@ -649,8 +649,10 @@ def draw(lay, hl, p):
     if tail is not None:
         s = tail["side"]
         x_tie = tail["tie"][0] * np.cos(yaw) - .35 * np.sin(yaw)
-        spine = np.array([(x_tie, tail["tie"][1]), (x_tie + s * .30, .22), (x_tie + s * tail["out"], .55),
-                          (x_tie + s * (tail["out"] + .02), .95), (x_tie + s * (tail["out"] - .08), tail["end"])])
+        # question-mark tail (H2-15): out from the tie, then down and a little in; hangs, never flies sideways
+        o = tail["out"] * (1 - .42 * min(1.0, abs(yaw) / .5))              # in 3/4 it hangs behind the nape
+        spine = np.array([(x_tie, tail["tie"][1]), (x_tie + s * o * .45, .26), (x_tie + s * o * .75, .58),
+                          (x_tie + s * o * .78, .95), (x_tie + s * (o * .62), tail["end"])])
         Pt = lay.px(*crv(spine, False, 10).T)
         n = len(Pt)
         tt = np.linspace(0, 1, n)
@@ -912,7 +914,7 @@ def draw(lay, hl, p):
         _eye(cv, ctr, ew * H * wscale, ew * H * ehr, s, gaze, p, c, W, inkc, col.get("eyes") or EYES.get(p["eye_color"], (120, 76, 48)),
              skin_sh, smile, lightdir, deferred)
     # blush (A7 subset): soft ovals + 3 hatch ticks, for children, young women, and any smile
-    if (age == "child" or (fem and age in ("teen", "adult") and rng.random() < .6) or smile > 0) and max(skin) > 110:
+    if (age == "child" or (fem and age in ("teen", "adult") and rng.random() < .6) or smile > 0) and (0.299 * skin[0] + 0.587 * skin[1] + 0.114 * skin[2]) > 120:
         Y, X = np.mgrid[0:S, 0:S].astype(F32) + .5
         for s, ctr, wscale in eyes_px:
             bx, by = ctr[0] + s * .01 * H * wscale, ctr[1] + ew * H * ehr * .75 + .05 * H
@@ -1250,6 +1252,12 @@ def _front_hair(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, ink
         tipx = xo - s * (.07 if hs != "bob" else .13)
         tip = (tipx, se)
         x_in_top = float(lay.surf(np.array([s * lay.R * .9]), np.array([v_side_top]))[0])
+        if abs(yaw) > .05 and s == np.sign(yaw):                    # far side in 3/4: frame the cheek, never the eye
+            lim = float(lay.contour_x(np.array([lay.c["eye_y"]]), s)[0]) - s * .03
+            x_in_top = s * max(s * x_in_top, s * lim)
+            xo = s * max(s * xo, s * (lim + s * .12))
+            tipx = s * max(s * tipx, s * (lim + s * .04))
+            tip = (tipx, se)
         if hs == "bob":
             inner = [(tipx - s * .02, se - .08), (xo - s * .16, .82), (x_in_top - s * .01, .6)]
         elif hs == "long":
@@ -1355,8 +1363,8 @@ def _front_hair(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, ink
             inner_is_left = np.mean(Lr[:, 0] - Rr[:, 0]) * s < 0
             half = np.vstack([(Lr if inner_is_left else Rr)[int(.2 * n):], Q[int(.2 * n):][::-1]])
             cv.fill(half, hair_sh, cr)
-            seg = (Rr if inner_is_left else Lr)[int(.4 * n):-1]
-            cv.line(seg, np.linspace(Wi * .3, Wi, len(seg)), inkc, covH)
+            seg = (Rr if inner_is_left else Lr)[int(.55 * n):-2]
+            cv.line(seg, np.linspace(Wi * .2, Wi * .8, len(seg)), inkc, cr)
     # parting line (hair2 H2-12) and crown flow lines toward the back (interior weight)
     if hl["part"] is not None and hs not in ("bun", "ponytail"):
         pu = hl["part"]
@@ -1459,17 +1467,27 @@ def _curly(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, inkc, li
         _curl_marks(cv, Pc, cov, H, Wi, inkc, hair_hi, lightdir, rng, 26)
         return cov
     # front: cranium cap above a scalloped hairline (covers the face plate's cranium)
-    vs = np.linspace(.50, 0, 16)
-    lift = (ls * .5) + (lt * .6 - ls * .5) * np.clip(1 - vs / .45, 0, 1) ** 2
-    left = [(lay.silhouette_x(np.array([v]), l, -1)[0], v - l * np.clip(1 - v / .3, 0, 1) ** 1.5) for v, l in zip(vs, lift)]
-    right = [(lay.silhouette_x(np.array([v]), l, 1)[0], v - l * np.clip(1 - v / .3, 0, 1) ** 1.5) for v, l in zip(vs, lift)]
+    near = -int(np.sign(yaw)) if abs(yaw) > .2 else 0
+
+    def side_pts(sd):
+        vs = np.linspace(.74 if sd == near else .50, 0, 22)
+        lift = (ls * .5) + (lt * .6 - ls * .5) * np.clip(1 - vs / .45, 0, 1) ** 2
+        return [(lay.silhouette_x(np.array([v]), l, sd)[0], v - l * np.clip(1 - v / .3, 0, 1) ** 1.5)
+                for v, l in zip(vs, lift)]
+    left, right = side_pts(-1), side_pts(1)
+    # 3/4: the hair covers the back of the skull behind the ear on the near side (the face plate is the whole head)
+    xbk = near * lay.a(np.array([.7]))[0] * np.cos(yaw) - .10 * np.sin(yaw) + near * .01 if near else 0
+    bridge = [(xbk, .74), (xbk, .52)] if near else []
     us = np.linspace(.40, -.40, 15)
     hv = .27 + .10 * (np.abs(us) / .4) ** 2.2 + .04 * (not fem)
     hairline = [(float(lay.surf(np.array([u]), np.array([v]), .03, .7)[0]), v) for u, v in zip(us, hv)]
     Hl = lay.px(*np.asarray(hairline).T)
     Hs, sharp = _scallop(Hl, 7 + int(rng.integers(0, 2)), .42, rng, -1, cap=.035 * H)
-    top = lay.px(*np.asarray(left + right[::-1]).T)
-    Pc = np.vstack([top, Hs])
+    rb = bridge if near == 1 else []
+    lb = bridge[::-1] if near == -1 else []
+    top = lay.px(*np.asarray(left + right[::-1] + rb).T)
+    tail_ = lay.px(*np.asarray(lb).T) if lb else np.zeros((0, 2))
+    Pc = np.vstack([top, Hs, tail_])
     sharpall = tuple(i + len(top) for i in sharp)
     Pc = poly_pts(Pc, sharp=sharpall + (0, len(top) - 1), n=4)
     cast = cv.cover(Pc + np.array([-lightdir * .02 * H, .03 * H]))
@@ -1529,7 +1547,7 @@ def params_from_figure(fig):
              rgb=dict(skin=_rgb255(m["skin"]), hair=_rgb255(m["hair"]), eyes=_rgb255(m["eyes"]),
                       cloth=_rgb255(m["cloth"]), bg=_rgb255(m["bg"])),
              light=int(np.sign(L.light_side) or 1),
-             fringe=getattr(HL, "fringe", None),
+             fringe="spiky" if re.search(r"\bspiky\b", fig.text.lower()) else getattr(HL, "fringe", None),
              part_side=(HL.parting or {}).get("side") if getattr(HL, "parting", None) else None)
     crown = np.asarray(L.pt["crown"], float)
     p["place"] = (float(L.H), float(crown[1]), float(crown[0]))
