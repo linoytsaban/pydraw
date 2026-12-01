@@ -330,7 +330,7 @@ def test_kit2_ink_and_pixel_draw_the_beard(monkeypatch):
     for st in ("pixel", "ink"):
         monkeypatch.setenv("PYDRAW_EXP", "")
         a, fig = FG.render_figure(t, st, 256, 0)
-        monkeypatch.setenv("PYDRAW_EXP", "px_kitbeard=0,inkbeard=0")
+        monkeypatch.setenv("PYDRAW_EXP", "px_beard=0,inkbeard=0")
         b, _ = FG.render_figure(t, st, 256, 0)
         Lb = fig.rebuild(size=256).layout
         m = _mask(Lb.beard["outline"])
