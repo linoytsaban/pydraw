@@ -23,5 +23,5 @@ Unit H = crown -> chin. Head frame: +y up, +z toward the face front, x lateral, 
 | H18 | one flat skin colour forehead to jaw | eye | Gurney zones: forehead yellower, mid-face redder, jaw cooler (subtle) |
 | H19 | child with adult eye line; elderly changed in construction | meas + eye | build(age='child') eye line lower than adult; elderly differs in surface |
 | H20 | pixel eyes asymmetric by 1 px, unreadable silhouette | eye | pixel panels at 64 / 32 / 16 px head |
-| H21 | eye spacing / face fifths | meas | inter-pupil distance in [0.36, 0.44] x face width (zygion_L-zygion_R) |
+| H21 | eye spacing / face fifths | meas | inter-pupil distance in [0.36, 0.44] x face width (zygion_L - zygion_R, the bizygomatic width; cheekbone_L is the prominence) |
 | H22 | male square vs female round | eye | sex parameter visibly changes jaw and brow |

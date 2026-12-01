@@ -330,7 +330,7 @@ def test_H9_H10_neck():
 def test_H21_L7_L11_M16_face_fifths_and_mouth():
     m, L = _head(sex=0.5, age=30)
     ipd = abs(_get(L, "eye_L")[0] - _get(L, "eye_R")[0])
-    fw = abs(_get(L, "cheekbone_L")[0] - _get(L, "cheekbone_R")[0])
+    fw = abs(_get(L, "zygion_L", "cheekbone_L")[0] - _get(L, "zygion_R", "cheekbone_R")[0])   # bizygomatic width (head 09:09)
     assert 0.40 <= ipd / fw <= 0.50, f"H21 inter-pupil {ipd / fw:.2f} x face width (want 0.40-0.50)"
     W = L.get("_eye_w")
     if W is not None:
@@ -466,14 +466,14 @@ def test_F2_malleoli():
     P = _params(part) if not isinstance(part, dict) else part.get("params", {})
     fl = float(P.get("foot_L", P.get("L", 1.0))) if P else 1.0
     mi = _get(L, "malleolus_med", "mall_in"); mo = _get(L, "malleolus_lat", "mall_out")
-    dz = (mi[2] - mo[2]) / fl
+    dz = (mi[1] - mo[1]) / fl   # body ANKLE frame (hands 09:02): x lateral, y up, z forward
     assert 0.02 <= dz <= 0.08, f"F2 inner ankle {dz:.3f} foot_L higher (want 0.02-0.08)"
-    assert mo[1] < mi[1], "F2 outer ankle not further back"
+    assert mo[2] < mi[2], "F2 outer ankle not further back"
 
 
 def test_F4_toe_line_slants():
     part, L = _foot()
-    ys = [_get(L, f"toe_tip_{i}", f"toe_{i}", f"tip_toe{i}")[1] for i in range(1, 6)]
+    ys = [_get(L, f"toe_tip_{i}", f"toe_{i}", f"tip_toe{i}")[2] for i in range(1, 6)]   # z = forward
     assert all(a > b for a, b in zip(ys, ys[1:])), f"F4 toe tips not stepped back big->little: {np.round(ys, 3)}"
     assert ys[0] - ys[4] >= 0.08, "F4 toe line nearly straight"
 
@@ -481,7 +481,7 @@ def test_F4_toe_line_slants():
 def test_F1_inner_arch_high():
     part, L = _foot()
     am = _get(L, "arch_med"); al = _get(L, "arch_lat")
-    assert am[2] - al[2] >= 0.02, f"F1 flat slab: inner arch only {am[2] - al[2]:.3f} above the outer"
+    assert am[1] - al[1] >= 0.02, f"F1 flat slab: inner arch only {am[1] - al[1]:.3f} above the outer"   # y = up
 
 
 # ----------------------------------------------------------------------------------------------- body / person
