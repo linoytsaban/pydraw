@@ -179,7 +179,7 @@ def tshirt(J, T, arms, fem, child, fat):
     sleeves = []
     for A in arms:
         u = (A.U.a - A.U.b) / np.linalg.norm(A.U.a - A.U.b)
-        gq = lerp(1, .86, fem) * lerp(1, .85, child)
+        gq = lerp(1, .86, fem) * lerp(1, .74, child)
         sleeves.append((A, A.U.at(.52, 0, 0), u, A.U.at(.06, .04, 0), A.U.at(.52, 0, 0), .25 * H * gq, .225 * H * gq))
 
     def outer(p):

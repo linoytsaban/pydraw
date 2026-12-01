@@ -307,13 +307,86 @@ def torso_study(fem=0.0, child=0.0, fat=.35, muscle=.4):
 SEX_FEM = {"m": 0.0, "f": 1.0}
 
 
+# ------------------------------------------------------------------------------------------------ the other lanes' parts
+def _lanes(lanes):
+    """which lanes' parts replace the stand-ins: lanes=None reads PYDRAW_EXP blanes (default: none until critic9
+    accepts them), a string 'head,hands,feet' or a set"""
+    if lanes is None:
+        import os
+        ev = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+        lanes = ev.get("blanes", "")
+    if isinstance(lanes, str):
+        lanes = {x.strip() for x in lanes.replace("+", ",").split(",") if x.strip()}
+    if "all" in lanes:
+        lanes = {"head", "hands", "feet"}
+    return set(lanes)
+
+
+def lane_head(J, F, sex, age, hair=None):
+    """the head lane's head + neck with the features lane's eyes / nose / mouth / ears (features.Face), in head units,
+    scaled to H metres and moved so its pit sits on the torso's pit (NECK frame, round 0)"""
+    try:
+        from . import features as _feat
+    except Exception:
+        return None
+    child = age in ("child", "toddler")
+    who = {("m", False): "man", ("f", False): "woman", ("m", True): "boy", ("f", True): "girl"}[(sex, child)]
+    if hair is None:
+        hair = {"man": "short", "woman": "shoulder", "boy": "short", "girl": "shoulder"}[who]
+    hd = _feat.Face(who, hair=hair or None)
+    L = hd.L
+    H = J["H"]
+    t = F["neck"]["pit"] - np.asarray(L["pit"], float) * H
+    P = Placed(hd, t=t, scale=H, name="head")
+    return P
+
+
+def lane_hand(Fw, state="curl"):
+    """the hands lane's hand in the WRIST frame: Hand(side='R') takes anatomical axes (radial, distal, palmar); the
+    left hand's frame is the mirror (an improper map, which Placed handles)"""
+    try:
+        from . import hand as _hand
+    except Exception:
+        return None
+    if hasattr(_hand, "attach"):                      # the hands lane's own frame mapping (hands r3, board 09:51)
+        try:
+            return _hand.attach(Fw, state=state, arm=False)
+        except Exception:
+            pass
+    x, y, z = Fw["x"], Fw["y"], Fw["z"]
+    radial = x * Fw["side"]
+    R = np.stack([radial, y, -z])                     # rows: radial, distal, palmar in world
+    hp = _hand.Hand(state, "R", hand_len=1.0, arm=False)
+    return Placed(hp, R=R, t=Fw["o"], scale=Fw["hand_L"], name="hand")
+
+
+def lane_foot(Fa, shoe=False):
+    """the hands lane's foot in the ANKLE frame (x lateral, y up, z forward in its own canonical form), its sole on the
+    floor"""
+    try:
+        from . import foot as _foot
+    except Exception:
+        return None
+    if hasattr(_foot, "attach"):
+        try:
+            return _foot.attach(Fa, shoe=shoe)
+        except Exception:
+            pass
+    side = "L" if Fa["side"] > 0 else "R"
+    fp = _foot.Foot(shoe=shoe, side=side, foot_len=1.0, leg=False)
+    s = Fa["foot_L"]
+    t = Fa["o"].copy()
+    t[1] = -_foot.FLOOR * s                           # the foot's floor on y = 0
+    return Placed(fp, t=t, scale=s, name="foot")
+
+
 class Person(Assembly):
     """the whole neutral person: sex 'm' / 'f', age 'adult' / 'child'; fat, muscle 0..1; cloth = None or a dict
     (see cloth.outfit); parts=(head, hands, feet) toggles for the study sheets"""
     name = "person"
 
     def __init__(self, sex="m", age="adult", fat=.35, muscle=.4, cloth=None, head=True, hands=True, feet=True,
-                 arms=True, legs=True):
+                 arms=True, legs=True, lanes=None, hair=None, hand_state="curl"):
         from .limbs import Arm, Leg
         fem = SEX_FEM.get(sex, 0.0)
         child = 1.0 if age in ("child", "toddler") else 0.0
@@ -334,14 +407,19 @@ class Person(Assembly):
             for s, sd in ((1, "l"), (-1, "r")):
                 Lg = Leg(J, s, fem, child, fat, muscle)
                 att.append((Lg, J["hip_" + sd] + _v((s * .1, 0, 0)) * H, .12 * H, 1.7 * H))
+        lanes = _lanes(lanes)
+        self.lanes = lanes
         if head:
-            att.append((StandInHead(J, F["neck"]), J["neck_base"], .08 * H, .9 * H))
+            hp = lane_head(J, F, sex, age, hair) if "head" in lanes else None
+            att.append((hp or StandInHead(J, F["neck"]), J["neck_base"], .08 * H, .9 * H))
         if hands and arms:
-            for sd in ("l", "r"):
-                att.append((StandInHand(F["wrist_" + sd]), J["wri_" + sd], .03 * H, .35 * H))
+            for s_, sd in ((1, "l"), (-1, "r")):
+                hp = lane_hand(F["wrist_" + sd], hand_state) if "hands" in lanes else None
+                att.append((hp or StandInHand(F["wrist_" + sd]), J["wri_" + sd], .03 * H, .35 * H))
         if feet and legs:
-            for sd in ("l", "r"):
-                att.append((StandInFoot(F["ankle_" + sd], SHOE if cloth else SKIN), J["ankle_" + sd], .05 * H, .45 * H))
+            for s_, sd in ((1, "l"), (-1, "r")):
+                fp = lane_foot(F["ankle_" + sd], bool(cloth)) if "feet" in lanes else None
+                att.append((fp or StandInFoot(F["ankle_" + sd], SHOE if cloth else SKIN), J["ankle_" + sd], .05 * H, .45 * H))
         shells = []
         if cloth:
             from . import cloth as _cloth

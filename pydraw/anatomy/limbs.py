@@ -53,7 +53,7 @@ def _cone(S, a, b, ra, rb, k, mat=SKIN):
 def _type(fem, child, muscle, fat):
     """girth factors by type: female limbs slimmer, muscles strap-like except thighs (R27, Loomis); child rounder"""
     g = lerp(1.0, .86, fem)
-    g = lerp(g, .86, child)
+    g = lerp(g, .80, child)   # a school-age child's limbs are slender (est), the softness is in the blends
     mus = (lerp(1.0, .62, fem) * (1 + (muscle - .4) * 1.1)) * (1 - child * .7)
     fa = fat - .35
     return g, mus, fa

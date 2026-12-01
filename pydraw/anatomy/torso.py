@@ -142,8 +142,8 @@ TYPES = {
               glute_fold=-.52, belly=.0, trap=.8, neck_r=.205),
     # a child of ~6-8 (canon "child" row, 6 H tall): cage and pelvis about as wide as each other, a belly, no pinch,
     # no muscle definition (figures.md rule 4: "quite chubby"; R29 ladder)
-    "c": dict(rib_c=(0, -.68, -.03), rib_r=(.55, .62, .46), waist=.53, waist_y=-1.45, waist_d=.44, pel=.55, pel_d=.42,
-              troch=.62, crest=.42, pel_pitch=12, navel=-1.45, sh=.60, pec=.0, breast=0.0, glute=(.27, -.05, .30, .33),
+    "c": dict(rib_c=(0, -.66, -.03), rib_r=(.48, .58, .40), waist=.46, waist_y=-1.40, waist_d=.38, pel=.48, pel_d=.38,
+              troch=.55, crest=.40, pel_pitch=12, navel=-1.45, sh=.56, pec=.0, breast=0.0, glute=(.24, -.05, .26, .30),
               glute_fold=-.36, belly=.15, trap=.6, neck_r=.19),
 }
 
