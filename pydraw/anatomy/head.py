@@ -121,7 +121,7 @@ def landmarks(P=None):
         L["brow_" + side] = (sx * eye_w * 1.05, Y(brow_f) + 0.012 - 0.01 * s, fz - 0.05 - 0.01 * (1 - s))
         # cheekbone: 1/3 back from the face front toward the ear, below the eye (Bridgman, R7)
         ear_x = half_w * 0.98
-        L["cheekbone_" + side] = (sx * half_w * 0.76, eye_y - 0.075, fz - fz / 3.0 - 0.015)
+        L["cheekbone_" + side] = (sx * half_w * 0.76, eye_y - 0.075, fz - fz / 3.0 - 0.03)
         # jaw angle: halfway round the ball, under and a little in front of the ear, low (R6)
         jw = half_w * (0.66 + 0.21 * s) * (0.85 + 0.15 * jaws)
         L["jaw_angle_" + side] = (sx * jw, Y(mouth_f + 0.065 - 0.12 * (1 - jaws)), 0.015 * dep)
