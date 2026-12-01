@@ -125,6 +125,8 @@ def landmarks(P=None):
         # jaw angle: halfway round the ball, under and a little in front of the ear, low (R6)
         jw = half_w * (0.71 + 0.15 * s) * (0.85 + 0.15 * jaws)
         L["jaw_angle_" + side] = (sx * jw, Y(mouth_f + 0.045 + 0.02 * (1 - jaws)), 0.035 * dep)
+        # zygion: the widest point of the face, on the zygomatic arch in front of the ear (face width for the fifths)
+        L["zygion_" + side] = (sx * half_w * 0.975, eye_y - 0.065, 0.11 * dep)
         L["mouth_" + side] = (sx * eye_w * (0.82 + 0.04 * s) * (0.8 + 0.2 * jaws), Y(mouth_f), 0.40 * dep)
         # ear between brow and nose lines, on the side plane, behind the jaw hinge (R5)
         L["ear_top_" + side] = (sx * ear_x, Y(brow_f) + 0.01, -0.035)
@@ -208,11 +210,11 @@ def contours(L):
     ja = L["jaw_angle_L"]
     dome0 = brow_y + 0.15                         # the vault starts above the brow (Loomis ball above the equator)
     fat = float(L["_fat"])
-    yw = [-0.5, -0.47, float(cf[1]), (float(cf[1]) + float(ja[1])) / 2, float(ja[1]), float(L["cheekbone_L"][1]), dome0]
-    chin_w = 0.06 + 0.045 * s
+    # the width contour stays wide under the jaw angle: the JAW LINE (chin -> angle) is cut by the under-jaw plane in
+    # skull_sdf, so the face narrows to the chin along that diagonal, not along a horizontal crease
+    yw = [-0.5, float(cf[1]), float(ja[1]), float(L["cheekbone_L"][1]), dome0]
     jw = float(ja[0]) + 0.01
-    vw = [0.03, chin_w + 0.02 * fat, chin_w + 0.035 + 0.05 * fat, (jw + chin_w) / 2 + 0.035 + 0.06 * fat,
-          jw + 0.04 * fat, hw * 0.985, hw * 1.03]
+    vw = [jw * (0.72 + 0.16 * s) * (1 - 0.35 * fat), jw * (0.86 + 0.08 * s) + 0.02 * fat, jw + 0.045 * fat, hw * 0.985, hw * 1.03]
     cz = float(cf[2])
     yf = [-0.5, -0.475, float(cf[1]), mouth_y - 0.06, mouth_y, nose_y, eye_y, brow_y]
     vf = [float(chin[2]), cz - 0.012, cz, cz - 0.018 - 0.004 * s, float(L["mouth_c"][2]) - 0.022,
@@ -314,7 +316,7 @@ def skull_sdf(p, L):
         g1 = (p - ch) @ nrm                                # >0 below the jaw line
         g2 = (float(ja[1]) - 0.005) - p[:, 1]              # skull base behind the jaw
         g = smin(g1, g2, 0.03)                          # kept = above the jaw line OR above the skull base
-        d = smax(d, g, 0.025 - 0.01 * s)
+        d = smax(d, g, 0.025 - 0.01 * s + 0.06 * float(L["_fat"]))   # a baby's jaw is soft and round
     # the planes are raised or sunk ON the surface (displacement along a curve laid on the loft), so they never
     # stick out as rods: cheekbone, zygomatic arch, brow ridge, temple, the masseter corner, the chin mound
     sp = lambda x, y, side=False: surf_pt(C, x, y, side)
@@ -329,7 +331,8 @@ def skull_sdf(p, L):
         c0 = sp(float(cb[0]), float(cb[1]))
         c1 = sp(float(cb[0]) * 0.62, float(cb[1]) - 0.035)
         c2 = sp(hw * 0.97, float(cb[1]) + 0.01, side=True)
-        d = d - bump(q, c1, c0, 0.075, 0.010 + 0.003 * s) - bump(q, c0, c2, 0.06, 0.002 + 0.003 * s)
+        kf = 1 - 0.8 * float(L["_fat"])
+        d = d - kf * (bump(q, c1, c0, 0.075, 0.010 + 0.003 * s) + bump(q, c0, c2, 0.06, 0.002 + 0.003 * s))
         # soft hollow under it (more on men and the old)
         h0 = sp(float(cb[0]) * 0.82, float(cb[1]) - 0.11)
         d = d + bump(q, h0, h0 + np.array([0.0, -0.05, 0.0], F32), 0.08, 0.002 + 0.006 * s)
@@ -341,7 +344,7 @@ def skull_sdf(p, L):
         g = sp(0.0, float(st[1]))
         b1 = sp(float(br[0]), float(br[1]) + 0.005)
         b2 = sp(float(br[0]) * 1.65, float(br[1]) + 0.0)
-        hb = 0.004 + 0.010 * s
+        hb = (0.004 + 0.010 * s) * (1 - float(L["_fat"]))     # no brow ridge on a baby
         d = d - bump(q, g, b1, 0.06, hb) - bump(q, b1, b2, 0.05, hb * 0.7)
     if knob("hd_jaw") > 0:
         # chin mound (two lateral lobes in men, Reilly chin oval) and the masseter corner at the jaw angle
@@ -371,7 +374,7 @@ def skull_sdf(p, L):
         so = L["socket_L"]
         ew = float(L["_eye_w"])
         sock = ellipsoid(q, so, np.array([ew * 0.62, ew * 0.44, 0.05], F32))
-        d = smax(d, -sock, 0.045)
+        d = smax(d, -(sock + 0.012 * float(L["_fat"])), 0.045)      # shallower sockets on a baby
     return d
 
 
@@ -390,12 +393,12 @@ def neck_sdf(p, L):
     hy = L["hyoid"]
     thr = round_cone(p, np.array([0, hy[1] - 0.02, hy[2] - 0.05], F32), pit + np.array([0, 0.03, -0.045], F32), 0.075, 0.06)
     d = smin(d, thr, 0.06)
-    if knob("hd_scm") > 0:
+    if knob("hd_scm") > 0 and float(L["_fat"]) < 0.6:
         # sternomastoid V: mastoid (behind the ear) to the pit, two muscles not meeting (gap ~ one eye width, Proko)
         scm = round_cone(q, L["mastoid_L"] + np.array([-0.01, -0.01, 0.01], F32),
                          pit + np.array([ew * 0.42, 0.02, -0.025], F32), 0.040 + 0.012 * s, 0.026 + 0.006 * s)
         d = smin(d, scm, 0.055)
-    if knob("hd_trap") > 0:
+    if knob("hd_trap") > 0 and float(L["_fat"]) < 0.6:
         # trapezius: braces the back of the head, slopes out and down to the shoulders (the body lane continues it)
         c7 = L["c7"]
         tr = round_cone(q, np.array([0.035, L["nape"][1] - 0.01, L["nape"][2] + 0.03], F32),
@@ -505,7 +508,8 @@ class Head(Part):
     hair: a hair.Hair style name or None."""
     name = "head"
 
-    def __init__(self, who="woman", features=None, neck=True, proxies=True, hair=None, sex=None, age=None):
+    def __init__(self, who="woman", features=None, neck=True, proxies=True, hair=None, sex=None, age=None,
+                 hair_colour="brown"):
         P = HeadParams.of(who)
         if sex is not None:
             P.sex = float(sex)
@@ -517,8 +521,10 @@ class Head(Part):
         self.hair = None
         if hair:
             from pydraw.anatomy import hair as _hair
-            self.hair = _hair.Hair(self.L, hair, P)
+            self.hair = _hair.Hair(self.L, hair, P, hair_colour)
         self._lm = {k: v for k, v in self.L.items() if not k.startswith("_")}
+        if self.hair is not None:
+            self._lm.update(self.hair.landmarks())
         self._lines = proxy_lines(self.L) if proxies and not features else {}
 
     def eval(self, p, want_mat=False):
