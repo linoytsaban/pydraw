@@ -80,7 +80,11 @@ def _materials(part, lo, hi, n=24):
     return sorted(x for x in ms if x > 0) or [C.SKIN]
 
 
-def sprite(part, size, yaw=0.0, pitch=0.0, oversample=8, style="pixel", skin=None, light=None):
+def sprite(part, size, yaw=0.0, pitch=0.0, oversample=8, style="pixel", skin=None, light=None, min_px=48):
+    """None below min_px (D12: under ~48 px of figure the sculpt cannot keep head / neck / legs apart; the caller
+    keeps the wave-16 glyph table there, byte-identical)"""
+    if size < min_px:
+        return None
     over = max(4, min(8, int(oversample)))
     S = size * over
     while S > 1024:                      # rule (resource limit): never trace above 1024 px
