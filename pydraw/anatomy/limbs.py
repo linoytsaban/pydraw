@@ -19,7 +19,7 @@ Units: built in head heights H on segment frames (origin at the joint, local y u
 OUTWARD for either side). Pure numpy, rules only."""
 import numpy as np
 from .core import Part, Line, ellipsoid, rbox, round_cone, sphere, capsule, _v, SKIN
-from .torso import axes_from, lerp
+from .torso import axes_from, lerp, PadSculpt
 
 
 class Seg:
@@ -53,7 +53,7 @@ def _cone(S, a, b, ra, rb, k, mat=SKIN):
 def _type(fem, child, muscle, fat):
     """girth factors by type: female limbs slimmer, muscles strap-like except thighs (R27, Loomis); child rounder"""
     g = lerp(1.0, .86, fem)
-    g = lerp(g, .86, child)
+    g = lerp(g, .80, child)   # a school-age child's limbs are slender (est), the softness is in the blends
     mus = (lerp(1.0, .62, fem) * (1 + (muscle - .4) * 1.1)) * (1 - child * .7)
     fa = fat - .35
     return g, mus, fa
@@ -65,12 +65,15 @@ class Arm(Part):
 
     def __init__(self, J, s, acromion=None, fem=0.0, child=0.0, fat=.35, muscle=.4):
         super().__init__()
+        self.S = PadSculpt()
         self.name = "arm_" + ("l" if s > 0 else "r")
         sd = "l" if s > 0 else "r"
         H = J["H"]
         g, mus, fa = _type(fem, child, muscle, fat)
-        soft = 1 + max(fa, 0) * 1.5 + child * .6
-        kU = .13 * H * soft * (1 - max(muscle - .4, 0) * .4)
+        gd = g                                       # the deltoid keeps its size; the arm itself is thicker (critic9 r1)
+        g = g * lerp(1.18, 1.0, child)
+        soft = 1 + max(fa, 0) * 1.5 + child * .3
+        kU = .16 * H * soft * (1 - max(muscle - .4, 0) * .4)
         kJ = .04 * H * soft
         sho, elb, wri = J["sho_" + sd], J["elb_" + sd], J["wri_" + sd]
         U = Seg(sho, elb, s, H)
@@ -79,14 +82,15 @@ class Arm(Part):
         L = self._lm
         fat_back = max(fa, -.2) * .6 * .2            # R27: the upper arm's back takes fat
         # humerus core: deep front-to-back (R13), tapering to the elbow
-        U.ell(S, .48, 0, 0, (.135 * g, .62, .155 * g), 0)
+        fu = max(fa, -.2) * .35 * .2                  # general upper-arm fat (R27 .35-.6 weights)
+        U.ell(S, .48, 0, -fu * .5, (.135 * g + fu, .62, .155 * g + fu), 0)
         # the deltoid (R11): an inverted triangle cap; the ball over the shoulder + the tail wedging into the outer
         # groove halfway down (insertion at .5); its outer edge sticks out past the rib cage (ck3)
-        dm = lerp(1.0, mus, .7)
+        dm = lerp(1.0, mus ** .6, .7)
         c_d = U.at(.06, .07, .0)
-        r_d = _v((.20 * dm, .30, .25 * dm)) * H * g
+        r_d = _v((.18 * dm, .30, .23 * dm)) * H * gd
         S.add(lambda p, c=c_d, r=r_d, R=U.Rm: ellipsoid(p, c, r, R), k=kU, bound=(c_d, float(r_d.max())))
-        _cone(S, U.at(.18, .09 * dm, .0), U.at(.50, .07, .0), .15 * H * g * dm, .055 * H * g, kU)
+        _cone(S, U.at(.18, .08 * dm, .0), U.at(.50, .07, .0), .14 * H * gd * dm, .06 * H * g, kU)
         L["deltoid_ins_" + sd] = U.at(.5, .15 * g, 0)
         # biceps (front, peaking low ~.58) and triceps (back, peaking high ~.36): staggered contours (R15, ck2)
         U.ell(S, .58, -.01, .085, (.115 * g * mus ** .5, .30, .125 * g * mus), kU)
@@ -127,10 +131,12 @@ class Leg(Part):
 
     def __init__(self, J, s, fem=0.0, child=0.0, fat=.35, muscle=.4):
         super().__init__()
+        self.S = PadSculpt()
         self.name = "leg_" + ("l" if s > 0 else "r")
         sd = "l" if s > 0 else "r"
         H = J["H"]
         g, mus, fa = _type(fem, child, muscle, fat)
+        g = g * lerp(lerp(1.08, 1.16, fem), 1.0, child)   # fuller limbs (critic9 r1: female lower legs were sticks)
         mus_th = lerp(mus, 1.0 * (1 + (muscle - .4)), fem * .7) * (1 - child * .6)   # female thighs keep their mass (R27)
         soft = 1 + max(fa, 0) * 1.5 + child * .6
         kU = .15 * H * soft * (1 - max(muscle - .4, 0) * .4)
@@ -144,7 +150,7 @@ class Leg(Part):
         fout = max(fa, -.2) * (.3 + .4 * fem) * .2       # outer thigh / saddle (female)
         gt = g * lerp(1.0, 1.08, fem)
         # femur core: tapers from the hip to the knee (r_knee ~ .55 r_top, R18; ck1)
-        _cone(S, T.at(.0, -.02, -.02), T.at(.95, 0, .0), .31 * H * gt, .155 * H * g, 0)
+        _cone(S, T.at(.0, -.02, -.02), T.at(.95, 0, .0), (.31 * gt + fin * .6) * H, .155 * H * g, 0)
         # vastus lateralis: the high outer bulge (R19, .25-.35 down)
         T.ell(S, .33, .11 * gt + fout, .0, (.19 * gt * mus_th ** .4 + fout, .54, .21 * gt), kU)
         # rectus femoris down the front
@@ -159,18 +165,18 @@ class Leg(Part):
         L["vl_" + sd] = T.at(.33, .27 * gt, 0)
         # the knee (R20): a box bevelled forward, the cap above the joint line, the inside larger; a crisp blend
         c_k = T.at(1.0, 0, .0)
-        h_k = _v((.17, .15, .15)) * H * g
+        h_k = _v((.17, .15, .13)) * H * g
         S.add(lambda p, c=c_k, h=h_k, R=T.Rm: rbox(p, c, h, .13 * H * g, R), k=kU * .6, bound=(c_k, .3 * H))
-        c_pt = T.at(.955, 0, .15 * g)
-        r_pt = _v((.085, .095, .055)) * H * g
-        S.add(lambda p, c=c_pt, r=r_pt, R=T.Rm: ellipsoid(p, c, r, R), k=kJ, bound=(c_pt, .15 * H))
+        c_pt = T.at(.955, 0, .14 * g)
+        r_pt = _v((.08, .09, .045)) * H * g
+        S.add(lambda p, c=c_pt, r=r_pt, R=T.Rm: ellipsoid(p, c, r, R), k=kJ * 1.5, bound=(c_pt, .15 * H))
         L["patella_" + sd] = c_pt + T.R[2] * r_pt[2]
-        S.add(lambda p, c=T.at(1.0, -.085 * g, -.01): sphere(p, c, .085 * H * g), k=kJ, bound=(T.at(1.0, -.085 * g, -.01), .15 * H))
-        S.add(lambda p, c=T.at(1.0, .085 * g, -.02): sphere(p, c, .07 * H * g), k=kJ, bound=(T.at(1.0, .085 * g, -.02), .15 * H))
+        S.add(lambda p, c=T.at(1.0, -.075 * g, -.01): sphere(p, c, .075 * H * g), k=kJ * 1.5, bound=(T.at(1.0, -.075 * g, -.01), .15 * H))
+        S.add(lambda p, c=T.at(1.0, .075 * g, -.02): sphere(p, c, .06 * H * g), k=kJ * 1.5, bound=(T.at(1.0, .075 * g, -.02), .15 * H))
         # the shin (R21): the tibia's front edge straight from the knee to the inner ankle
-        _cone(S, Sh.at(.02, -.01, .03), Sh.at(.97, -.02, .0), .135 * H * g, .08 * H * g, kJ)
+        _cone(S, Sh.at(.02, -.01, .03), Sh.at(.97, -.02, .0), .14 * H * g, .095 * H * g, kJ)
         # the calf, behind the shin: the outer head higher (.27), the inner fuller and lower (.36) (R21, R23, ck13)
-        mc = mus ** .5 * lerp(1.0, .85, fem)
+        mc = mus ** .3 * lerp(1.0, .95, fem)
         fc = max(fa, -.2) * .3 * .15
         Sh.ell(S, .26, .07 * g, -.13, (.13 * g * mc + fc, .27, .16 * g * mc + fc), kU)
         Sh.ell(S, .35, -.075 * g, -.14, (.15 * g * mc + fc, .30, .17 * g * mc + fc), kU)

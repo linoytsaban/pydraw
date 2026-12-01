@@ -89,12 +89,14 @@ class _Ear:
         S.add(lambda q: ellipsoid(F(q), (0.06, 0.02, -0.06), (0.12, 0.3, 0.07)) * k, 0.06, SKIN, None)
         hr = p["helix_r"]
         n = len(self.helix_path)
-        radii = hr * np.concatenate([np.linspace(0.45, 1.0, 6), np.ones(n - 12), np.linspace(1.0, 0.55, 6)])
+        radii = hr * np.concatenate([np.linspace(0.25, 1.0, 6), np.ones(n - 12), np.linspace(1.0, 0.3, 6)])
+        dive = np.concatenate([np.linspace(-0.05, 0.0, 6), np.zeros(n - 12), np.linspace(0.0, -0.03, 6)])
 
         def helix(q):
             # the rim is a flattened band curling forward, not a round tube: squash the tube across the plate
             f = F(q) * np.array([1.0, 1.0, 1.5])
-            pts = np.array([(a, b, (self.cup(a, b) + 0.035) * 1.5) for a, b in self.helix_path])
+            # the root dives into the concha as a ridge and the tail fades into the lobe (no bead ends)
+            pts = np.array([(a, b, (self.cup(a, b) + 0.035 + dv) * 1.5) for (a, b), dv in zip(self.helix_path, dive)])
             return tube_r(f, pts, radii) * k / 1.5
         S.add(helix, 0.025, SKIN, None)
 
@@ -106,8 +108,8 @@ class _Ear:
             return smin(d, mk(self.anti_lo, 0.03, 0.016), 0.015) * k
         S.add(anti, 0.03, SKIN, None)
         # tragus and antitragus with the intertragic notch between [E4]
-        S.add(lambda q: ellipsoid(F(q), (-0.05, -0.03, 0.07), (0.055, 0.085, 0.035)) * k, 0.03, SKIN, None)
-        S.add(lambda q: ellipsoid(F(q), (0.2, -0.19, 0.075), (0.055, 0.04, 0.035)) * k, 0.02, SKIN, None)
+        S.add(lambda q: ellipsoid(F(q), (-0.045, -0.03, 0.055), (0.03, 0.085, 0.04)) * k, 0.045, SKIN, None)   # tragus: a flap
+        S.add(lambda q: ellipsoid(F(q), (0.2, -0.18, 0.06), (0.06, 0.03, 0.03)) * k, 0.04, SKIN, None)
         # lobe: a soft pad, thicker than the rim [E5]
         lr = 0.36 * p["lobe"]
         S.add(lambda q: ellipsoid(F(q), (0.19, -0.31, 0.03), (lr * 0.95, lr * 0.95, 0.05)) * k, 0.03, SKIN, None)
