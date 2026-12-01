@@ -1,0 +1,8 @@
+{"about": "critic10 wave 18 score rows (PORTRAIT24 seed 0; FRESH12 private). IN = Tier 2 gated statistics inside the DEV+HELD-OUT reference range +-15 % span; look = mean 1-5 (1 mistake, 2 recognisable but wrong, 3 correct but stiff, 4 competent model sheet, 5 convincing illustration). Real held-out illustrations score 9-16 IN of 13-17 against DEV ranges (median ~90 %).",
+ "baseline_3143d9f": {"pixel": {"fail": 5, "in": "11/16 (1 scorable)", "look": 1.5}, "anime": {"fail": 3, "in": 0.33, "look": 1.5}, "ink": {"fail": 3, "in": 0.42, "look": 1.25}, "paint": {"fail": 3, "in": 0.38, "look": 1.7}},
+ "master_f6b0919_fig2d1": {"pixel": {"fail": 0, "in": 0.98, "look": 2.5, "fresh_in": 0.92, "fresh_look": 1.5, "tier1_val4": "0.21-0.30 (ref 0.32)"},
+   "anime": {"fail": 0, "in": 0.93, "look": 3.1, "fresh_in": 0.80, "fresh_look": 2.3, "tier1_val4": "0.33-0.40 (ref 0.35)"},
+   "ink": {"fail": 3, "in": 0.47, "look": 2.3, "fresh_in": 0.92, "fresh_look": 1.8, "tier1_val4": "0.62-0.74 (ref 0.50)"},
+   "paint": {"fail": 0, "in": 0.77, "look": 2.6, "fresh_in": 0.52, "fresh_look": 2.25, "tier1_val4": "0.07-0.23 (ref 0.30)"}},
+ "quality48_pixel_fig2d_off": "48/48 byte-identical 3143d9f vs f6b0919",
+ "default_on": "none (rule: look >= 3.5 and numbers IN on PORTRAIT24 and FRESH12)"}

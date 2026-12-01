@@ -27,10 +27,10 @@ STYLES = {"pixel": "pixel", "anime": "anime", "ink": "ink", "paint": "painted", 
 GATES = {
     "pixel": ["colours", "colours95", "near_black_share", "L_p2", "L_p98", "orphan_rate", "clusters_le2px",
               "doubled_corner", "face_hair_dL", "eye_w_fw", "eye_dark_area_fw2", "eye_a_rel", "eye_b_rel",
-              "mouth_rel", "skin_shadow_frac", "head_in_frame"],
+              "mouth_rel", "skin_shadow_frac", "head_in_frame", "skin_texture"],
     "anime": ["L_p2", "L_p98", "colours95_q5", "near_black_share", "face_hair_dL", "eye_w_fw", "eye_dark_area_fw2",
               "eye_a_rel", "eye_b_rel", "mouth_rel", "iod_fw", "skin_shadow_frac", "skin_band_rel",
-              "hard_edge_share", "line_face", "head_in_frame"],
+              "hard_edge_share", "line_face", "head_in_frame", "skin_texture"],
     "ink": ["L_p2", "ink_face", "ink_hair", "paper_face", "hair_face_width_ratio", "lit_shadow_ink_ratio", "comb_share",
             "isolated_accents", "eye_a_rel", "eye_b_rel", "mouth_rel", "line_face", "iod_fw"],
     "painted": ["L_p2", "L_p98", "face_share_top3", "face_ground_dL", "face_hair_dL", "dark3_in_face", "skin_band_rel",
@@ -140,7 +140,8 @@ def cmd_score(a):
             continue
         n_in = sum(1 for v in j.values() if v[1] == "IN")
         outs = [f"{k}={v[0]}" for k, v in j.items() if v[1] != "IN"]
-        print(f"{name:28s} {n_in:2d}/{len(j):2d} IN  pose={st.get('pose')}  OUT: {' '.join(outs)}")
+        tag = "" if src != "detect" else "  [DETECTOR landmarks: not usable for a verdict]"
+        print(f"{name:28s} {n_in:2d}/{len(j):2d} IN  pose={st.get('pose')}  OUT: {' '.join(outs)}{tag}")
         res[name] = {"in": n_in, "n": len(j), "judge": j, "stats": st, "lm": lm, "lm_src": src, "verify": ver}
     # per-statistic table
     names = [n for n in res if "FAIL" not in res[n]]

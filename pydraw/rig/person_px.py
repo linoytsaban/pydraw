@@ -261,6 +261,11 @@ def draw(cv, ctx, inst, D):
     v = _verb(D, inst)
     if v is None:
         return False
+    if knob("px_sprite", "0"):
+        # wave 18 pixel lane: plain standing people as X1-X11 sprites (figure.style_pixel.sprite); default OFF
+        from ..figure import style_pixel as _spx
+        if _spx.px_scene_person(cv, ctx, inst, D, v):
+            return True
     if knob("anatpx", "0"):
         # wave 17 (depict; critic9 10:57 trial, 11:39 ON after the scene-grade fix): the accepted anatomy man for one big
         # plain standing adult man (reach rules in pydraw.anatomy.hooks.px_eligible); PYDRAW_EXP anatpx=0 = old drawer

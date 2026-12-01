@@ -280,6 +280,8 @@ def tier2(rgb, lm, alpha=None, style=None):
             out["skin_shadow_frac"] = 0.0
             out["skin_band_dL"] = round(float(hi.mean() - lo.mean()) if len(lo) and len(hi) else 0.0, 1)
             out["skin_band_rel"] = round(out["skin_band_dL"] / max(float(np.median(sk)), 5.0), 3)
+        # face plate readable (not buried in hair / clutter): spread of the inner skin's value relative to its median
+        out["skin_texture"] = round(float(np.std(L[skin]) / max(fL, 5.0)), 3)
         out["skin_chroma"] = round(float(np.hypot(LAB[..., 1][skin], LAB[..., 2][skin]).mean()), 1)
         out["skin_hue"] = round(hue_deg(float(LAB[..., 1][skin].mean()), float(LAB[..., 2][skin].mean())), 1)
     # ink / line statistics (width-aware lines)
