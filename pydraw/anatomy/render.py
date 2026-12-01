@@ -522,6 +522,14 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=None):
             return mid & left & right
         isgap = gap(colbg, fgc.any(2)) | gap(rowbg, fgc.any(3))
         win = np.where((win < 0) & (fg_cnt >= .4 * f * f) & ~isgap, fwin, win)
+        # ambiguous cells (25-75% figure) follow their neighbours, so a thin limb or a gap is a clean run of pixels,
+        # never a checkerboard
+        from scipy.ndimage import uniform_filter
+        amb = (fg_cnt >= .25 * f * f) & (fg_cnt <= .75 * f * f)
+        fgm = (win >= 0).astype(float)
+        nb = uniform_filter(fgm, 3, mode="constant") * 9 - fgm          # figure neighbours out of 8
+        win = np.where(amb & (win < 0) & (nb >= 5), fwin, win)
+        win = np.where(amb & (win >= 0) & (nb <= 2), -1, win)
     sel = mc == win[..., None]
     col = (ic * sel[..., None]).sum(2) / np.maximum(sel.sum(-1), 1)[..., None]
     out = np.empty((size, size, 3), F32)
@@ -687,6 +695,15 @@ def _redraw(G, out, keep, win, size, f, skin):
         pos = [(xr + .5, ey), (xl + .5, ey)]
     else:
         pos = [(e[0] * sc, e[1] * sc) for _, e in eyes]
+    if head_px is not None and head_px < 6:
+        pos = []                                  # rule: a head under 6 px shows no eyes (hair mass + face tone only)
+    elif head_px is not None and head_px < 14:
+        # rule (tiny heads): eyes are one pixel, a shade of the skin not black, and two eyes that would touch become
+        # the near eye only (in a turned head the far eye hides behind the nose at this size)
+        eye_c = np.clip(skin_c * np.array((.45, .36, .36)), 0, 1)
+        if len(pos) == 2 and abs(int(np.floor(pos[0][0])) - int(np.floor(pos[1][0]))) < 2:
+            yaw = G["view"].yaw
+            pos = [max(pos, key=lambda q: q[0]) if yaw >= 0 else min(pos, key=lambda q: q[0])]
     for x, y in pos:
         if head_px is not None and head_px >= 24:
             # 2 px tall iris with a light catch pixel on the light side
