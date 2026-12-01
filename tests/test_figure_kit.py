@@ -137,6 +137,7 @@ def test_portrait_detection_and_style():
     assert FG.portrait_framing("half-body portrait of a girl") == "half"
     assert FG.portrait_framing("portrait of a dog") is None
     assert FG.portrait_framing("two women talking") is None
+    assert FG.portrait_framing("pen and ink portrait of a bearded man, three-quarter view") == "portrait"
     assert FG.portrait_framing("a man walking in the park") is None
     assert FG.style_for("pen and ink portrait of a man")[0] == "ink"
     assert FG.style_for("watercolor portrait of a girl") == ("paint", "watercolor")

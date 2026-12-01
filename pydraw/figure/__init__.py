@@ -102,6 +102,7 @@ def portrait_framing(text, scene=None):
             return None
     if any(re.search(r"\b" + w + r"s?\b", t) for w in NOT_PERSON):
         return None
+    t = re.sub(r"three[ -]quarters?|3/4", " ", t)
     if re.search(r"\b(two|three|four|five|couple|group|family|crowd|pair|people|men|women|children|kids|friends)\b", t):
         return None
     from .layout import framing_from_text
