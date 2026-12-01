@@ -386,6 +386,11 @@ def cel(G, skin=None, bg=BG):
     base = A
     sh = _hue_shadow(base)
     col = np.where(shadow[..., None], sh, base)
+    # hair: one highlight band (the anime "angel ring") where the hair faces up-and-toward the light, never in shadow
+    hairm = hit & (mat == HAIR) & ~shadow
+    if hairm.any():
+        band = hairm & (np.abs(Nv[..., 1] - .5) < .1) & (ndl > .35)
+        col = np.where(band[..., None], np.clip(base * 1.25 + .06, 0, 1), col)
     # eyes: dark pupil + iris keep, plus one highlight dot toward the light
     out[hit] = col[hit]
     hv = norm(L + np.array((0, 0, 1)))
