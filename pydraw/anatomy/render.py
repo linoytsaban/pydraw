@@ -158,7 +158,7 @@ def shade(G, skin=None, bg=BG):
         key = np.clip((ndl[:, None] + wrap) / (1 + wrap), 0, 1) ** 1.6
         shc = np.stack([sh, sh ** 1.5, sh ** 2], -1)
         shc = np.where(skinlike[:, None], shc, sh[:, None])
-        c_key = np.array((1.0, .9, .78)) * 2.3 * key * shc
+        c_key = np.array((1.0, .9, .8)) * 1.95 * key * shc
         # 2 sky fill from above, by n.y, occluded
         sky = np.sqrt(np.clip(.5 + .5 * Nv[:, 1], 0, 1))[:, None] * np.array((.2, .25, .34)) * ao[:, None]
         # 3 ground / body bounce from below, warm
@@ -185,7 +185,7 @@ def shade(G, skin=None, bg=BG):
     lit += ((M == HAIR) * spec ** 14 * .1 * sh)[:, None] * np.array((1, .9, .75))
     # tone map: gentle shoulder
     lit = lit / (1 + .25 * lit)
-    out[idx] = _srgb(lit * 1.18)
+    out[idx] = _srgb(lit * 1.12)
     return out
 
 
@@ -312,7 +312,8 @@ def cel(G, skin=None, bg=BG):
     L = np.asarray(G["light"], float)
     Nv = G["Nv"].astype(float)
     ndl = (Nv * L).sum(-1)
-    shadow = (ndl < .05) | (G["shadow"] < .45)
+    # rule: one shadow tone on the side planes (a cel artist shades the turning planes, not only the back)
+    shadow = (ndl < .22) | (G["shadow"] < .45)
     f = G["part"].face_frame()
     if f is not None and _knob("aface"):
         # rule: the face shadow is a threshold in face space (no N.L blotches): light angle around the face's up axis
@@ -352,6 +353,10 @@ def cel(G, skin=None, bg=BG):
             for i in range(1, k + 1):
                 cast[i:] |= hair[:-i]
             shadow |= cast & hit & np.isin(mat, (SKIN, LID))
+    # rule: cel shadow shapes are designed, not noisy - drop specks and fill pinholes (a median over ~1% of the frame)
+    from scipy.ndimage import median_filter
+    k = max(3, (S // 100) | 1)
+    shadow = median_filter(shadow.astype(np.uint8), size=k).astype(bool) & hit
     base = A
     sh = _hue_shadow(base)
     col = np.where(shadow[..., None], sh, base)
@@ -617,4 +622,4 @@ def _sel_outline(G, out, win, keep, size):
         if keep[y, x]:
             continue
         col = out[y, x]
-        out[y, x] = _hue_shadow(col) * (.92 if l else .62)
+        out[y, x] = _hue_shadow(col) * (.8 if l else .6)
