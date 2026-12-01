@@ -12,7 +12,7 @@
                                clean orphan clusters, selective outline
 
 Knobs (PYDRAW_EXP name=0 turns a rule off): askin (five-term skin light; off = plain lambert), azone (face colour
-zones), apore (skin detail normals), asclera (sclera tint), aface (face-space cel threshold; off = N.L), ahatch (line-art shadow hatching), avalley (line-art valley creases), asmooth (pixel tones from smoothed luminance), afringe (fringe cast band), aredraw
+zones), apore (skin detail normals), asclera (sclera tint), aface (face-space cel threshold; off = N.L), ahatch (line-art shadow hatching), avalley (line-art valley creases), asmooth (pixel tones from smoothed luminance), apxvalley (pixel seams between touching forms), afringe (fringe cast band), aredraw
 (pixel landmark redraw), aclean (pixel orphan cleanup), aoutline (pixel selective outline).
 """
 import os
@@ -629,6 +629,14 @@ def pixel(G, size, shaded=None, skin=None, bg=BG, tones=None):
     # 4 redraw features at the target size from projected landmarks / lines
     if _knob("aredraw"):
         _redraw(G, out, keep, win, size, f, skin)
+    # 4b valley creases (where two forms press together: the legs, an arm against the body) as a 1 px darker seam,
+    # so touching legs stay two legs at sprite size (critic9 11:39 D-gap)
+    if _knob("apxvalley") and size <= 128:
+        vl = valley_lines(G).reshape(size, f, size, f).max((1, 3))
+        seam = (vl > .5) & (win >= 0) & ~keep & ~np.isin(win, (SCLERA, IRIS, PUPIL, LID, LIP, MOUTH, BROW))
+        seam &= np.isin(win, (CLOTH, CLOTH2, SHOE))         # never on skin (the face would blotch)
+        if seam.any():
+            out[seam] = _hue_shadow(out[seam]) * .8
     # 5 selective outline: the outer ring of the figure in a darker hue of its own fill, lighter on the lit side
     if _knob("aoutline"):
         _sel_outline(G, out, win, keep, size, bg)
