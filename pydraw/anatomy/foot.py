@@ -167,15 +167,19 @@ def foot_sdf(p, shoe=False):
         # a simple shoe (hands.md r35: shoes add ~10%): an offset shell of the bare foot with one smooth toe box,
         # a flat sole slab under the whole footprint (it bridges the arch), and a collar below the ankle bones
         # the upper ignores the toes: one smooth toe box over them (a shoe never shows the toes)
-        toebox = ell(p, np.array([-.010, FLOOR + .050, .585], F32), (.170, .080, .200))
+        toebox = ell(p, np.array([-.010, FLOOR + .060, .575], F32), (.172, .100, .205))   # a domed toe box
         toebox = np.maximum(toebox, FLOOR - .01 - y)
-        upper = smin(d_body - .022, toebox - .010, .08)
+        upper = smin(d_body - .024, toebox - .010, .08)
         collar = FLOOR + .225 + .045 * np.clip(-z * 3, 0, 1)            # the collar rises a little at the heel
         upper = smax(upper, y - collar, .02)
+        # a rolled collar rim: a thin band a little proud of the upper along the opening
+        rim = np.maximum(np.abs(y - collar + .012) - .012, d_body - .034)
+        upper = smin(upper, np.maximum(rim, y - collar), .01)
         foot_in = d
-        sole = np.minimum(poly2d(x, z, PLAN) - .03, poly2d(x, z, [(-.17, .50), (.16, .44), (.11, .74), (-.10, .80)]))
-        sole = np.maximum(sole, np.maximum(FLOOR - .035 - y, y - (FLOOR + .018)))
-        heel_lift = np.maximum(poly2d(x, z, PLAN) - .03, np.maximum(FLOOR - .035 - y, y - (FLOOR + .03)))
+        # the sole: a slab slightly WIDER than the upper (the welt edge shows all round), flat under the arch
+        plan = np.minimum(poly2d(x, z, PLAN_S) - .012, poly2d(x, z, smooth_loop([(-.17, .48), (.15, .42), (.10, .76), (-.10, .81)], 5)) + .010)
+        sole = np.maximum(plan, np.maximum(FLOOR - .035 - y, y - (FLOOR + .018)))
+        heel_lift = np.maximum(poly2d(x, z, PLAN_S) - .02, np.maximum(FLOOR - .035 - y, y - (FLOOR + .03)))
         heel_lift = np.maximum(heel_lift, z - .05)
         sole = np.minimum(sole, heel_lift)
         dsh = np.minimum(upper, sole)
