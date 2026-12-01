@@ -40,7 +40,8 @@ def views(part, yaws=(0, 35, 90), pitch=0.0, size=T, light=None):
     return out
 
 
-def sheet(part, path, title=None, yaws=(0, 35, 90), pitch=0.0, skin=None, half=False, light=None, pixel_view=1):
+def sheet(part, path, title=None, yaws=(0, 35, 90), pitch=0.0, skin=None, half=False, light=None, pixel_view=1,
+          overlay=False):
     t0 = time.time()
     Gs = views(part, yaws, pitch, T, light)
     lit = [R.shade(G, skin) for G in Gs]
@@ -79,6 +80,15 @@ def sheet(part, path, title=None, yaws=(0, 35, 90), pitch=0.0, skin=None, half=F
         d.text((i * T + 6, 28 + T + 4), s, fill=(60, 60, 60))
     for i, s in enumerate(["pixel 64 (x8)", "pixel 32 (x16)", "pixel 128/64/32 at 1x and 2x"]):
         d.text((i * T + 6, 28 + 2 * T + 4), s, fill=(60, 60, 60))
+    if overlay:
+        # landmark dots + names on the three lit views (visible: red, hidden: grey)
+        for i, Gi in enumerate(Gs):
+            for k, (x, y, vis) in Gi["lm2d"].items():
+                X, Y = i * T + x, 28 + y
+                c = (200, 30, 30) if vis else (150, 150, 150)
+                d.ellipse((X - 2, Y - 2, X + 2, Y + 2), fill=c)
+                if i == 0 or vis:
+                    d.text((X + 3, Y - 5), k, fill=c)
     if half:
         im = im.resize((im.width // 2, im.height // 2), Image.LANCZOS)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -96,10 +106,11 @@ def main():
     ap.add_argument("--pitch", type=float, default=0.0)
     ap.add_argument("--skin", default=None)
     ap.add_argument("--half", action="store_true")
+    ap.add_argument("--overlay", action="store_true", help="landmark dots and names on the lit views")
     a = ap.parse_args()
     mod, cls = a.part.split(":")
     part = getattr(importlib.import_module(mod), cls)(**json.loads(a.kw))
-    r = sheet(part, a.out, a.title, tuple(float(y) for y in a.yaw.split(",")), a.pitch, a.skin, a.half)
+    r = sheet(part, a.out, a.title, tuple(float(y) for y in a.yaw.split(",")), a.pitch, a.skin, a.half, overlay=a.overlay)
     print(f"{a.out}  {r['seconds']:.1f}s")
 
 
