@@ -95,24 +95,23 @@ class _Mouth:
         for sg in ((-1, 1) if self.context else ()):
             S.add(lambda q, sg=sg: round_cone(C(q), (sg * 0.045, -0.04, -0.03), (sg * 0.068, -0.225, -0.008), 0.012,
                                               0.016), 0.02, SKIN, None)
-        S.carve(lambda q: round_cone(C(q), (0, -0.05, 0.028), (0, -0.21, 0.052), 0.04, 0.05), 0.02, None, None)
+        S.carve(lambda q: round_cone(C(q), (0, -0.05, 0.05), (0, -0.21, 0.068), 0.05, 0.06), 0.03, None, None)
         f = p["fullness"]
         uh, lh = p["upper_h"] * f, p["lower_h"] * f
         # upper lip: two wings + the tubercle [M3]; the wings run down toward the corners
         for sg in (-1, 1):
-            S.add(lambda q, sg=sg: self._lipmass(C(q), (sg * 0.15, ys + uh * 1.0, 0.0), (0.2, uh * 1.12, 0.055), -sg * 0.3,
+            S.add(lambda q, sg=sg: self._lipmass(C(q), (sg * 0.15, ys + uh * 1.0, -0.012), (0.2, uh * 1.12, 0.045), -sg * 0.3,
                                                  -0.55),
                   0.012, LIP, None)
         tb = p["tubercle"]
-        S.add(lambda q: self._lipmass(C(q), (0, ys + uh * 0.85, 0.014 * tb), (0.07, uh * 0.95, 0.055), 0.0, -0.45), 0.02,
+        S.add(lambda q: self._lipmass(C(q), (0, ys + uh * 0.85, 0.0 + 0.004 * tb), (0.11, uh * 0.85, 0.04), 0.0, -0.45), 0.012,
               LIP, None)
         # lower lip: two lobes, rounder and taller [M3, M5], with thin ends running into the corners
         for sg in (-1, 1):
-            S.add(lambda q, sg=sg: self._lipmass(C(q), (sg * 0.09, ys - lh * 0.95, -0.024), (0.16, lh, 0.062), sg * 0.08,
+            S.add(lambda q, sg=sg: self._lipmass(C(q), (sg * 0.1, ys - lh * 0.95, -0.03), (0.21, lh, 0.048), sg * 0.1,
                                                  0.35),
                   0.025, LIP, None)
-            S.add(lambda q, sg=sg: self._lipmass(C(q), (sg * 0.23, ys - 0.03, -0.03), (0.13, 0.035, 0.045), sg * 0.22),
-                  0.02, LIP, None)
+            pass
         # the slit [M8]: a thin carve, the corners a little lower
         def slit(q):
             c = C(q)
@@ -120,7 +119,7 @@ class _Mouth:
             t = np.clip(np.abs(c[:, 0]) / (m - 0.04), 0, 1)
             d = np.abs(c[:, 1] - yy) - 0.0034 * (1 - 0.6 * t ** 3)
             d = np.maximum(d, np.abs(c[:, 0]) - (m - 0.04))
-            return np.maximum(d, -c[:, 2] - 0.2)
+            return np.maximum(d, -c[:, 2] - 0.06)
         S.carve(slit, 0.004, MOUTH, None)
         # corners [M9]: a dark pit and the modiolus bump beside it
         for sg in (-1, 1):
@@ -158,9 +157,9 @@ class _Mouth:
             # lips: the upper a little darker than the lower (it faces down) is left to the light; paint only the
             # vermilion's own variation: darker and redder toward the slit, lighter toward the border [M16]
             ys = self.p["slit_y"]
-            k = smoothstep(0.0, 0.05, np.abs(c[lip, 1] - ys))
+            k = smoothstep(0.004, 0.04, np.abs(c[lip, 1] - ys))
             base = np.array([0.74, 0.42, 0.40])
-            col[lip] = base[None] * (0.86 + 0.14 * k[:, None])
+            col[lip] = base[None] * (0.5 + 0.5 * k[:, None])      # the wet inner red darkens into the slit
         mo = mat == MOUTH
         col[mo] = (0.16, 0.06, 0.06)
         return col
