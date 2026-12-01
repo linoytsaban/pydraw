@@ -190,6 +190,14 @@ def shade(G, skin=None, bg=BG):
 
 
 # ------------------------------------------------------------------------------------------------ strokes
+def _prof(t, taper):
+    if taper == "ends":          # the lip slit: darkest and widest at the corners (D7)
+        return .55 + .65 * np.abs(2 * t - 1)
+    if taper:
+        return np.sin(np.pi * t) * .7 + .3
+    return 1.0
+
+
 def stroke(img, pts, width, color, vis=None, taper=True, alpha=1.0):
     """anti-aliased polyline into img (HxWx3 float) - width in px; tapered ends read hand-drawn; segments whose
     ends are both hidden are skipped"""
@@ -204,8 +212,8 @@ def stroke(img, pts, width, color, vis=None, taper=True, alpha=1.0):
             continue
         a, b = pts[i], pts[i + 1]
         t0, t1 = i / (n - 1), (i + 1) / (n - 1)
-        w0 = width * (np.sin(np.pi * t0) * .7 + .3 if taper else 1)
-        w1 = width * (np.sin(np.pi * t1) * .7 + .3 if taper else 1)
+        w0 = width * _prof(t0, taper)
+        w1 = width * _prof(t1, taper)
         r = max(w0, w1) / 2 + 1.5
         x0, x1 = int(max(0, np.floor(min(a[0], b[0]) - r))), int(min(W, np.ceil(max(a[0], b[0]) + r)))
         y0, y1 = int(max(0, np.floor(min(a[1], b[1]) - r))), int(min(H, np.ceil(max(a[1], b[1]) + r)))
@@ -301,7 +309,7 @@ def lineart(G, ink=(.1, .08, .08), paper=(.98, .97, .94), base=None):
         wt = LINE_W.get(L.kind, .7) * L.weight * 1.6 * w
         if wt <= 0:
             continue
-        stroke(img, xy, wt, ink, vis)
+        stroke(img, xy, wt, ink, vis, taper="ends" if L.kind == "lip" else True)
     for name, L, xy, vis in G["lines2d"]:
         if L.kind == "brow":       # brows as a few tapered hatch strokes along the curve, not one outline
             stroke(img, xy, 3.2 * w * L.weight, ink, vis, alpha=.85)
@@ -394,7 +402,8 @@ def cel(G, skin=None, bg=BG):
     for name, Lr, xy, vis in G["lines2d"]:
         if Lr.kind in ("lid", "lip", "brow", "nostril"):
             wt = {"lid": 2.4, "lip": 1.3, "brow": 2.6, "nostril": 1.1}[Lr.kind] * w
-            stroke(out, xy, wt, (.18, .1, .1) if Lr.kind != "brow" else (.3, .2, .15), vis)
+            stroke(out, xy, wt, (.18, .1, .1) if Lr.kind != "brow" else (.3, .2, .15), vis,
+                   taper="ends" if Lr.kind == "lip" else True)
     return out.astype(F32)
 
 
@@ -637,11 +646,18 @@ def _sel_outline(G, out, win, keep, size):
         return
     L = np.asarray(G["light"], float)
     yy, xx = np.nonzero(edge)
-    c = (size - 1) / 2
-    # rule: outline in a darker hue of the fill; on the lit side (facing the key) only slightly darker
-    lit = ((xx - c) * L[0] - (yy - c) * L[1]) > 0
+    # the outward direction of each edge pixel = toward its background neighbours; lit when it faces the key
+    ox = np.zeros(len(yy))
+    oy = np.zeros(len(yy))
+    for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        y2, x2 = np.clip(yy + dy, 0, size - 1), np.clip(xx + dx, 0, size - 1)
+        out_ = ~fg[y2, x2] | (yy + dy < 0) | (yy + dy >= size) | (xx + dx < 0) | (xx + dx >= size)
+        ox += dx * out_
+        oy += dy * out_
+    lit = (ox * L[0] - oy * L[1]) > .3
     for y, x, l in zip(yy, xx, lit):
         if keep[y, x]:
             continue
-        col = out[y, x]
-        out[y, x] = _hue_shadow(col) * (.8 if l else .6)
+        if l:
+            continue             # rule (D10): no outline on the lit side; the light edge is the fill itself
+        out[y, x] = _hue_shadow(out[y, x]) * .6
