@@ -1310,12 +1310,19 @@ def _front_hair(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, ink
             xo = s * max(s * xo, s * (lim + s * .12))
             tipx = s * max(s * tipx, s * (lim + s * .04))
             tip = (tipx, se)
+        if abs(yaw) > .2 and s == -np.sign(yaw):                    # near side in 3/4: hangs at the ear, not the cheek
+            xe = s * lay.a(np.array([.7]))[0] * np.cos(yaw) - .10 * np.sin(yaw) - s * .07
+            x_in_top = s * max(s * x_in_top, s * xe)
+            tipx = s * max(s * tipx, s * (xe + s * .04))
+            tip = (tipx, se)
         if hs == "bob":
             inner = [(tipx - s * .02, se - .08), (xo - s * .16, .82), (x_in_top - s * .01, .6)]
         elif hs == "long":
             inner = [(tipx - s * .03, se - .12), (xo - s * .14, 1.05), (xo - s * .14, .82), (x_in_top - s * .01, .62)]
         else:
             inner = [(tipx - s * .02, se - .1), (x_in_top + s * .0, (se + v_side_top) / 2 + .02)]
+        if abs(yaw) > .2 and s == -np.sign(yaw):
+            inner = [(s * max(s * x, s * xe), v) for x, v in inner]
         return out_ + [tip], inner
 
     lo, li = lock_pts(-1)
@@ -1348,7 +1355,7 @@ def _front_hair(cv, lay, hl, p, H, W, Wi, hair, hair_sh, hair_deep, hair_hi, ink
             bang_pts.append((xg, vg, 1))
     if se is None or se < .5:
         bang_pts = [(xr, .45 if se is None else se, 0)] + bang_pts
-    elif abs(yaw) > .2 and hl.get("fringe") != "none":
+    elif False:                                  # (temple V tried in r1; it read as a spike into the cheek)
         # 3/4: the near temple is wide; the hair edge rises to the temple hairline between the outer bang and the side
         # lock instead of cutting across the forehead in one diagonal (a V gap, A6)
         nr = -int(np.sign(yaw))
