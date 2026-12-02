@@ -134,7 +134,7 @@ def draw_lighthouse(cv, ctx, inst):
     L, h, w, x, y = ctx.L, inst.h, inst.w, inst.x, inst.y
     stripe = hazed(ctx, inst, color_of(inst))
     white = hazed(ctx, inst, (242, 240, 234) if not inst.color == "white" else (60, 60, 70))
-    lit = night(ctx) or ctx.time == "sunset"
+    lit = night(ctx) or ctx.time == "sunset" or bool((getattr(inst, "attrs", None) or {}).get("lit"))   # wave 19: storm lamp
     # base platform / rocks
     rect(cv, x - w * .42, y - h * .06, x + w * .42, y, cyl(L, x, w * .42, hazed(ctx, inst, (120, 115, 110))))
     yb, yt = y - h * .06, y - h * .7

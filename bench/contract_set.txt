@@ -1,0 +1,18 @@
+# content lane (wave 19): prompts that broke the prompt contract (research19 things 2, copy_land L15, copy_scene G13-G14,
+# copy_room gaps, media T1). category|prompt. Seeds 0 and 1 at --size 384.
+media|a bowl of fruit on a table, 3d render
+media|a lake with mountains, 3d render
+land|a mountain lake with mountains and a pine forest
+land|green mountains under white clouds
+land|a blue sky with the sun and clouds over a meadow
+scene|a fisherman in a small boat on a calm lake
+room|an empty room at night with moonlight through a window and a door, oil painting
+room|a dim empty living room with grey walls and a white door, moonlight through the window
+animal|a cat sleeping on a windowsill
+animal|a ginger cat sleeping on a windowsill
+room|a bedroom at night lit by a bedside lamp
+land|a foggy morning on a farm
+night|a lighthouse in a storm
+night|a city street in the rain at night
+land|a rainbow over a green valley after the rain
+animal|a red fox sitting in the snow
