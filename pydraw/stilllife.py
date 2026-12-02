@@ -1655,6 +1655,28 @@ def _paint(P, R, seed, renderer, trace):
     if cloth:
         _cloth(G, cloth, objs, zf, zb, s, cx, W, xs, rng, nz, light_side)
     Pw, Nw, Cw, Mw, Iw = G.arrays()
+    if thg and len(Pw):
+        # rule (w19 things th_group, R9: never touch the frame): the footprint radii miss what overhangs them (a bunch of
+        # grapes lying on its side, spouts, handles, a high heap); fit the real projected samples inside 0.04-0.96 W and
+        # below 0.04 H - slide first, shrink about the contact line only if sliding is not enough (s only gets smaller,
+        # so the splat density stays)
+        _o = np.isin(Iw // 100, [o.oid // 100 for o in objs]) & (Iw >= 10)   # the things, not the cloth
+        _P = Pw[_o] if _o.any() else Pw
+        _x = cx + s * _P[:, 0]
+        _y = cy - s * (_P[:, 1] * cphi - _P[:, 2] * sphi)
+        x0_, x1_, y0_ = float(_x.min()), float(_x.max()), float(_y.min())
+        k_ = min(1.0, (W * .92) / max(x1_ - x0_, 1), (cy - H * .04) / max(cy - y0_, 1))
+        if k_ < 1.0:
+            xm_ = (x0_ + x1_) / 2
+            cx = xm_ + (cx - xm_) * k_
+            s *= k_
+            x0_, x1_ = xm_ + (x0_ - xm_) * k_, xm_ + (x1_ - xm_) * k_
+        if x0_ < W * .04:
+            cx += W * .04 - x0_
+        elif x1_ > W * .96:
+            cx -= x1_ - W * .96
+        if k_ < 1.0 or x0_ < W * .04 or x1_ > W * .96:
+            trace.append("still: group fitted inside the frame (scale x%.2f)" % k_)
     # --- light
     Ld = _nrm([light_side * .78, .62, .5])
     if setting == "sill":
