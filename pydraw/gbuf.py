@@ -1036,11 +1036,21 @@ def render_medium(name, text, scene, rng, trace, seed, size):
     gs = int(min(MAX_SIZE, max(64, round(size * scale))))
     G = _build(text, scene, rng, trace, seed, gs)
     trace.append("gbuf: medium '%s' paints from the G-buffer (%d px)" % (name, gs))
+    from . import picplan as _pp   # wave 19 (plan): the picture's value plan before the medium (knobs pp_*, default off)
+    _pp.run_gbuf(G, trace)
     plan_hook(G, name, trace)
     out = np.asarray(fn(G, seed, trace), np.float64)
     if out.shape[0] != size:
         out = _resize(out, size)
-    return Image(np.clip(out, 0, 255), scene, trace)
+    img = Image(np.clip(out, 0, 255), scene, trace)
+    if _pp.claim_level():
+        try:
+            inst = {k: o.get("inst") for k, o in (getattr(G, "objects", None) or {}).items()}
+            img.claim = _pp.claim(scene, "medium:" + name, ids=G.obj, inst=inst, y0=G.horizon, size=size, seed=seed)
+            img.claim["_ids"] = G.obj
+        except Exception as ex:
+            trace.append("picplan: claim failed (%s)" % str(ex)[:80])
+    return img
 
 
 def plan_hook(G, name, trace):
