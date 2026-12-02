@@ -13,9 +13,3 @@ Or run it locally:
 ```
 python -m pydraw "a fox in the snow at dusk, watercolor" -o fox.png --size 512 --seed 0
 ```
-
-## Progress
-
-"a bowl of fruit on a wooden table", seed 0, rendered with the code as it stood at each stage:
-
-![a bowl of fruit on a wooden table, from v1 to today](assets/progress_fruit_bowl.png)
