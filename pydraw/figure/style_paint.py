@@ -1712,6 +1712,9 @@ def hair_from_kit(fig, p, Lo, rng):
 
 def render(fig, size, seed, trace):
     """kit contract: the painted portrait of fig (layout + hair layout from the kit lane) -> size x size uint8"""
+    from . import paint2
+    if paint2.active():            # wave 20 styles lane: design stage + oil / watercolor / gouache finishers (st_paint)
+        return paint2.render(fig, size, seed, trace)
     p = params_from_fig(fig, seed)
     rng = np.random.default_rng(seed * 104729 + 3)
     Lo = layout_from_kit(fig, p, size, rng)
