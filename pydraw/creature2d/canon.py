@@ -163,10 +163,10 @@ sp("wolf", "dog", head=(.39, .42), body=(1.1, 1.2), clear=(.52, .56), nang=(25, 
    marks=["paw", "saddle", "mask_pale", "ruff"],
    coat=dict(base=(128, 120, 108), saddle=(70, 66, 62), belly=(212, 204, 190), mask=(214, 208, 196),
              eye=(200, 170, 80)))
-sp("fox", legs="digi", head=(.42, .46), body=(1.35, 1.5), clear=(.5, .54), croup=(.97, 1.0), neck=(.7, .8),
+sp("fox", legs="digi", head=(.4, .44), body=(1.35, 1.5), clear=(.5, .54), croup=(.97, 1.0), neck=(.7, .8),
    nang=(20, 30), hang=(25, 35), hock=(.25, .29), carpus=(.15, .18), fore=(.052, .058), cannon=(.028, .032),
    tuck=(.03, .06), tail=("brush", (.6, .7), 30), ears=("prick", .42, 6), fur="medium",
-   head_shape=dict(skull=.24, muzzle=.09, jaw=.13, jaw_at=.45, stop=.04, muz_drop=.04),
+   head_shape=dict(skull=.26, muzzle=.11, jaw=.17, jaw_at=.42, stop=.05, muz_drop=.04),
    marks=["paw", "stockings", "bib", "tail_tip", "ear_backs"],
    coat=dict(base=(210, 102, 40), belly=(246, 240, 228), mask=(246, 240, 228), points=(40, 30, 28),
              tip=(248, 246, 240), ear_back=(40, 30, 28), nose=(30, 24, 24), eye=(200, 140, 40)))
@@ -180,7 +180,7 @@ sp("cat", legs="digi", head=(.36, .4), body=(1.3, 1.42), clear=(.45, .5), croup=
 sp("kitten", "cat", head=(.5, .56), body=(1.05, 1.15), clear=(.47, .52), fore=(.065, .072), cannon=(.042, .046),
    tail=("cat", (.55, .6), 30))
 sp("lion", "cat", head=(.4, .44), body=(1.28, 1.38), clear=(.47, .52), croup=(.96, 1.0), nang=(18, 28), hang=(10, 20),
-   fore=(.085, .095), cannon=(.055, .06), ears=("round", .2, 0), tail=("tuft", (.62, .7), 70),
+   fore=(.085, .095), cannon=(.055, .06), ears=("round", .2, 0), tail=("tuftc", (.62, .7), 70),
    head_shape=dict(skull=.3, muzzle=.18, jaw=.2, jaw_at=.5, stop=.05, muz_drop=.04),
    marks=["paw", "lion_mane", "tail_tuft", "muzzle_pale"],
    coat=dict(base=(198, 150, 86), belly=(228, 204, 158), mane=(130, 82, 40), muzzle=(236, 222, 196),
@@ -297,7 +297,7 @@ def resolve(name, seed=0, cute=False):
         out["cannon"] *= 1.25
         hs = out["head_shape"]
         hs["skull"] = min(.42, hs["skull"] * 1.35)
-        hs["muzzle"] *= .85
+        hs["muzzle"] *= .75
         hs["jaw"] *= 1.1
     out["rng"] = rng
     return out

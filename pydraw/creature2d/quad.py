@@ -513,6 +513,7 @@ def _tail(P, C, T, pose):
     pts, wid = [TR], []
     # (start angle below level pointing back, curvature deg over the length, width profile in W)
     prof = {"hair": (15, 75, [.035, .06, .075, .07, .045]), "tuft": (carry, 6, [.02, .018, .016, .016, .015]),
+            "tuftc": (35, 55, [.03, .026, .022, .02, .018]),
             "brush": (carry, 12, [.045, .1, .13, .12, .06]), "sabre": (-15, -35, [.035, .035, .03, .022, .012]),
             "plume": (5, -30, [.04, .06, .065, .055, .03]), "otter": (25, 10, [.06, .05, .04, .03, .018]),
             "cat": (carry + 25, -95, [.035, .032, .03, .028, .024]), "flag": (-35, 0, [.04, .045, .04, .03, .02]),
@@ -673,6 +674,10 @@ def coat_of(C, inst):
             coat["mane"] = (20, 18, 20)
         if lc > 200 and coat.get("points"):
             coat["points"] = None
+        if lc > 185 and coat.get("mane"):
+            # a white / grey horse: mane and tail a little darker than the coat, never black
+            coat["mane"] = tuple(c[i] * .78 + (150, 150, 156)[i] * .22 for i in range(3))
+            coat["hoof"] = (90, 84, 80)
         if lc < 70 and coat.get("points"):
             coat["points"] = None
     return coat
@@ -955,7 +960,7 @@ def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
             if "tail_tip" in C["marks"] and coat.get("tip") is not None:
                 tip = _tail_tip_mask(P, SP, s, R_, .7)
                 A = A * (1 - tip[..., None]) + np.array(coat["tip"], np.float32) * tip[..., None]
-            if C["tail"][0] in ("tuft",):
+            if C["tail"][0] in ("tuft", "tuftc"):
                 tc = np.array(coat.get("tuft", coat.get("mane") or tuple(v * .45 for v in coat["base"])), np.float32)
                 tip = _tail_tip_mask(P, SP, s, R_, .78)
                 A = A * (1 - tip[..., None]) + tc * tip[..., None]
@@ -1006,6 +1011,12 @@ def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
     if mm is not None:
         mc = np.array(coat.get("mane") or tuple(v * .5 for v in coat["base"]), np.float32)
         A = np.broadcast_to(mc, (h, w, 3)).copy()
+        if "lion_mane" in C["marks"]:
+            # the mane lighter (coat colour) round the face, darker toward its edge and down the chest
+            sc_ = SP(P.skull[0])
+            dd = np.hypot(gx - sc_[0], gy - sc_[1]) / max(1.0, P.skull[1] * s * 2.2)
+            t_ = np.clip(1.2 - dd, 0, 1)[..., None] * .7
+            A = A * (1 - t_) + np.array(coat["base"], np.float32) * t_
         if tr >= 3:
             st = K.vnoise(gx * .5, gy * 2.0, max(1.5, s * .025), 5)
             A = A * (.85 + .3 * st[..., None])
@@ -1437,7 +1448,9 @@ def _head_albedo(C, P, coat, gx, gy, SP, s, f, R_, hm):
         # cheeks and the lower jaw pale: the fox / wolf / husky mask
         r = R_()
         jc, rj = P.jaw
-        r.capsule(SP(jc - P.n * rj * .3), SP(P.muzzle[0] - P.n * P.muzzle[1] * .4), rj * s * .9, P.muzzle[1] * s * .7)
+        # the pale cheek: the lower half of the jowl running into the throat, the lower lip of the muzzle
+        r.capsule(SP(jc - P.n * rj * .35), SP(P.muzzle[0] - P.n * P.muzzle[1] * .55), rj * s * .85, P.muzzle[1] * s * .5)
+        r.capsule(SP(jc - P.n * rj * .35), SP(P.throat), rj * s * .8, rj * s * .8)
         m = r.get()
         A = A * (1 - m[..., None]) + np.array(coat["mask"], np.float32) * m[..., None]
     if "stripes_tiger" in C["marks"] and coat.get("stripes") is not None:
@@ -1627,7 +1640,7 @@ def _tail_mask(P, SP, s, R_, C):
     if C["tail"][0] == "pom":
         r.circle(sp[0], rad[0])
         return r.get()
-    if C["tail"][0] == "tuft":
+    if C["tail"][0] in ("tuft", "tuftc"):
         r.tube(sp, rad)
         r.ellipse(sp[-1], max(1.0, .035 * s), max(1.2, .06 * s))
         return r.get()
@@ -1641,7 +1654,7 @@ def _tail_tip_mask(P, SP, s, R_, frac):
     i0 = int(n * frac)
     r = R_()
     r.tube([SP(p) for p in pts[i0:]], [max(.7, wv * s * 1.05) for wv in P.tail_w[i0:]])
-    if P.tail_kind == "tuft":
+    if P.tail_kind in ("tuft", "tuftc"):
         r.ellipse(SP(pts[-1]), max(1.0, .04 * s), max(1.3, .065 * s))
     return r.get()
 
