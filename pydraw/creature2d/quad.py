@@ -726,6 +726,10 @@ def draw(cv, ctx, inst):
     elif s < 64 and style != "cartoon" and C["legs"] == "digi":
         # research 20 A6: under ~64 px withers the head is pushed up a little (+0.03-0.05 W) so the face reads
         C["head"] *= 1.08
+    if s < 100:
+        # animal-078: at 80-200 px the ears and tail are exaggerated 1.1-1.2x (they carry the species read)
+        k_, ln_, an_ = C["ears"]
+        C["ears"] = (k_, ln_ * 1.15, an_)
     if name == "rabbit" and pose in ("crouch", "stand", "sit", "lie", "upright", "curl", "lie_sleep"):
         P = build_loaf(C, "upright" if pose == "upright" else "crouch")
         pose = P.pose
