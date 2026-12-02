@@ -427,7 +427,9 @@ def mountains(cv, ctx, scene, rng, trace):
     draw_sky(cv, ctx, scene, rng, trace)
     W, H, y0, L = cv.w, cv.h, ctx.y0, ctx.L
     sd = 1 if ctx.sun[0] < W / 2 else -1      # shadow side (+1 = right faces are in shade)
-    for layer, (amp, hz) in enumerate(((.38, .55), (.26, .32))):
+    from . import nature as _nat   # wave 19 (nature, nt_ridge): designed ranges instead of the comb below
+    _nt = _nat.on("nt_ridge") and _nat.ranges(cv, ctx, scene, rng, trace, snowy=_aon_m("snowground") and __import__("pydraw.atmos", fromlist=["snowy"]).snowy(scene), lake=bool(scene.get("lake")))
+    for layer, (amp, hz) in enumerate(() if _nt else ((.38, .55), (.26, .32))):
         peaks = []
         x = -W * .1
         while x < W * 1.1:

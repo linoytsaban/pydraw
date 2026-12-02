@@ -2094,6 +2094,8 @@ def reflect(cv, ctx, scene, rng, y_top, y_bot, water=None, calm=None):
     if rough:
         return
     src = [[tuple(p) for p in cv.px[y]] for y in range(0, yt)]
+    from .nature import on as _nt_on
+    nt_water = _nt_on("nt_water")
     top_sky = sky_colors(scene)[0]
     offs = 0
     band_left = 0
@@ -2117,7 +2119,13 @@ def reflect(cv, ctx, scene, rng, y_top, y_bot, water=None, calm=None):
                 m = src[ym][xs]
             else:
                 m = top_sky
-            m = (m[0] * .86, m[1] * .88, m[2] * .94)
+            if nt_water:
+                # rule (nature nt_water, nature.md W1-W2; Gurney): a reflection is darker than a light thing (-5..-15
+                # L*) and lighter than a dark thing (+5..+10 L*); far water mirrors more (grazing), near less
+                yl = .3 * m[0] + .59 * m[1] + .11 * m[2]
+                m = (m[0] * .88, m[1] * .9, m[2] * .95) if yl > 90 else _mix(m, own, .18)
+            else:
+                m = (m[0] * .86, m[1] * .88, m[2] * .94)
             c = _mix(m, own, a)
             p = row[x]
             p[0], p[1], p[2] = c
@@ -2144,6 +2152,12 @@ def shore_trees(cv, ctx, scene, rng, trace):
         keep = cv.tex_keep = set()
     sun_right = ctx.sun[0] >= W / 2
     autumn = scene.get("season") == "autumn"
+    from . import nature as _nat
+    if _nat.on("nt_treeline"):   # wave 19 (nature): far trees as 1-3 scalloped group masses, not a row of round bushes
+        cols = [(64, 116, 58)] if not autumn else [(206, 120, 50)]
+        ng, nb = _nat.treeline_groups(cv, ctx, scene, rng, keep, cols, night=scene.get("time") == "night")
+        trace.append("nature: far-shore trees as %d group masses (%d bumps)" % (ng, nb))
+        return
     x = -rng.uniform(0, 6) * u
     k = 0
     while x < W + 6 * u:
