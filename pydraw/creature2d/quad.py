@@ -213,6 +213,11 @@ def build_plan(C, pose):
     """landmarks of the animal in its pose (local W units)"""
     P = Plan()
     P.C, P.pose = C, pose
+    if pose in ("lie", "lie_sleep") and 1 - C["clear"] > .55:
+        # a heavy body lying on its sternum spreads: a lower, longer mass (pig, cow, bear)
+        C = dict(C)
+        C["clear"] = 1 - (1 - C["clear"]) * .82
+        C["body"] = C["body"] * 1.06
     if pose in ("sit", "howl") and C["body"] > 1.1:
         # a sitting cat / fox curls its spine: the trunk reads shorter than standing (copy_animals A9)
         C = dict(C)
