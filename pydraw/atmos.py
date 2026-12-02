@@ -2162,10 +2162,13 @@ def pre(cv, ctx, scene, rng, trace):
     cv.px = A.tolist()
     if st["hits"]:
         from .mood import glow_paint
+        from . import craft as _craft   # w19 things (th_windows, default OFF): 40-70% of windows lit, 3 warmths
+        st["hits"] = _craft.night_windows(cv, st["hits"], trace)
         glow_paint(cv, st["hits"])
         A = np.asarray(cv.px, float)
         window_pool(A, I, cv, st["hits"])
         cv.px = A.tolist()
+        _craft.night_windows_tone(cv)
         trace.append("atmos: %d lit window pixels at night" % len(st["hits"]))
     return st
 

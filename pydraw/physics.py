@@ -179,6 +179,8 @@ def h_pile(scene, toks, text, trace):
         # rule: "<pile word> of [number] [adjectives] <item>" within four words before the item
         mode, n = None, None
         for k in range(max(0, j - 5), j):
+            if mode and toks[k] in ("and", ",", "with", "next", "beside", "near"):
+                mode, n = None, None   # (w19 things, bug fix) "a stack of books and a candle": the pile word stops at "and"
             if toks[k] in PILE_WORDS and (k + 1 < len(toks) and toks[k + 1] == "of" or toks[k] == "stacked"):
                 mode = PILE_WORDS[toks[k]]
             if mode and toks[k] in NUM:

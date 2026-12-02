@@ -40,6 +40,16 @@ def on(name="still"):
     return _EXP.get(name, "1") != "0"
 
 
+# wave 19 (things lane, rule R16): new behaviour is default OFF until the lead turns it on; PYDRAW_EXP th_<name>=1 = on
+TH_OFF_BY_DEFAULT = {"th_ground", "th_table", "th_group", "th_board"}
+
+
+def on_th(name):
+    if _EXP.get("still", "1") == "0":
+        return False
+    return _EXP.get(name, "0" if name in TH_OFF_BY_DEFAULT else "1") != "0"
+
+
 # ------------------------------------------------------------------------------------------------ vocabulary
 FRUIT = {"olive", "roll", "apple", "pear", "orange", "lemon", "lime", "peach", "plum", "cherry", "grapes", "strawberry", "egg", "onion",
          "tomato", "banana", "mango", "kiwi", "walnut", "garlic", "potato", "radish", "apricot", "fig", "pomegranate",
@@ -122,6 +132,8 @@ def _ent_kind(e):
         return "vase"
     if c in ("dining table", "table", "desk", "kitchen table", "coffee table", "counter", "shelf"):
         return "table"
+    if on_th("th_board") and re.search(r"\b(?:cutting|chopping|bread|cheese|wooden) ?board\b", c + " " + (e.get("word") or "")):
+        return "table"   # (w19 things, th_board) "on a cutting board": the board is the support the things lie on
     if c in ("tablecloth", "napkin"):
         return "cloth"
     if c in ("window", "windowsill"):
@@ -180,6 +192,8 @@ def plan(scene, text):
     for k, e in zip(kinds, ents):
         if k == "table":
             P["table_mat"] = e.get("material") or e.get("color")
+            if "board" in (e.get("concept") or "") + (e.get("word") or ""):
+                P["board"] = True
         if k == "cloth":
             P["cloth"] = {"kind": e["concept"], "color": e.get("color")}
     if P["cloth"] is None and re.search(r"\b(?:cloth|drapery|drape|linen|tablecloth|napkin)\b", t):
@@ -1395,6 +1409,29 @@ P_TEXT = [""]
 
 
 # ------------------------------------------------------------------------------------------------ the scene
+_NUMW = r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|a pair of|a couple of|\d+)\s+(?:\w+\s+)?"
+
+
+def _odd_group(P, trace):
+    """(w19 things th_group, R16 / things.md SL1-SL3) odd count and a star: loose fruit in an even number (2, 4) that the
+    prompt did not number becomes odd (+1); a lone container of fruit gets two of its fruit rolled out in front (bowl +
+    2 = 3 units, the w16_36 fix: "add 1-2 fruits on the table in front overlapping the bowl")"""
+    t = P["text"]
+    obs = P["objects"]
+    for o in obs:
+        if o["kind"] in FRUIT and not o.get("contents") and o["count"] in (2, 4):
+            w = o.get("word") or o["kind"]
+            if not re.search(_NUMW + re.escape(w[:4]), t):
+                o["count"] += 1
+                trace.append("still: %d loose %s -> %d (odd count)" % (o["count"] - 1, o["kind"], o["count"]))
+    if len(obs) == 1 and obs[0].get("contents") and obs[0]["contents"]["kind"] in FRUIT and \
+            obs[0]["kind"] in ("bowl", "basket", "plate"):
+        ck = obs[0]["contents"]
+        obs.append({"kind": ck["kind"], "count": 2, "color": ck.get("color"), "contents": None, "material": None,
+                    "word": ck["kind"]})
+        trace.append("still: two %s rolled out in front of the %s (3 units, odd)" % (ck["kind"], obs[0]["kind"]))
+
+
 def arrange(objs, rng, light_side):
     """triangle: main container centre-back, the tallest back and off-centre away from the light, small things in front
     overlapping, one loose fruit rolled forward"""
@@ -1412,11 +1449,21 @@ def arrange(objs, rng, light_side):
     # small things: front, alternating sides, overlapping the main thing's front
     side = light_side
     fr = sorted(rest, key=lambda o: -o.r)
+    uneq = on_th("th_group") and len(fr) >= 2
+    if uneq:
+        # rule (w19 things th_group, SL3 + R10): no mirror pairs - the flanking things sit at unequal distances (ratio
+        # 1.3-2.0) and depths, and half the time two of them gather on the same side (w16_38: a symmetric row)
+        same = rng.random() < .5
+        reach = [rng.uniform(.1, .3), rng.uniform(.95, 1.25)]
+        rng.shuffle(reach)
     for i, o in enumerate(fr):
         for tries in range(40):
             if o.kind in ("book",) and o.prio >= 3:
                 x = main.X - side * (main.r + o.r) * .9
                 z = main.Z - o.r * .3
+            elif uneq and i < 2:
+                x = main.X + side * (main.r * reach[i] + o.r * (.6 + .9 * (same and i == 1)) + tries * .4)
+                z = main.Z + main.r * (.35 + .75 * (reach[i] < .5)) + o.r * .3 + tries * .15   # the near-centre one comes forward, overlapping
             else:
                 x = main.X + side * (main.r * rng.uniform(.3, 1.0) + o.r * .6 + tries * .4)
                 z = main.Z + main.r * rng.uniform(.55, 1.0) + o.r * .3 + tries * .15
@@ -1426,7 +1473,8 @@ def arrange(objs, rng, light_side):
                 side = -side
         o.X, o.Z = x, z
         placed.append(o)
-        side = -side
+        if not (uneq and same and i == 0):
+            side = -side
     for o in objs:
         o.yaw = rng.uniform(-.5, .5)
         if o.kind in ("pitcher", "teapot") and o.X > 0:
@@ -1435,11 +1483,17 @@ def arrange(objs, rng, light_side):
         pass
 
 
-def _bg_colours(P, rng, candle):
+def _bg_colours(P, rng, candle, subjL=None):
     """wall + table colours: a light warm wall under window light, or a dark backdrop (chiaroscuro); candle = dark"""
     dark = candle or P.get("time") == "night" or rng.random() < .45
     if P.get("window") and not candle and P.get("time") != "night":
         dark = dark and rng.random() < .4   # a window in the wall: mostly a light room
+    if subjL is not None and not candle and P.get("time") != "night" and not P.get("window"):
+        # rule (w19 things th_ground, R16 + copy_room S2/G1): the ground opposes the subject. The backdrop is no longer a
+        # coin flip: a pale or mid subject (lemons, white roses, oranges, porcelain; albedo luma >= 95) gets the dark
+        # ground (Chardin, Fantin-Latour: 2-3 value steps below the lit objects; S2 >= 40 L apart), a dark subject (red
+        # roses, a wine bottle, plums) the light one. Flipping only the wall cost .841 -> .310 in copy_room's ablation.
+        dark = subjL >= 95
     if re.search(r"\b(?:counter|worktop|countertop|kitchen)\b", P["text"]) and not candle:
         dark = False
     if dark:
@@ -1453,6 +1507,8 @@ def _bg_colours(P, rng, candle):
         top = _ccol(tm)
     else:
         top = np.array(rng.choice([(140, 92, 55), (120, 78, 48), (160, 115, 70), (100, 70, 50)]), float)
+    if P.get("board"):
+        top = np.array(rng.choice([(196, 146, 92), (182, 130, 80), (210, 165, 112)]), float)   # a pale end-grain board
     if P.get("sill"):
         top = np.array((228, 224, 214), float)
     if re.search(r"\b(?:counter|worktop|countertop)\b", P["text"]):
@@ -1498,6 +1554,8 @@ def _paint(P, R, seed, renderer, trace):
     light_side = -1 if rng.random() < .6 else 1    # the window: left more often (the classic)
     if P.get("window"):
         light_side = light_side
+    if on_th("th_group"):
+        _odd_group(P, trace)
     objs = build_objects(P, rng, nz)
     if not objs:
         return None
@@ -1505,26 +1563,73 @@ def _paint(P, R, seed, renderer, trace):
     for o in objs:
         o.light_side = light_side
     phi = math.radians(rng.uniform(19, 25))
-    sphi, cphi = math.sin(phi), math.cos(phi)
-    # --- frame the group: bounds in camera space
-    xs_ = [o.X - o.r for o in objs] + [o.X + o.r for o in objs]
-    ytop = max(o.h * cphi - (o.Z - o.r) * sphi for o in objs)
-    ybot = min(-(o.Z + o.r) * sphi for o in objs)
-    gw = max(xs_) - min(xs_)
-    gh = ytop - ybot
-    s = min(W * .74 / max(gw, 1), H * .66 / max(gh, 1))
-    cx = W / 2 - s * (max(xs_) + min(xs_)) / 2
     drape = bool(P.get("cloth"))
-    # rule: with a cloth the table edge comes up so the drape shows (its folds are half the picture's interest)
-    cy = H * (.72 if drape else .80) + s * ybot          # the front of the group
-    zf = max(o.Z + o.r for o in objs) + 2.5 + 4.0 * rng.random() * (not drape)   # front edge of the table
-    lim = .8 if drape else .93
-    if cy + s * zf * sphi > H * lim:
-        zf = (H * lim - cy) / (s * sphi)
-    zf = max(zf, max(o.Z + o.r * .6 for o in objs))
-    yb_target = H * rng.uniform(.4, .5)
-    zb = (yb_target - cy) / (s * sphi)   # wall
-    zb = min(zb, min(o.Z - o.r for o in objs) - 1.5)
+    thg, tht = on_th("th_group"), on_th("th_table")
+    if thg or tht:   # (w19 things) the knob path draws its own choices once, so the eye can be lowered and re-framed
+        fill_, off_, cyf_ = rng.uniform(.72, .80), rng.uniform(.07, .11), rng.uniform(.84, .88)
+        zfr_, ybf_ = rng.random(), rng.uniform(.62, .72)
+    for _try in range(5):
+        sphi, cphi = math.sin(phi), math.cos(phi)
+        # --- frame the group: bounds in camera space
+        xs_ = [o.X - o.r for o in objs] + [o.X + o.r for o in objs]
+        ytop = max(o.h * cphi - (o.Z - o.r) * sphi for o in objs)
+        ybot = min(-(o.Z + o.r) * sphi for o in objs)
+        gw = max(xs_) - min(xs_)
+        gh = ytop - ybot
+        s = min(W * .74 / max(gw, 1), H * .66 / max(gh, 1))
+        cx = W / 2 - s * (max(xs_) + min(xs_)) / 2
+        # rule: with a cloth the table edge comes up so the drape shows (its folds are half the picture's interest)
+        cy = H * (.72 if drape else .80) + s * ybot          # the front of the group
+        if thg:
+            # rule (w19 things, R9/S3): the group fills the frame - 0.75-0.95 of the width (copy_room S3: Fantin-Latour .89,
+            # Copy A .31), a tall bouquet may reach 0.05-0.1 H from the top rather than shrink the group; the star sits off
+            # the centre line (Interlochen: never the focal point in the centre; things.md SL4 0.28-0.45 / 0.55-0.72 W)
+            s = min(W * fill_ / max(gw, 1), H * (.70 if drape else .72) / max(gh, 1))   # heaps, grapes and spouts overhang the footprint
+            main = max(objs, key=lambda o: (o.prio, o.r))
+            x0g, x1g = min(xs_), max(xs_)
+            cx = W / 2 - s * (x1g + x0g) / 2
+            sx = (cx + s * main.X) / W
+            if abs(sx - .5) < .07:   # the star on the centre line: slide the group (room left at either frame edge >= .06 W)
+                want = .5 - light_side * off_   # away from the window: the light side keeps the open space
+                dx = (want - sx) * W
+                lo, hi = W * .06 - (cx + s * x0g), W * .94 - (cx + s * x1g)   # spouts and handles reach past the footprint
+                cx += min(max(dx, lo), hi)
+        if thg or tht:   # S3: the group's contact line sits at 0.85-0.93 H
+            cy = H * (.74 if drape else cyf_) + s * ybot
+        if not (thg or tht):
+            zf = max(o.Z + o.r for o in objs) + 2.5 + 4.0 * rng.random() * (not drape)   # front edge of the table
+        else:
+            zf = max(o.Z + o.r for o in objs) + 2.5 + 4.0 * zfr_ * (not drape)
+        lim = .8 if drape else .93
+        if cy + s * zf * sphi > H * lim:
+            zf = (H * lim - cy) / (s * sphi)
+        zf = max(zf, max(o.Z + o.r * .6 for o in objs))
+        if not (thg or tht):
+            yb_target = H * rng.uniform(.4, .5)
+        else:
+            yb_target = H * (ybf_ if tht else ybf_ - .22)   # th_group alone keeps master's .40-.50
+        zb = (yb_target - cy) / (s * sphi)   # wall
+        zb = min(zb, min(o.Z - o.r for o in objs) - 1.5)
+        if not tht:
+            break
+        # rule (w19 things th_table, R8/S4): the table's back edge sits low, 0.62-0.72 H from the top (Fantin-Latour .70,
+        # Kalf and Renoir .62-.75; copy_room S4), never at mid height (R8 bans 0.42-0.58). A deep group pushes the wall
+        # back and the edge up: then the eye comes down (a lower camera, flatter table and ellipses; eye ~0.4 H in S4)
+        # and the group is framed again, down to 12 deg (lower opens no bowl: SL13)
+        # rule (R10, tangents): the back edge never runs through an object's top (the vase neck on the edge, copy_room
+        # A01): an edge within 3% H of a top is a reason to lower the eye again too
+        ye = cy + s * zb * sphi
+        tang = any(abs(ye - (cy - s * (o.h * cphi - o.Z * sphi))) < H * .03 for o in objs)
+        if (ye >= H * .60 and not tang) or drape or setting in ("sill", "shelf") or phi < math.radians(15):
+            break
+        phi *= .8
+    if tht:
+        for _ in range(2):   # a tangent left over: the edge moves up by 6% H (the wall can only go back), not into .42-.58
+            ye = cy + s * zb * sphi
+            tops = [cy - s * (o.h * cphi - o.Z * sphi) for o in objs]
+            if not any(abs(ye - t) < H * .03 for t in tops) or ye - H * .06 < H * .58:
+                break
+            zb -= H * .06 / (s * sphi)
     if setting in ("sill", "shelf"):   # a ledge: the wall (and the window) stand right behind the things
         zb = min(o.Z - o.r for o in objs) - 1.2
         zf = min(zf, max(o.Z + o.r for o in objs) + 1.5)
@@ -1541,10 +1646,37 @@ def _paint(P, R, seed, renderer, trace):
             o.draw(G, xs, oid, o)
         oid += 100
     cloth = P.get("cloth")
-    wall, top, dark = _bg_colours(P, rng, candle)
+    subjL = None
+    if on_th("th_ground"):
+        Cs = G.arrays()[2]
+        if len(Cs):
+            subjL = float(np.percentile(Cs @ np.array([.2126, .7152, .0722]), 75))   # the lit star part, not the stems
+    wall, top, dark = _bg_colours(P, rng, candle, subjL)
     if cloth:
         _cloth(G, cloth, objs, zf, zb, s, cx, W, xs, rng, nz, light_side)
     Pw, Nw, Cw, Mw, Iw = G.arrays()
+    if thg and len(Pw):
+        # rule (w19 things th_group, R9: never touch the frame): the footprint radii miss what overhangs them (a bunch of
+        # grapes lying on its side, spouts, handles, a high heap); fit the real projected samples inside 0.04-0.96 W and
+        # below 0.04 H - slide first, shrink about the contact line only if sliding is not enough (s only gets smaller,
+        # so the splat density stays)
+        _o = np.isin(Iw // 100, [o.oid // 100 for o in objs]) & (Iw >= 10)   # the things, not the cloth
+        _P = Pw[_o] if _o.any() else Pw
+        _x = cx + s * _P[:, 0]
+        _y = cy - s * (_P[:, 1] * cphi - _P[:, 2] * sphi)
+        x0_, x1_, y0_ = float(_x.min()), float(_x.max()), float(_y.min())
+        k_ = min(1.0, (W * .92) / max(x1_ - x0_, 1), (cy - H * .04) / max(cy - y0_, 1))
+        if k_ < 1.0:
+            xm_ = (x0_ + x1_) / 2
+            cx = xm_ + (cx - xm_) * k_
+            s *= k_
+            x0_, x1_ = xm_ + (x0_ - xm_) * k_, xm_ + (x1_ - xm_) * k_
+        if x0_ < W * .04:
+            cx += W * .04 - x0_
+        elif x1_ > W * .96:
+            cx -= x1_ - W * .96
+        if k_ < 1.0 or x0_ < W * .04 or x1_ > W * .96:
+            trace.append("still: group fitted inside the frame (scale x%.2f)" % k_)
     # --- light
     Ld = _nrm([light_side * .78, .62, .5])
     if setting == "sill":
@@ -1595,6 +1727,8 @@ def _paint(P, R, seed, renderer, trace):
     board = np.floor((zf - Zt) / 9.0)
     seam = ((zf - Zt) % 9.0) < .35
     tk = .9 + .14 * gr + .05 * ((board * 7) % 3) / 2
+    if P.get("board"):
+        seam = np.zeros_like(seam)   # one board, no planks
     if P.get("sill") or (P.get("table_mat") or "") in ("marble", "stone") or setting == "counter":
         tk = .97 + .03 * gr
         seam = np.zeros_like(seam)
