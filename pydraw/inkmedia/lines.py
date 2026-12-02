@@ -93,6 +93,15 @@ def _md(name):
     return E.get(name, "0") != "0"
 
 
+def _md_v(name, d):
+    import os
+    E = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    try:
+        return float(E.get(name, d))
+    except ValueError:
+        return d
+
+
 def tonal_off(gb, inner, K):
     """(wave 19 media, knob md_contour; R17, media.md X1) contours are for form edges only. An inker draws silhouettes,
     occlusions and creases, never a line round an edge that exists only in the albedo or the light: snow on rock, a
@@ -358,7 +367,8 @@ def ink_lines(gb, seed=0, weight=1.0, lost=1.0, wobble=1.0, classes=(1, 1, 1), m
     return cov, wmap
 
 
-def field_lines(gb, seed=0, weight=1.0, lost=1.0, wobble=1.0, classes=(1, 1, 1), light_side=True, pressure=.3):
+def field_lines(gb, seed=0, weight=1.0, lost=1.0, wobble=1.0, classes=(1, 1, 1), light_side=True, pressure=.3,
+                hier=False):
     """the same weighted lines rendered as a distance field (robust, no chain fragments): every edge pixel carries a
     radius smoothed ALONG the edge (pressure changes slowly within a stroke); a pixel is inked when it lies within the
     radius of its nearest edge pixel. Lost edges fade to nothing and so taper by themselves."""
@@ -377,6 +387,12 @@ def field_lines(gb, seed=0, weight=1.0, lost=1.0, wobble=1.0, classes=(1, 1, 1),
     lostf = 1 - lost * smoothstep(.8, .97, gb["tone"]) * (1 - focal) * .8
     press = 1 + pressure * 2 * noise(S, S, seed + 17, 28 * sc, 2)
     wmap = Wt * sizef * sidef * (.78 + .45 * focal) * depthf * lostf * press
+    if hier:
+        # (wave 19 media, md_pen; R18 pen, media.md P2, copy_graphic P6-P7) a weight hierarchy: silhouettes of things
+        # 2-4x the interior / backdrop lines (Booth p90 3.0 px vs our lake_pen 1.0), heaviest on the shadow side; the
+        # interior and backdrop lines thin to hatch weight
+        thing = (sil > 0) & (obj > 0)
+        wmap = np.where(thing, wmap * float(_md_v("md_penk", 2.2)) * (.7 + .6 * shade), wmap * .8)
     E = Wt > 0
     if not E.any():
         return np.zeros((S, S), np.float32), wmap

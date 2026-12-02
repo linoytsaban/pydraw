@@ -76,7 +76,7 @@ def render_ink(gb, seed=0, knobs=None):
     from ..gbuf import on16
     if on16("ink_veil"):
         D, Dt = veil_darkness(gb, D), veil_darkness(gb, Dt, spot=True)
-    lines, _ = field_lines(gb, seed, weight=float(k.get("ink_w", 1.0)))
+    lines, _ = field_lines(gb, seed, weight=float(k.get("ink_w", 1.0)), hier=_md("md_pen"))
     hat = hatch(gb, D, seed, spacing=float(k.get("ink_sp", 4.2)))
     spot = spot_blacks(gb, Dt) * float(k.get("ink_spot", 1.0))
     if k.get("ink_ground", "1") != "0":
@@ -613,6 +613,18 @@ def lino_notan(gb, D_raw, D, rank, k=None):
     skyr = np.bincount(inv.ravel(), weights=sky.ravel().astype(np.float64), minlength=n) / np.maximum(cnt, 1) > .5
     if night:
         dm = np.where(skyr, dm + 1.0, dm)   # a night sky is the first black
+    # counterchange first (copy_graphic P2, R4): the ground right round a LIGHT thing is the first black, so a white
+    # sheep stands on a black hill rather than a white hill under a black sky
+    obj = gb["obj"]
+    tone = gb["tone"]
+    lightobj = np.zeros(obj.shape, bool)
+    for oid in np.unique(obj):
+        if oid and (obj == oid).sum() > .004 * S * S and float(tone[obj == oid].mean()) > .55:
+            lightobj |= obj == oid
+    if lightobj.any():
+        ring = ndimage.binary_dilation(lightobj, iterations=max(2, int(8 * S / 512))) & (obj == 0)
+        touch = np.bincount(inv[ring].ravel(), minlength=n) / np.maximum(cnt, 1)
+        dm = np.where((touch > 0) & ~isobj & (np.bincount(inv[ring].ravel(), minlength=n) > .1 * ring.sum()), dm + .5, dm)
     target = float(k.get("md_linob", .45)) * S * S
     order = np.argsort(-dm)
     black = np.zeros(n, bool)
