@@ -912,7 +912,7 @@ def hair_and_face(Ly, B, look, sh, style, pixel, line_col):
     eyes = [eye_c - side * f * sep, eye_c + side * f * sep] if B.yaw < 72 else [eye_c - side * f * sep * .3]
     if st > .45 and len(eyes) == 2:
         eyes[1] = eye_c + side * f * sep * .75                # the far eye foreshortens toward the profile edge
-    r = max(.55, hl * (.05 if not kid else .062))
+    r = max(.55, hl * (.05 if not kid else .062) * (1.25 if pixel else 1.0))   # pixel eyes read a size up
     if hl < 14:
         for e in eyes[:1 if B.yaw > 60 else 2]:
             _paint(Ly, ellipse(e, r * .9, r * 1.1), dark, pixel, "face")
@@ -921,7 +921,7 @@ def hair_and_face(Ly, B, look, sh, style, pixel, line_col):
     for i, e in enumerate(eyes):
         k = 1.0 if i == 0 else .8
         ang = math.atan2(side[1], side[0])
-        if hl >= 56:
+        if hl >= (26 if pixel else 56):   # pixel heroes: whites + iris from 26 grid px (style_pixel eyes ladder)
             # the eye opening (a softened white, never paper white), iris toward the gaze, upper lid line (human-054/122)
             _paint(Ly, ellipse(e, r * 1.6 * k, r * .78, ang), mix(look["skin"], (246, 242, 236), .6), pixel, "face")
             _paint(Ly, ellipse(e + side * f * r * .3, r * .62 * k, r * .74), dark, pixel, "face")
@@ -942,7 +942,7 @@ def hair_and_face(Ly, B, look, sh, style, pixel, line_col):
         band = hp[np.abs((hp - c0) @ ax + hl * .15) < hl * .14]
         if len(band):
             edge = band[np.argmax((band @ side) * f)]
-            tip = edge + side * f * hl * .08 * st - ax * hl * .1
+            tip = edge + side * f * hl * (.06 if B.C["sex"] == "m" and B.C["age"] >= 13 else .04) * st - ax * hl * .1
             _paint(Ly, np.array([edge + ax * hl * .1, tip, edge - ax * hl * .12, edge - side * f * hl * .05]), skin, pixel, "face")
     mouth = cx - ax * hl * (.82 - .5) + side * f * hw * .05
     mw = hw * .34 * (ct * .7 + .3)

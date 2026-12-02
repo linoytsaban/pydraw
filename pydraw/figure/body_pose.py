@@ -108,7 +108,7 @@ ACTS = {
     "carry_hip": dict(sn=(-10, 6), en=(80, 100), bn=(16, 26), pel=(-12, -7), sf=(-4, 10), ef=(10, 25), bf=(12, 20)),
     "paint": dict(sn=(62, 92), en=(18, 48), sf=(8, 24), ef=(70, 95), lean=(2, 8), hp=(0, 8)),
     "rod": dict(sn=(36, 56), en=(36, 64), sf=(26, 44), ef=(54, 80)),
-    "staff": dict(sn=(8, 20), en=(24, 46), bn=(10, 16), sf=(-4, 8), ef=(10, 24)),
+    "staff": dict(sn=(6, 16), en=(20, 40), bn=(18, 26), sf=(-4, 8), ef=(10, 24)),
     "cane": dict(sn=(10, 22), en=(20, 40), lean=(6, 14), hp=(8, 18)),
     "lead": dict(sn=(24, 44), en=(8, 30), bn=(6, 12)),
     "leash": dict(sn=(24, 44), en=(8, 30), bn=(6, 12)),
@@ -429,8 +429,13 @@ def solve(C, pose):
         for k, (a, u, l) in list(J.items()):
             da, du = a - piv[0], u - piv[1]
             J[k] = (piv[0] + da * cr - du * sr, piv[1] + da * sr + du * cr, l)
-        lows = min(J[k][1] for k in J)
-        _shift(J, du=-lows + .05)
+        # the back of the trunk and the head rest on the ground (not the lowest hand or heel)
+        lows = min(J["pelvis"][1] - C["hip_d"] * .5, J["chest"][1] - C["chest_d"] * .5, J["head"][1] - .42)
+        _shift(J, du=-lows)
+        for k in list(J):                 # nothing sinks under the ground
+            a, u, l = J[k]
+            if u < .04:
+                J[k] = (a, .04, l)
     B = Body(C, pose, J, 1, P["yaw"])
     B.com = _com(J)
     return B
