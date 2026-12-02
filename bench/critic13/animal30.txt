@@ -1,0 +1,34 @@
+# ANIMAL30 (critic13, wave 20), frozen 2026-12-02 before any wave-20 lane merged. Never edit after the freeze.
+# id|kind|style|verb|prompt   kind: quad (four-legged) or bird. verb = the pose the prompt asks for.
+# Render: PYDRAW_EXP fig2d=1 (+ the lane's knob), sizes 512 and 1024, seeds 0 and 1, files NN_sS.png (NN = id).
+# Spread: 16 quadruped species, 9 bird species, 13 verbs, 9 styles; realistic and stylised prompts.
+01|quad|pixel|walk|a horse walking along a country lane
+02|quad|oil|graze|oil painting of a brown cow grazing in a green pasture
+03|quad|watercolor|stand|watercolor painting of a sheep standing on a rocky hillside
+04|quad|ink|run|pen and ink drawing of a deer running through a forest
+05|quad|anime|sit|anime illustration of a black cat sitting on a fence
+06|quad|pixel|lie|pixel art of a dog lying in front of its doghouse
+07|quad|charcoal|walk|charcoal drawing of a wolf walking through deep snow
+08|quad|gouache|sit|gouache painting of a red fox sitting in tall grass
+09|quad|pencil|walk|pencil drawing of a grizzly bear walking along a riverbank
+10|quad|oil|run|oil painting of a white horse galloping along a beach
+11|quad|pixel|graze|pixel art of a donkey grazing beside a stone wall
+12|quad|watercolor|sit|watercolor painting of a rabbit sitting in a vegetable garden
+13|quad|comic|run|comic illustration of a dog chasing a ball in a park
+14|quad|ink|sleep|ink drawing of a cat sleeping curled up on a cushion
+15|quad|pixel|stand|a goat standing on a rock in the mountains
+16|quad|oil|stand|realistic oil painting of a lion standing on the savanna at sunset
+17|quad|anime|walk|anime style fox walking through an autumn forest
+18|quad|pixel|lie|a pig lying in the mud on a farm
+19|quad|gouache|walk|gouache painting of an elephant walking with her calf
+20|quad|pencil|stand|pencil drawing of a deer with antlers standing in a clearing, side view
+21|quad|watercolor|herd|watercolor painting of a flock of sheep and a sheepdog on a hill
+22|bird|pixel|perch|an owl perched on a branch at night
+23|bird|watercolor|swim|watercolor painting of a white swan swimming on a lake
+24|bird|ink|wade|sumi-e ink painting of a heron wading in shallow water
+25|bird|oil|stand|oil painting of a rooster standing on a farm fence
+26|bird|pixel|fly|pixel art of a seagull flying over the sea
+27|bird|pencil|perch|pencil drawing of a small sparrow perched on a twig
+28|bird|anime|walk|anime illustration of a duck walking with her ducklings
+29|bird|charcoal|fly|charcoal drawing of an eagle flying with spread wings over the mountains
+30|bird|gouache|stand|gouache painting of pigeons on a city square

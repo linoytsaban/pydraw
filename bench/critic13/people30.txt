@@ -1,0 +1,34 @@
+# PEOPLE30 (critic13, wave 20), frozen 2026-12-02 before any wave-20 lane merged. Never edit after the freeze.
+# id|kind|style|verb|prompt   kind: portrait (head and shoulders) or figure (full body). verb = the pose the prompt asks for.
+# Render: PYDRAW_EXP fig2d=1 (+ the lane's knob), sizes 512 and 1024, seeds 0 and 1, files NN_sS.png (NN = id).
+# Spread: ages baby..elderly, builds thin..heavy..muscular, skin tones pale..dark, 9 styles, 18 verbs.
+01|portrait|pixel|none|pixel art portrait of a laughing old woman with grey curly hair and glasses
+02|portrait|anime|none|anime portrait of a crying girl with short black hair, three-quarter view
+03|portrait|oil|none|oil painting portrait of a heavyset middle-aged man with dark brown skin and a short beard
+04|portrait|watercolor|none|watercolor portrait of a little boy with freckles and red hair, front view
+05|portrait|ink|none|pen and ink portrait of an angry knight in a helmet, three-quarter view
+06|portrait|charcoal|none|charcoal portrait of a surprised young woman with a ponytail
+07|portrait|pixel|none|portrait of an old sailor with a cap and a grey beard
+08|portrait|gouache|none|gouache portrait of a teenage girl with tan skin and long wavy hair wearing a scarf
+09|portrait|pencil|none|pencil portrait of a smiling baby
+10|portrait|comic|none|comic illustration portrait of a bald muscular man with a scowl
+11|figure|pixel|stand|a tall thin man standing with his hands in his pockets
+12|figure|pixel|walk|pixel art of an old man with a cane walking down a village street
+13|figure|anime|run|anime illustration of a girl with dark skin running across a field
+14|figure|oil|sit|oil painting of a woman sitting on a chair reading a book
+15|figure|watercolor|kneel|watercolor painting of a gardener kneeling to plant flowers
+16|figure|ink|lie|pen and ink drawing of a man lying on the grass under a tree
+17|figure|pencil|bend|pencil drawing of a woman bending down to pick up a basket
+18|figure|charcoal|carry|charcoal drawing of a stocky farmer carrying a sack on his shoulder
+19|figure|gouache|wave|gouache painting of a little girl waving from the top of a hill
+20|figure|comic|point|comic illustration of a detective pointing at a map on the wall
+21|figure|pixel|dance|pixel art of a couple dancing in a ballroom
+22|figure|oil|ride|oil painting of a knight riding a horse across a meadow
+23|figure|watercolor|lead|watercolor painting of a farmer leading a donkey along a dusty road
+24|figure|anime|reach|anime girl reaching up to a high shelf in a library
+25|figure|pixel|fish|an old fisherman with dark skin fishing from a pier at sunset
+26|figure|ink|paint|ink drawing of an artist painting at an easel
+27|figure|oil|hold|oil painting of an elderly woman holding an umbrella in the rain
+28|figure|pixel|jump|pixel art of a boy jumping over a puddle
+29|figure|watercolor|walk|watercolor painting of a mother walking hand in hand with her toddler in a park
+30|figure|pencil|sit|pencil drawing of a heavy man sitting on a bench feeding pigeons
