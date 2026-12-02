@@ -236,7 +236,7 @@ def oil(fig, seed=0):
     B.layer(every, .02 * H, .15 * H, .8, jit=.6, density=1.0, lost=.35, impasto=.5, bristle=.45, regs=HAIR_REGS + [R["beard"]])
     B.layer(every, .016 * H, .08 * H, .75, jit=.55, density=1.0, lost=.25, impasto=.6, bristle=.35, regs=SKIN_REGS)
     # pass 3: small strokes where the canvas still differs from the design, in the lights (broken colour, impasto)
-    B.layer(D.fam > .5, .009 * H, .045 * H, .75, jit=.8, density=1.0, err=.05, lost=.15, impasto=1.0, bristle=.3,
+    B.layer(D.fam > .5, .009 * H, .05 * H, .6, jit=.45, density=1.0, err=.07, lost=.15, impasto=1.0, bristle=.3,
             regs=SKIN_REGS)
     B.layer(D.fam > .5, .007 * H, .12 * H, .65, jit=.9, density=.8, lost=.2, impasto=.8, bristle=.6, regs=HAIR_REGS)
     cv = restate_features(B.cv, D, .9, .7)
@@ -315,7 +315,7 @@ def watercolor(fig, seed=0):
     light_col[np.isin(D.reg, HAIR_REGS) & (D.fam < .5)] = D.P["hair_m"]
     light_col[(D.reg == R["torso"]) & (D.fam < .5)] = D.P["cloth_l"]
     light_col[D.reg == R["beard"]] = D.P["beard_l"]
-    light_col = lighten(light_col, 7)
+    light_col = lighten(light_col, 11)
     w1 = DS.soft(fig_m, 1.0) * fade
     # a thin white gap between neighbouring washes on the lit side (laid wet-beside-dry, the paper shows)
     rb = D.reg.astype(F32)
@@ -329,7 +329,7 @@ def watercolor(fig, seed=0):
     # a hard pooled edge on angular planes, bled (wet-in-wet) where the design loses the edge (D.soft)
     shadow = (1 - D.fam) * fig_m * fade
     cur = T * paper
-    tgt = lighten(base, 3)
+    tgt = lighten(base, 6)
     ts = np.clip(tgt / np.maximum(cur, .04), 0, 1)
     sh = DS.soft(shadow, 1.0)
     bled = DS.soft(shadow, .03 * H)
@@ -337,7 +337,7 @@ def watercolor(fig, seed=0):
     glaze(ts, sh, gran=.5, pool=_pool(sh, .006 * H), pool_k=.5)
     # halftones: a thin glaze where the light family is still lighter than the design (the turn of the form)
     cur = T * paper
-    tgt = lighten(base, 4)
+    tgt = lighten(base, 7)
     ht = np.clip(Lab_diff(cur, tgt) * 6, 0, 1) * fig_m * fade * (D.fam > .5)
     glaze(np.clip(tgt / np.maximum(cur, .04), 0, 1), DS.soft(ht, .012 * H) * .85)
     # wash 3: darks last, small: the hair darks (dry-brush strokes along the locks), casts, features

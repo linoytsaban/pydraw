@@ -67,6 +67,8 @@ if __name__ == "__main__":
             for tag, d in (("before", a.before), ("after", a.after)):
                 p = os.path.join(d, "%s_%02d_%d.png" % (st, i, a.size))
                 if not os.path.exists(p):
+                    p = p[:-4] + ".webp"           # sheets are kept as lossless webp (disk limit)
+                if not os.path.exists(p):
                     continue
                 if D is None:
                     D = masks(st, i, a.size)

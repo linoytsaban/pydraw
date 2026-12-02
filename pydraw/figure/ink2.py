@@ -281,12 +281,12 @@ def pen(fig, seed=0, medium="pen"):
     dk = darkness(D)
     co, along = region_coords(D, sx)
     # size-dependent detail: spacing in px grows slower than the head (more lines at 1024)
-    sp = max(3.0, .021 * H) * (1.0 if medium == "pen" else .85)
+    sp = max(3.0, .025 * H) * (1.0 if medium == "pen" else .85)
     w = max(.6, .0028 * H) if medium == "pen" else max(.8, .0045 * H)
     ink = np.zeros((S, S), F32)
     fig_m = D.m["figure"] > .5
     skin = np.isin(D.reg, [R["face"], R["neck"], R["chest"], R["ear"], R["torso"], R["beard"]])
-    l1 = hatch(co, sp, w, dk, .26, rng, wob=.4 + .003 * H, lift=.2, along=along, seglen=.16 * H, breaks=.5) * skin
+    l1 = hatch(co, sp, w, dk, .3, rng, wob=.4 + .003 * H, lift=.2, along=along, seglen=.16 * H, breaks=.5) * skin
     co2 = (np.mgrid[0:S, 0:S][1] * math.cos(1.1) + np.mgrid[0:S, 0:S][0] * math.sin(1.1) * sx).astype(F32)
     l2 = hatch(co2, sp * 1.05, w * .9, dk, .62, rng, wob=.4, lift=.2, along=co, seglen=.12 * H, breaks=.5) * skin * (D.fam < .5)
     co3 = (np.mgrid[0:S, 0:S][1] * math.cos(2.3) + np.mgrid[0:S, 0:S][0] * math.sin(2.3) * sx).astype(F32)
@@ -388,10 +388,10 @@ def charcoal(fig, seed=0):
     g = g * (.5 + .5 * tooth) + (g ** 2.2) * .5 * (1 - tooth)
     g = g * (.85 + .15 * streak)
     # lines: soft, a little broad, grainy (the stick's edge)
-    ln = np.maximum(contour_lines(D, sx, "charcoal") * .8, feature_lines(D, "charcoal", 1.2))
+    ln = np.maximum(contour_lines(D, sx, "charcoal") * .5, feature_lines(D, "charcoal", 1.2))
     ln = np.maximum(ln, brows(D, rng, 1.3))
     ln = np.maximum(ln, iris_marks(D))
-    ln = DS.soft(ln, 1.2) * 1.15
+    ln = DS.soft(ln, 2.0) * 1.1
     g = np.maximum(g, np.clip(ln, 0, 1) * (.6 + .4 * tooth))
     g = np.clip(g, 0, 1)
     paper = np.array([.83, .80, .74], F32)
