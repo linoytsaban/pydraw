@@ -91,6 +91,7 @@ ROOMS = tuple(sorted(set(_INDOOR) - {"table", "studio"}))
 
 def layout(scene, W, H, rng, trace):
     focal = float(H)
+    scene.setdefault("_place_named", bool(scene.get("place")))   # wave 19 (thumbs): did the prompt name the setting?
     scene["place"] = choose_place(scene, trace)
     if scene["place"] in ("mountains", "field", "forest", "farm", "park", "savanna") and any(
             CONCEPTS[e["concept"]]["setting"] in ("water", "underwater") and CONCEPTS[e["concept"]]["animal"]
@@ -180,6 +181,11 @@ def layout(scene, W, H, rng, trace):
         y0 = H * .78
     if not insts:
         trace.append("layout: no drawable entities -> empty setting")
+        try:   # wave 19 (compose, cmp_horizon): the horizon of an empty landscape leaves the middle
+            from .thumbs import empty_horizon as _eh
+            y0 = _eh(scene, H, y0, trace)
+        except Exception as _ex:
+            trace.append("layout: thumbs skipped (%s)" % str(_ex)[:80])
         return [], y0
     first = {}
     for it in insts:
@@ -1069,6 +1075,12 @@ def layout(scene, W, H, rng, trace):
         y0 = _direct(insts, scene, W, H, y0, trace)
     except Exception as _ex:
         trace.append("layout: director skipped (%s)" % str(_ex)[:80])
+    try:   # wave 19 (compose): thumbnail search over camera moves, horizon / placement / tangent rules (pydraw/thumbs.py)
+        from . import thumbs as _thumbs
+        y0 = _thumbs.search(insts, scene, W, H, y0, trace)
+        trace.append(_thumbs.geom_line(insts, scene, W, H, y0))
+    except Exception as _ex:
+        trace.append("layout: thumbs skipped (%s)" % str(_ex)[:80])
     for it in insts:
         trace.append("layout: %r" % it)
     return insts, y0
