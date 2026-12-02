@@ -1600,6 +1600,8 @@ def _paint(P, R, seed, renderer, trace):
         seam = np.zeros_like(seam)
     GC[on_table] = (top * (tk * np.where(seam, .78, 1.0))[..., None])[on_table]
     plaster = .94 + .1 * nz(xc * .15, Yw * .15) + .04 * nz(xc * .9, Yw * .9)
+    if not smooth and _EXP.get("md_pxramp", "0") != "0":   # wave 19 media (md_pxramp): pixel walls are bands, not blotches
+        plaster = plaster.mean() + float(_EXP.get("md_pxplaster", .25)) * (plaster - plaster.mean())
     GC[on_wall] = (wall * plaster[..., None])[on_wall]
     Ytop = (cy / s) / cphi + zb * sphi / cphi   # the wall height seen at the top of the frame
     ysb = min(38.0, Ytop * .5)

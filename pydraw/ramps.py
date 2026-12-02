@@ -25,18 +25,21 @@ Knob (PYDRAW_EXP): mramp=0 restores the old chart snap + split median cut. mr_st
 difference in degrees for a cross-family merge, 22).
 Pure numpy; no learned anything.
 """
+import math
 import os
 import numpy as np
 
 _EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
 
 
-OFF_BY_DEFAULT = {"gdither", "mr_coatall", "mr_still", "mr_stillsmooth"}   # round 1: checker bands between neighbouring backdrop steps - too subtle to read at 192 px
+OFF_BY_DEFAULT = {"gdither", "mr_coatall", "mr_still", "mr_stillsmooth", "md_pxramp", "md_pxvsep", "md_pxwall"}   # round 1: checker bands between neighbouring backdrop steps - too subtle to read at 192 px
 
 
 def on(name="mramp"):
     if _EXP.get("craft", "1") == "0":
         return False
+    if name == "mr_still" and _EXP.get("md_pxramp", "0") != "0":
+        return True   # wave 19 media (md_pxramp): the still-life painter's pixel hook runs snap_plain's md_pxramp branch
     return _EXP.get(name, "0" if name in OFF_BY_DEFAULT else "1") != "0"
 
 
@@ -283,8 +286,9 @@ def _shape(c, light="day", skin=False):
 
 
 # ------------------------------------------------------------------ the snap
-def snap(A, I, cv, trace, colors=48):
-    """A: (H,W,3) float pre-snap picture, I: object ids. -> A snapped to material ramps (one limited palette)."""
+def snap(A, I, cv, trace, colors=48, subj=None, vsep=True):
+    """A: (H,W,3) float pre-snap picture, I: object ids. -> A snapped to material ramps (one limited palette).
+    subj: the subject ids when cv cannot say (the still-life painter's buffers); vsep=False skips the vkeep ring move."""
     H, W, _ = A.shape
     X = np.clip(A.reshape(-1, 3), 0, 255)
     sm = getattr(cv, "sky_mask", None)
@@ -301,11 +305,12 @@ def snap(A, I, cv, trace, colors=48):
     Pi = np.asarray(P, np.int64).reshape(-1) if P is not None else np.zeros(len(Ii), np.int64)
     Pi = np.where(Pi >= 100, 100, Pi)   # drawn marks of a figure (eyes, buttons): one small group per object
     # unique colours with counts per (group) -> work on colour histograms (fast, deterministic)
-    try:
-        from .craft import _subject_ids
-        subj, _ = _subject_ids(cv)
-    except Exception:
-        subj = set()
+    if subj is None:
+        try:
+            from .craft import _subject_ids
+            subj, _ = _subject_ids(cv)
+        except Exception:
+            subj = set()
     gkey = Ii * 1000 + Pi
     gk, ginv, gcnt = np.unique(gkey, return_inverse=True, return_counts=True)
     ginv = ginv.ravel()
@@ -377,7 +382,7 @@ def snap(A, I, cv, trace, colors=48):
     if light in ("night", "dull") and on("mr_nightsky"):
         S = _night_ground(S, pix_step, Ii, cv, H, W, trace, sky_fams)
     S0 = S.copy()
-    if on("vkeep") and subj and not (light == "night" and on("vk_night")):   # (r3) the night keeps its own plan: lights vs dark
+    if vsep and on("vkeep") and subj and not (light == "night" and on("vk_night")):   # (r3) the night keeps its own plan: lights vs dark
         S = _vsep(S, pix_step, Z[:, 0], Ii, subj, cv, H, W, trace)
     rep = _budget(S, colors)
     S2 = S[rep]
@@ -591,6 +596,8 @@ def snap_plain(A, I, trace, light_dx=0):
     """material ramps for a plain (H,W,3) picture + (H,W) ids (0 = backdrop): the still-life painter's pixel finish."""
     A = np.asarray(A, float).copy()
     I = np.asarray(I, np.int64)
+    if on("md_pxramp"):
+        return _still_px(A, I, trace)
     if on("mr_stillsmooth"):
         # the painter's backdrop carries soft low-frequency noise (a plaster wall); quantized as is, it breaks into
         # camouflage blotches. A pixel artist paints a backdrop as a few clean bands along its light falloff: the
@@ -604,6 +611,98 @@ def snap_plain(A, I, trace, light_dx=0):
     out = snap(A, I, _Plain(), trace, int(_EXP.get("ncol", 48)))
     if on("mr_stillobj"):
         out[I == 0] = A[I == 0]   # (knob mr_stillobj) only the things get ramps; the painted backdrop stays as painted
+    return out
+
+
+def _bilateral_bg(A, bg, r=3, sd=2.5, sr=.035):
+    """edge-keeping smoothing of the backdrop only: a plaster wall's soft noise goes (it would quantize into camouflage
+    blotches), a table's plank lines and the wall / table edge stay (they are steps far above the noise). OKLab L range."""
+    H, W, _ = A.shape
+    L = to_lab(np.clip(A.reshape(-1, 3), 0, 255))[:, 0].reshape(H, W)
+    P = np.pad(A, ((r, r), (r, r), (0, 0)), mode="edge")
+    PL = np.pad(L, r, mode="edge")
+    PB = np.pad(bg.astype(float), r, mode="constant")
+    num = np.zeros_like(A)
+    den = np.zeros((H, W))
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            w = math.exp(-(dx * dx + dy * dy) / (2 * sd * sd)) * PB[r + dy:r + dy + H, r + dx:r + dx + W] * \
+                np.exp(-((PL[r + dy:r + dy + H, r + dx:r + dx + W] - L) / sr) ** 2)
+            num += w[..., None] * P[r + dy:r + dy + H, r + dx:r + dx + W]
+            den += w
+    out = A.copy()
+    m = bg & (den > 1e-6)
+    out[m] = num[m] / den[m][:, None]
+    return out
+
+
+def _wall_smooth(A, bg, trace):
+    """(knob md_pxwall) a pixel artist paints the back wall as a few clean bands along its light falloff, not as the
+    painted plaster's blotches. The wall = the backdrop reached from the top edge through small steps (it stops at the
+    table edge, a window frame, a beam's hard edge); inside it the colour is replaced by a broad mask-normalised blur
+    (sigma md_pxwsg x width, .1: keeps a candle's glow, about .45 W, and the left-right falloff, removes 20-50 px
+    blotches at 192 px native)."""
+    from scipy import ndimage
+    H, W, _ = A.shape
+    Z = to_lab(np.clip(A.reshape(-1, 3), 0, 255)).reshape(H, W, 3)
+    wall = _flood_top(Z, bg, knob("md_pxwtol", .03))
+    if wall.sum() < H * W * .08:
+        return A
+    sg = knob("md_pxwsg", .1) * W
+    wm = wall.astype(float)
+    den = ndimage.gaussian_filter(wm, sg)
+    out = A.copy()
+    for c in range(3):
+        sm = ndimage.gaussian_filter(A[..., c] * wm, sg) / np.maximum(den, 1e-6)
+        out[..., c] = np.where(wall, sm, A[..., c])
+    trace.append("media: back wall painted as its light falloff (%.0f%% of the picture)" % (100 * wall.mean()))
+    return out
+
+
+def _orphans(out, I, passes=2):
+    """PX2 (clusters, not noise): a pixel whose 4 neighbours all differ from it and all belong to its own object takes the
+    most common neighbour colour. Never across an id edge (silhouettes and outlines stay)."""
+    H, W, _ = out.shape
+    k = (out[..., 0].astype(np.int64) << 16) | (out[..., 1].astype(np.int64) << 8) | out[..., 2].astype(np.int64)
+    for _ in range(passes):
+        Pk = np.pad(k, 1, mode="edge")
+        Pi = np.pad(I, 1, mode="edge")
+        nb = np.stack([Pk[:-2, 1:-1], Pk[2:, 1:-1], Pk[1:-1, :-2], Pk[1:-1, 2:]])
+        ni = np.stack([Pi[:-2, 1:-1], Pi[2:, 1:-1], Pi[1:-1, :-2], Pi[1:-1, 2:]])
+        orph = np.all(nb != k, 0) & np.all(ni == I, 0)
+        if not orph.any():
+            break
+        ys, xs = np.nonzero(orph)
+        for y, x in zip(ys, xs):
+            v, c = np.unique(nb[:, y, x], return_counts=True)
+            k[y, x] = v[np.argmax(c)]
+    return np.stack([(k >> 16) & 255, (k >> 8) & 255, k & 255], -1).astype(float)
+
+
+def _still_px(A, I, trace):
+    """(wave 19 media, knob md_pxramp; R18 / media PX1, PX2, PX6) the still-life painter's pixel picture on per-material
+    ramps with ONE limited palette. Before: 319-1931 colours, 8-25% one-pixel clusters, 16-31% between-run (smooth
+    gradients) on the 9 still / kitchen prompts. The old mr_still hook snapped only the objects (the backdrop kept its
+    painted gradient and noise) and its whole-picture variant broke the wall's noise into camouflage blotches.
+      backdrop  edge-keeping smoothing first (_bilateral_bg), then its own ramps (mr_kbg families) like any material
+      objects   are the subject group: a subject step never merges into a backdrop step unless practically the same
+                colour (keeps the peach highlight of an orange from turning wall-beige under budget pressure)
+      budget    md_pxn colours (32; Derek Yu "32 colors is a popular choice ... 16 is also common", Lospec DB32 /
+                Endesga 32 / PICO-8 16; media.md PX1 target n95 <= 32, total <= 48)
+      orphans   1 px islands inside one object take their neighbours' colour (PX2: target <= 1.5% one-pixel clusters)
+    Not global k-means: research19 sheet_px_fix.png shows k=16 global merges green apples into pears."""
+    bg = I == 0
+    if on("md_pxbil"):
+        A = _bilateral_bg(A, bg, r=int(knob("md_pxbr", 3)), sd=knob("md_pxbsd", 2.5), sr=knob("md_pxbsr", .035))
+    if on("md_pxwall"):
+        A = _wall_smooth(A, bg, trace)
+    subj = set(int(v) for v in np.unique(I) if v > 0)
+    out = snap(A, I, _Plain(), trace, int(knob("md_pxn", 32)), subj=subj, vsep=on("md_pxvsep"))
+    if on("md_pxorph"):
+        out = _orphans(out, I)
+    out = cap(out, int(knob("md_pxcap", 40)), trace)   # hard ceiling (media.md PX1: total <= 48 at 128-192 px native)
+    trace.append("media: still-life pixel finish on material ramps (md_pxramp), %d colours" %
+                 len(np.unique(out.reshape(-1, 3), axis=0)))
     return out
 
 
