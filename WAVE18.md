@@ -6,7 +6,7 @@ worktree. Commit, but never push. Every new behaviour gets one knob, and PYDRAW_
 
 ## Why this wave
 Wave 17 built a 3D anatomy sculpt (pydraw/anatomy/) part by part. The user judged the heads "truly awful". We then copied
-four real portraits in pure code (out/copy17/, page https://claude.ai/artifact/KceMjvqxu7aSiv7onhB8Wo). pydraw's copies
+four real portraits in pure code (out/copy17/). pydraw's copies
 were far off in every style; hand-placed 2D copies came close. The user: "they look so much better! lets see how we can
 now use this to improve our system."
 

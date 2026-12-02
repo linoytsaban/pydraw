@@ -5,7 +5,7 @@ no learned models, weights, scanned meshes or image files in the generation path
 own worktree. Commit, but never push. Every new behaviour gets one knob, and PYDRAW_EXP name=0 turns it off. Honest notes.
 
 ## Why this wave
-Research 19 (docs/research19/SYNTHESIS.md, page https://claude.ai/artifact/Vnihqx3k284RQeQz1ZaZNW) read the drawing and
+Research 19 (docs/research19/SYNTHESIS.md) read the drawing and
 painting guides and copied eight free-licence pictures. Every lane found the same thing: pydraw draws objects first and
 lights them afterwards; artists plan the picture first. Switching off the whole-picture value plan cost more than every
 other decision combined. Marks, texture and dither matter only once the values are right.
@@ -96,5 +96,5 @@ Same board: /home/ubuntu/pydraw/out/night/BOARD.md, append only, `## HH:MM UTC [
   tests/test_<module>.py for new modules).
 - `PYTHONPATH=. python bench/check_parse_regress.py`: 611/613 known (book stack, village street).
 - Judge by LOOKING at your PNGs, and by the numbers.
-- Commit as: git -c user.name=linoytsaban -c user.email=linoy.tsaban@gmail.com commit, with the trailer
+- Commit as: git commit with the identity the lead gives you, with the trailer
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. No em dashes in anything you write.
