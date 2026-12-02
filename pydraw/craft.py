@@ -25,7 +25,7 @@ _EXP = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") 
 LUM = np.array([.3, .59, .11])
 
 
-OFF_BY_DEFAULT = {"vplan", "edges", "vplan_simp", "dapple"}   # round 1: speck simplification read flatter, not calmer; the ground-mass value step helped
+OFF_BY_DEFAULT = {"vplan", "edges", "vplan_simp", "dapple", "th_windows"}   # round 1: speck simplification read flatter, not calmer; the ground-mass value step helped
 # a boat on water / a fox in a forest but snapped desert sand onto a tan skin tone and erased the meadow texture
 # (sheets out/wave14_craft/pair_a1_*); kept as a hook (value_plan, shade_ramp) for smooth / 3D buffers.
 # edges: most pictures are ONE subject group (secondary things are drawn as setting), so it changed ~nothing (e1).
@@ -1012,3 +1012,87 @@ def hue_family(cv, A, I, trace):
     if n:
         trace.append("craft: lit bands kept in their colour family on %d creatures" % n)
     return out
+
+
+# ------------------------------------------------------------------------------------------------ night windows
+# wave 19 (things lane, knob th_windows, default OFF; rule R16 / things.md BU3): at night a building lights SOME of its
+# windows, 40-70% (Kautzky, Slynyrd pixelblog 14 cityscapes: "not every window lit"), in 2-3 different warmths from
+# amber to pale lamp yellow and deep fire orange; the others are dark glass. atmos finds every glass pixel and lights it
+# one amber (w16_7: three identical yellow blocks); these two hooks run round atmos' glow_paint.
+WIN_TONES = (np.array((255, 196, 100.)), np.array((255, 228, 160.)), np.array((246, 168, 92.)))
+WIN_DARK = np.array((34, 40, 56.))
+
+
+def _blobs(pts):
+    """8-connected components of a pixel list -> list of lists"""
+    S = set(pts)
+    out = []
+    while S:
+        st = [S.pop()]
+        comp = []
+        while st:
+            x, y = st.pop()
+            comp.append((x, y))
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    q = (x + dx, y + dy)
+                    if q in S:
+                        S.remove(q)
+                        st.append(q)
+        out.append(comp)
+    return out
+
+
+def night_windows(cv, hits, trace):
+    """before glow_paint: per building, keep 40-70% of its window blobs lit (each with a tone), paint the rest dark glass;
+    returns the lit hits. A building with 1-2 windows keeps them all (one lit window is the story)."""
+    if not on("th_windows") or not hits:
+        return hits
+    import random
+    by = {}
+    for x, y in hits:
+        by.setdefault(cv.ids[y][x], []).append((x, y))
+    keep, tones, ndark, nlit = [], [], 0, 0
+    for bid, pts in sorted(by.items()):
+        bl = [b for b in _blobs(pts) if len(b) >= 2]
+        tiny = [p for b in _blobs(pts) if len(b) < 2 for p in b]
+        keep += tiny
+        if len(bl) < 3:
+            keep += [p for b in bl for p in b]
+            tones += [(b, 0) for b in bl]
+            continue
+        rr = random.Random(bid * 7919 + len(pts))
+        n = len(bl)
+        k = max(2, min(n - 1, int(round(n * rr.uniform(.4, .7)))))
+        order = list(range(n))
+        rr.shuffle(order)
+        lit = set(order[:k])
+        for j, b in enumerate(bl):
+            if j in lit:
+                keep += b
+                tones.append((b, (len(tones) + rr.randrange(3)) % 3))
+                nlit += 1
+            else:
+                ndark += 1
+                top, bot = min(y for _, y in b), max(y for _, y in b)
+                hr = max(1, int(round((bot - top + 1) * .25)))
+                for x, y in b:
+                    # dark glass with the night sky reflected in its top quarter, so the window still reads as a window
+                    c = WIN_DARK + (np.array((50., 58, 76)) if y < top + hr else 0)
+                    cv.px[y][x] = [float(c[0]), float(c[1]), float(c[2])]
+    cv._th_win_tones = tones
+    if ndark:
+        trace.append("craft: night windows %d lit / %d dark (th_windows, 40-70%% lit, 3 warmths)" % (nlit, ndark))
+    return keep
+
+
+def night_windows_tone(cv):
+    """after glow_paint: tint each lit window blob to its own warmth (glow_paint makes them all one amber)"""
+    if not on("th_windows"):
+        return
+    for b, t in getattr(cv, "_th_win_tones", ()):
+        if t == 0:
+            continue
+        c = WIN_TONES[t]
+        for x, y in b:
+            cv.px[y][x] = [float(c[0]), float(c[1]), float(c[2])]
