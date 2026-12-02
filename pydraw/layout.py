@@ -26,6 +26,16 @@ _E0 = dict(kv.split("=") for kv in __import__("os").environ.get("PYDRAW_EXP", ""
 # rule: head anchors per concept: (x toward the face as fraction of width, head-top height as fraction of box)
 HEAD_ANCHOR = {"frog": (.15, .8), "bear": (.38, .62), "pig": (.4, .72), "sheep": (.4, .82), "cow": (.42, .85), "horse": (.42, .98), "elephant": (.38, .9), "lion": (.38, .85), "tiger": (.4, .75), "fox": (.36, .8), "wolf": (.38, .82), "rabbit": (.2, 1.0), "duck": (.3, .95), "chicken": (.3, .95), "turtle": (.42, .55), "penguin": (.05, 1.0), "owl": (0, 1.0), "monkey": (.15, 1.0), "teddy bear": (0, 1.0), "giraffe": (.4, 1.0), "zebra": (.42, .95), "deer": (.4, .9), "camel": (.42, .9), "kangaroo": (.2, 1.0), "panda": (0, 1.0), "koala": (0, 1.0), "squirrel": (.2, 1.0), "snowman": (0, 1.0), "robot": (0, 1.0), "alien": (0, 1.0), "dinosaur": (.38, 1.0), "unicorn": (.42, .98), "gorilla": (.35, .85), "cat": (.36, .98), "dog": (.38, .98)}
 
+def _c2bird_grounded(scene, it):
+    """wave 20 bird lane (animal-086): pydraw/creature2d/bird.grounded; False unless PYDRAW_EXP c2d=1"""
+    if _E0.get("c2d", "0") == "0":
+        return False
+    try:
+        from .creature2d.bird import grounded
+        return grounded(scene, it)
+    except Exception:
+        return False
+
 
 def choose_place(scene, trace):
     if scene["place"]:
@@ -41,7 +51,8 @@ def choose_place(scene, trace):
         return "studio"
     _rest = ("sleeping", "sitting", "lying", "resting", "perched", "standing", "walking", "grazing", "curled")
     if all(CONCEPTS[e["concept"]]["flying"] for e in ents) and not (
-            _E0.get("restfly", "1") != "0" and any(e.get("pose") in _rest for e in ents)):   # (night: a sleeping dragon is on the ground)
+            _E0.get("restfly", "1") != "0" and any(e.get("pose") in _rest for e in ents)) \
+            and not any(_c2bird_grounded(scene, e) for e in ents):   # wave 20 bird (animal-086): a bird on the ground   # (night: a sleeping dragon is on the ground)
         if any(CONCEPTS[e["concept"]]["setting"] == "space" for e in ents):
             return "space"
         trace.append("layout: everything flies -> sky setting")
@@ -299,6 +310,10 @@ def layout(scene, W, H, rng, trace):
     pinned |= {o for s, rel, o in rels if rel == "above" and not CONCEPTS[scene["entities"][o]["concept"]]["flying"]}   # rule: the thing below stays grounded (unless it lives in the sky, like the moon)
     for it in insts:
         if it.info["flying"] and it.ent not in pinned and it.pose not in ("perched", "sitting", "standing", "sleeping", "one_leg", "swimming", "grazing", "walking", "lying"):
+            if it.pose is None and _c2bird_grounded(scene, it):
+                it.pose = "standing"   # wave 20 (bird, animal-086, knob c2d_bird_ground): a bird flies only when told
+                trace.append("layout: %s stands (the prompt does not say it flies)" % it.concept)
+                continue
             it.pose = "flying"
     for it in insts:
         if it.pose in ("running", "sleeping", "lying", "jumping", "walking"):
