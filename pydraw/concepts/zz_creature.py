@@ -57,8 +57,29 @@ def _only(name):
     return None
 
 
+def _c2d(cv, ctx, inst):
+    """wave 20 (quad / bird lanes, knob c2d, default OFF): the 2D-first drawers in pydraw/creature2d/ go first"""
+    if not _on("c2d", "0") or getattr(inst, "holding", None) or _skip(inst) \
+            or (getattr(inst, "attrs", None) or {}).get("char") and not _c2d_sit(ctx, inst):
+        return False
+    from .. import creature2d
+    return creature2d.draw(cv, ctx, inst)
+
+
+def _c2d_sit(ctx, inst):
+    """'a fox sitting' parses as the chibi sit character (attrs char=sit, no clothes): the 2D drawer sits it instead"""
+    at = getattr(inst, "attrs", None) or {}
+    if at.get("char") != "sit" or at.get("chibi") or at.get("wear") or at.get("clothes"):
+        return False
+    sc = getattr(ctx, "scene", None) or {}
+    t = " %s " % (sc.get("text", "") if isinstance(sc, dict) else "").lower()
+    return " sit" in t or " seated" in t
+
+
 def _wrap(old, concept):
     def draw(cv, ctx, inst):
+        if _c2d(cv, ctx, inst):
+            return
         if _on("crig") and (_species_on(concept) or _only(concept)) and not getattr(inst, "holding", None) \
                 and not _skip(inst) \
                 and not (getattr(inst, "attrs", None) or {}).get("char"):
@@ -82,6 +103,8 @@ def _wrap(old, concept):
 
 def rig_draw(cv, ctx, inst):
     """an open-vocabulary creature (pydraw/open_vocab.py): the rig draws it when its species table knows the word"""
+    if _c2d(cv, ctx, inst):
+        return True
     if not _on("crig") or getattr(inst, "holding", None) or (getattr(inst, "attrs", None) or {}).get("char") \
             or _skip(inst):
         return False
@@ -105,3 +128,27 @@ def rig_draw(cv, ctx, inst):
 for _c in COVER + BIRDS + FISH:
     if _c in CONCEPTS and not hasattr(CONCEPTS[_c]["draw"], "__wrapped__"):
         CONCEPTS[_c]["draw"] = _wrap(CONCEPTS[_c]["draw"], _c)
+
+
+def _wrap2d(old, concept):
+    """wave 20: concepts the rig never covered (sheep, goat, pig, zebra, ...) - only the 2D drawer, then the old one"""
+    def draw(cv, ctx, inst):
+        if _c2d(cv, ctx, inst):
+            return
+        return old(cv, ctx, inst)
+    draw.__wrapped__ = old
+    return draw
+
+
+try:
+    from ..creature2d.canon import CONCEPTS as _C2D
+except Exception:
+    _C2D = ()
+try:   # the bird lane's extra concepts (stork, flamingo, penguin): the list lives in its own file
+    from ..creature2d.bird import WRAP as _C2B
+    _C2D = tuple(_C2D) + tuple(_C2B)
+except Exception:
+    pass
+for _c in _C2D:
+    if _c in CONCEPTS and not hasattr(CONCEPTS[_c]["draw"], "__wrapped__"):
+        CONCEPTS[_c]["draw"] = _wrap2d(CONCEPTS[_c]["draw"], _c)
