@@ -132,6 +132,11 @@ def canon(style="paint", age=30, sex="m", build="normal", px=200, seed=0, chibi=
     C["arm_w"] = (.50 * g, .44 * g, .40 * g, .24 * g)      # shoulder, mid upper arm, elbow, wrist
     C["leg_w"] = (.78 * g * (1.06 if sex == "f" else 1), .66 * g, .40 * g, .46 * g, .24 * g)   # top, mid thigh, knee, calf, ankle
     C["fat"] = max(0.0, b[1] - 1.0)
+    if sex == "f" and C["fat"] > 0:
+        # women carry weight on the hips, buttocks and thighs, not a belly ball (human-249 female zones)
+        C["hip_w"] *= 1.0 + C["fat"] * .35
+        C["waist_w"] /= 1.0 + C["fat"] * .3
+        C["leg_w"] = (C["leg_w"][0] * (1 + C["fat"] * .4), C["leg_w"][1] * (1 + C["fat"] * .3)) + tuple(C["leg_w"][2:])
     return C
 
 

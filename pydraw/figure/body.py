@@ -268,6 +268,12 @@ def draw_scene_person(cv, ctx, inst, D):
         over.setdefault("lean", (5, 10))
         over.setdefault("bend", (6, 12))
         over.setdefault("hp", (8, 16))
+    tl = getattr(inst, "tug_lean", None)
+    if tl is not None and pname in ("stand", "walk"):
+        # contact lane: a pull / tug leans the trunk (+ toward the facing) and braces the legs (phys-008/009)
+        over["lean"] = (float(tl), float(tl))
+        if tl < 0:
+            act = act or "pull"
     pose = pose_for(pname, act, seed, **over)
     seat = None
     bound = D.get("bound")

@@ -284,7 +284,7 @@ def build_parts(B, look, sh_style="paint"):
     W = [w * s for w in W]
     # front / back bias (3/4 and profile): chest forward, rump back, belly by build (human-249)
     fwd = np.array([f, 0.0]) * st
-    bias = [-.10, -.12, .02 + .12 * C.get("fat", 0), .10 + (.08 if C["sex"] == "f" and C["age"] >= 13 else 0), .04, .0]
+    bias = [-.10, -.12, .02 + .55 * C.get("fat", 0), .10 + (.08 if C["sex"] == "f" and C["age"] >= 13 else 0), .04, .0]
     spine_b = [pt + fwd * b * s for pt, b in zip(spine, bias)]
     torso = chaikin(ribbon(spine_b, W, cap=False, smooth=1, n_per=6), 2, closed=True)
     # shoulders: a rounded yoke between the two shoulder joints (the deltoid caps)
@@ -321,6 +321,12 @@ def build_parts(B, look, sh_style="paint"):
     order += [q for q in lf if q[0].startswith("foot")] + [q for q in ln if q[0].startswith("foot")]
     if (dress or skirt) and not seated:
         pass
+    if C.get("fat", 0) > .15 and C["sex"] == "m":
+        # heavy builds: a round belly mass over the waist (human-249 male belly / flank zones), forward in 3/4
+        fat = C["fat"]
+        bc = wai + fwd * (C["belly_d"] * .1 + fat * .2) * s - up * .18 * s
+        torso = [torso, ellipse(bc, (C["waist_w"] * .5 * ct + C["belly_d"] * .5 * st + fat * .25) * s,
+                                (.62 + fat * .4) * s, math.atan2(up[1], up[0]) + math.pi / 2)]
     order.append(("torso", "top", torso, "top" if not coat else "coat", "cloth", torso_c))
     if dress or skirt:
         sk = skirt_poly(B, look, W)
