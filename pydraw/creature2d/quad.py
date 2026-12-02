@@ -742,7 +742,8 @@ def draw(cv, ctx, inst):
     render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground)
     # landmarks for critic13 (canvas px)
     try:
-        lm = {"species": name, "pose": pose, "facing": f, "wh_px": s, "ground": ground, "res": [cv.w, cv.h],
+        lm = {"kind": "quad", "species": name, "pose": pose, "facing": int(f), "wh_px": float(s), "ground": float(ground),
+              "res": [int(cv.w), int(cv.h)],
               "pts": {k: list(map(float, S(getattr(P, k)))) for k in ("nose", "eye", "poll", "withers", "croup",
                                                                      "tailroot") if hasattr(P, k)},
               "legs": {k: [list(map(float, S(q))) for q in L["j"]] for k, L in P.legs.items()}}
