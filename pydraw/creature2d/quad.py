@@ -505,6 +505,9 @@ def _head_low(poll, hang, Hd, hs):
 
 def _tail(P, C, T, pose):
     kind, frac, carry = C["tail"]
+    if kind == "none":       # a bear's tail is hidden in the fur (animal-057)
+        P.tail_pts, P.tail_w, P.tail_kind = [], [], kind
+        return
     Lt = frac * T["B"]
     TR = P.tailroot
     pts, wid = [TR], []
@@ -522,7 +525,7 @@ def _tail(P, C, T, pose):
     elif pose in ("sit", "howl") and kind in ("cat", "brush", "sabre", "whip", "otter", "plume", "tuft"):
         a0, curv = 70, 120 if kind == "cat" else 70                # lies on the ground round the feet
     elif pose in ("lie", "side", "lie_sleep") and kind not in ("pom", "stub", "curl", "curl_up", "flag", "up"):
-        a0, curv = 35, -30
+        a0, curv = (35, -30) if kind in ("brush", "cat", "whip", "sabre") else (65, 50)
     a0 = a0 - P.pitch_r * .7
     n = 8
     a = a0
@@ -1537,6 +1540,8 @@ def _ears(C, P, SP, s, R_, far, put=None, L2=None, coat=None, style=None, shape=
     base = coat.get("face") or coat["base"]
     if "ear_backs" in C["marks"] and coat.get("ear_back") is not None:
         base = coat["ear_back"]
+    elif coat.get("ear") is not None:
+        base = coat["ear"]
     if "panda" in C["marks"]:
         base = coat["patch"]
     A = np.broadcast_to(np.array(base, np.float32), (h, w, 3)).copy()

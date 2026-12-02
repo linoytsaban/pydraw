@@ -96,10 +96,11 @@ sp("goat", legs="ungul", head=(.4, .44), body=(1.0, 1.08), clear=(.48, .52), cro
    coat=dict(base=(232, 226, 214), horn=(150, 136, 116), hoof=(52, 46, 42), nose=(120, 100, 96)))
 sp("pig", legs="ungul", head=(.42, .46), body=(1.3, 1.45), clear=(.27, .32), croup=(1.0, 1.03), neck=(.5, .6),
    nang=(0, 10), hock=(.2, .23), carpus=(.16, .19), fore=(.085, .095), cannon=(.06, .066),
-   tuck=(-.04, -.01), tail=("curl", (.12, .16), 0), ears=("flop_fwd", .38, 0), fur="sleek", hang=(32, 40),
+   tuck=(-.04, -.01), tail=("curl", (.12, .16), 0), ears=("flop_fwd", .38, 0), fur="sleek", hang=(14, 22),
    head_shape=dict(skull=.33, muzzle=.2, jaw=.3, jaw_at=.42, stop=.02, muz_drop=.0),
    marks=["snout", "hoof"],
-   coat=dict(base=(238, 178, 170), belly=(240, 190, 182), hoof=(150, 110, 100), nose=(222, 146, 142)))
+   coat=dict(base=(238, 178, 170), belly=(240, 190, 182), hoof=(150, 110, 100), nose=(236, 140, 146),
+             ear=(214, 140, 140)))
 sp("deer", legs="ungul", head=(.4, .44), body=(1.05, 1.15), clear=(.5, .55), croup=(1.0, 1.04), neck=(1.0, 1.15),
    nang=(45, 55), hang=(32, 42), hock=(.4, .45), carpus=(.27, .3), fore=(.055, .062), cannon=(.025, .028),
    tuck=(.02, .05), tail=("flag", (.12, .15), -20), ears=("deer", .48, 30), fur="sleek",
@@ -210,7 +211,7 @@ sp("raccoon", "dog", head=(.42, .46), body=(1.2, 1.3), clear=(.38, .42), croup=(
 # ---- plantigrade
 sp("bear", legs="planti", head=(.48, .52), body=(1.0, 1.1), clear=(.38, .42), croup=(.92, .96), neck=(.9, 1.0),
    nang=(-8, 2), hang=(18, 28), hock=(.09, .12), carpus=(.12, .14), fore=(.13, .145), cannon=(.1, .11),
-   tuck=(-.03, 0), tail=("stub", (.05, .06), 40), ears=("round", .2, 0), fur="shaggy",
+   tuck=(-.03, 0), tail=("none", (.0, .0), 40), ears=("round", .2, 0), fur="shaggy",
    head_shape=dict(skull=.3, muzzle=.16, jaw=.22, jaw_at=.42, stop=.05, muz_drop=.03),
    marks=["hump", "claws", "muzzle_pale"],
    coat=dict(base=(96, 64, 42), muzzle=(150, 118, 86), nose=(26, 22, 22), claw=(214, 204, 186), eye=(40, 28, 20)))
