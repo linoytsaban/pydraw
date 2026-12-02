@@ -791,6 +791,20 @@ def claim(scene, renderer, ids=None, inst=None, y0=None, sun=None, size=None, se
         if k in em:
             rec["emitters"].append({"kind": em[k], "id": k, "xy": [round((bb[0] + bb[2]) / 2 / W, 4),
                                                                   round((bb[1] + bb[3]) / 2 / H, 4)]})
+    # wave 20 (critic13 15:22): figure landmarks of 2D-first people / animals / birds (body2d_claim, c2d), json-safe
+    figs, seen_i = [], set()
+    for it in (inst or {}).values():
+        if it is None or id(it) in seen_i:
+            continue
+        seen_i.add(id(it))
+        for d in (getattr(it, "c2d", None), getattr(it, "body2d_claim", None)):
+            if isinstance(d, dict):
+                try:
+                    figs.append(json.loads(json.dumps(d, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o))))
+                except Exception:
+                    pass
+    if figs:
+        rec["figures"] = figs
     if S:
         Sm = np.isin(I, list(S))
         bb = _bbox(Sm)

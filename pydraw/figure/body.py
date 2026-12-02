@@ -106,7 +106,8 @@ def figure_image(name="stand", act=None, style="paint", size=512, stature=None, 
     """a standalone figure on a plain two-tone ground (sheets / tests): HxWx3 uint8 and the Body"""
     pixel = style == "pixel"
     W = size // 2 if pixel else size
-    stature = (stature or size * .7) / (2 if pixel else 1)
+    from .body_canon import stature_k
+    stature = (stature or size * .7 * stature_k(age)) / (2 if pixel else 1)
     C = canon(style, age, sex, build, stature, seed, chibi=chibi, book=book)
     pose = pose_for(name, act, seed)
     gy = W * .88

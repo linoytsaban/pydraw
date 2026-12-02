@@ -49,6 +49,20 @@ def poses(out, size=512, styles=("paint",), seed=0):
     grid(ims, 6, out, cell=256 if size >= 512 else size)
 
 
+def people(out, style="paint", size=512):
+    """12 different people (age, sex, build) in one style, each with a different verb"""
+    from pydraw.figure.body import figure_image
+    spec = [(3, "f", "normal", "walk", None), (7, "m", "normal", "run", None), (10, "f", "slim", "stand", "wave"),
+            (15, "m", "normal", "stand", "point"), (25, "f", "normal", "walk", None), (30, "m", "muscular", "stand", "carry"),
+            (40, "m", "heavyset", "sit", "hands"), (45, "f", "chubby", "bend", None), (55, "m", "stocky", "kneel", None),
+            (70, "f", "normal", "walk", "cane"), (78, "m", "slim", "sit", None), (35, "f", "normal", "stand", "dance")]
+    ims = []
+    for i, (age, sx, b, n, a) in enumerate(spec):
+        img, B = figure_image(n, a, style, size, seed=100 + i, sex=sx, age=age, build=b)
+        ims.append(label(Image.fromarray(img), "%s %s%d %s %s %s" % (style, sx, age, b, n, a or "")))
+    grid(ims, 6, out, cell=256)
+
+
 def ladder(out, style="paint"):
     from pydraw.figure.body import figure_image
     ims = []
@@ -110,6 +124,8 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a[0] == "poses":
         poses(a[1], styles=tuple(a[2].split(",")) if len(a) > 2 else ("paint",))
+    elif a[0] == "people":
+        people(a[1], a[2] if len(a) > 2 else "paint")
     elif a[0] == "ladder":
         ladder(a[1])
     elif a[0] == "prompts":
