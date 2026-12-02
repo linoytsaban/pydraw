@@ -310,7 +310,11 @@ def paint_clouds(cv, ctx, scene, rng, trace, overcast):
     def haze_of(by):
         return .55 * max(0.0, min(1.0, by / max(1, y0))) ** 2.2
 
-    if kind == "fair" or kind == "night":
+    from . import nature as _nat
+    if kind == "fair" and _nat.on("nt_cloud"):
+        clouds += _nat.fair_clouds(rng, W, H, y0, sx, sy, p, cumulus_spheres, haze_of, trace)
+        light = ((sx - W / 2) / W * 1.6, -.75, .55)
+    elif kind == "fair" or kind == "night":
         n = rng.randint(2, 4) if kind == "fair" else rng.randint(1, 2)
         if p == "sky":
             n += 2
@@ -504,6 +508,17 @@ def plan(cv, scene, insts, trace):
     """the weather value plans, after the mood grade (compose.finish hook)"""
     fog_plan(cv, scene, insts, trace)
     storm_plan(cv, scene, insts, trace)
+    from . import nature as _nat   # wave 19 (nature, nt_surf): a storm coast = dark rock under the subject + white surf
+    if _nat.on("nt_surf"):
+        _nat.storm_coast(cv, getattr(cv, "_ctx", None) or _ctx_of(cv), scene, insts, trace)
+
+
+class _ctx_of:
+    """the bits of the compose context storm_coast reads, rebuilt from the canvas (skies.plan gets no ctx)"""
+    def __init__(self, cv):
+        self.L = cv.light
+        self.sun = cv.sun
+        self.y0 = cv.y0
 
 
 # ------------------------------------------------------------------ explicit light words beat defaults

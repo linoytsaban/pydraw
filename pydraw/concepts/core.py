@@ -716,6 +716,14 @@ def draw_tree(cv, ctx, inst):
                 return (40, 36, 36)
             return b
         return scale(b, .88 + .2 * fbm(u * 40, v * 6, seed + 6))
+    # wave 19 (nature, nt_clump): an oak / apple crown as 3-7 clumps with sky holes and three values (nature.py)
+    from .. import nature as _nat
+    if kind in ("oak", "apple") and not gnarled_canopy and _nat.on("nt_clump"):
+        pal = [hazed(ctx, inst, c, .9) for c in (AUTUMN[0], AUTUMN[1], AUTUMN[0], AUTUMN[2])] if autumn else None
+        fruit = _at.get("fruit")
+        fc = (tuple(fruit) if fruit else (215, 35, 35)) if (kind == "apple" or fruit) else None
+        if _nat.clump_crown(cv, ctx, inst, F, rng, leaf, trunk, barkpat, autumn=autumn, snow=snow, palette=pal, fruit=fc):
+            return
     # --- trunk + branches
     if gnarled_canopy:
         pass   # trunk and limbs already drawn by _crooked_tree
@@ -833,6 +841,11 @@ def draw_pine(cv, ctx, inst):
     lite, shade = L.flat(green, .95), L.flat(green, .38)
     tiers = 4
     snow = ctx.place == "snow" or (ctx.season == "winter")
+    from .. import nature as _nat   # wave 19 (nature, nt_pine): uneven drooping tiers with a spire (nature.py)
+    if not xmas and _nat.on("nt_pine"):
+        from ..atmos import snowy as _snowy
+        _nat.pine(cv, ctx, inst, green, trunk, snow=snow or bool(getattr(ctx, "scene", None) and _snowy(ctx.scene)))
+        return
     tier_geo = []
     for k in range(tiers):
         bot = y - h * (.14 + .62 * k / tiers)
