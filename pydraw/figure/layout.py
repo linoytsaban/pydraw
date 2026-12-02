@@ -206,9 +206,31 @@ class Person:
             fringe = "full"
         glasses = has("glasses", "spectacles", "eyeglasses", "bespectacled")
         expr = "smile" if has("smile", "smiling", "happy", "cheerful", "grin", "grinning") else "neutral"
-        return cls(age=age, sex=sex, build=build, skin=skin, hair_style=hs, hair_color=hc, eye_color=ec,
-                   cloth_color=cc, beard=beard, glasses=glasses, seed=seed, expression=expr, wavy=wavy,
-                   beard_color=beard_color, fringe=fringe)
+        fxs = None
+        from . import face as _face
+        if _face.active("fx_face"):
+            # wave 20 faces lane (knob fx_face, default OFF): an explicit age ("80 year old", "in her 70s") beats the
+            # age word (fx_age); the expression spec (emotion x intensity, human-305..325) rides on the person
+            if _face.active("fx_age"):
+                ea = _face.parse_age(text)
+                if ea is not None:
+                    age = ea
+                    if age < 2.5 and hs not in ("bald",):
+                        hs = "short"
+                if age >= 60 and hc is None and r.random() < .85:
+                    # human-329: grey fraction ~ clamp((age-35)/45): unnamed hair goes grey / white with age
+                    hc = "white" if age >= 78 or r.random() < .35 else "grey"
+            if _face.active("fx_expr"):
+                fxs = _face.spec_from_text(text, age, sex, seed)
+                expr = "smile" if fxs.emotion == "joy" else ("neutral" if fxs.neutral else fxs.emotion)
+            else:
+                fxs = _face.Spec(age=age, sex=sex)
+        P = cls(age=age, sex=sex, build=build, skin=skin, hair_style=hs, hair_color=hc, eye_color=ec,
+                cloth_color=cc, beard=beard, glasses=glasses, seed=seed, expression=expr, wavy=wavy,
+                beard_color=beard_color, fringe=fringe)
+        P.face_spec = fxs
+        P.freckles = has("freckles", "freckled", "freckle")
+        return P
 
 
 _SKIN_PHRASE = {"very dark": 0.95, "very light": 0.04, "very pale": 0.0, "dark brown": 0.8, "deep brown": 0.85,
@@ -413,16 +435,30 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
     back = np.cos(TH.reshape(-1)) < 0.35
     cap = cap[(cap[:, 1] > yf(min(0.98, 0.52)) - 0.0) | (back & (cap[:, 1] > -0.22))]
     jaw = []
+    _fxs = getattr(person, "face_spec", None)
+    from . import face as _face
+    _jowl = float(_fxs.age_p["jowl"]) if (_fxs is not None and _face.active("fx_age")) else 0.0
+    _far = ("L" if pose.yaw > 0 else "R") if abs(pose.yaw) > 8 else None
+    _tq = math.sin(math.radians(min(60.0, abs(pose.yaw)))) if (_far and _fxs is not None and _face.active("fx_jaw")) else 0.0
     for s in ("L", "R"):
         z0, za, zc = P3["zygion_" + s], P3["jaw_angle_" + s], P3["chin_" + s]
+        if s == _far and _tq > 0:
+            # fx_jaw (wave 20): in a turned head the far jaw angle hides behind the cheek-to-chin line (X9: far
+            # contour straight, chin pointed; human-335); left where it is it pokes out as a bulge under the cheek
+            za = (za[0] * (1 - 0.45 * _tq), za[1] + 0.03 * _tq, za[2] - 0.05 * _tq)
+        _bk = (1 - 0.8 * _tq) if s == _far else 1.0
         for t in np.linspace(0, 1, 7):         # cheek: zygion -> jaw angle, a slight outward bulge (young / fat)
             p = (1 - t) * np.array(z0) + t * np.array(za)
-            p[0] *= 1.0 + (0.05 + 0.08 * fat) * math.sin(math.pi * t)
+            p[0] *= 1.0 + (0.05 + 0.08 * fat) * math.sin(math.pi * t) * _bk
             jaw.append(p)
         for t in np.linspace(0, 1, 9):         # jaw line: angle -> chin corner, convex
             p = (1 - t) * np.array(za) + t * np.array(zc)
-            p[0] *= 1.0 + (0.06 + 0.10 * fat) * math.sin(math.pi * t)
+            p[0] *= 1.0 + (0.06 + 0.10 * fat) * math.sin(math.pi * t) * _bk
             p[1] -= (0.02 + 0.02 * fat) * math.sin(math.pi * t)
+            if _jowl > 0:                      # fx_age (human-330/289): the jowl sags below the jaw line mid-way
+                k = math.sin(math.pi * min(1.0, t * 1.6)) ** 2
+                p[0] *= 1.0 + _jowl * 0.6 * k
+                p[1] -= _jowl * 0.35 * k
             jaw.append(p)
     jaw += [np.array(P3["chin"]), np.array(P3["chin_front"])]
     jaw = np.array(jaw, F32)
@@ -431,7 +467,9 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
     cap[:, 1] = np.clip(cap[:, 1], -0.5, 0.5)
 
     # ---- rotation + projection -------------------------------------------------------------------------------
-    R = _rot(pose.yaw, pose.pitch, pose.roll)
+    fxs = getattr(person, "face_spec", None)
+    hp = float(fxs.p.get("head_pitch", 0.0)) if fxs is not None else 0.0
+    R = _rot(pose.yaw, pose.pitch + hp, pose.roll)
     Rt = _rot(pose.torso_yaw, 0.0, pose.roll * 0.3)
     piv = np.array([0.0, -0.30, -0.05], F32)
 
@@ -570,6 +608,9 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
         top, bot = np.array(P3["ear_top_" + s]), np.array(P3["ear_bot_" + s])
         c3 = (top + bot) / 2 + np.array([sx * 0.02, 0, -0.01])
         ry = (top[1] - bot[1]) / 2 * 1.05
+        if _jowl > 0 or (_fxs is not None and _face.active("fx_age")):
+            ry *= float(_fxs.age_p["ear_scale"])          # human-330: ears x1.10 at 60, x1.18 at 80 (pendant lobe)
+            c3 = c3 - np.array([0, ry * (float(_fxs.age_p["ear_scale"]) - 1.0) * 0.8, 0])
         rz = ry * 0.52
         t = np.linspace(0, 2 * np.pi, 20, endpoint=False)
         o3 = np.stack([np.full_like(t, c3[0]) + sx * 0.012 * (1 - np.cos(t)) * 0.5,
@@ -715,6 +756,10 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
                                   np.array(P3["ear_top_" + s]) + np.array([0, -0.03, 0.02])]))
                 for s, sx in (("L", 1.0), ("R", -1.0))}
         Lo.glasses = dict(lens=lens, bridge=br, arms=arms, round=bool(rnd))
+    Lo.fx = None
+    if fxs is not None:
+        from .face_apply import apply as _fx_apply
+        _fx_apply(Lo, person, fxs, cn, Hpx)
     return Lo
 
 
