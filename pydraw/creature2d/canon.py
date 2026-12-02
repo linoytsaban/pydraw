@@ -170,10 +170,10 @@ sp("fox", legs="digi", head=(.4, .44), body=(1.35, 1.5), clear=(.5, .54), croup=
    marks=["paw", "stockings", "bib", "tail_tip", "ear_backs"],
    coat=dict(base=(210, 102, 40), belly=(246, 240, 228), mask=(246, 240, 228), points=(40, 30, 28),
              tip=(248, 246, 240), ear_back=(40, 30, 28), nose=(30, 24, 24), eye=(200, 140, 40)))
-sp("cat", legs="digi", head=(.36, .4), body=(1.3, 1.42), clear=(.45, .5), croup=(1.02, 1.06), neck=(.7, .85),
+sp("cat", legs="digi", head=(.38, .42), body=(1.3, 1.42), clear=(.45, .5), croup=(1.02, 1.06), neck=(.7, .85),
    nang=(22, 32), hang=(15, 25), hock=(.25, .28), carpus=(.15, .17), fore=(.055, .06), cannon=(.032, .036),
    tuck=(.07, .1), tail=("cat", (.68, .75), 40), ears=("cat", .38, 4), fur="medium",
-   head_shape=dict(skull=.32, muzzle=.13, jaw=.18, jaw_at=.5, stop=.1, muz_drop=.03),
+   head_shape=dict(skull=.36, muzzle=.13, jaw=.2, jaw_at=.5, stop=.1, muz_drop=.03),
    marks=["paw", "stripes_tabby", "whiskers"],
    coat=dict(base=(140, 132, 126), belly=(222, 214, 202), stripes=(74, 68, 66), nose=(222, 148, 148),
              eye=(170, 196, 70)))

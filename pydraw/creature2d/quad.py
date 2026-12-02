@@ -434,7 +434,7 @@ def _neck_head(P, C, T, pose):
     hs = C["head_shape"]
     nang, hang = C["nang"], C["hang"]
     if pose == "walk":
-        nang, hang = nang - 6, min(max(hang, 35), 48)      # animal-020: walking head 35-45 deg down
+        nang, hang = nang - 6, min(max(hang, 30), 42)      # animal-020: walking head 35-45 deg down (as measured)
     elif pose in ("trot",):
         nang, hang = nang - 2, max(25, hang - 8)
     elif pose == "run":
@@ -1107,7 +1107,11 @@ def _leg_outline(C, L, fore, whole, P, tr):
         backs[1] = ham + (V(.03, 0) if not L["near"] else 0)
         backs[2] = backs[2] * .5 + (ham * .45 + backs[3] * .55) * .5
     i0 = 0 if whole else 1
-    if not whole:
+    if not fore and P.pose in ("sit", "howl") and typ != "planti":
+        # sitting: thigh and shank are inside the haunch mass; only the hock, the long foot and the paw show on the
+        # ground in front of it (animal-036)
+        i0 = 3
+    if not whole and i0 == 1:
         # start just inside the body: the leg grows out from under the belly
         fronts[1] = fronts[1] + (j[0] - j[1]) * .25
         backs[1] = backs[1] + (j[0] - j[1]) * .25
@@ -1698,6 +1702,11 @@ def _features(acc, alpha, C, P, SP, s, f, style, coat, tr, x0, y0, gx, gy):
         acc = acc * (1 - pm[..., None]) + dark * pm[..., None]
     else:
         acc = acc * (1 - m[..., None]) + dark * m[..., None]
+    if er >= 2.5:
+        # big eyes get the lid: a dark arc over the top, the brow shadow (animal-076: lid + highlight at 600 px+)
+        ring = np.abs(np.hypot((gx - ex) / (er * 1.25), (gy - ey + er * .15) / (er * 1.05)) - 1) < (.6 / er + .08)
+        lid = (ring & (gy < ey - er * .1)).astype(np.float32)
+        acc = acc * (1 - lid[..., None] * .55) + dark * lid[..., None] * .55
     if er >= 1.6 and style != "pixel" or er >= 2.5:
         hx, hy = ex + f * er * .3, ey - er * .35
         hm = np.clip((1 - np.hypot(gx - hx, gy - hy) / max(.6, er * .3)) * 2, 0, 1)
