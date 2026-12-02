@@ -70,6 +70,8 @@ def pose_of(inst, C, text=""):
     g = (at.get("gait") or "") + " " + " ".join(at.get("verbs") or []) + " " + (at.get("action") or "")
     legs = C["legs"]
     low = " %s " % text.lower()
+    if p == "flying":
+        p = None          # a quadruped never flies: the layout's 'flying' on a sill / shelf animal is a lost verb (research 20)
     if p in (None, "standing") and at.get("char") == "sit" and (" sit" in low or " seated" in low):
         p = "sitting"
     if p in ("running", "chasing"):
@@ -728,7 +730,7 @@ def draw(cv, ctx, inst):
         P = build_curl(C) if pose == "curl" else build_plan(C, pose)
     import os as _os
     if _os.environ.get("C2D_DEBUG"):
-        print("c2d", name, pose, "box", inst.x, inst.y, inst.w, inst.h, "cv", cv.w, cv.h, "s", s, "ext", _uext(Ps))
+        print("c2d", name, pose, getattr(inst, "pose", None), (getattr(inst, "attrs", None) or {}), "box", inst.x, inst.y, inst.w, inst.h, "cv", cv.w, cv.h, "s", s, "ext", _uext(Ps))
     f = -1 if getattr(inst, "facing", "right") == "left" else 1
     ground = float(inst.y)
     clip = getattr(cv, "clip_y", None)
