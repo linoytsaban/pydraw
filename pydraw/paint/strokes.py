@@ -174,6 +174,17 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
         # gouache: a thin flat lay-in of every shape first, so no paper sliver survives between hand-cut shapes
         canvas = canvas * .25 + region_blur(C, cmap, 4 * sc) * .75
     pal = _palette(C, rng) if clean else None
+    mk = _EXP.get("md_marks", "0") != "0"
+    if mk:
+        # (wave 19 media, md_marks; R19, copy_room S10, copy_land L14) marks last and scaled to the picture's OWN local
+        # value variation: a stroke's value / hue jitter may not exceed the local value std of the planned picture
+        # (sigma 4 px at 512) - a flat wall gets quiet strokes, broken foliage keeps its broken colour. Oil-amplitude marks
+        # on a soft picture cost .826 -> .833 in the Hammershoi copy; no marks cost .841 -> .804 in the Fantin-Latour.
+        L0 = lum(C)
+        mu = ndimage.gaussian_filter(L0, 4 * sc)
+        LS = np.sqrt(np.maximum(ndimage.gaussian_filter(L0 * L0, 4 * sc) - mu * mu, 0)).astype(np.float32)
+        lsd = float(np.median(LS))
+        trace.append("paint: marks scaled to the picture's local value variation (median std %.3f, md_marks)" % lsd)
     painted = np.zeros((H, W), np.float32)     # how much paint lies on each pixel (thin passages show the ground)
     height = np.zeros((H, W), np.float32)
     nstrokes = 0
@@ -229,7 +240,11 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
         # broken colour: per-stroke value + hue jitter; KM pickup of the wet paint under the stroke's start
         # (hue jitter scales with the local chroma: a grey wall stays grey, a red barn breaks into reds)
         chrm = np.clip((col.max(-1) - col.min(-1)) * 2.5, .25, 1)[:, None]
-        col = col * (1 + rng.normal(0, p["jitter_v"], (n, 1))) + rng.normal(0, p["jitter_h"], (n, 3)) * chrm
+        if mk:
+            f = np.clip((LS[sy, sx] * float(_EXP.get("md_markk", 1.5)) + .005) / max(p["jitter_v"], 1e-3), .15, 1.0)[:, None]
+            col = col * (1 + rng.normal(0, p["jitter_v"], (n, 1)) * f) + rng.normal(0, p["jitter_h"], (n, 3)) * chrm * f
+        else:
+            col = col * (1 + rng.normal(0, p["jitter_v"], (n, 1))) + rng.normal(0, p["jitter_h"], (n, 3)) * chrm
         col = np.clip(col, 0, 1)
         if p["pickup"] > 0 and li_ > 0:
             # wet-into-wet: the brush picks up the paint under it, only where that paint is near its own colour
@@ -297,7 +312,10 @@ def render(G, seed=0, trace=None, preset="oil", opts=None):
             canvas = canvas + glint[..., None] * .5
     # thin passages show the weave / paper tooth
     thin = np.clip(1 - painted / 1.5, 0, 1)
-    canvas = canvas * (1 + (tex[..., None] - .5) * (.08 + .14 * thin[..., None]))
+    ta = (.08 + .14 * thin[..., None])
+    if mk:
+        ta = ta * np.clip(LS / .05, .35, 1.0)[..., None]   # the ground's tooth shows as much as the picture's own texture
+    canvas = canvas * (1 + (tex[..., None] - .5) * ta)
     trace.append("paint: %s strokes (%d strokes, brushes %s px)" % (preset, nstrokes, "/".join("%.0f" % r for r in radii)))
     return np.clip(canvas * 255, 0, 255)
 

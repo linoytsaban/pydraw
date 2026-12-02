@@ -81,7 +81,105 @@ def edge_maps(gb):
     inner = np.maximum(inner, np.where(bline, .55, 0).astype(np.float32))
     sil[:, -1] = sil[-1, :] = 0
     inner[:, -1] = inner[-1, :] = 0
-    return sil, np.maximum(inner, detail), crease
+    inner = np.maximum(inner, detail)
+    if _md("md_contour"):
+        inner = tonal_off(gb, inner, K)
+    return sil, inner, crease
+
+
+def _md(name):
+    import os
+    E = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return E.get(name, "0") != "0"
+
+
+def tonal_off(gb, inner, K):
+    """(wave 19 media, knob md_contour; R17, media.md X1) contours are for form edges only. An inker draws silhouettes,
+    occlusions and creases, never a line round an edge that exists only in the albedo or the light: snow on rock, a
+    highlight, a cast shadow, a reflection in water (1905 Elements of Pen-and-Ink Rendering: "the pen is used simply to
+    express masses of light and shade"). Silhouettes (object-id edges) are never touched; this only clears the interior /
+    backdrop line map of:
+      caps        a SMALL backdrop region (< 3% of the frame) lighter than the same-layer, same-material region around it
+                  (a snowcap on a mountain is its own gbuf region): its border with that parent goes; its border with the
+                  sky (a silhouette) stays
+      water       colour edges inside water / ice (reflections, glitter, ripples): only the shoreline (a material or
+                  layer change) keeps its line
+      shadows     a line that runs along the cast-shadow map's edge with no material / layer change under it
+      highlights  inside an object, the border of a small bright patch (the object's top 8% of tone, < 12% of it)"""
+    from ..gbuf import MAT
+    obj, mat, layer, tone = gb["obj"], gb["mat"], gb["layer"], gb["tone"]
+    S = obj.shape[0]
+    bg = obj == 0
+    keep = np.ones(obj.shape, bool)
+    r2 = max(1, int(round(2 * S / 512)))
+    # material / layer change within 1 px: the backdrop's real plane seams
+    ml = mat.astype(np.int64) * 64 + layer
+    mchg = np.zeros(obj.shape, bool)
+    for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        mchg |= np.roll(ml, (dy, dx), (0, 1)) != ml
+    mchg = ndimage.binary_dilation(mchg, iterations=r2 + 2)   # a seam line may sit 2-3 px off the material edge
+    sky = ndimage.binary_dilation(gb["sky0"] | gb["sky"], iterations=r2 + 1)
+    # caps
+    Kb = np.where(bg, K, -1)
+    u, inv, cnt = np.unique(Kb, return_inverse=True, return_counts=True)
+    inv = inv.reshape(obj.shape)
+    tsum = np.bincount(inv.ravel(), weights=tone.ravel(), minlength=len(u))
+    tmean = tsum / np.maximum(cnt, 1)
+    small = (cnt < .03 * S * S) & (u >= 0)
+    capm = np.zeros(obj.shape, bool)
+    boxes = ndimage.find_objects(inv + 1)
+    pad = r2 + 2
+    for j in np.nonzero(small & (cnt > 6))[0]:
+        if j >= len(boxes) or boxes[j] is None:
+            continue
+        ys, xs = boxes[j]
+        sl = (slice(max(0, ys.start - pad), ys.stop + pad), slice(max(0, xs.start - pad), xs.stop + pad))
+        m = inv[sl] == j
+        ring0 = ndimage.binary_dilation(m, iterations=r2 + 1) & ~m & ~sky[sl]
+        ring = ring0 & bg[sl] & (ml[sl] == np.bincount(ml[sl][m].ravel()).argmax())
+        if ring.sum() < 4 or ring.sum() < .75 * ring0.sum():
+            continue   # enclosed by its parent (sky aside): a cap; a shore strip between water and grass is a plane
+        if tmean[j] - float(tone[sl][ring].mean()) > .06:
+            capm[sl] |= ndimage.binary_dilation(m, iterations=r2) & ~ndimage.binary_erosion(m, iterations=r2)
+    keep &= ~(capm & ~sky)
+    # water: reflections are tone
+    wat = bg & np.isin(mat, [MAT["water"], MAT["ice"]])
+    # a seam between two BIG backdrop regions inside the water material is a shore (gbuf paints a beach strip as water)
+    bigr = (cnt >= .01 * S * S)[inv] & bg
+    kbig = np.zeros(obj.shape, bool)
+    for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        kbig |= (np.roll(inv, (dy, dx), (0, 1)) != inv) & bigr & np.roll(bigr, (dy, dx), (0, 1))
+    kbig = ndimage.binary_dilation(kbig, iterations=r2 + 5)
+    keep &= ~(wat & ~mchg & ~kbig)
+    # cast-shadow edges
+    sh = gb.get("shadow")
+    if sh is not None and np.ptp(sh) > 0:
+        gy, gx = np.gradient(ndimage.gaussian_filter(sh.astype(np.float32), .7))
+        she = np.hypot(gx, gy) > .12
+        oid_chg = np.zeros(obj.shape, bool)
+        for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+            oid_chg |= np.roll(obj, (dy, dx), (0, 1)) != obj
+        keep &= ~(ndimage.binary_dilation(she, iterations=r2) & ~mchg & ~ndimage.binary_dilation(oid_chg, iterations=r2))
+    # highlights inside objects
+    hl = np.zeros(obj.shape, bool)
+    oboxes = ndimage.find_objects(obj)
+    for oid in np.unique(obj):
+        if oid == 0 or oid - 1 >= len(oboxes) or oboxes[oid - 1] is None:
+            continue
+        ys, xs = oboxes[oid - 1]
+        sl = (slice(max(0, ys.start - pad), ys.stop + pad), slice(max(0, xs.start - pad), xs.stop + pad))
+        m = obj[sl] == oid
+        n = int(m.sum())
+        if n < 60:
+            continue
+        tl = tone[sl]
+        t = tl[m]
+        thr = np.quantile(t, .92)
+        b = m & (tl >= thr) & (tl > np.median(t) + .12)
+        if 0 < b.sum() < .12 * n:
+            hl[sl] |= ndimage.binary_dilation(b, iterations=r2) & ~ndimage.binary_erosion(b, iterations=1) & m
+    keep &= ~hl
+    return np.where(keep, inner, 0).astype(np.float32)
 
 
 def _chains(mask):

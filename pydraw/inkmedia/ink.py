@@ -265,6 +265,8 @@ def render_comic(gb, seed=0, knobs=None):
     spot = spot_blacks(gb, Dt, thr=.86)
     # inker's spotting: the darkest local colours go solid black in their shadow
     spot = np.maximum(spot, ((Dt > .72) & shm).astype(np.float32))
+    if _md("md_comic"):
+        spot = comic_spots(gb, Dt, shm, spot, k)
     lines, _ = field_lines(gb, seed, weight=float(k.get("ink_w", 1.45)), lost=.5, wobble=.4, pressure=.2)
     D = darkness(gb, seed=seed)
     feather = hatch(gb, D, seed, layers=(.7, .88, .95), max_layers=1, width=.7) * (gb["obj"] > 0)
@@ -472,8 +474,10 @@ def render_linocut(gb, seed=0, knobs=None):
     water = _mat_mask(gb, ("water", "ice"))
     flatg = bg & (yy >= hz) & ~water
     phi = np.where(flatg, np.log(gy) * (S * .07 / sp), phi)
-    # the focal object: carve more white into its lit side so a face / a door survives the black mass
     rank = _rank(gb)
+    if _md("md_lino"):
+        D = lino_notan(gb, D_raw, D, rank, k)
+    # the focal object: carve more white into its lit side so a face / a door survives the black mass
     D = np.where(obj > 0, D * (1 - .5 * gb["focal"] * smoothstep(.35, .85, rank)), D)
     tri = np.abs((phi % 1.0) - .5) * 2                    # 0 on a gouge centre .. 1 between gouges
     rough = noise(S, S, seed + 93, 3 * sc, 2) * .25
@@ -495,6 +499,8 @@ def render_linocut(gb, seed=0, knobs=None):
         # wave 16 plan lane (illustration.md rule 12): the open backdrop carved as tapered lens gouges on a flow field
         from .gouge import lenses
         lk, M = lenses(gb, np.clip(D, 0, 1), seed, sp=7.0 * float(k.get("lino_sp", 1.0)), D_raw=np.clip(D_raw, 0, 1))
+        if _md("md_lino"):
+            M = M & (D < .9)   # (md_lino) a black mass stays solid: no lens speckle inside it
         ink = np.where(M, lk, ink)
         if grassm.any():
             ink = np.where(M & (tufts > .5), 0.0, ink)
@@ -503,14 +509,24 @@ def render_linocut(gb, seed=0, knobs=None):
     if things.any():
         dd = ndimage.distance_transform_edt(~things)
         halo = (dd > 1.5 * sc) & (dd < 5.5 * sc) & ~things
-        ink = np.where(halo & (D < .95), 0.0, ink)
+        ink = np.where(halo & (D < (.99 if _md("md_lino") else .95)), 0.0, ink)
     # the outline: cut as a heavy black line
     lines, _ = field_lines(gb, seed, weight=float(k.get("ink_w", 1.6)), lost=.4, wobble=1.6, pressure=.45)
     ink = np.maximum(ink, (lines > .5).astype(np.float32))
     # carved edges are not anti-aliased pen lines: roughen the boundary, uneven ink on the paper
-    ink = ndimage.gaussian_filter(ink, .7 * sc) + noise(S, S, seed + 94, 1.5 * sc, 1) * .35
-    ink = smoothstep(.42, .58, ink)
-    ink *= 1 - .22 * (tooth > .78)
+    if _md("md_lino"):
+        # (md_lino, media.md L3) texture is a gouge mark, never pixel noise: the per-pixel roughness only works on the
+        # cut edges; inside a black mass the ink is a low-frequency mottle (8-20 px blobs, 10-15% density loss)
+        hard = ink > .5
+        edge = ~(ndimage.binary_erosion(hard, iterations=2) | ndimage.binary_erosion(~hard, iterations=2))
+        nz = np.where(edge, noise(S, S, seed + 94, 1.5 * sc, 1) * .35, 0)
+        ink = smoothstep(.42, .58, ndimage.gaussian_filter(ink, .7 * sc) + nz)
+        mott = smoothstep(.55, .9, noise(S, S, seed + 96, 14 * sc, 2))
+        ink *= 1 - .13 * mott * ndimage.gaussian_filter(tooth, 1.5 * sc)
+    else:
+        ink = ndimage.gaussian_filter(ink, .7 * sc) + noise(S, S, seed + 94, 1.5 * sc, 1) * .35
+        ink = smoothstep(.42, .58, ink)
+        ink *= 1 - .22 * (tooth > .78)
     out = pap
     if k.get("lino_color", "1") != "0":
         # second block: one flat colour (the scene's strongest hue) under the black, where objects carry it
@@ -530,6 +546,103 @@ def render_linocut(gb, seed=0, knobs=None):
             blk = np.roll(blk, off, (0, 1))
             out = np.where(blk[..., None], pap * (c2 / 255.0) * 1.02, pap)
     return _lay(out, ink, (22, 20, 24))
+
+
+def _md(name):
+    import os
+    E = dict(kv.split("=") for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    return E.get(name, "0") != "0"
+
+
+def comic_spots(gb, Dt, shm, spot, k=None):
+    """(wave 19 media, knob md_comic; R18 comic, media.md K1, research17 rule 22) spot the blacks by the picture's own
+    value RANK, not by a fixed near-black: a bright sunrise lake measured 2.6% black, a comic page reads at 15-35%.
+      things   the darkest part of each thing's shadow side goes solid: shadow-side pixels with Dt above the thing's own
+               md_cq quantile (.5) - the inker fills the half of the shadow that is farthest from the light
+      ground   cast shadows on the ground go solid (the shadow map's core, gb shadow > .5)
+      top-up   if the picture is still under md_cmin (.15) black, the darkest shadow-side / backdrop regions by rank join
+               until it is (regions whole: a spotted black is a shape decision, never per pixel)"""
+    k = k or {}
+    S = gb["obj"].shape[0]
+    obj = gb["obj"]
+    out = spot.copy()
+    q = float(k.get("md_cq", .5))
+    for oid in np.unique(obj):
+        if oid == 0:
+            continue
+        m = (obj == oid) & shm
+        if m.sum() < 30:
+            continue
+        thr = np.quantile(Dt[m], q)
+        out = np.maximum(out, (m & (Dt >= thr)).astype(np.float32))
+    sh = gb.get("shadow")
+    if sh is not None:
+        cast = ndimage.gaussian_filter((np.asarray(sh) > .5).astype(np.float32), 1.0 * S / 512) > .5
+        out = np.maximum(out, (cast & (obj == 0) & ~gb["sky"]).astype(np.float32))
+    cmin = float(k.get("md_cmin", .15))
+    if (out > .5).mean() < cmin:
+        inv, n, col, isobj, cnt = regions(gb, min_frac=.0006)
+        dm = np.bincount(inv.ravel(), weights=Dt.ravel(), minlength=n) / np.maximum(cnt, 1)
+        skyr = np.bincount(inv.ravel(), weights=gb["sky"].ravel().astype(np.float64), minlength=n) / np.maximum(cnt, 1)
+        acc = float((out > .5).sum())
+        for j in np.argsort(-dm):
+            if acc >= cmin * S * S or dm[j] < .35:
+                break
+            if skyr[j] > .3 or cnt[j] > .06 * S * S:
+                continue   # the sky stays colour; a field (> 6% of the frame) black is not a spot
+            m = inv == j
+            acc += float((m & (out <= .5)).sum())
+            out = np.maximum(out, m.astype(np.float32))
+    return ndimage.gaussian_filter(out, .5 * S / 512)
+
+
+def lino_notan(gb, D_raw, D, rank, k=None):
+    """(wave 19 media, knob md_lino; R18 linocut, media.md L1-L4, copy_graphic P1-P3) a relief print is DESIGNED in
+    black masses first and carved into: every shape is decided black or white before any gouge (the notan). Shapes
+    (regions) are taken darkest-first until the black share reaches md_linob (.45; relief prints read about half black,
+    media.md L1 target .35-.60 with one connected mass >= 15%). A black shape stays solid on its shadow side and gets
+    white gouges only on its lit side (L2: cut white into black, follow the form); a white shape is paper with a few
+    black lines left standing. Night skies go black (star nicks are cut by the bright-sky rule below)."""
+    k = k or {}
+    S = gb["obj"].shape[0]
+    inv, n, col, isobj, cnt = regions(gb, min_frac=.0006)
+    dsum = np.bincount(inv.ravel(), weights=np.clip(D_raw, 0, 1).ravel(), minlength=n)
+    dm = dsum / np.maximum(cnt, 1)
+    night = (gb.get("scene") or {}).get("time") in ("night", "dusk")
+    sky = gb["sky0"] | gb["sky"]
+    skyr = np.bincount(inv.ravel(), weights=sky.ravel().astype(np.float64), minlength=n) / np.maximum(cnt, 1) > .5
+    if night:
+        dm = np.where(skyr, dm + 1.0, dm)   # a night sky is the first black
+    target = float(k.get("md_linob", .45)) * S * S
+    order = np.argsort(-dm)
+    black = np.zeros(n, bool)
+    acc = 0.0
+    for j in order:   # the backdrop's shapes first: they make the big mass
+        if isobj[j]:
+            continue
+        if acc >= target:
+            break
+        if acc + cnt[j] > .62 * S * S and acc > .3 * S * S:
+            continue   # never more than ~60% black
+        black[j] = True
+        acc += cnt[j]
+    # the things: counterchange (copy_graphic P2) - a thing is black only when it is dark AND the ground around it is
+    # white; on a black ground it stays white and is carved with black lines (a white sheep on a black hill)
+    Bg = black[inv]
+    r = max(2, int(6 * S / 512))
+    for j in np.nonzero(isobj)[0]:
+        m = inv == j
+        if not m.any():
+            continue
+        ring = ndimage.binary_dilation(m, iterations=r) & ~m & (gb["obj"] == 0)
+        gbk = float(Bg[ring].mean()) if ring.any() else 0.0
+        black[j] = dm[j] > .55 and gbk < .5
+    B = black[inv]
+    # a black shape: solid in shadow, white gouges on the lit side (rank = light along the form, per object)
+    lit = np.where(gb["obj"] > 0, rank, np.clip(gb["light"], 0, 1))
+    Db = np.where(lit > .62, .72, .97)
+    Dw = np.clip(D * .45, 0, .5)
+    return np.where(B, Db, Dw).astype(np.float32)
 
 
 # ------------------------------------------------------------------------------------------------ sumi-e

@@ -94,8 +94,27 @@ def render(G, seed=0, trace=None, opts=None):
     lightv = G["lightmap"] if "lightmap" in G else np.nan_to_num(G.get("light", np.full((H, W), np.nan)), nan=.6)
     # -- 2. reserved whites: very light pixels, the lit tops of things in focus
     white = (m < .07) | ((lightv > .88) & (m < .22) & (focal > .5) & (obj > 0))
+    if _EXP.get("md_wc", "0") != "0":
+        # (wave 19 media, md_wc; R18 watercolour, media.md W1, X4) the paper is the lightest value and is decided
+        # first: the lightest md_wcres (.15) of the picture by the value plan stays paper (Homer's Market Scene measures
+        # .17; target 10-25%), with hard dry edges. Small flecks merge away (a reserve is a shape, not speckle).
+        # A reserve is a whole shape: a wash region (or object part) is kept white when most of it is that light; the
+        # reserve only stops the FIRST wash - the shadow glazes still cross it (folds on a white cloth, snow shadows).
+        q = float(np.quantile(m, float(_EXP.get("md_wcres", .15))))
+        px = (m <= q) & (m < .45)
+        key = reg.astype(np.int64) * 4096 + obj.astype(np.int64)
+        u, inv = np.unique(key, return_inverse=True)
+        inv = inv.reshape(key.shape)
+        frac = np.bincount(inv.ravel(), weights=px.ravel().astype(np.float64)) / np.maximum(np.bincount(inv.ravel()), 1)
+        res = (frac > .6)[inv]
+        res = ndimage.binary_opening(res, iterations=int(2 * sc) + 1)
+    else:
+        res = np.zeros(m.shape, bool)
     white = ndimage.binary_opening(white, iterations=1)
     keepw = 1 - ndimage.gaussian_filter(white.astype(np.float32), .8 * sc)
+    keep0 = keepw * (1 - ndimage.gaussian_filter(res.astype(np.float32), .8 * sc))
+    if res.any():
+        trace.append("paint: watercolour reserves %.0f%% paper by value (md_wc)" % (100 * (res | white).mean()))
     # -- 3. first wash = the local colour. A painter lays each shape's body colour flat (its middle tone), lighter
     # where the light hits; the shadow shapes come later as glazes. Objects: two flat values; background: one
     # graded wash (skies and fields are graded, not banded).
@@ -191,7 +210,7 @@ def render(G, seed=0, trace=None, opts=None):
     # wash layer
     Mb = (w0 > .004).astype(np.float32)
     s0, E0 = wetedge(Mb, 2.5 * sc, .7 * sc)
-    x0 = w0 * s0 * keepw * sepf * flow * (1 + 1.2 * E0 + .9 * Ereg) * gran(0, hue) * vig
+    x0 = w0 * s0 * keep0 * sepf * flow * (1 + 1.2 * E0 + .9 * Ereg) * gran(0, hue) * vig
     if knob("wc_dry", 1) > 0:
         # dry brush on the ground: a wash dragged quickly over rough paper skips the tooth's peaks (sparkle of white)
         grd = (obj == 0) & ~sky & (yy > hor)
@@ -234,6 +253,15 @@ def render(G, seed=0, trace=None, opts=None):
         # glints: paper left white on the light path (Rainey: "leave paper white for glints")
         g = (lake[2]["glint"] * vig)[..., None]
         R = R * (1 - g) + P.to_r(PAPER) * g
+    if _EXP.get("md_wc", "0") != "0":
+        # (md_wc, media.md W4 / Holmes) the honey pass: the darkest 2.5% of the value plan, near the eye, gets a last
+        # thick wet-on-dry glaze with a hard edge - the contact shadows and the darkest accents, painted last
+        dq = float(np.quantile(m[vig > .5], .975)) if (vig > .5).any() else 9.0
+        hon = ((m >= dq) & (focal > .25)).astype(np.float32)
+        hon = ndimage.binary_opening(hon > 0, iterations=1).astype(np.float32)
+        if hon.sum() > 10:
+            sH, EH = wetedge(hon, .6 * sc, .5 * sc)
+            R = _glaze(R, hue * .85 + cool * .15, .55 * sH * (1 + 1.5 * EH) * vig)
     # -- paper tooth under raking light, pigment-dark valleys already from granulation
     R = R * PP.relief(paper_h, strength=1.3 * sc)[..., None]
     out = P.to_rgb(R)
