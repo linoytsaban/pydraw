@@ -20,8 +20,7 @@ def portrait_head(B, look, style, text="", seed=0, hl_px=60):
     """(rgb HxWx3 float 0..255, alpha HxW, crown xy, chin xy) of the portrait path's head drawn so crown->chin is
     about hl_px, or None"""
     if style not in ("anime",):
-        # paint / ink portraits render their own crop (the masks do not line up with the image yet): symbol heads
-        return None
+        return None              # paint / ink portraits do not cut out cleanly yet (looked: hard block, paper halo)
     yaw_b = B.yaw
     if yaw_b > 66:
         return None
@@ -64,6 +63,16 @@ def portrait_head(B, look, style, text="", seed=0, hl_px=60):
         facey = np.maximum.reduce([M["face"], M.get("ear_L", z), M.get("ear_R", z), M.get("beard", z)]) * (ys < ch[1] + hh * .04)
         # the hair falls to the shoulders at most; the portrait's neck and collar never come along
         a = np.maximum(facey, M["hair"] * (ys < ch[1] + hh * .35))
+        # the portrait's own background never comes along: alpha falls off where the pixel is close to the colour of
+        # the frame's border (hair gaps in paint, paper between ink strokes)
+        border = np.concatenate([img[:4].reshape(-1, 3), img[:, :4].reshape(-1, 3), img[:, -4:].reshape(-1, 3)])
+        bgc = np.median(border, 0)
+        d = np.abs(img - bgc).sum(-1)
+        keep = np.clip((d - 18.0) / 40.0, 0, 1)
+        if style == "ink":
+            a = a * keep            # ink: the strokes only, laid over the body's own head mass
+        else:
+            a = a * np.maximum(keep, facey)
         # skin from the cheek (a small disc below the face centre), so the body's neck and hands match the face
         c = (np.asarray(cr) + np.asarray(ch)) / 2 + np.array([0, hh * .16])
         yy, xx = np.mgrid[0:img.shape[0], 0:img.shape[1]]

@@ -230,7 +230,7 @@ def build_parts(B, look, sh_style="paint"):
             out.append(("fore_" + side, "skin", fa, "skin", "skin", skin))
             tee = sh + _v(sh, el) * .5
             out.append(("upper_" + side, "skin", ribbon([sh, el], [aw[0] * .95, aw[2] * .92], smooth=0), "skin", "skin", skin))
-            out.append(("sleeve_" + side, "top", ribbon([sh, mid, tee], [aw[0] * 1.04, aw[1] * 1.08, aw[1] * 1.04], smooth=0),
+            out.append(("sleeve_" + side, "top", ribbon([sh - _unit(_v(sh, el)) * aw[0] * .45, sh, mid, tee], [aw[0] * .9, aw[0] * 1.04, aw[1] * 1.08, aw[1] * 1.06], cap=False, smooth=0),
                         "top" if not dress else "top", "cloth", top if not dress else dress))
         hp_, thumb = hand_poly(B, side, look)
         hc = look.get("mittens") or skin
@@ -273,7 +273,7 @@ def build_parts(B, look, sh_style="paint"):
     shl = nb + _unit(_v(nb, che)) * C["sh_drop"] * s * .9
     tuck = not (dress or coat or look.get("tunic"))
     belt = pel + _v(pel, wai) * .5
-    spine = [crotch if not tuck else belt - up * C["hip_d"] * .02 * s, pel if not tuck else belt, wai, che, shl, nb]
+    spine = [crotch if not tuck else belt - up * .14 * s, pel if not tuck else belt - up * .07 * s, wai, che, shl, nb]
     W = [proj(C["hip_w"] * (.82 if not tuck else .96), C["hip_d"] * (.85 if not tuck else .95)),
          proj(C["hip_w"] * (1.0 if not tuck else .93), C["hip_d"] * (1.0 if not tuck else .93)), proj(C["waist_w"], C["belly_d"]),
          proj(C["sh_w"] * .70, C["chest_d"]), proj(C["sh_w"] * .78, C["chest_d"] * .86), proj(C["neck_w"] * 1.5, C["neck_w"] * 1.3)]
@@ -701,7 +701,7 @@ def render(B, look, style="paint", light=(-.6, -.65), sky=(150, 190, 240), key=(
     if hl >= 56 and not pixel and "body2d_head=1" in _os.environ.get("PYDRAW_EXP", ""):   # R1: opt-in (skin match open)
         from .body_head import portrait_head
         head = portrait_head(B, look, style, text, seed, hl)
-        if head is not None and head[4] is not None:
+        if head is not None and head[4] is not None and style != "ink":
             look = dict(look, skin=tuple(float(v) for v in head[4]))
     xs = [v[0] for v in B.J.values()]
     ys = [v[1] for v in B.J.values()]
@@ -716,7 +716,7 @@ def render(B, look, style="paint", light=(-.6, -.65), sky=(150, 190, 240), key=(
         sh.levels = 2                     # cel: one shadow tone per material (A2), no halftone / lit band
     sh.soft = post_lines                  # a comic pass inks colour edges: keep the cel step under its threshold
     parts = build_parts(B, look, style)
-    if head is not None:
+    if head is not None and style != "ink":
         parts = [q for q in parts if q[0] not in ("hair_back", "head")]
     byname = {p_[0]: p_ for p_ in parts}
     line_col = line or (scale(look.get("hair", (40, 34, 30)), .35) if style == "anime" else (38, 32, 28))
