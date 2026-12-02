@@ -260,6 +260,9 @@ class Image:
     def save(self, path):
         with open(path, "wb") as f:
             f.write(self.to_png())
+        if os.environ.get("PYDRAW_CLAIM", "0") not in ("", "0"):   # wave 19 (plan): <path>.claim.json (pydraw/picplan.py)
+            from .picplan import write_claim
+            write_claim(self, path)
         return path
 
     def _repr_png_(self):  # shows inline in Jupyter

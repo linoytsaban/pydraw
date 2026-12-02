@@ -644,6 +644,7 @@ def candle_room(A, I, cv, ctx, scene, trace):
     box(cx - .9 * u, fy - 3.4 * u, cx + .9 * u, fy - .2 * u, (255, 160, 50))
     box(cx - .45 * u, fy - 2.4 * u, cx + .45 * u, fy - .5 * u, (255, 246, 200))
     yy, xx = np.mgrid[0:H, 0:W].astype(float)
+    cv.pp_candle = (cx, fy)   # wave 19 (plan, pp_practical): the candle is the room's light source
     R = H * .62
     d = np.hypot((xx - cx) / R, (yy - fy) / (R * .9))
     L = np.select([d < .3, d < .6, d < .9], [1.05, .95, .86], .78)   # gentle steps: the rings read as big circles
@@ -972,7 +973,14 @@ def night_room(A, I, cv, ctx, scene, trace):
     lit = any(c in FIRES for c in idc.values()) or scene.get("_candle")
     bg = I == 0
     win = getattr(ctx, "room_window", None)
-    if not lit:
+    from .picplan import on as _pp_on
+    if not lit and _pp_on("pp_practical"):
+        # wave 19 (plan, pp_practical): night is low value AND low chroma, not a blue multiply (value_light_colour rule 7,
+        # copy_room S8-S9): half the chroma, value to about .62, a faint cool cast (b* about -4) only
+        l = A[bg] @ np.array([.3, .59, .11])
+        X = l[:, None] + (A[bg] - l[:, None]) * .5
+        A[bg] = X * .62 + np.array([0, 2, 9.])
+    elif not lit:
         A[bg] = A[bg] * np.array([.74, .8, 1.0]) + np.array([4, 8, 26.])
         if win is not None:
             wx, wy, ww, wh = win

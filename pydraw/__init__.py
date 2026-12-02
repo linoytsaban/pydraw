@@ -39,6 +39,7 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     from .figure import try_portrait as _fig_portrait
     _fig = _fig_portrait(text, scene, seed, size, style, trace)
     if _fig is not None:
+        _claim(_fig, scene, "figure", seed, size)
         return _fig
     # wave 15 (gbuf): a medium renderer registered for the style word paints from the G-buffer (pydraw/gbuf.py;
     # knob media=0 / media_<name>=0 keeps the old styles.py filter)
@@ -47,6 +48,25 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     if _med is not None:
         return _gbuf.render_medium(_med, text, scene, rng, trace, seed, size)
     return _render(text, scene, rng, pstyle, trace, seed, size, style, res)
+
+
+def _claim(img, scene, renderer, seed, size, cv=None, ids=None, inst=None, y0=None, sun=None):
+    """wave 19 (plan): the claim record (subject, objects, depth layers, emitters, light key) on the Image; Image.save
+    writes it as <out>.claim.json when PYDRAW_CLAIM=1 (pydraw/picplan.py)"""
+    from . import picplan as _pp
+    if not _pp.claim_level():
+        return img
+    try:
+        if cv is not None:
+            ids, inst, y0, sun = cv.ids, getattr(cv, "id_inst", None), getattr(cv, "y0", None), getattr(cv, "sun", None)
+        rec = _pp.claim(scene, renderer, ids=ids, inst=inst, y0=y0, sun=sun, size=size, seed=seed,
+                        key=getattr(cv, "pp_key", None) if cv is not None else None)
+        if ids is not None:
+            rec["_ids"] = ids
+        img.claim = rec
+    except Exception as ex:   # a report must never take the picture down
+        img.trace.append("picplan: claim failed (%s)" % str(ex)[:80])
+    return img
 
 
 def prepare(text, seed, variation, trace):
@@ -61,9 +81,13 @@ def prepare(text, seed, variation, trace):
         # the prompt, so different prompts at the same seed don't all get the same noon meadow (critic3 round 17)
         import zlib as _zlib
         _vseed += _zlib.crc32(" ".join(text.lower().split()).encode()) % 100003
+    _parsed = (scene.get("time"), scene.get("weather"))
     vary(scene, trace, random.Random(_vseed), float(_ev.get("vary", variation)), light=True)
+    from . import picplan as _pp   # wave 19 (plan, pp_key): the variation layer may not invent a time of day
+    _pp.hold_time(scene, trace, _parsed)
     from . import mood as _mood
     _mood.apply(scene, text, trace)   # wave 12: visual rhetoric (mood words -> time, weather, camera, framing, grade)
+    _pp.expose_key(scene)   # wave 19 (plan, pp_key): scene["_light_key"] for the thumbnail search (pydraw/thumbs.py)
     pstyle = scene.get("style")
     if pstyle == "abstract":
         import re as _re
@@ -112,11 +136,15 @@ def _render(text, scene, rng, pstyle, trace, seed, size, style, res):
             pixels = pixelart.upscale(px, max(1, size // _R))
         else:
             pixels = styles.upscale_bilinear(px, size) if _R != size else px
-        return Image(pixels, scene, trace)
+        return _claim(Image(pixels, scene, trace), scene, "still", seed, size)
     if renderer == "pixel":
         # rule: draw at half the output size (512 -> 256): more detail scored better on every benchmark than 128
         R = res or int(EXP.get("res", size // 2 if size >= 256 else size))
         insts, y0 = layout(scene, R, R, rng, trace)
+        from . import picplan as _pp, canvas as _cvmod   # wave 19 (plan): layer tags for the plan / claim
+        _cap = _pp.any_on() and not _cvmod.CAPTURE[0]
+        if _cap:
+            _cvmod.CAPTURE[0] = True
         if scene.get("abstract_comp"):
             # rule: abstract shapes float and overlap across the whole frame at varied sizes
             for it in insts:
@@ -125,7 +153,12 @@ def _render(text, scene, rng, pstyle, trace, seed, size, style, res):
                 it.x = R * rng.uniform(.2, .8)
                 it.y = R * rng.uniform(.4, .95)
                 it.pose, it.bound, it.rel = "flying", None, None
-        cv, outline_ids = compose(scene, insts, y0, R, R, rng, trace, ss=1)
+        try:
+            cv, outline_ids = compose(scene, insts, y0, R, R, rng, trace, ss=1)
+        finally:
+            if _cap:
+                _cvmod.CAPTURE[0] = False
+        _pp.run_canvas(cv, scene, trace)   # wave 19 (plan): the picture's value plan before the palette snap
         pixelart.finish(cv, outline_ids if EXP.get("outline", "1") == "1" else set(), trace, dither=float(EXP.get("dither", 12.0)))
         if getattr(cv, "glyphs", None):   # wave 16 (glyphs): face / hand symbols written on the finished grid
             from .rig.glyphs import restamp as _gly_restamp
@@ -136,11 +169,22 @@ def _render(text, scene, rng, pstyle, trace, seed, size, style, res):
         styles.apply(pstyle, cv.px, seed, trace)   # rule: tone styles run after the palette snap so it can't undo them
         frames.apply_px(scene, cv.px, trace)       # language shift 2: "a postcard of X"
         pixels = pixelart.upscale(cv.px, max(1, size // R))
+        renderer = "pixel"
     else:
         R = res or max(128, size // 2)
         insts, y0 = layout(scene, R, R, rng, trace)
-        cv, _ = compose(scene, insts, y0, R, R, rng, trace, ss=2)
+        from . import picplan as _pp, canvas as _cvmod
+        _cap = _pp.any_on() and not _cvmod.CAPTURE[0]
+        if _cap:
+            _cvmod.CAPTURE[0] = True
+        try:
+            cv, _ = compose(scene, insts, y0, R, R, rng, trace, ss=2)
+        finally:
+            if _cap:
+                _cvmod.CAPTURE[0] = False
+        _pp.run_canvas(cv, scene, trace)   # wave 19 (plan): the value plan before the style filter
         styles.apply(pstyle, cv.px, seed, trace, ids=cv.ids)
         frames.apply_px(scene, cv.px, trace)
         pixels = styles.upscale_bilinear(cv.px, size) if R != size else cv.px
-    return Image(pixels, scene, trace)
+        renderer = "smooth"
+    return _claim(Image(pixels, scene, trace), scene, renderer, seed, size, cv=cv)
