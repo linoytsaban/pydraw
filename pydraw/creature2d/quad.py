@@ -1509,7 +1509,7 @@ def _ear_polys(C, P, far):
              b + e * .1 * L - n * .4 * L]
         return [("poly", K.spline(q, 4, closed=True))]
     if kind in ("horse", "prick", "cat", "deer", "long", "rabbit", "round"):
-        tilt = math.radians(back + (8 if far else 0))
+        tilt = math.radians(back + ((22 if kind in ("rabbit", "long", "deer") else 8) if far else 0))
         dirn = n * math.cos(tilt) - e * math.sin(tilt)
         wd = {"horse": .13, "prick": .17, "cat": .2, "deer": .2, "long": .15, "rabbit": .16, "round": .13}[kind] * Hd
         side = e * math.cos(tilt) + n * math.sin(tilt)

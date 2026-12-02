@@ -210,6 +210,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         if getattr(it, "perch", False):
             from .perch import draw as draw_perch
             draw_perch(cv, ctx, it)   # rule: a perch is a limb under the animal (pydraw/perch.py)
+        elif (getattr(it, "attrs", None) or {}).get("char") and _c2d_char(cv, ctx, it):
+            pass   # wave 20 (quad, knob c2d): "a fox sitting" is a sitting animal, not the chibi sit character
         elif (getattr(it, "attrs", None) or {}).get("char"):
             from .character2d import draw as draw_char   # wave 12: animals drawn as characters (face, clothes, anthro)
             draw_char(cv, ctx, it)
@@ -376,3 +378,11 @@ def finish(cv, ctx, scene, rng, insts, trace):
             k = 1 - (.25 if cv.ss > 1 else .08) * d * d   # rule: pixel art gets a faint vignette (strong ones band)
             p = row[x]
             p[0] *= k; p[1] *= k; p[2] *= k
+
+
+def _c2d_char(cv, ctx, it):
+    """wave 20 (quad): False unless c2d=1 and the char is a plain 'sit' (no chibi / clothes) the prompt says sits"""
+    if EXP.get("c2d", "0") == "0":
+        return False
+    from .concepts.zz_creature import _c2d
+    return _c2d(cv, ctx, it)
