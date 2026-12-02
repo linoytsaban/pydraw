@@ -142,7 +142,7 @@ def _rest_legs(C, T):
     el = V(uc - .25, 1 - d + .03)
     car = V(el[0] + .015, C["carpus"])
     fore = [V(uc - .12, 1 - .55 * d), el, car, V(car[0] - .005, fet), V(car[0] - .005 + tdx, 0)]
-    st = V(ub + .36 + .06 * d, 1 - d + .05)
+    st = V(ub + .33 + .05 * d, 1 - d + .02)
     if typ == "planti":
         hk = V(ub + .14, C["hock"])
         hind = [V(ub + .27, cr - .45 * d), st, hk, V(hk[0] + .12, .035), V(hk[0] + .2, 0)]
@@ -560,7 +560,7 @@ def build_curl(C):
     P.withers = c + V(rx * .2, ry * .9)
     P.croup = c + V(-rx * .75, ry * .5)
     P.buttock = c + V(-rx, 0)
-    P.pitch, P.off = 0, V(0, 0)
+    P.pitch, P.off, P.piv = 0, V(0, 0), V(0, 0)
     P.pitch_r = P.pitch_f = 0
     P.pitch_full = 0
     hs = C["head_shape"]
@@ -943,25 +943,29 @@ def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
     # far ear / horn / antler behind the head
     hm_far = _ears(C, P, SP, s, R_, far=True)
     # ---- tail
-    tm = _tail_mask(P, SP, s, R_, C)
-    if tm is not None:
-        A = np.broadcast_to(base, (h, w, 3)).copy()
-        if coat.get("mane") is not None and C["tail"][0] in ("hair",):
-            A[:] = coat["mane"]
-        if "tail_tip" in C["marks"] and coat.get("tip") is not None:
-            tip = _tail_tip_mask(P, SP, s, R_, .7)
-            A = A * (1 - tip[..., None]) + np.array(coat["tip"], np.float32) * tip[..., None]
-        if C["tail"][0] in ("tuft",):
-            tc = np.array(coat.get("tuft", coat.get("mane") or tuple(v * .45 for v in coat["base"])), np.float32)
-            tip = _tail_tip_mask(P, SP, s, R_, .78)
-            A = A * (1 - tip[..., None]) + tc * tip[..., None]
-        if C["tail"][0] == "flag" or "tail_white" in C["marks"]:
-            A[:] = coat.get("tail", coat.get("rump", (240, 236, 228)))
-        if coat.get("stripes") is not None and C["name"] in ("tiger", "cat", "kitten", "zebra"):
-            bands = (np.sin((gx + gy) / max(1.5, s * .05)) > .45).astype(np.float32) * tm
-            A = A * (1 - bands[..., None]) + np.array(coat["stripes"], np.float32) * bands[..., None]
-        rgb, nrm = _shade_fields(L2, A, tm, max(1.0, s * .03), style)
-        put(tm, rgb, nrm, PART["tail"], 10.0, fdir=np.array([-f * 1.0, 0]))
+    def paint_tail(line=None):
+        tm = _tail_mask(P, SP, s, R_, C)
+        if tm is not None:
+            A = np.broadcast_to(base, (h, w, 3)).copy()
+            if coat.get("mane") is not None and C["tail"][0] in ("hair",):
+                A[:] = coat["mane"]
+            if "tail_tip" in C["marks"] and coat.get("tip") is not None:
+                tip = _tail_tip_mask(P, SP, s, R_, .7)
+                A = A * (1 - tip[..., None]) + np.array(coat["tip"], np.float32) * tip[..., None]
+            if C["tail"][0] in ("tuft",):
+                tc = np.array(coat.get("tuft", coat.get("mane") or tuple(v * .45 for v in coat["base"])), np.float32)
+                tip = _tail_tip_mask(P, SP, s, R_, .78)
+                A = A * (1 - tip[..., None]) + tc * tip[..., None]
+            if C["tail"][0] == "flag" or "tail_white" in C["marks"]:
+                A[:] = coat.get("tail", coat.get("rump", (240, 236, 228)))
+            if coat.get("stripes") is not None and C["name"] in ("tiger", "cat", "kitten", "zebra"):
+                bands = (np.sin((gx + gy) / max(1.5, s * .05)) > .45).astype(np.float32) * tm
+                A = A * (1 - bands[..., None]) + np.array(coat["stripes"], np.float32) * bands[..., None]
+            rgb, nrm = _shade_fields(L2, A, tm, max(1.0, s * .03), style)
+            put(tm, rgb, nrm, PART["tail"], 10.0, fdir=np.array([-f * 1.0, 0]), line=line)
+
+    if P.pose != "curl":
+        paint_tail()
     # ---- body: trunk + neck as ONE form (chest oval, hip oval, barrel; neck crest arc + throat)
     bm, nm = _body_masks(P, C, SP, s, f, R_)
     body = np.maximum(bm, nm)
@@ -985,6 +989,15 @@ def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
         put(um, urgb, unrm, PART["belly"], 12.0)
     body_rgb[0], body_rgb[1], body_rgb[2] = rgb, nrm, body
     put(body, rgb, nrm, PART["body"], 15.0, fdir=np.array([-f * 1.0, 0]))
+    if P.pose == "curl":
+        # the curl reads by its overlaps: the haunch over the flank, the tail round the front, the head on top
+        c_, rx_, ry_ = P.ring
+        r = R_()
+        r.ellipse(SP(c_ + V(-rx_ * .38, ry_ * .05)), rx_ * .55 * s, ry_ * .85 * s)
+        hmk = r.get()
+        rgb2, nrm2 = _shade_fields(L2, A, hmk, kb * .8, style)
+        put(hmk, rgb2, nrm2, PART["body"], 16.0, line=.7)
+        paint_tail(line=.8)
     # ---- mane (horse crest, lion mane), over the neck under the head
     mm = _mane_mask(P, C, SP, s, f, R_, tr)
     if mm is not None:
@@ -996,12 +1009,19 @@ def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
         rgb, nrm = _shade_fields(L2, A, mm, max(1.0, s * .06), style)
         put(mm, rgb, nrm, PART["mane"], 18.0, fdir=np.array([0, 1.0]))
     # ---- head (skull + muzzle + jaw hull) and the near ear
+    if hm_far is not None:
+        # the far ear shows beside the near one (two ears always show unless the head is in pure profile,
+        # animal-018), a value step darker
+        eb = coat.get("ear_back") if "ear_backs" in C["marks"] else (coat.get("face") or coat["base"])
+        if "panda" in C["marks"]:
+            eb = coat["patch"]
+        A = np.broadcast_to(np.array(eb, np.float32), (h, w, 3)).copy()
+        rgb, nrm = _shade_fields(L2, A, hm_far, max(1.0, s * .03), style, far=True)
+        put(hm_far, rgb, nrm, PART["ear"], 19.0)
     hm = _head_mask(P, SP, s, R_, C)
     A = _head_albedo(C, P, coat, gx, gy, SP, s, f, R_, hm)
     rgb, nrm = _shade_fields(L2, A, hm, max(1.0, P.skull[1] * s * .5), style)
     put(hm, rgb, nrm, PART["head"], 20.0, fdir=np.array([-f * 1.0, 0]), line=.6)
-    if hm_far is not None:
-        pass
     _ears(C, P, SP, s, R_, far=False, put=put, L2=L2, coat=coat, style=style, shape=(h, w), gx=gx, gy=gy)
     _horns(C, P, SP, s, f, R_, put, L2, coat, style, (h, w), tr)
     # ---- near legs over the body
@@ -1162,6 +1182,15 @@ def _body_masks(P, C, SP, s, f, R_):
     under = [P.buttock, P.flank, P.belly, P.brisket, P.chest]
     poly = K.spline([SP(p) for p in top], 6) + K.spline([SP(p) for p in under], 6)
     r.poly(poly)
+    if C["fur"] == "shaggy" and s >= 40:
+        # a shaggy coat breaks the silhouette on the underside (animal-072): small tufts hanging from the belly line
+        ul = K.spline([SP(p) for p in under[1:4]], 10)
+        tl = max(1.2, s * .035)
+        rr = C["rng"]
+        for i in range(1, len(ul) - 1, 2):
+            a, b = np.asarray(ul[i - 1]), np.asarray(ul[i + 1])
+            m_ = (a + b) * .5 + np.array([-f * tl * .5, tl * (.4 + .8 * rr.random())])
+            r.poly([a, b, m_])
     if P.pose not in ("lie", "side", "lie_sleep", "sit", "howl", "crouch"):
         for k, L in P.legs.items():
             if L["near"]:
@@ -1201,21 +1230,20 @@ def _body_albedo(C, P, coat, gx, gy, U, Vv, s, f, SP, R_, body, tr, style):
     h, w = body.shape
     base = np.array(coat["base"], np.float32)
     A = np.broadcast_to(base, (h, w, 3)).copy()
-    if P.pose == "curl":
-        return A
     d = P.T["d"]
     # body frame coordinates (undo the trunk pitch and the offset) so marks wrap with the body
     a = math.radians(-(P.pitch_r + P.pitch_f) * .5)
     qu, qv = U - P.off[0] - P.piv[0], Vv - P.off[1] - P.piv[1]
     bu = qu * math.cos(a) - qv * math.sin(a) + P.piv[0]
     bv = qu * math.sin(a) + qv * math.cos(a) + P.piv[1]
-    if coat.get("belly") is not None and ("belly_pale" in C["marks"] or C["legs"] != "ungul"):
+    if coat.get("belly") is not None and ("belly_pale" in C["marks"] or C["legs"] != "ungul") and P.pose != "curl":
         # countershading: the belly and the inside of the chest lighter (animal-074)
         t = np.clip((1 - d * .62 - bv) / (d * .18), 0, 1)
         A = A * (1 - t[..., None]) + np.array(coat["belly"], np.float32) * t[..., None]
     if coat.get("saddle") is not None and "saddle" in C["marks"]:
         n = K.vnoise(gx, gy, max(2.0, s * .12), 11) * .12
-        t = np.clip((bv - (1 - d * .42) + n) / (d * .08), 0, 1) * (bu < P.T["uc"] - .05) * (bu > P.T["ub"] + .05)
+        t = np.clip((bv - (1 - d * .42) + n) / (d * .08), 0, 1) * np.clip((P.T["uc"] - .02 - bu) / .12, 0, 1) \
+            * np.clip((bu - P.T["ub"] - .02) / .1, 0, 1)
         A = A * (1 - t[..., None]) + np.array(coat["saddle"], np.float32) * t[..., None]
     if coat.get("patches") is not None and "patches" in C["marks"]:
         # cow patches: big blobs that wrap the barrel (animal-073 markings follow the form)
@@ -1243,18 +1271,22 @@ def _body_albedo(C, P, coat, gx, gy, U, Vv, s, f, SP, R_, body, tr, style):
         top_only = (bv > 1 - d * .75) if "stripes_tiger" in C["marks"] else (bv > 0)
         t = ((band < thick) & top_only).astype(np.float32)
         A = A * (1 - t[..., None]) + np.array(coat["stripes"], np.float32) * t[..., None]
-    if "rump" in C["marks"] and coat.get("rump") is not None:
+    if "rump" in C["marks"] and coat.get("rump") is not None and P.pose != "curl":
         rr = np.hypot((bu - (P.T["ub"] + .06)) / .1, (bv - (P.T["cr"] - .15)) / .14)
         t = np.clip((1 - rr) * 3, 0, 1)
         A = A * (1 - t[..., None]) + np.array(coat["rump"], np.float32) * t[..., None]
-    if ("bib" in C["marks"] or "throat_pale" in C["marks"]) and coat.get("mask", coat.get("belly")) is not None:
+    if ("bib" in C["marks"] or "throat_pale" in C["marks"]) and coat.get("mask", coat.get("belly")) is not None \
+            and P.pose != "curl":
         bc = np.array(coat.get("mask") or coat.get("belly"), np.float32)
         # the bib: the throat and the front of the chest (fox, animal-055; deer throat patch)
         r = R_()
         a, b = P.throat - P.n * .02, P.chest + V(-.04, -.12)
         if "throat_pale" in C["marks"]:
             b = a * .6 + b * .4
-        r.capsule(SP(a), SP(b), .1 * s, .13 * s if "bib" in C["marks"] else .07 * s)
+        if "bib" in C["marks"]:
+            r.capsule(SP(a), SP(b), .1 * s, .13 * s)
+        else:
+            r.capsule(SP(a), SP(a * .6 + b * .4), .045 * s, .035 * s)
         t = r.get()
         A = A * (1 - t[..., None]) + bc * t[..., None]
     if "panda" in C["marks"]:
@@ -1439,7 +1471,7 @@ def _ear_polys(C, P, far):
     Hd = P.Hd
     L = ln * Hd
     n, e = P.n, P.e
-    b = P.ear_base + (e * .07 * Hd if far else 0)
+    b = P.ear_base + (e * .14 * Hd if far else 0)
     if kind == "elephant":
         if far:
             return [("poly", [b + n * .08 * Hd, b - e * .25 * L + n * .1 * Hd, b - e * .2 * L - n * .3 * L])]
@@ -1661,8 +1693,11 @@ def _features(acc, alpha, C, P, SP, s, f, style, coat, tr, x0, y0, gx, gy):
 def _strands(acc, alpha, part, gx, gy, s, f, C):
     """short hair strokes along the fur direction (animal-072, 076: 2-6 px at the biggest sizes), darker in the
     shadow, as value breaks - never before the shapes read"""
-    n = K.vnoise(gx * (1.0 if True else 1), gy * 3.0, max(1.5, s * .012), 77)
+    sc = max(1.5, s * .012)
+    nb = K.vnoise(gx * .35, gy * 2.2, sc, 77)          # body, mane, tail: hair lies back along the body
+    nl = K.vnoise(gx * 2.2, gy * .35, sc, 78)          # legs: hair runs down the leg (animal-073)
     amp = .1 if C["fur"] == "shaggy" else .06
-    body = np.isin(part, [PART["body"], PART["mane"], PART["tail"]]) & (alpha > .5)
-    k = 1 + (n - .5) * 2 * amp * body
+    body = np.isin(part, [PART["body"], PART["mane"], PART["tail"], PART["head"]]) & (alpha > .5)
+    legs = (part == PART["leg"]) & (alpha > .5)
+    k = 1 + (nb - .5) * 2 * amp * body + (nl - .5) * 2 * amp * .7 * legs
     return acc * k[..., None]

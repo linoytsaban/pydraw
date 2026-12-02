@@ -66,8 +66,8 @@ sp("donkey", "horse", head=(.46, .5), body=(1.0, 1.08), clear=(.52, .56), neck=(
    coat=dict(base=(128, 120, 114), belly=(214, 208, 198), points=None, mane=(64, 58, 56), muzzle=(222, 216, 206),
              nose=(60, 52, 50)))
 sp("cow", legs="ungul", head=(.42, .45), body=(1.2, 1.35), clear=(.38, .42), croup=(.99, 1.02), neck=(1.0, 1.15),
-   nang=(8, 18), hang=(48, 58), hock=(.3, .34), carpus=(.24, .27), fore=(.085, .095), cannon=(.042, .048),
-   tuck=(-.06, -.03), tail=("tuft", (.55, .62), 88), ears=("cow", .32, -85), fur="sleek",
+   nang=(8, 18), hang=(42, 50), hock=(.3, .34), carpus=(.24, .27), fore=(.085, .095), cannon=(.042, .048),
+   tuck=(-.035, -.01), tail=("tuft", (.55, .62), 88), ears=("cow", .32, -85), fur="sleek",
    head_shape=dict(skull=.23, muzzle=.2, jaw=.2, jaw_at=.38, stop=.0, muz_drop=.04),
    marks=["horns", "udder", "hips", "patches", "muzzle_pink", "hoof", "dewlap"],
    coat=dict(base=(244, 242, 236), patches=(34, 30, 32), muzzle=(228, 170, 168), hoof=(56, 48, 44),
@@ -96,7 +96,7 @@ sp("goat", legs="ungul", head=(.4, .44), body=(1.0, 1.08), clear=(.48, .52), cro
    coat=dict(base=(232, 226, 214), horn=(150, 136, 116), hoof=(52, 46, 42), nose=(120, 100, 96)))
 sp("pig", legs="ungul", head=(.42, .46), body=(1.3, 1.45), clear=(.27, .32), croup=(1.0, 1.03), neck=(.5, .6),
    nang=(0, 10), hock=(.2, .23), carpus=(.16, .19), fore=(.085, .095), cannon=(.06, .066),
-   tuck=(-.08, -.04), tail=("curl", (.12, .16), 0), ears=("flop_fwd", .38, 0), fur="sleek", hang=(32, 40),
+   tuck=(-.04, -.01), tail=("curl", (.12, .16), 0), ears=("flop_fwd", .38, 0), fur="sleek", hang=(32, 40),
    head_shape=dict(skull=.33, muzzle=.2, jaw=.3, jaw_at=.42, stop=.02, muz_drop=.0),
    marks=["snout", "hoof"],
    coat=dict(base=(238, 178, 170), belly=(240, 190, 182), hoof=(150, 110, 100), nose=(222, 146, 142)))
@@ -171,7 +171,7 @@ sp("fox", legs="digi", head=(.42, .46), body=(1.35, 1.5), clear=(.5, .54), croup
              tip=(248, 246, 240), ear_back=(40, 30, 28), nose=(30, 24, 24), eye=(200, 140, 40)))
 sp("cat", legs="digi", head=(.36, .4), body=(1.3, 1.42), clear=(.45, .5), croup=(1.02, 1.06), neck=(.7, .85),
    nang=(22, 32), hang=(15, 25), hock=(.25, .28), carpus=(.15, .17), fore=(.055, .06), cannon=(.032, .036),
-   tuck=(.02, .05), tail=("cat", (.68, .75), 40), ears=("cat", .38, 4), fur="medium",
+   tuck=(.07, .1), tail=("cat", (.68, .75), 40), ears=("cat", .38, 4), fur="medium",
    head_shape=dict(skull=.32, muzzle=.13, jaw=.18, jaw_at=.5, stop=.1, muz_drop=.03),
    marks=["paw", "stripes_tabby", "whiskers"],
    coat=dict(base=(140, 132, 126), belly=(222, 214, 202), stripes=(74, 68, 66), nose=(222, 148, 148),
