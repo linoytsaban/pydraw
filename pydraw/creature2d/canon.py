@@ -94,10 +94,10 @@ sp("goat", legs="ungul", head=(.4, .44), body=(1.0, 1.08), clear=(.48, .52), cro
    head_shape=dict(skull=.22, muzzle=.13, jaw=.15, jaw_at=.4, stop=.0, muz_drop=.02),
    marks=["horns_back", "beard", "hoof"],
    coat=dict(base=(232, 226, 214), horn=(150, 136, 116), hoof=(52, 46, 42), nose=(120, 100, 96)))
-sp("pig", legs="ungul", head=(.42, .46), body=(1.3, 1.45), clear=(.27, .32), croup=(1.0, 1.03), neck=(.5, .6),
+sp("pig", legs="ungul", head=(.36, .4), body=(1.3, 1.45), clear=(.27, .32), croup=(1.0, 1.03), neck=(.5, .6),
    nang=(0, 10), hock=(.2, .23), carpus=(.16, .19), fore=(.085, .095), cannon=(.06, .066),
    tuck=(-.04, -.01), tail=("curl", (.12, .16), 0), ears=("flop_fwd", .38, 0), fur="sleek", hang=(14, 22),
-   head_shape=dict(skull=.33, muzzle=.2, jaw=.3, jaw_at=.42, stop=.02, muz_drop=.0),
+   head_shape=dict(skull=.36, muzzle=.22, jaw=.32, jaw_at=.42, stop=.02, muz_drop=.0),
    marks=["snout", "hoof"],
    coat=dict(base=(238, 178, 170), belly=(240, 190, 182), hoof=(150, 110, 100), nose=(236, 140, 146),
              ear=(214, 140, 140)))

@@ -214,7 +214,7 @@ def style_of(ctx, cv):
     text = (sc.get("text") or sc.get("prompt") or "") if isinstance(sc, dict) else ""
     low = " %s " % str(text).lower()
     if any(w in low for w in (" cartoon", " chibi", " kawaii", " cute ", " children's book", " childrens book",
-                               " storybook", " mascot", " anime", " manga", " cel shaded")):
+                               " storybook", " mascot", " anime", " manga", " cel shaded", " comic")):
         return "cartoon"
     if cv.ss == 1 or st == "pixel":
         return "pixel"

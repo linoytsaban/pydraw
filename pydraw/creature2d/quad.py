@@ -788,6 +788,10 @@ def _shade_fields(L2, A, groups, kpx, style, far=False, under=None):
     if far:
         sh = np.clip(sh * .6 + .45, 0, 1)
     lit, loc, shd = L2.families(A)
+    if style == "ink":
+        # line media hatch the darks themselves: keep the shadow family a step lighter and the coat a step higher
+        # in value so a mid-value coat does not fill in solid black (the line renderers threshold value)
+        lit, loc, shd = lit * .8 + 51, loc * .8 + 51, (loc * .55 + shd * .45) * .8 + 51
     t_l = (lt * (1 - sh))[..., None]
     t_s = sh[..., None]
     rgb = loc * (1 - t_s - t_l) + lit * t_l + shd * t_s
@@ -1450,7 +1454,6 @@ def _head_albedo(C, P, coat, gx, gy, SP, s, f, R_, hm):
         r = R_()
         jc, rj = P.jaw
         # the pale cheek: the lower half of the jowl running into the throat, the lower lip of the muzzle
-        r.capsule(SP(jc - P.n * rj * .35), SP(P.muzzle[0] - P.n * P.muzzle[1] * .55), rj * s * .85, P.muzzle[1] * s * .5)
         r.capsule(SP(jc - P.n * rj * .35), SP(P.throat), rj * s * .8, rj * s * .8)
         m = r.get()
         A = A * (1 - m[..., None]) + np.array(coat["mask"], np.float32) * m[..., None]
