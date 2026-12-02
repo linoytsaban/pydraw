@@ -965,8 +965,12 @@ def hair_and_face(Ly, B, look, sh, style, pixel, line_col):
         else:
             _paint(Ly, ellipse(e, r * .7 * k, r * .95, ang), dark, pixel, "face")
         if hl >= 20:
-            _paint(Ly, ribbon([e + ax * r * 2.1 - side * r * 1.3 * k, e + ax * r * 2.4 + side * r * 1.1 * k],
-                              [r * .32, r * .2]), mix(look["skin"], scale(look.get("hair", dark), .7), .7), pixel, "face")
+            # brow: low at the inner end, arching to its peak two thirds out (a neutral brow; expressions are the
+            # faces lane's), never slanting down at the outer end (read as sad at 400+ px, looked)
+            inn = side * (1.0 if float((eye_c - e) @ side) >= 0 else -1.0)
+            _paint(Ly, ribbon([e + ax * r * 2.0 + inn * r * 1.2 * k, e + ax * r * 2.45 - inn * r * .5 * k,
+                               e + ax * r * 2.2 - inn * r * 1.45 * k], [r * .34, r * .3, r * .16]),
+                   mix(look["skin"], scale(look.get("hair", dark), .7), .7), pixel, "face")
     skin = look["skin"]
     nose = cx - ax * hl * (.72 - .5) + side * f * hw * .08 * (1 + st)
     _paint(Ly, ellipse(nose, hl * .05, hl * .07), sh.shadow(skin, "skin"), pixel, "face")
@@ -986,6 +990,25 @@ def hair_and_face(Ly, B, look, sh, style, pixel, line_col):
     if st > .25 and hl >= 18:
         ear = (ch + ax * hl * .52) - side * f * hw * (.25 + .2 * st)
         _paint(Ly, ellipse(ear, hl * .07, hl * .12), sh.half(skin, "skin"), pixel, "face")
+    if hl >= 56 and not pixel:
+        # detail grows with size (WAVE20: 1024 must show more): lips as two masses (upper darker, lower lit), the
+        # nostril, the lid crease, a catch light, the cheek plane lit, the ear's inner shadow (human-117/122/058)
+        lipc = mix(skin, (170, 80, 76), .45)
+        _paint(Ly, ribbon([mouth - side * mw * .85 + ax * hl * .012, mouth + ax * hl * .03, mouth + side * mw * .85 + ax * hl * .012],
+                          [hl * .02, hl * .034, hl * .02]), scale(lipc, .82), pixel, "face")
+        _paint(Ly, ribbon([mouth - side * mw * .6 - ax * hl * .03, mouth + side * mw * .6 - ax * hl * .03],
+                          [hl * .028, hl * .024]), mix(lipc, skin, .35), pixel, "face")
+        _paint(Ly, ellipse(nose - ax * hl * .02 + side * f * hl * .02, hl * .018, hl * .012), sh.shadow(sh.shadow(skin, "skin"), "skin"),
+               pixel, "face")
+        for i, e in enumerate(eyes):
+            k = 1.0 if i == 0 else .8
+            _paint(Ly, ribbon([e + ax * r * 1.25 - side * r * 1.4 * k, e + ax * r * 1.5, e + ax * r * 1.2 + side * r * 1.4 * k],
+                              [r * .14, r * .18, r * .12]), sh.shadow(skin, "skin"), pixel, "face")
+            _paint(Ly, ellipse(e + side * f * r * .1 + ax * r * .25, r * .16, r * .16), (250, 248, 244), pixel, "face")
+        cheek = cx - ax * hl * .12 - side * f * hw * .3 * (1 if st > .2 else 0)
+        _paint(Ly, ellipse(cheek, hl * .12, hl * .08), mix(skin, (235, 150, 140), .18), pixel, "face", .5)
+        if st > .25:
+            _paint(Ly, ellipse(ear + side * f * hl * .01, hl * .035, hl * .07), sh.shadow(skin, "skin"), pixel, "face")
 
 
 def stamp(cv, Ly, cid, part_base=None, pixel=False):
