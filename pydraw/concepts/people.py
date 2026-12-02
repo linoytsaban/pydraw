@@ -1533,6 +1533,11 @@ def draw_person(cv, ctx, inst):
         # rule (night): pale skin above a white top washes into one grey-white figure in the pixel palette (a seated
         # old lady read as a ghost) - such a person gets a coloured top
         shirt = [c_ for c_ in SHIRTS if min(c_) < 200][int(rng.random() * 997) % max(1, len([c_ for c_ in SHIRTS if min(c_) < 200]))]
+    if getattr(ctx, "L", None) is not None and "body2d=" in __import__("os").environ.get("PYDRAW_EXP", ""):
+        # (wave 20 body, knob body2d, default OFF): the full figure drawn 2D-first by pydraw/figure/body.py
+        from ..figure import body as _b2d
+        if _b2d.draw_scene_person(cv, ctx, inst, dict(locals())):
+            return
     if _night_on("prig") is not None and getattr(ctx, "L", None) is not None:
         # (wave 15 people, prig: PYDRAW_EXP prig=1) the 3D rig builds the body from this point (canon, verb pose, IK,
         # masses, Loomis head); it returns False for what it does not build yet and this drawer carries on
