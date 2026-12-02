@@ -252,6 +252,13 @@ def draw_scene_person(cv, ctx, inst, D):
     except Exception:
         build = "normal"
     x, y, h, f = D["x"], D["y"], D["h"], D["f"]
+    if getattr(inst, "lean", None):
+        return False                       # leaning on a post / tree: the old drawer rests the back on it (critic13 16:54)
+    if pixel and h >= 60 and name in ("stand", "walk") and act in (None, "cane", "staff", "hip", "pockets", "hold", "akimbo",
+                                                                    "sad", "carry_side") and knob("body2d_hero", "0") == "0":
+        # pixel figures of 120+ output px standing or walking: the old drawer's capped face and clean figure read better
+        # than this lane's (critic13 16:44 #12, 16:54 held-out); body2d keeps the verb poses there (bend, sit, kneel, dance...)
+        return False
     if pixel and h > getattr(cv, "h", 1e9) * .85 and knob("body2d_hero", "0") == "0":
         # a pixel hero crop (the figure taller than the frame): the old drawer's big anime face reads better than this
         # lane's symbol face at that size (r1c 20 / r2t 05, looked); body2d_hero=1 draws it anyway
@@ -417,6 +424,13 @@ def scale_(c, k):
 def _look(D):
     R = D.get("R") or {}
     style = D.get("style") or "short"
+    word = (D.get("word") or "") + " " + (D.get("role_name") or "")
+    toks = set(word.lower().replace("_", " ").split())
+    male = D.get("g") == "m" or D.get("gender") == "m" or bool(toks & {"grandfather", "grandpa", "father", "man", "boy",
+                                                                       "king", "prince", "monk", "gentleman", "old man"})
+    if male and not D.get("fem") and style in ("long", "pony", "bun"):
+        # sex and age cues survive (critic13 16:54: a grandfather drawn with long hair read as a woman)
+        style = "bald" if D.get("age") == "old" and (len(word) % 3 == 0) else "short"
     if style == "cap":
         style = "short"
     dress = D.get("dress")
