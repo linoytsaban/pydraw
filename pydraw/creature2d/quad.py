@@ -20,6 +20,7 @@ import numpy as np
 from . import kit as K
 from . import canon
 
+_PXL = [False]        # pixel style lit by formlight (knob c2d_pxlight)
 _CRISP = [False]      # pixel style: colour boundaries inside the coat are hard steps, never quantised ramps
 
 
@@ -774,7 +775,7 @@ def draw(cv, ctx, inst):
         inst.c2d = lm
     except Exception:
         pass
-    inst.form_skip = True
+    inst.form_skip = not (style == "pixel" and K.on("c2d_pxlight", "0"))
     return True
 
 
@@ -812,7 +813,10 @@ def _shade_fields(L2, A, groups, kpx, style, far=False, under=None):
     if far:
         sh = np.clip(sh * .6 + .45, 0, 1)
     lit, loc, shd = L2.families(A)
-    if style == "ink":
+    if style == "pixel" and _PXL[0]:
+        # pixel art: the one-light pass (formlight cel bands, contact) lights the drawn albedo from the designed
+        # normals below, so the colour stays the local colour (far parts one value step down)
+        lit, loc, shd = A * 1.0, A * 1.0, A * .78
         # line media hatch the darks themselves: keep the shadow family a step lighter and the coat a step higher
         # in value so a mid-value coat does not fill in solid black (the line renderers threshold value)
         lit, loc, shd = lit * .8 + 51, loc * .8 + 51, (loc * .55 + shd * .45) * .8 + 51
@@ -827,6 +831,7 @@ def _shade_fields(L2, A, groups, kpx, style, far=False, under=None):
 
 def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
     _CRISP[0] = style == "pixel"
+    _PXL[0] = style == "pixel" and K.on("c2d_pxlight", "0")
     # ---- the box (canvas px) holding every landmark, padded
     pts = [S(p) for p in (P.poll, P.nose, P.withers, P.croup)] + [S(p) for p in P.tail_pts]
     for L in P.legs.values():
@@ -1008,7 +1013,7 @@ def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
     bm, nm = _body_masks(P, C, SP, s, f, R_)
     body = np.maximum(bm, nm)
     A = _body_albedo(C, P, coat, gx, gy, U, Vv, s, f, SP, R_, body, tr, style)
-    kb = max(1.2, d * s * .32)
+    kb = max(1.2, d * s * (.42 if style == "pixel" else .32))     # pixel art: a bolder 3-tone split
     rgb, nrm = _shade_fields(L2, A, body, kb, style)
     if C["fur"] == "wool":
         wm = _wool_mask(P, C, SP, s, f, R_, tr)
@@ -1211,6 +1216,11 @@ def _contact(cv, ctx, P, S, s, f, style, ground):
             X0, _ = S(V(u0, 0))
             X1, _ = S(V(u1, 0))
             cv.ellipse((X0 + X1) * .5, ground + .5, abs(X1 - X0) * .45, max(1.0, s * .05), col, alpha=a0 * .8)
+        elif hasattr(P, "buttock") and min(L_["j"][-1][1] for L_ in P.legs.values()) < .05:
+            # the body's own shadow on the ground under the barrel (animal-085: 0.6-0.8 body length wide)
+            Xa, _ = S(P.buttock)
+            Xb, _ = S(P.chest)
+            cv.ellipse((Xa + Xb) * .5, ground + .5, abs(Xb - Xa) * .38, max(1.0, s * .045), col, alpha=a0 * .55)
     finally:
         cv.cur_id = old
 
