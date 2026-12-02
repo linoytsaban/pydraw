@@ -22,6 +22,17 @@ class Inst:
 _E0 = dict(kv.split("=") for kv in __import__("os").environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
 
 
+def _c2bird_grounded(scene, it):
+    """wave 20 bird lane (animal-086): pydraw/creature2d/bird.grounded; False unless PYDRAW_EXP c2d=1"""
+    if _E0.get("c2d", "0") == "0":
+        return False
+    try:
+        from .creature2d.bird import grounded
+        return grounded(scene, it)
+    except Exception:
+        return False
+
+
 def choose_place(scene, trace):
     if scene["place"]:
         return scene["place"]
@@ -36,7 +47,8 @@ def choose_place(scene, trace):
         return "studio"
     _rest = ("sleeping", "sitting", "lying", "resting", "perched", "standing", "walking", "grazing", "curled")
     if all(CONCEPTS[e["concept"]]["flying"] for e in ents) and not (
-            _E0.get("restfly", "1") != "0" and any(e.get("pose") in _rest for e in ents)):   # (night: a sleeping dragon is on the ground)
+            _E0.get("restfly", "1") != "0" and any(e.get("pose") in _rest for e in ents)) \
+            and not any(_c2bird_grounded(scene, e) for e in ents):   # wave 20 bird (animal-086): a bird on the ground   # (night: a sleeping dragon is on the ground)
         if any(CONCEPTS[e["concept"]]["setting"] == "space" for e in ents):
             return "space"
         trace.append("layout: everything flies -> sky setting")
@@ -293,6 +305,10 @@ def layout(scene, W, H, rng, trace):
     pinned |= {o for s, rel, o in rels if rel == "above" and not CONCEPTS[scene["entities"][o]["concept"]]["flying"]}   # rule: the thing below stays grounded (unless it lives in the sky, like the moon)
     for it in insts:
         if it.info["flying"] and it.ent not in pinned and it.pose not in ("perched", "sitting", "standing", "sleeping", "one_leg", "swimming", "grazing", "walking", "lying"):
+            if it.pose is None and _c2bird_grounded(scene, it):
+                it.pose = "standing"   # wave 20 (bird, animal-086, knob c2d_bird_ground): a bird flies only when told
+                trace.append("layout: %s stands (the prompt does not say it flies)" % it.concept)
+                continue
             it.pose = "flying"
     for it in insts:
         if it.pose in ("running", "sleeping", "lying", "jumping", "walking"):
