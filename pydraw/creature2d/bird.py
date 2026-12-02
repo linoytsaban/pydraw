@@ -1274,7 +1274,20 @@ def build_fly(B, rng, lod, k=0, land=False):
             trail = trail[:3] + fing[::-1]
             outline = lead + fing + trail[:3][::-1]
         else:
-            outline = lead + trail[::-1]
+            tr = trail[::-1]
+            if lod >= 2:
+                # the trailing edge is a row of feather tips (primaries, then secondaries): a scalloped edge, the
+                # notches deeper on the hand where the primaries part (animal-067 / 071 groups, not a paddle)
+                sc_ = []
+                for i in range(len(tr) - 1):
+                    a_, b_ = tr[i], tr[i + 1]
+                    for t_ in (.33, .66):
+                        q = a_ * (1 - t_) + b_ * t_
+                        li = lead[len(lead) - 1 - i] * (1 - t_) + lead[max(0, len(lead) - 2 - i)] * t_
+                        sc_.append(q + (li - q) * (.12 if i < 2 else .06) * (1 if t_ < .5 else 0))
+                    sc_.append(b_)
+                tr = [tr[0]] + sc_
+            outline = lead + tr
         P2 = np.array([pj(p)[0] for p in outline])
         zc = float(np.mean([pj(p)[1] for p in outline]))
         top = -side * np.cross(d1 + d2, back3)
