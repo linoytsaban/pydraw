@@ -107,6 +107,12 @@ def render(G, seed=0, trace=None, opts=None):
         inv = inv.reshape(key.shape)
         frac = np.bincount(inv.ravel(), weights=px.ravel().astype(np.float64)) / np.maximum(np.bincount(inv.ravel()), 1)
         res = (frac > .6)[inv]
+        if "mat" in G:
+            # a backdrop is reserved only where its material IS the light (sky, cloud, snow, water, a flame / light);
+            # a light patch of a studio wall is a wash (a reserved crescent behind a head reads as a hole)
+            from ..gbuf import MAT as _M2
+            okm = np.isin(G["mat"], [_M2[n] for n in ("sky", "cloud", "snow", "water", "ice", "light", "flame")])
+            res &= (obj > 0) | okm
         res = ndimage.binary_opening(res, iterations=int(2 * sc) + 1)
     else:
         res = np.zeros(m.shape, bool)

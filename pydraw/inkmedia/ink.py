@@ -606,6 +606,8 @@ def lino_notan(gb, D_raw, D, rank, k=None):
     k = k or {}
     S = gb["obj"].shape[0]
     inv, n, col, isobj, cnt = regions(gb, min_frac=.0006)
+    # a region is a thing when MOST of it is a thing (regions() flags any touch: rain streaks made the storm sky "a thing")
+    isobj = np.bincount(inv.ravel(), weights=(gb["obj"] > 0).ravel().astype(np.float64), minlength=n) / np.maximum(cnt, 1) > .5
     dsum = np.bincount(inv.ravel(), weights=np.clip(D_raw, 0, 1).ravel(), minlength=n)
     dm = dsum / np.maximum(cnt, 1)
     night = (gb.get("scene") or {}).get("time") in ("night", "dusk")
@@ -651,8 +653,19 @@ def lino_notan(gb, D_raw, D, rank, k=None):
         black[j] = dm[j] > .55 and gbk < .5
     B = black[inv]
     # a black shape: solid in shadow, white gouges on the lit side (rank = light along the form, per object)
-    lit = np.where(gb["obj"] > 0, rank, np.clip(gb["light"], 0, 1))
-    Db = np.where(lit > .62, .72, .97)
+    # backdrop: "lit" is relative to the shape's own mean tone (a pale sea chosen black must stay a black mass, cut
+    # only where it is lighter than itself - the glints, the sky's glow)
+    tmean = (np.bincount(inv.ravel(), weights=gb["tone"].ravel(), minlength=n) / np.maximum(cnt, 1))[inv]
+    lit = np.where(gb["obj"] > 0, rank > .62, gb["tone"] > tmean + .08)
+    Db = np.where(lit, .72, .97)
+    # (L2/L3) a big black backdrop mass is carved, not dead: broken level gouges in low-frequency patches (water
+    # gets more: the reflections), never per-pixel speckle
+    big = (cnt > .08 * S * S) & ~isobj
+    patch = noise(S, S, int(k.get("seed", 0)) + 97, 40 * S / 512, 2)
+    from .hatch import _mat_mask
+    wat = _mat_mask(gb, ("water", "ice"))
+    cut = big[inv] & (gb["obj"] == 0) & (patch > np.where(wat, -.05, .1))
+    Db = np.where(cut & ~lit, np.where(wat, .45, .55), Db)
     Dw = np.clip(D * .45, 0, .5)
     return np.where(B, Db, Dw).astype(np.float32)
 
