@@ -1011,7 +1011,11 @@ def portrait(person, n=48, return_info=False, fig=None):
     # ---- 6 features (X8)
     if L.get("beard") and knob("px_beard"):
         _beard(G, L, light, HM)
-    info = draw_features(G, L, light, None)
+    if getattr(L.get("kit"), "fx", None) is not None:      # wave 20 faces lane hook (fx_face, default OFF)
+        from .face_draw import pixel_features
+        info = pixel_features(G, L, light, None)
+    else:
+        info = draw_features(G, L, light, None)
     if L.get("glasses") and knob("px_glasses"):
         _glasses(G, L, light)
     # ---- 7 material lines: hair over skin (X6), ramp step (X5), shirt meets neck / hair

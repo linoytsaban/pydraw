@@ -1017,7 +1017,11 @@ def draw(lay, hl, p):
     mc = lay.P(0, my, flat=.4)
     mw = c["mouth_w"] * H * (1 if abs(yaw) < .2 else .8)
     mc = mc + np.array([sgn * .02 * H * abs(np.sin(yaw)) * 1.5, 0])
-    if smile > 0:
+    _fx = p.get("fx") if (p.get("fx") is not None and not p["fx"].neutral) else None
+    if _fx is not None:                                                     # wave 20 faces lane hook
+        from .face_draw import anime_mouth
+        anime_mouth(cv, mc, mw, H, W, Wi, inkc, mouthc, skin, skin_sh, covF, p)
+    elif smile > 0:
         if age == "child" or (fem and age == "teen"):
             # small open smile: a D shape, dark mouth + tongue disc (A7)
             top = np.array([mc + np.array([-mw * .55, -.005 * H]), mc + np.array([0, -.002 * H]), mc + np.array([mw * .55, -.005 * H])])
@@ -1034,7 +1038,7 @@ def draw(lay, hl, p):
     else:
         Pm = crv(np.array([mc + np.array([-mw * .45, -.002 * H]), mc + np.array([0, .003 * H]), mc + np.array([mw * .45, -.003 * H])]), False, 6)
         ink(Pm, np.array([.45, 1.0, .45]) * W * 1.4, col=mouthc)
-    if not (smile > 0 and (age == "child" or (fem and age == "teen"))):
+    if _fx is None and not (smile > 0 and (age == "child" or (fem and age == "teen"))):
         cv.fill(crv(np.array([mc + np.array([-mw * .2, .03 * H]), mc + np.array([mw * .25, .03 * H]), mc + np.array([0, .042 * H])]),
                     True, 4), skin_sh, covF)                                  # lower-lip shadow tick (designed)
     if age == "elderly":                                                      # age lines (interior weight)
@@ -1043,7 +1047,16 @@ def draw(lay, hl, p):
             deferred.append(("ink", crv(np.array([(x0 + s * .02 * H, ny * H + lay.cy0 + .0 * H), (x0 + s * .025 * H, mc[1] - .02 * H),
                                                   (x0 + s * .01 * H, mc[1] + .015 * H)]), False, 5), Wi * .8))
 
-    if p.get("beard"):
+    if p.get("beard") and p.get("fx") is not None:                        # wave 20 faces lane: beard over the jaw
+        from .face_draw import anime_beard, anime_mouth
+        anime_beard(cv, lay, p, c, H, W, Wi, hair, hair_sh, inkc, lightdir, covF, mc, mw, sgn)
+        if _fx is not None:
+            anime_mouth(cv, mc, mw, H, W, Wi, inkc, mouthc, skin, skin_sh, covF, p)
+        else:
+            Pm = crv(np.array([mc + np.array([-mw * .45, -.002 * H]), mc + np.array([0, .003 * H]),
+                               mc + np.array([mw * .45, -.003 * H])]), False, 6)
+            ink(Pm, np.array([.45, 1.0, .45]) * W * 1.4, col=mouthc)
+    elif p.get("beard"):
         _beard(cv, lay, p, c, H, W, Wi, hair, hair_sh, inkc, lightdir, covF, mc, mw, smile, sgn)
     if p.get("glasses"):                                                      # simple frames (thin ink, A5 interior)
         lens = []
@@ -1103,11 +1116,17 @@ def draw(lay, hl, p):
         pts = np.array([(inner, by + .006 * H), (ctr[0] + s * bw_ * .05, by - arch), (outer, by + arch * .3)])
         wb = (np.array([.9, 1.2, .5]) * W) if fem else (np.array([2.2, 2.0, 1.0]) * W * (1.15 if age == "elderly" else 1))
         bcol = mix(hair_deep, inkc, .55) if not light_hair else mix(hair_sh, inkc, .3)
+        if _fx is not None:                                                 # wave 20 faces lane: the brow moves
+            from .face import apply_brow
+            pts = apply_brow(pts, ew * H * max(.6, wscale), _fx.p, (-s, 0.0), up=(0.0, -1.0), age_p=_fx.age_p)
         Pb = crv(pts, False, 6)
         cv.line(Pb, np.interp(np.linspace(0, 1, len(Pb)), [0, .5, 1], wb), bcol)
     for kind, P, w in deferred:
         if kind == "ink":
             ink(P, w)
+    if _fx is not None:                                                     # wave 20 faces lane: creases, tears
+        from .face_draw import anime_marks
+        anime_marks(cv, p, eyes_px, nose_tip, mc, mw, H, W, ew * H, inkc, skin, skin_sh, covF, sgn)
     # what was drawn where (the critic verifies claimed features against the picture; the kit layout's own points
     # come from a different face model, so the anime renderer reports its own)
     p["_claim"] = dict(eyes={s_: tuple(map(float, c_)) for s_, c_, _ in eyes_px}, nose=tuple(map(float, nose_tip)),
@@ -1192,6 +1211,9 @@ def _eye(cv, ctr, ew, eh, side, gaze, p, c, W, inkc, iris_col, skin_sh, smile, l
     under the upper lid, nearly ink-dark with colour only in a 2-tone bottom crescent; highlight in the upper quarter
     on the light side + an outer sliver; grey lid-shadow band; upper lash wedge 3-4x the outline weight (lighter
     for men); short lower stroke under the iris; params: gaze, roll (with the head), openness (smile), age."""
+    if p.get("fx") is not None and not p["fx"].neutral:      # wave 20 faces lane hook (fx_face, default OFF)
+        from .face_draw import anime_eye
+        return anime_eye(cv, ctr, ew, eh, side, gaze, p, c, W, inkc, iris_col, skin_sh, smile, lightdir, deferred)
     fem, age = p["sex"] == "f", p["age"]
     tilt = np.radians(-6 if fem else -3) * (1 if age != "elderly" else -.5)       # tsurime/tareme +-12 max (F33)
     hh = eh / 2
@@ -1759,6 +1781,7 @@ def params_from_figure(fig):
              light=int(np.sign(L.light_side) or 1),
              fringe="spiky" if re.search(r"\bspiky\b", fig.text.lower()) else getattr(HL, "fringe", None),
              part_side=(HL.parting or {}).get("side") if getattr(HL, "parting", None) else None)
+    p["fx"] = getattr(L, "fx", None)                         # wave 20 faces lane spec (None unless fx_face=1)
     crown = np.asarray(L.pt["crown"], float)
     p["place"] = (float(L.H), float(crown[1]), float(crown[0]))
     return p

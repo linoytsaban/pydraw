@@ -909,7 +909,11 @@ def draw(p, W=512, H=640, seed=None, layout=None, hair=None, medium=None, trace=
     if on("pp_chincast"):
         _chin_cast(cv, Lo, C, s, sc, m_face, m_neck)
     if on("pp_features"):
-        _features(cv, Lo, p, C, s, sc, m_face, rng)
+        if getattr(Lo.get("kit"), "fx", None) is not None:      # wave 20 faces lane hook (fx_face, default OFF)
+            from .face_draw import paint_features
+            paint_features(cv, Lo, p, C, s, sc, m_face, rng, _features)
+        else:
+            _features(cv, Lo, p, C, s, sc, m_face, rng)
     _hair(cv, Lo, Hl, p, C, s, sc, m_face, rng)
     for e in Lo["ears"] if ears_over else []:
         me = _ear(cv, e, C, s, sc)

@@ -95,7 +95,12 @@ def hair_rgb(name, seed=0, age=30.0, skin=0.3):
         if age >= 62:
             name = "grey" if r.random() < .6 else "white"
     c = np.array(HAIR.get(name, HAIR["brown"]), F32)
-    return np.clip(c * (1 + r.normal(0, 0.04, 3)), 0, 1).astype(F32), name
+    jit = r.normal(0, 0.04, 3)
+    if name in ("grey", "gray", "white", "silver", "platinum"):
+        from . import face as _face
+        if _face.active("fx_age"):     # wave 20: neutral hair keeps one jitter for all channels (white went mint green)
+            jit = np.full(3, jit[0] * 0.5)
+    return np.clip(c * (1 + jit), 0, 1).astype(F32), name
 
 
 def eye_rgb(name, seed=0):

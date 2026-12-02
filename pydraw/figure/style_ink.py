@@ -1379,6 +1379,9 @@ class InkPortrait:
         self.brows()
         self.nose()
         self.mouth()
+        if getattr(self.L, "fx", None) is not None:      # wave 20 faces lane hook (fx_face, default OFF)
+            from .face_draw import ink_extras
+            ink_extras(self)
         # 2 form hatching on the shadow side
         self.face_hatching()
         # neck / shoulders / ears

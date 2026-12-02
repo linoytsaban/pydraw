@@ -173,6 +173,10 @@ def render_figure(text, style="pixel", size=512, seed=0, framing=None, variant=N
     img = np.asarray(img)
     if img.dtype != np.uint8:
         img = (np.clip(img, 0, 1) * 255 + .5).astype(np.uint8) if img.max() <= 1.0 else np.clip(img, 0, 255).astype(np.uint8)
+    from .face import active as _fx_active
+    if _fx_active("fx_attr"):          # wave 20 faces lane: hats, helmets, scarves, freckles (fx_face, default OFF)
+        from .attire import render as _attire
+        img = _attire(np.ascontiguousarray(img[..., :3]), fig, style, variant)
     if img.shape[0] != size:
         img = resize_to(img[..., :3], size, nearest=(style == "pixel"))
     return img[..., :3], fig
