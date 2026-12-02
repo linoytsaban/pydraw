@@ -18,6 +18,8 @@ def ents(s):
 
 def test_3d_is_a_style_not_a_count(monkeypatch):
     s = P("a 3d render of a cat", "", monkeypatch)
+    assert s["style"] is None and [e["count"] for e in s["entities"]] == [1] and not s["unknown"]
+    s = P("a 3d render of a cat", "ct_3droute=1", monkeypatch)
     assert s["style"] == "smooth"
     assert [e["count"] for e in s["entities"]] == [1]
     s = P("a 3d render of a cat", "ct_3d=0", monkeypatch)
@@ -79,7 +81,8 @@ def test_checklist_reads_the_prompt():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bench"))
     from contract import checklist
     w = checklist("a cat sleeping on a windowsill")
-    assert ("cat", "sleeping") in w["poses"]
+    assert ("cat", "sleeping", "cat") in w["poses"]
+    assert not checklist("a girl flying a kite on a windy hill")["poses"]
     w = checklist("a bedroom at night lit by a bedside lamp")
     assert w["keys"] and w["lit"] == ["lamp"]
     w = checklist("a fisherman in a small boat on a calm lake")

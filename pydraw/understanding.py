@@ -687,7 +687,9 @@ def parse(text, trace):
     if _language.ct("ct_3d"):
         # wave 19 (content, bug fix, default on): "3d render" / "3-d" / "3 d model" is one style word, not the count 3 and
         # a stray "d" ("a 3d render of a cat" drew three cats; research19 media R1/T1)
-        text = re.sub(r"\b3\s?d\b", " threed ", text)
+        # routing "3d" to the smooth path is a behaviour change (ct_3droute, default off: the smooth path drops the mountain
+        # lake, scenes.py draws it in pixel only); by default the word is just no longer misread
+        text = re.sub(r"\b3\s?d\b", " threed " if _language.ct("ct_3droute") else " ", text)
     if _language.ct("ct_words"):
         text = re.sub(r"\bnight ?stands?\b", "bedside table", text)   # wave 19: one word for the bedside table (see language.contract)
     toks = re.findall(r"[a-z]+|\d+", text)

@@ -13,7 +13,7 @@ def one(a):
         return "FAIL %s %r" % (p, e)
 if __name__ == "__main__":
     lst, out = sys.argv[1], sys.argv[2]
-    size = int(sys.argv[3]) if len(sys.argv) > 3 else 384
+    size = int(sys.argv[3]) if len(sys.argv) > 3 else 512
     os.makedirs(out, exist_ok=True)
     ps = [l.strip().split("|", 1)[-1] for l in open(lst) if l.strip() and not l.startswith("#")]
     jobs = [(i, s, p, out, size) for i, p in enumerate(ps) for s in (0, 1)]

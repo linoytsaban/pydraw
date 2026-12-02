@@ -123,7 +123,8 @@ def on(rule=None):
 # wave 19 (content lane, R14 "the prompt is a contract"): knobs read from PYDRAW_EXP like every other lane.
 # Plain parse bug fixes are ON by default (ct_3d, ct_color, ct_door, ct_boat, ct_words); behaviour changes that add or
 # change drawn content are behind ct_contract, default OFF. PYDRAW_EXP name=0 / name=1 overrides each.
-CT_DEFAULTS = {"ct_3d": "1", "ct_color": "1", "ct_door": "1", "ct_boat": "1", "ct_words": "1", "ct_contract": "0"}
+CT_DEFAULTS = {"ct_3d": "1", "ct_color": "1", "ct_door": "1", "ct_boat": "1", "ct_words": "1", "ct_contract": "0",
+               "ct_3droute": "0", "ct_restpose": "1"}
 
 
 def ct(name):

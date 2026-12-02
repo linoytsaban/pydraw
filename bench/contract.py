@@ -76,8 +76,10 @@ def checklist(prompt):
                 want["setting_colours"].append((toks[i - 1], t))
             i += 1
             continue
-        if t in POSE_WORDS and last_obj is not None and (CREATURE_HINT & {last_obj[1]} or last_obj[0] in CREATURE_HINT):
-            want["poses"].append((last_obj[0], t))
+        if t in POSE_WORDS and last_obj is not None and (CREATURE_HINT & {last_obj[1]} or last_obj[0] in CREATURE_HINT
+                                                         or last_obj[0] == "person" or last_obj[1] in ("heron", "stork", "crane")) \
+                and not (t == "flying" and i + 1 < n and toks[i + 1] in ("a", "an", "the", "his", "her")):   # "flying a kite"
+            want["poses"].append((last_obj[0], t, last_obj[1]))
             i += 1
             continue
         hit, ln = match_noun(toks, i, fallback=False)
@@ -180,9 +182,13 @@ def check(prompt, seed=0, size=256, claims=None):
         area_min = .002 * G.size * G.size
     res = []
 
+    ALIAS = {"table": {"nightstand"}, "windowsill": {"window"}}   # parser renames that keep the promise
+
     def by_concept(c, w=None):
         last = (w or "").split()[-1] if w else None
-        return [o for o in objs if (o["concept"] == c or (last and (o.get("word") or "").split()[-1:] == [last]))
+        ok_w = {last} | ALIAS.get(last, set()) if last else set()
+        return [o for o in objs if (o["concept"] == c or (o.get("word") or "").split()[-1:] and (o.get("word") or "").split()[-1] in ok_w
+                                    or (last and o["concept"] == last))
                 and o["area"] >= area_min]
 
     still = (claim or {}).get("renderer") == "still" if claim is not None else any("still-life painter" in t for t in G.trace)
@@ -191,8 +197,8 @@ def check(prompt, seed=0, size=256, claims=None):
         if not ok and still and c in ("dining table", "table", "desk", "counter", "windowsill", "tablecloth", "cutting board"):
             ok, w = True, w + " (still-life support plane)"
         res.append(("object", "%s" % w, ok))
-    for c, pw in want["poses"]:
-        os_ = by_concept(c)
+    for c, pw, pnoun in want["poses"]:
+        os_ = by_concept(c, pnoun)
         # a "sit" character (characters.py) is a sitting pose too
         ok = bool(os_) and any(o["pose"] in POSE_WORDS[pw] or ((getattr(o.get("inst"), "attrs", None) or {}).get("char") or "")[:3]
                                in {p_[:3] for p_ in POSE_WORDS[pw] if p_} for o in os_)
