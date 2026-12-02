@@ -1,0 +1,65 @@
+# DEV60 (critic12, wave 19), frozen 2026-12-02 before any wave-19 lane merged. category|prompt.
+# Render: python -m pydraw "<prompt>" -o out.png --size 384 --seed 0 (and seed 1 for a second sample).
+# No style word = pixel (the default). Media spread: pixel ~half, then watercolor, oil, gouache, ink and wash,
+# pen and ink, pencil, charcoal, linocut, comic, sumi-e. Vocabulary from the w16 / illus96 sets; held-out twin
+# set is private (critic12 only). Do not tune on single prompts; report means over the set.
+scene|a mountain lake at sunset with pine trees on the shore
+scene|rolling hills with a winding river under a cloudy sky
+scene|a waterfall in a misty forest, watercolor painting
+scene|a snowy mountain valley at dawn, oil painting
+scene|a quiet beach with a lighthouse on the cliff
+scene|a field of sunflowers under a blue sky, gouache painting
+scene|a pine forest in autumn with a path, oil painting
+scene|a desert with sand dunes at sunset
+scene|a river through a green valley, ink and wash illustration
+scene|a lake with mountains in the fog, sumi-e ink painting
+scene|a farm with a red barn and a field of wheat
+scene|a harbor with sailboats at sunrise, watercolor painting
+still|a bowl of oranges on a wooden table
+still|a vase of sunflowers on a table, oil painting
+still|a teapot and a cup on a tablecloth, watercolor painting
+still|a stack of books and a candle on a desk
+still|a basket of pears and grapes on a table, gouache painting
+still|a glass bottle and three apples on a windowsill
+still|a jug and lemons on a table, pencil drawing
+still|a loaf of bread and a knife on a cutting board, oil painting
+interior|a cozy living room with a fireplace and an armchair
+interior|a kitchen with a window and pots on the stove, watercolor painting
+interior|a bedroom at night with a lamp on the bedside table
+interior|a library with a reading chair and tall bookshelves, oil painting
+interior|a little bakery with cakes on the counter
+interior|a quiet attic with a window and a rocking chair, pencil drawing
+interior|a cafe with tables and chairs by a window
+interior|an artist's studio with an easel and a window, gouache painting
+animal|a red fox walking in the snow
+animal|a deer standing at the edge of a forest at dawn, oil painting
+animal|a white horse grazing in a meadow
+animal|an owl perched on a branch under the moon
+animal|a cat sitting on a windowsill at sunset, watercolor painting
+animal|a brown bear standing in a river
+animal|a heron standing in a pond, sumi-e ink painting
+animal|a dog lying on a rug by the fireplace
+animal|two ducks swimming on a quiet pond, pen and ink drawing
+animal|a sheep on a green hill under a cloudy sky, linocut print
+portrait|a portrait of an old woman with white hair, oil painting
+portrait|a portrait of a young man with curly black hair
+portrait|anime portrait of a girl with short pink hair
+portrait|a portrait of a bearded sailor, charcoal drawing
+portrait|a portrait of a girl with a red scarf, watercolor painting
+portrait|pen and ink portrait of an old man with glasses
+portrait|a portrait of a woman with a black bob, gouache painting
+portrait|a portrait of a smiling boy with freckles
+figure|a woman walking her dog on a beach at sunset
+figure|an old man sitting on a bench in the park, watercolor painting
+figure|a girl flying a kite on a windy hill
+figure|a fisherman in a rowing boat on a misty lake, oil painting
+figure|a farmer leading a cow down a country road
+figure|a child reading a book under a big tree, pencil drawing
+figure|a knight on a horse in front of a castle, comic illustration
+figure|a woman painting at an easel in a garden
+night|a cabin in a snowy forest at night with lit windows
+night|a city street in the rain at night, oil painting
+night|a lighthouse on a rocky coast in a storm, linocut print
+night|a village under a full moon, ink and wash illustration
+night|a campfire in a forest clearing at night
+night|a castle on a hill at dusk, comic illustration
