@@ -1166,7 +1166,8 @@ def draw_sword(cv, ctx, inst):
     cv.poly([(x - bw, gy), (x + bw, gy), (x + bw, y - h * .1), (x, y), (x - bw, y - h * .1)],
             lambda px, py: L.shade(blade, -.8 if px < x else .8, 0, .6))
     cv.capsule(x, gy + h * .02, x, y - h * .14, max(.3, U(cv) * .35), scale(blade, .7))
-    cv.ellipse(x, y, bw * 2.2, h * .02, (95, 80, 60), alpha=.6)
+    if getattr(inst, "grip", None) is None:   # wave 20 (contact): a sword held in the fist has no earth mark at its point
+        cv.ellipse(x, y, bw * 2.2, h * .02, (95, 80, 60), alpha=.6)
     # crossguard, grip wrapping, pommel
     lit_capsule(cv, L, x - w * .46, gy - h * .01, x + w * .46, gy - h * .01, lw(cv, h * .025), c)
     lit_capsule(cv, L, x, gy - h * .03, x, y - h * .92, lw(cv, w * .09), grip)

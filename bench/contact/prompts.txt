@@ -1,0 +1,20 @@
+c01|a knight on a horse in front of a castle, comic illustration
+c02|a woman walking her dog on a beach at sunset
+c03|an old man sitting on a bench in the park, watercolor painting
+c04|a farmer leading a cow down a country road
+c05|a child reading a book under a big tree
+c06|a woman painting at an easel in a garden
+c07|a man carrying a heavy box
+c08|a boy pulling a wagon
+c09|a child feeding a horse an apple
+c10|a girl petting a cat on her lap
+c11|a knight holding a sword
+c12|a woman drinking from a cup at a table
+c13|two children playing tug of war with a rope
+c14|a farmer holding a pitchfork next to a sheep
+c15|a cowboy riding a horse in the desert, pixel art
+c16|a boy sitting on a rock fishing with a rod
+c17|a man standing next to an elephant
+c18|a family walking together in a park
+c19|a woman holding a cup of coffee
+c20|a girl sitting on a chair reading a book, oil painting

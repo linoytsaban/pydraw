@@ -219,7 +219,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
         else:
             from .stilllife import sprite as _still_sprite   # wave 14 (stilllife): "a basket of apples in the grass"
             if not _still_sprite(cv, ctx, it, scene, trace):
-                CONCEPTS[it.concept]["draw"](cv, ctx, it)
+                from .contact import draw_held as _cx_draw   # wave 20 (contact, cx_hold): a held prop rotates about its grip
+                _cx_draw(CONCEPTS[it.concept]["draw"], cv, ctx, it)
             if (getattr(it, "attrs", None) or {}).get("wear") and getattr(it, "head", None):
                 from .character2d import wear_person   # wave 12: hats / glasses / neckwear a person wears
                 wear_person(cv, ctx, it)
@@ -262,6 +263,14 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
                     host._held_n = nheld + 1
                     r.x = hand[0] if nheld == 0 else hand[0] - (hand[0] - host.x) * 1.6
                     r.y = hand[1] + (r.h * .06 if r.concept == "umbrella" else r.h * .45)
+                    if nheld == 0 and host.concept == "person":
+                        from .contact import on as _cx_on, place_held as _cx_place
+                        if _cx_on("cx_hold"):   # wave 20 (contact, phys-020): the grip point in the fist, not beside it
+                            _cx_place(host, r, hand, trace)
+                if getattr(host, "c2d", None) is not None and getattr(r, "riding", False):
+                    from .contact import on as _cx_on2, seat_on_mount as _cx_seat
+                    if _cx_on2("cx_seat"):   # wave 20 (contact): the rider sits on the mount's DRAWN back (quad landmarks)
+                        _cx_seat(host, r, trace)
                 if getattr(r, "attach_kind", None) in ("back", "stuffed", "topper") or (
                         host.concept in NATURAL_SUPPORTS and r.rel == "on" and getattr(r, "held_by", None) is None
                         and not getattr(r, "attach_kind", None) and EXP.get("snapsup", "1") != "0"):
@@ -289,6 +298,8 @@ def compose(scene, insts, y0, W, H, rng, trace, ss=2):
             draw(it)
     from .tether import draw_px as _tethers   # language shift 3: "a boat tied to a dock with a rope" (rope line)
     _tethers(cv, ctx, insts, trace)
+    from .contact import draw_lines as _cx_lines   # wave 20 (contact): lead rope, wagon handle, tug rope, fishing line
+    _cx_lines(cv, ctx, insts, trace)
     trace.append("compose: drew %d objects far-to-near" % len(insts))
     cv.light_dx, cv.time, cv.place = ctx.L.d[0], ctx.time, ctx.place
     cv.light, cv.sun, cv.y0 = ctx.L, ctx.sun, y0   # wave 13 (form): the one key light, read by pydraw/formlight.py
