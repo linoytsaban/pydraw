@@ -2,6 +2,7 @@
 import re
 import math, os, random
 from .registry import CONCEPTS
+from .contact import on as _cx_on, size_held as _cx_size, keep_ratio as _cx_keep
 from .scenes import HORIZON
 
 RANK = {"front": 0, "mid": 1, "back": 2}
@@ -20,6 +21,10 @@ class Inst:
 
 
 _E0 = dict(kv.split("=") for kv in __import__("os").environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+
+
+# rule: head anchors per concept: (x toward the face as fraction of width, head-top height as fraction of box)
+HEAD_ANCHOR = {"frog": (.15, .8), "bear": (.38, .62), "pig": (.4, .72), "sheep": (.4, .82), "cow": (.42, .85), "horse": (.42, .98), "elephant": (.38, .9), "lion": (.38, .85), "tiger": (.4, .75), "fox": (.36, .8), "wolf": (.38, .82), "rabbit": (.2, 1.0), "duck": (.3, .95), "chicken": (.3, .95), "turtle": (.42, .55), "penguin": (.05, 1.0), "owl": (0, 1.0), "monkey": (.15, 1.0), "teddy bear": (0, 1.0), "giraffe": (.4, 1.0), "zebra": (.42, .95), "deer": (.4, .9), "camel": (.42, .9), "kangaroo": (.2, 1.0), "panda": (0, 1.0), "koala": (0, 1.0), "squirrel": (.2, 1.0), "snowman": (0, 1.0), "robot": (0, 1.0), "alien": (0, 1.0), "dinosaur": (.38, 1.0), "unicorn": (.42, .98), "gorilla": (.35, .85), "cat": (.36, .98), "dog": (.38, .98)}
 
 
 def choose_place(scene, trace):
@@ -111,7 +116,8 @@ def layout(scene, W, H, rng, trace):
     from .surface import mark as _surface_mark   # night (scene): "a cracked rock" -> entity surface state
     from .stage import pre as _stage_pre   # night (scene): "a knight facing a dragon" -> turned toward
     from .toyscale import pre as _toy_pre   # wave 16 form: toy blocks beside a toddler stay toy-sized
-    for _f in (_attach_rel, _surface_mark, _stage_pre, _toy_pre):
+    from .contact import pre as _contact_pre   # wave 20 (contact): verbs -> contacts (knobs cx_*, default OFF)
+    for _f in (_attach_rel, _surface_mark, _stage_pre, _toy_pre, _contact_pre):
         try:
             _f(scene, trace)
         except Exception as _ex:   # a staging rule must never take the picture down
@@ -360,6 +366,8 @@ def layout(scene, W, H, rng, trace):
             ratio = it.world_h * _wf / href
             if getattr(it, "riding", False) or any(getattr(o, "riding", False) and o.bound is it for o in insts):
                 continue   # rule: riders and their mounts keep real proportions
+            if _cx_keep(it, ref):
+                continue   # wave 20 (contact, cx_ratio; persp-033): people and animals keep their true size ratio
             if it.implicit:
                 continue   # rule: an added table keeps furniture scale
             if (getattr(it, "attrs", None) or {}).get("fixed_scale"):
@@ -736,6 +744,7 @@ def layout(scene, W, H, rng, trace):
             trace.append("layout: %s sits on %s at y=%.0f" % (it.concept, it.bound.concept, it.y))
         elif it.rel in ("behind", "in_front_of") and it.bound is not None and hasattr(it.bound, "x"):
             b = it.bound
+            _x0 = it.x   # wave 20 (contact, cx_follow; phys-001): the rider / held thing moves with its host below
             sib = [o for o in ground if o.bound is b and o.rel == it.rel]
             if (it.attrs or {}).get("toy"):   # (wave 16 form, toyscale) toy blocks: a row on the floor beside the child's knees
                 j = sib.index(it)
@@ -746,6 +755,12 @@ def layout(scene, W, H, rng, trace):
                 it.x = b.x - span / 2 + (j + .5) * span / len(sib)
             else:
                 it.x = b.x + (b.w * .3 + it.w * .25) * (1 if it.k % 2 == 0 else -1)
+            if _E.get("cx_follow", "1") != "0" and abs(it.x - _x0) > 1e-6:
+                n_ = move_subtree(it, insts, it.x - _x0, 0.0)
+                if n_:
+                    trace.append("layout: %s moved %s its host; %d carried thing(s) moved with it" % (it.concept, it.rel.replace("_", " "), n_))
+    if _E.get("cx_follow", "1") != "0":
+        record_seats(insts)
     for s, rel, o in order:
         A = [it for it in insts if it.ent == s and hasattr(it, "x")]
         B = [it for it in insts if it.ent == o and hasattr(it, "x")]
@@ -868,6 +883,8 @@ def layout(scene, W, H, rng, trace):
         else:
             it.h = max(H * .07, min(hold.h * .45, hold.h * it.info["height"] / max(.3, hold.info["height"]) * 1.5))
             it.w = it.h * it.info["aspect"]
+            if _cx_on("cx_hold"):
+                _cx_size(it, hold, H, trace)   # wave 20 (contact, phys-023): true size against the hand
             it.x = hold.x + side * (hold.w * .5 + it.w * .3)
             it.y = hold.y - hold.h * .38 + it.h * .5
         it.bound, it.rel, it.d = hold, "on", hold.d
@@ -887,14 +904,7 @@ def layout(scene, W, H, rng, trace):
         person = w8.concept == "person"
         it.h = max(H * .04, w8.h * (sp if person else sa))
         it.w = it.h * it.info["aspect"]
-        # rule: head anchors per concept: (x toward the face as fraction of width, head-top height as fraction of box)
-        HEAD = {"frog": (.15, .8), "bear": (.38, .62), "pig": (.4, .72), "sheep": (.4, .82), "cow": (.42, .85),
-                "horse": (.42, .98), "elephant": (.38, .9), "lion": (.38, .85), "tiger": (.4, .75), "fox": (.36, .8),
-                "wolf": (.38, .82), "rabbit": (.2, 1.0), "duck": (.3, .95), "chicken": (.3, .95), "turtle": (.42, .55),
-                "penguin": (.05, 1.0), "owl": (0, 1.0), "monkey": (.15, 1.0), "teddy bear": (0, 1.0), "giraffe": (.4, 1.0),
-                "zebra": (.42, .95), "deer": (.4, .9), "camel": (.42, .9), "kangaroo": (.2, 1.0), "panda": (0, 1.0),
-                "koala": (0, 1.0), "squirrel": (.2, 1.0), "snowman": (0, 1.0), "robot": (0, 1.0), "alien": (0, 1.0),
-                "dinosaur": (.38, 1.0), "unicorn": (.42, .98), "gorilla": (.35, .85), "cat": (.36, .98), "dog": (.38, .98)}
+        HEAD = HEAD_ANCHOR   # rule: head anchors per concept (module level, shared with pydraw/contact.py)
         CHILD = {"child", "kid", "boy", "girl", "children", "kids", "boys", "girls", "schoolboy", "schoolgirl", "toddler"}
         hxf, htf = HEAD.get(w8.concept, (.36, .98))
         if person:
@@ -998,6 +1008,11 @@ def layout(scene, W, H, rng, trace):
         trace.append("layout: close-up framing (subject h=%.0f)" % it.h)
     from .characters import frame as _char_frame   # wave 12: a lone character is the subject (big enough for its face)
     _char_frame(scene, insts, W, H, trace)
+    try:   # wave 20 (contact): interaction contacts - hand targets, seats, lines (knobs cx_*, default OFF)
+        from .contact import post as _contact_post
+        _contact_post(insts, scene, W, H, y0, trace)
+    except Exception as _ex:
+        trace.append("layout: contact skipped (%s)" % str(_ex)[:80])
     for it in ground:
         it.haze = max(0, min(.5, (it.d / (d_s * 6)) ** 1.2 * .5)) if place not in tuple(_INDOOR) + ("space", "underwater") else 0
     for it in insts:   # rule: absolute sides ("a dog on the left")
@@ -1085,9 +1100,68 @@ def layout(scene, W, H, rng, trace):
         trace.append(_thumbs.geom_line(insts, scene, W, H, y0))
     except Exception as _ex:
         trace.append("layout: thumbs skipped (%s)" % str(_ex)[:80])
+    if _E.get("cx_follow", "1") != "0":
+        reseat(insts, trace)
+    from .contact import finalize as _cx_final   # wave 20 (contact): hand targets follow the framing moves (knobs cx_*)
+    _cx_final(insts, trace)
     for it in insts:
         trace.append("layout: %r" % it)
     return insts, y0
+
+
+# ---- wave 20 (contact): the support tree (phys-001, persp-020). A thing seated on / riding / resting on a host is a
+# child in a tree; any later move of the host carries the whole subtree, and the end of layout re-seats a child whose
+# host was moved without it (the knight left floating beside the horse that "in front of a castle" moved 280 px).
+CARRIED = ("on", "above")
+
+
+def children(host, insts):
+    return [o for o in insts if getattr(o, "bound", None) is host and o.rel in CARRIED and o is not host]
+
+
+def move_subtree(host, insts, dx, dy, seen=None):
+    """move every thing carried by host (recursively) by dx, dy; returns how many moved"""
+    seen = seen if seen is not None else {id(host)}
+    n = 0
+    for o in children(host, insts):
+        if id(o) in seen or not hasattr(o, "x"):
+            continue
+        seen.add(id(o))
+        o.x += dx
+        o.y += dy
+        n += 1 + move_subtree(o, insts, dx, dy, seen)
+    return n
+
+
+def record_seats(insts):
+    """remember where each carried thing sits on its host, in host-height units (after the seating pass)"""
+    for o in insts:
+        b = getattr(o, "bound", None)
+        if b is None or o.rel != "on" or not hasattr(o, "x") or not hasattr(b, "x") or getattr(o, "attach_kind", None) \
+                or getattr(o, "held_by", None) is not None or getattr(o, "worn_by", None) is not None or b.pose == "flying":
+            continue
+        hh = max(1e-6, b.h)
+        o._seat_at = (b, (o.x - b.x) / hh, (o.y - b.y) / hh, o.h / hh, b.facing)
+
+
+def reseat(insts, trace, tol=1.5):
+    """end of layout: a carried thing whose host moved or scaled without it goes back on its seat (scaled with it)"""
+    for o in insts:
+        sa = getattr(o, "_seat_at", None)
+        if sa is None or getattr(o, "bound", None) is not sa[0] or o.rel != "on":
+            continue
+        b, fx, fy, fh, bf = sa
+        mirror = -1 if (bf in ("left", "right") and b.facing in ("left", "right") and bf != b.facing) else 1
+        wx, wy, wh = b.x + mirror * fx * b.h, b.y + fy * b.h, fh * b.h
+        if abs(o.x - wx) <= tol and abs(o.y - wy) <= tol and abs(o.h - wh) <= tol:
+            continue
+        k = wh / max(1e-6, o.h)
+        dx, dy = wx - o.x, wy - o.y
+        o.x, o.y = wx, wy
+        o.h *= k
+        o.w *= k
+        move_subtree(o, insts, dx, dy)
+        trace.append("layout: %s re-seated on its host %s (moved %.0f,%.0f px, x%.2f)" % (o.concept, b.concept, dx, dy, k))
 
 
 def project(it, focal, cam, y0):
