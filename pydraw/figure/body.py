@@ -53,8 +53,12 @@ def pose_body(C, pose, x, y_feet, stature_px, facing=1, targets=None, seat=None,
         if gy is not None:
             for sd in ("n", "f"):
                 an = B.J["an_" + sd]
-                tgt = (an[0], gy - C["ankle_h"] * s)
-                if tgt[1] > B.J["kn_" + sd][1] + C["shin"] * s * .3:
+                kn = B.J["kn_" + sd]
+                reach = C["shin"] * s
+                # a seat higher than the knee: the shin hangs plumb and the foot dangles (never a straight diagonal
+                # leg reaching for a far floor); a low seat: the foot is planted on the ground (phys-015)
+                tgt = (kn[0] + (an[0] - kn[0]) * .3, min(gy - C["ankle_h"] * s, kn[1] + reach * .98))
+                if tgt[1] > kn[1] + reach * .3:
                     screen_ik(B, "f" + sd, tgt)
     else:
         B.project(0, y_feet, s)
@@ -177,7 +181,7 @@ def _verb(cv, ctx, inst, D):
     """(pose name, act) or None when the body path does not build this person yet"""
     if D.get("shoulder_ride") or D.get("in_chair") or D.get("chibi") or getattr(inst, "_rider", None) is not None:
         return None
-    if D.get("role_name") in ("knight", "ninja") or D.get("tabard") or D.get("steel"):
+    if D.get("role_name") == "ninja":
         return None
     pose = D.get("pose")
     if pose in UNSUPPORTED_POSES:
@@ -369,6 +373,10 @@ def draw_scene_person(cv, ctx, inst, D):
     return True
 
 
+def scale_(c, k):
+    return tuple(min(255.0, v * k) for v in c)
+
+
 def _look(D):
     R = D.get("R") or {}
     style = D.get("style") or "short"
@@ -384,6 +392,13 @@ def _look(D):
         look["long_skirt"] = True
     if dress == "tutu":
         look["tutu"] = True
+    if D.get("role_name") == "knight" or D.get("steel") or R.get("armour"):
+        # plate armour: a metal plan (hard dark core, bright lit band, human-029 / form steel) + tabard + great helm
+        mc = tuple(D.get("metal") or (150, 155, 166))
+        look.update(top=mc, bottom=mc, shoes=scale_(mc, .8), armour=True, helm=True, sleeves=True, skirt=False, mittens=scale_(mc, .9),
+                    dress=None, coat=None)
+        if D.get("tabard"):
+            look["tabard"] = tuple(D["tabard"])
     fk = R.get("face")
     if fk in ("beard", "beard_long", "beard_short"):
         look["beard"] = True

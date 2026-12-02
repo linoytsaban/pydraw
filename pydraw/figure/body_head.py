@@ -22,8 +22,8 @@ def portrait_head(B, look, style, text="", seed=0, hl_px=60):
     if style not in ("anime",):
         return None              # paint / ink portraits do not cut out cleanly yet (looked: hard block, paper halo)
     yaw_b = B.yaw
-    if yaw_b > 66:
-        return None
+    if yaw_b > 66 and style not in ("pixel", "anime"):
+        return None              # pixel / anime heads may turn toward the viewer on a walking body (look-at)
     try:
         from . import build_figure, style_module, fig_masks
         from .layout import Pose

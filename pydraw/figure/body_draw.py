@@ -178,6 +178,8 @@ class Shades:
         self.levels = 2 if px < 100 else (3 if px < 250 else 4)
 
     def shadow(self, c, mat="cloth"):
+        if mat == "metal":
+            return mix(scale(c, .42), scale(self.sky, .4), .15)      # steel: a dark core, the sky in the shadow
         k = .64 if mat != "skin" else .74
         if self.style == "anime":
             k = .72 if mat != "skin" else .8
@@ -187,6 +189,8 @@ class Shades:
         return mix(s, scale(self.sky, .55), .10 if mat != "skin" else .06)   # shadows take the sky's hue, never grey
 
     def light(self, c, mat="cloth"):
+        if mat == "metal":
+            return mix(c, (250, 250, 248), .55)                         # steel: a bright lit band
         return mix(c, self.key, .14 if mat != "skin" else .10)
 
     def half(self, c, mat="cloth"):
@@ -326,6 +330,11 @@ def build_parts(B, look, sh_style="paint"):
         order += coat_parts(B, look, W, torso)
     if look.get("apron"):
         order.append(("apron", "top", apron_poly(B, W), "top", "cloth", look["apron"]))
+    if look.get("tabard"):
+        tb = apron_poly(B, W)
+        tb[0] = tb[0] + (p("neck") - tb[0]) * .35
+        tb[1] = tb[1] + (p("neck") - tb[1]) * .35
+        order.append(("tabard", "tabard", tb, "tabard", "cloth", look["tabard"]))
     order.append(("neck", "skin", neck, "skin", "skin", skin))
     order.append(("head", "skin", head_poly(B, look), "face", "skin", skin))
     if far_arm_front:
@@ -716,6 +725,9 @@ def render(B, look, style="paint", light=(-.6, -.65), sky=(150, 190, 240), key=(
         sh.levels = 2                     # cel: one shadow tone per material (A2), no halftone / lit band
     sh.soft = post_lines                  # a comic pass inks colour edges: keep the cel step under its threshold
     parts = build_parts(B, look, style)
+    if look.get("armour"):
+        parts = [(q[0], q[1], q[2], q[3], "metal" if q[4] == "cloth" and q[3] in ("top", "bottom", "shoes", "coat") else q[4], q[5])
+                 for q in parts]
     if head is not None and style != "ink":
         parts = [q for q in parts if q[0] not in ("hair_back", "head")]
     byname = {p_[0]: p_ for p_ in parts}
@@ -864,6 +876,23 @@ def hair_and_face(Ly, B, look, sh, style, pixel, line_col):
     st = abs(math.sin(B.yaw * math.pi / 180))
     ct = abs(math.cos(B.yaw * math.pi / 180))
     hair = look.get("hair", (60, 40, 30))
+    if look.get("helm"):
+        # a great helm: the head mass in steel, a dark visor slit at the eye line, a lit band on the light side
+        hp = head_poly(B, look)
+        hp = (hp - (ch + ax * hl * .5)) * 1.1 + (ch + ax * hl * .5)
+        mc = look.get("top", (150, 155, 166))
+        m = _paint(Ly, hp, mc, pixel, "metal")
+        if m is not None:
+            dsh = max(Ly.ss, .32 * hl * Ly.ss)
+            shm = Ly.down(np.clip(m - _shift(m, sh.lx * dsh, sh.ly * dsh), 0, 1))
+            if pixel:
+                shm = (shm > .5).astype(np.float32)
+            Ly.C = Ly.C * (1 - shm[..., None]) + np.asarray(sh.shadow(mc, "metal"), np.float32) * shm[..., None]
+        eye = (ch + ax * hl * .5) + side * B.facing * hl * .2 * abs(math.sin(B.yaw * math.pi / 180))
+        hw_ = hl * .42
+        _paint(Ly, ribbon([eye - side * hw_ * .8, eye + side * hw_ * .9], [max(1.0, hl * .07), max(1.0, hl * .07)], cap=False),
+               (24, 22, 28), pixel, "metal")
+        return
     cap = hair_cap_poly(B, look)
     if cap is not None:
         m = _paint(Ly, cap, hair, pixel, "hair")

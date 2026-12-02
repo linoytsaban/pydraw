@@ -377,7 +377,12 @@ def solve(C, pose):
         lows = [J[k][1] for k in ("an_n", "an_f", "toe_n", "toe_f", "heel_n", "heel_f")]
         _shift(J, du=C["ankle_h"] * .35 - min(lows))
         # plant the feet that carry weight: ankle on the ground (2-bone IK in the sagittal plane, knee forward)
-        for s in M.get("plant", ()):
+        plant = M.get("plant", ())
+        if pose.name in ("walk", "wind"):
+            # contact phase: only the leading heel is planted; the trailing leg pushes off on its toes with the knee
+            # bent (planting both straightened the back knee: R1 measured walk knee 0.8 deg)
+            plant = ("n",) if P["hn"] >= P["hf"] else ("f",)
+        for s in plant:
             an = J["an_" + s]
             tgt_u = C["ankle_h"] * (1.0 if P["f" + s] < 12 else 1.0 + P["f" + s] / 40.0)
             if abs(an[1] - tgt_u) > .02:
