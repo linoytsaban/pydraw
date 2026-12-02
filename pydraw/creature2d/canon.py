@@ -179,9 +179,9 @@ sp("cat", legs="digi", head=(.36, .4), body=(1.3, 1.42), clear=(.45, .5), croup=
              eye=(170, 196, 70)))
 sp("kitten", "cat", head=(.5, .56), body=(1.05, 1.15), clear=(.47, .52), fore=(.065, .072), cannon=(.042, .046),
    tail=("cat", (.55, .6), 30))
-sp("lion", "cat", head=(.4, .44), body=(1.28, 1.38), clear=(.47, .52), croup=(.96, 1.0), nang=(18, 28), hang=(10, 20),
+sp("lion", "cat", head=(.36, .4), body=(1.28, 1.38), clear=(.47, .52), croup=(.96, 1.0), nang=(18, 28), hang=(10, 20),
    fore=(.085, .095), cannon=(.055, .06), ears=("round", .2, 0), tail=("tuftc", (.62, .7), 70),
-   head_shape=dict(skull=.3, muzzle=.18, jaw=.2, jaw_at=.5, stop=.05, muz_drop=.04),
+   head_shape=dict(skull=.34, muzzle=.21, jaw=.22, jaw_at=.5, stop=.08, muz_drop=.04),
    marks=["paw", "lion_mane", "tail_tuft", "muzzle_pale"],
    coat=dict(base=(198, 150, 86), belly=(228, 204, 158), mane=(130, 82, 40), muzzle=(236, 222, 196),
              tuft=(70, 46, 30), nose=(150, 90, 80), eye=(200, 150, 50)))
