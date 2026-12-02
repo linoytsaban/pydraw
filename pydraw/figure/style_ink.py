@@ -1906,6 +1906,9 @@ def work_size(size, framing):
 
 def render(fig, size, seed, trace):
     """kit contract: fig.layout (L), fig.hair (HL), fig.variant ('pencil', 'charcoal', 'pen and ink', ...)"""
+    from . import ink2
+    if ink2.active():              # wave 20 styles lane: design stage + pen / pencil / charcoal finishers (st_ink)
+        return ink2.render(fig, size, seed, trace)
     var = (getattr(fig, "variant", "") or "") + " " + (getattr(fig, "text", "") or "")
     medium = medium_from_text(var)
     if knob("inkstand", "0"):
