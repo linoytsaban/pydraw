@@ -1842,15 +1842,17 @@ def _render(cv, ctx, inst, B, S, s, f, style, lod):
         kk = size * (.3 if m["name"] not in ("bill", "comb") else .22)
         if m["name"].startswith("wing") and B.pose in ("fly", "land"):
             kk = size * .1      # an open wing is a thin plane: a narrow value step at its trailing side only
-        Msh = _shift(M, ldx * kk, ldy * kk)
+        Mx = M
+        if m["name"] in ("neck", "head", "tail") and "body" in full:
+            Mx = np.maximum(M, full["body"])   # a mass that grows out of the body: no shadow band along its cut root
+        Msh = _shift(Mx, ldx * kk, ldy * kk)
         S_ = np.clip(M - Msh, 0, 1)
         if not pixel:
             S_ = _blur(S_, max(.6, size * .03)) * M
         mine = pl.own == i
         shadow = np.where(mine, np.maximum(shadow, S_), shadow)
     # cast shadows: the folded wing on the flank below it, the head on the breast (designed, short)
-    for caster, recv, k_ in (("wing", ("body", "rear", "belly", "breast"), .1), ("head", ("body", "belly", "breast",
-                                                                                       "neck"), .12),
+    for caster, recv, k_ in (("wing", ("body", "rear", "belly", "breast"), .1), ("head", ("body", "belly", "breast"), .12),
                              ("wingN", ("body", "belly", "breast", "tail"), .08)):
         if caster not in full:
             continue
@@ -1883,7 +1885,8 @@ def _render(cv, ctx, inst, B, S, s, f, style, lod):
     sv = shadow[ys, xs][:, None]
     newc = cols * (lit_r[inv] * (1 - sv) + sh_r[inv] * sv)
     eye_px = (pl.own[ys, xs] <= -1000)[:, None]
-    newc = np.where(eye_px, cols * np.clip(lit_r[inv], .8, 1.1), newc)    # an eye keeps its colour and catch-light
+    eyek = 1.25 if getattr(ctx, "time", "day") == "night" else 1.0    # night: an owl's eyes are the brightest marks
+    newc = np.where(eye_px, cols * np.clip(lit_r[inv], .8, 1.1) * eyek, newc)    # an eye keeps its colour
     # value-edge line between masses in AA styles (an illustrator's overlap line, light, on the shadow side only)
     if not pixel and lod >= 1:
         own = pl.own
