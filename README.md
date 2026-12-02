@@ -11,7 +11,7 @@ Try it in the browser: [huggingface.co/spaces/linoyts/pydraw](https://huggingfac
 Or run it locally:
 
 ```
-python -m pydraw "a fox in the snow at dusk, watercolor" -o fox.png --size 384 --seed 0
+python -m pydraw "a fox in the snow at dusk, watercolor" -o fox.png --size 512 --seed 0
 ```
 
 ## Progress
