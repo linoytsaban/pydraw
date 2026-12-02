@@ -120,6 +120,22 @@ def on(rule=None):
     return rule is None or rule not in os.environ.get("PYDRAW_LANG_OFF", "").split(",")
 
 
+# wave 19 (content lane, R14 "the prompt is a contract"): knobs read from PYDRAW_EXP like every other lane.
+# Plain parse bug fixes are ON by default (ct_3d, ct_color, ct_door, ct_boat, ct_words); behaviour changes that add or
+# change drawn content are behind ct_contract, default OFF. PYDRAW_EXP name=0 / name=1 overrides each.
+CT_DEFAULTS = {"ct_3d": "1", "ct_color": "1", "ct_door": "1", "ct_boat": "1", "ct_words": "1", "ct_contract": "0"}
+
+
+def ct(name):
+    ev = dict(kv.split("=", 1) for kv in os.environ.get("PYDRAW_EXP", "").split(",") if "=" in kv)
+    v = ev.get(name)
+    if v is None and name != "ct_contract" and name.startswith("ct_") and name not in CT_DEFAULTS:
+        v = ev.get("ct_contract", "0")   # sub-rules of the contract (ct_bed, ct_barn...) follow ct_contract
+    if v is None:
+        v = CT_DEFAULTS.get(name, "0")
+    return v != "0"
+
+
 # ---------------------------------------------------------------- pre-pass (tokens)
 def pre(toks, trace):
     if not on():
@@ -1587,3 +1603,151 @@ def _neg_parts(scene, toks, pos, trace):
         if part not in ab:
             ab.append(part)
         trace.append("language: '%s %s' -> %s without %s" % (t, toks[j], ents[k]["concept"], part))
+
+
+# ---------------------------------------------------------------- wave 19: the prompt is a contract (content lane, R14)
+SAIL_WORDS = {"sail", "sails", "sailing", "sailboat", "sailboats", "yacht", "yachts", "regatta", "mast"}
+ROW_CONTEXT = {"fisherman", "fishermen", "fishing", "rowing", "row", "rows", "rowed", "oar", "oars", "paddling", "paddle",
+               "angler", "punt", "ferryman"}
+# place -> the key object a painter would never leave out (things 2: bedroom without a bed w16_33, farm without a barn
+# w16_54). Only added when the prompt names the place word itself and nothing of that kind is already in the scene.
+PLACE_KEY = {"bedroom": ("bed", {"bed", "bunk bed", "crib", "cot", "hammock", "sofa bed", "futon"}),
+             "farm": ("red barn", {"barn", "red barn", "farmhouse", "house", "cottage", "cabin", "shed", "windmill", "silo", "stable"})}
+PLACE_KEY_WORDS = {"bedroom": {"bedroom", "bedrooms"}, "farm": {"farm", "farms", "farmyard", "barnyard"}}
+# "lit by a lamp" / "lit windows": the thing glows; "a lighthouse in a storm": the lamp is lit (things 2: w16_52 unlit)
+LIGHT_EMITTERS = {"lighthouse", "lamp", "lantern", "street lamp", "candle", "fireplace", "campfire", "bonfire"}
+
+
+def _colors_known():
+    from .understanding import COLORS
+    return COLORS
+
+
+def contract(scene, trace):
+    """wave 19 content lane: plain parse fixes (default on) and contract rules (ct_contract, default off) that keep every
+    named object, pose and setting in the picture. Runs at the end of parse(), before imagine.post."""
+    toks = _toks(scene.get("text", ""))
+    tset = set(toks)
+    ents = scene.get("entities", [])
+    from .actions import _locate
+    pos = _locate(toks, ents) if ents else []
+    # ---- plain fixes (default on)
+    if ct("ct_boat"):
+        # copy_scene G13: "a fisherman in a small boat" is a rowing boat (low, long, no sail); a generic boat drew a sailboat
+        # in 12/12 renders. Size words and the boat's crew decide; any sail word keeps the sailboat.
+        for k, e in enumerate(ents):
+            if e["concept"] != "boat" or (e.get("word") or "boat").split()[-1] not in ("boat", "boats") or tset & SAIL_WORDS:
+                continue
+            near = toks[max(0, (pos[k] or 0) - 3):(pos[k] or 0)]
+            if e.get("size", 1.0) < 1.0 or set(near) & {"small", "little", "tiny", "wooden", "old"} or tset & ROW_CONTEXT:
+                e["word"] = "rowboat" if e.get("count", 1) == 1 else "rowboats"
+                trace.append("content: small / crewed boat -> rowing boat (no sail)")
+    if ct("ct_color"):
+        # a green valley / meadow / hill is green: the variation layer may not turn it into autumn or winter (vary pins the
+        # season when the trace says "season=")
+        sc = scene.get("setting_colors") or {}
+        if any(sc.get(w) in ("green", "lime", "forestgreen") for w in ("valley", "meadow", "meadows", "hills", "hill", "field",
+                                                                       "fields", "grass", "mountains", "forest", "park")) \
+                and not scene.get("season"):
+            trace.append("content: green ground named -> season= kept (no varied autumn / winter)")
+    if ct("ct_door"):
+        # copy_room A12: "a living room with grey walls and a white door": the room's own walls are its walls (a colour of the
+        # setting), not a free-standing garden wall carrying the door as a feature (the door became a beige brick slab)
+        rels = scene.get("relations", [])
+        INDOOR = {"room", "bedroom", "kitchen", "office", "bathroom", "library", "cafe", "classroom", "studio", "restaurant"}
+        for k in range(len(ents) - 1, -1, -1):
+            e = ents[k]
+            if e["concept"] != "wall" or scene.get("place") not in INDOOR or any(k in (a, b) for a, _, b in rels):
+                continue
+            if e.get("color"):
+                scene.setdefault("setting_colors", {})["walls"] = e["color"]
+            door = ((e.get("attrs") or {}).get("parts") or {}).get("door")
+            del ents[k]
+            scene["relations"] = rels = [(a - (a > k), r, b - (b > k)) for a, r, b in rels]
+            if door:
+                col = door if isinstance(door, str) and door in _colors_known() else None
+                ents.append({"concept": "door", "word": "door", "count": 1, "color": col, "shade": 1.0, "size": 1.0,
+                             "pose": None, "facing": None, "color_explicit": bool(col)})
+            trace.append("content: the room's walls are the setting (%s)%s" % (e.get("color") or "-", ", the door is an object" if door else ""))
+        pos = _locate(toks, ents) if ents else []
+    if ct("ct_words"):
+        # things 11:08: "a lamp on the bedside table" drew a dining table laid with plates ("bedside" unknown): a bedside / side /
+        # end table is a small cabinet beside the bed (the wardrobe concept, cabinet-sized)
+        for k, e in enumerate(ents):
+            if e["concept"] == "dining table" and pos and pos[k] is not None and pos[k] > 0 \
+                    and toks[pos[k] - 1] in ("bedside", "side", "end", "night"):
+                e.update(concept="wardrobe", word="nightstand", size=min(e.get("size", 1.0), .42))
+                if "bedside" in (scene.get("unknown") or []):
+                    scene["unknown"].remove("bedside")
+                trace.append("content: '%s table' -> a nightstand (small cabinet), not a dining table" % toks[pos[k] - 1])
+        # copy_room G4 / A03: words the parser left unknown that carry meaning: recorded on the scene for the renderers
+        unk = scene.get("unknown") or []
+        known = []
+        if "empty" in unk:
+            scene["empty"] = True   # = no dressing beyond what is named
+            known.append("empty")
+        if "through" in unk:
+            k_ = toks.index("through")
+            nxt = [t for t in toks[k_ + 1:k_ + 4] if t not in ("a", "an", "the")]
+            if nxt:
+                scene["light_through"] = nxt[0]   # "moonlight through a window": the light enters by the window (the pool)
+            known.append("through")
+        if "calm" in unk or "still" in unk:
+            scene["calm"] = True     # calm / still water: a mirror, no waves
+            known += [w for w in ("calm", "still") if w in unk]
+        if "after" in unk and re.search(r"\bafter (the |a )?(rain|storm|shower|rainstorm)\b", " ".join(toks)):
+            scene["after_rain"] = True   # the rain has stopped: wet ground, clearing sky, no falling rain
+            known.append("after")
+        if "lit" in unk:
+            known.append("lit")
+        if "dim" in unk:
+            scene["dim"] = True   # a dim room: low key (plan lane's light key)
+            known.append("dim")
+        if known:
+            scene["unknown"] = [u for u in unk if u not in known]
+            trace.append("content: known words %s" % ", ".join(known))
+    if not ct("ct_contract"):
+        return scene
+    # ---- contract rules (ct_contract, default off)
+    if ct("ct_lit"):
+        jt = " ".join(toks)
+        for k, e in enumerate(ents):
+            c, w = e["concept"], (e.get("word") or e["concept"])
+            lit = False
+            if c == "lighthouse" and (scene.get("weather") in ("rain", "fog") or tset & {"storm", "stormy", "night", "dusk"}):
+                lit = True   # a lighthouse in a storm has its lamp on (w16_52 unlit)
+            if c in LIGHT_EMITTERS and re.search(r"\blit by (a |an |the )?([a-z]+ )?%s\b" % re.escape(w.split()[-1]), jt):
+                lit = True   # "lit by a bedside lamp": the lamp is the light
+            if lit:
+                e.setdefault("attrs", {})["lit"] = True
+                trace.append("content: %s is lit (the prompt's light)" % c)
+    if ct("ct_key"):
+        for place, (key, kinds) in PLACE_KEY.items():
+            if not (tset & PLACE_KEY_WORDS[place]) or any(e["concept"] in kinds for e in ents):
+                continue
+            from .registry import CONCEPTS as _C
+            if key not in _C:
+                continue
+            ents.append({"concept": key, "word": key.split()[-1], "count": 1, "color": None, "shade": 1.0, "size": 1.0, "pose": None,
+                         "facing": None, "color_explicit": False, "implied": "contract"})
+            trace.append("content: '%s' implies a %s (key object of the place)" % (place, key))
+    if ct("ct_places"):
+        # copy_land L15: "mountains ... pine forest": the last place word won and the mountains vanished (13/15 renders)
+        if tset & {"mountains", "mountain", "peaks", "alps"} and scene.get("place") in ("forest", "field", "water") \
+                and not (len(tset & {"mountain"}) and not tset & {"mountains", "peaks", "alps"} and "lake" not in tset
+                         and scene.get("place") != "forest"):
+            was = scene["place"]
+            scene["place"] = "mountains"
+            if was == "forest" and not any(e["concept"] in ("tree", "pine", "oak tree", "palm tree", "birch") for e in ents):
+                ents.append({"concept": "pine", "word": "pine trees", "count": 4, "color": None, "shade": 1.0, "size": 1.0,
+                             "pose": None, "facing": None, "color_explicit": False, "implied": "contract"})
+            trace.append("content: mountains named with a %s -> place mountains, the %s kept as trees / water" % (was, was))
+    if ct("ct_rainbow") and "rainbow" in (scene.get("features") or []):
+        # nature S4: the sun is behind the viewer for a rainbow; "after the rain" = the rain has stopped
+        scene["sun_out_of_frame"] = True
+        if scene.get("after_rain") and scene.get("weather") == "rain":
+            scene["weather"] = None
+        trace.append("content: rainbow -> sun behind the viewer (out of frame)%s" % (", rain stopped" if scene.get("after_rain") else ""))
+        if scene.get("time") == "day":
+            trace.append("content: rainbow -> setting time=day (pinned: a rainbow needs the sun, no invented sunset)")
+    return scene

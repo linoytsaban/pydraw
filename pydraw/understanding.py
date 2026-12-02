@@ -168,6 +168,8 @@ PART_ADJ = {"big", "large", "small", "little", "tiny", "long", "short", "pointy"
 OBJECT_PARTS = {"tire", "tires", "tyres", "rims", "rim", "hubcaps", "blades", "blade", "spokes", "sails", "sail", "handle",
                 "handles", "lid", "strings", "keys", "buttons", "shutters", "chimney", "doors", "door", "windows", "roof", "frame",
                 "stem", "petals", "trim", "stripe", "base"}
+DOOR_OWNERS = {"wardrobe", "cabinet", "cupboard", "closet", "fridge", "refrigerator", "oven", "microwave", "dollhouse", "stove",
+               "dishwasher", "washing machine", "bookcase", "dresser", "locker", "safe", "cage"}   # indoor things with their own doors
 SKIN_WORDS = {"dark": "dark", "black": "dark", "brown": "brown", "deep": "dark", "tan": "brown", "tanned": "brown", "olive": "brown",
               "fair": "light", "light": "light", "pale": "light", "white": "light", "rosy": "light"}
 # rule: "in the shape of X" / "shaped like X": shapeless stuff takes X's form; a solid object keeps its kind and gets X's look
@@ -281,7 +283,8 @@ STYLES = {"watercolor": "watercolor", "watercolour": "watercolor", "sketch": "sk
           "gogh": "oil", "monet": "oil", "renoir": "oil", "rembrandt": "oil", "vermeer": "oil", "cezanne": "oil",
           "turner": "watercolor", "hokusai": "comic", "picasso": "pop", "dali": "oil", "klimt": "pop",
           "silhouette": "silhouette", "silhouetted": "silhouette", "shadow puppet": "silhouette", "futuristic": "neon", "scifi": "neon", "dystopian": "neon", "abstract": "abstract", "geometric": "abstract", "cubism": "pop", "cubist": "pop", "minimalist": "abstract",
-          "painting": "oil", "drawing": "sketch", "doodle": "sketch", "crayon": "pastel", "chalk": "pastel"}
+          "painting": "oil", "drawing": "sketch", "doodle": "sketch", "crayon": "pastel", "chalk": "pastel",
+          "threed": "smooth"}   # wave 19: "3d render" -> the smooth-shading path until a 3D medium registers the phrase
 
 # Art styles / media / artists -> a painting algorithm in pydraw3d/paint.py (scene["art"]) plus the nearest style the
 # pixel renderer knows (scene["style"]). "m" = the word is also an object or material ("a clay pot", "a crayon"),
@@ -681,6 +684,12 @@ def parse(text, trace):
     # rule: a sentence end closes any open relation ("... on a race track. The sloth ..." must not put the track on the sloth)
     text = re.sub(r"[.!?;]+(\s|$)", " zzeos ", text)
     text = text.lower().replace("-", " ").replace("'s", "")
+    if _language.ct("ct_3d"):
+        # wave 19 (content, bug fix, default on): "3d render" / "3-d" / "3 d model" is one style word, not the count 3 and
+        # a stray "d" ("a 3d render of a cat" drew three cats; research19 media R1/T1)
+        text = re.sub(r"\b3\s?d\b", " threed ", text)
+    if _language.ct("ct_words"):
+        text = re.sub(r"\bnight ?stands?\b", "bedside table", text)   # wave 19: one word for the bedside table (see language.contract)
     toks = re.findall(r"[a-z]+|\d+", text)
     toks = [TYPOS.get(t, t) for t in toks]
     # rule: imaginative phrases (made of / shaped like / chimeras / surreal scale) are rewritten first (pydraw/imagine.py)
@@ -874,6 +883,12 @@ def parse(text, trace):
             part = "eyepatch" if patch else (BODY_PARTS.get(toks[j]) if j < n else None)
             ctx_ok = (pending_rel == "next_to" and pending_phrase[:1] == ("with",)) or attr_end in (i, i - 1) or last_noun_end == i \
                 or (i > 0 and toks[i - 1] in ("with", "has", "have", "its", "his", "her", "their", "and", "of")) or toks[i] in ("its", "his", "her", "their")
+            if part == "door" and _language.ct("ct_door"):
+                _down = _owner(scene, toks, i, j + 1, pre_ok=False) or scene["entities"][-1]
+                if CONCEPTS.get(_down["concept"], {}).get("setting") == "room" and _down["concept"] not in DOOR_OWNERS:
+                    # wave 19 (content, bug fix, default on; copy_room G4): "a window and a door" - a window, lamp or bed has no
+                    # door of its own, so the door is an object on the wall (it was dropped as a feature of the window)
+                    part = None
             if part and ctx_ok and not (j + 1 < n and toks[j + 1] == "of") and (not match_noun(toks, j, fallback=False)[0] or (
                     toks[j] in OBJECT_PARTS and not _is_wearer(scene["entities"][-1]) and (pc or len(toks[i:j]) > 0 or ctx_ok))):
                 # (an object's own part word wins over a same-named concept: "a fan with brown blades" are not swords)
@@ -1533,6 +1548,13 @@ def parse(text, trace):
             continue
         if t in SETTINGS:
             k, v = SETTINGS[t]
+            if mods.get("color") and i > 0 and toks[i - 1] in COLORS and _language.ct("ct_color"):
+                # wave 19 (content, bug fix, default on; copy_land L15): "green mountains and white clouds" / "blue sky, sun and
+                # clouds": a colour right before a setting noun is that setting's colour (scene["setting_colors"]), never the
+                # next object's (it painted green clouds and blue clouds)
+                scene.setdefault("setting_colors", {})[t] = mods.pop("color")
+                mods.pop("color2", None)
+                trace.append("understand: colour '%s' binds to the setting '%s'" % (scene["setting_colors"][t], t))
             # rule: a generic place word ("landscape", "scenery", "room") never overrides a specific one
             if k == "place" and scene.get("place") and t in ("landscape", "scenery", "room", "outdoors", "outside", "inside", "indoors", "hills"):
                 i += 1
@@ -1663,6 +1685,10 @@ def parse(text, trace):
     # ("a frog shouting into a microphone while standing on a stump" = on the stump, holding the microphone)
     scene["relations"].sort(key=lambda r: 0 if r[1] in ("on", "in_a", "riding", "under") else 1)
     _language.post(scene, trace)   # night wave: rare adjectives -> conditions, WordNet verbs, negated parts
+    try:
+        _language.contract(scene, trace)   # wave 19 (content): the prompt is a contract (ct_* knobs)
+    except Exception as ex_:
+        trace.append("content: contract pass skipped (%s)" % ex_)
     if scene["unknown"]:
         trace.append("understand: not drawn, unknown words: %s" % ", ".join(scene["unknown"]))
     _imagine.post(scene, _iplan, trace)

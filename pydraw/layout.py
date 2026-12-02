@@ -950,7 +950,11 @@ def layout(scene, W, H, rng, trace):
     # rule: something resting on a flying thing travels with it (drawn just above it)
     for it in insts:
         if not hasattr(it, "x") and it.bound is not None and hasattr(it.bound, "x") and it.bound.pose == "flying":
-            it.pose, it.rel = "flying", "above"
+            # wave 19 (content, ct_restpose): a sleeping / sitting / lying animal on a wall-hung thing (a windowsill) keeps its
+            # rest pose; "flying" only means it is placed with its host, not on the ground (w16_4, w16_26 stood up)
+            _rest = getattr(it, "pose", None) in ("sleeping", "sitting", "lying", "perched") and getattr(it.bound, "wall_hung", False) \
+                and os.environ.get("PYDRAW_EXP", "").find("ct_restpose=0") < 0
+            it.pose, it.rel = (it.pose if _rest else "flying"), "above"
             if it.h > it.bound.h * .75:   # rule: a thing sitting on a hung/flying thing is scaled to fit it
                 k = it.bound.h * .75 / it.h
                 it.h *= k

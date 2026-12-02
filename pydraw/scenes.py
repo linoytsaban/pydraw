@@ -292,7 +292,7 @@ def _draw_sky(cv, ctx, scene, rng, trace):
                 lit_ellipse(cv, ctx.L, sx, sy, H * .045, H * .045, (248, 246, 228))
                 cv.ellipse(sx + H * .022, sy - H * .012, H * .04, H * .04, sky_at(scene, sy, y0))
         trace.append("scene: night sky -> stars + crescent moon")
-    elif not overcast:
+    elif not overcast and not scene.get("sun_out_of_frame"):   # wave 19 (content, ct_contract): rainbow -> sun behind the viewer
         sun_c = (255, 246, 205) if scene["time"] == "day" else (255, 214, 140)
         # rule: the sun's glow is several faint rings, not one hard halo
         from .atmos import on as _aon
