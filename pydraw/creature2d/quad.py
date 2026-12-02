@@ -20,6 +20,13 @@ import numpy as np
 from . import kit as K
 from . import canon
 
+_CRISP = [False]      # pixel style: colour boundaries inside the coat are hard steps, never quantised ramps
+
+
+def _q(t):
+    return (t > .5).astype(np.float32) if _CRISP[0] else t
+
+
 PART = {"body": 200, "head": 201, "muzzle": 202, "nose": 203, "ear": 204, "leg": 205, "hoof": 206, "tail": 207,
         "mane": 208, "horn": 209, "eye": 210, "belly": 211}
 
@@ -791,6 +798,9 @@ def _shade_fields(L2, A, groups, kpx, style, far=False, under=None):
     sh = K.shadow_band(m, l, kpx)
     sh = np.maximum(sh, K.shadow_band(m, (0.0, -1.0), kpx * .55) * .85)    # the under planes face the ground
     lt = K.lit_band(m, l, kpx * .45)
+    if under is not None:
+        sh = np.maximum(sh, under)
+        under = None
     if style != "pixel":
         sh = K.blur(sh, max(.5, kpx * .12))
         lt = K.blur(lt, max(.5, kpx * .12))
@@ -816,6 +826,7 @@ def _shade_fields(L2, A, groups, kpx, style, far=False, under=None):
 
 
 def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
+    _CRISP[0] = style == "pixel"
     # ---- the box (canvas px) holding every landmark, padded
     pts = [S(p) for p in (P.poll, P.nose, P.withers, P.croup)] + [S(p) for p in P.tail_pts]
     for L in P.legs.values():
@@ -925,7 +936,7 @@ def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
             yb = j[2][1] - (2.5 if "points" in C["marks"] else 6) * s / 60
             if "stockings" in C["marks"]:
                 yb = j[1][1] + (j[2][1] - j[1][1]) * .35
-            t = np.clip((gy - yb) / max(1.0, s * .04), 0, 1)
+            t = _q(np.clip((gy - yb) / max(1.0, s * .04), 0, 1))
             A = A * (1 - t[..., None]) + np.array(ptc, np.float32) * t[..., None]
         if foot is not None:
             hc = np.array(coat.get("hoof", (50, 44, 40)), np.float32)
@@ -1285,12 +1296,13 @@ def _body_albedo(C, P, coat, gx, gy, U, Vv, s, f, SP, R_, body, tr, style):
     bv = qu * math.sin(a) + qv * math.cos(a) + P.piv[1]
     if coat.get("belly") is not None and ("belly_pale" in C["marks"] or C["legs"] != "ungul") and P.pose != "curl":
         # countershading: the belly and the inside of the chest lighter (animal-074)
-        t = np.clip((1 - d * .62 - bv) / (d * .18), 0, 1)
+        t = _q(np.clip((1 - d * .62 - bv) / (d * .18), 0, 1))
         A = A * (1 - t[..., None]) + np.array(coat["belly"], np.float32) * t[..., None]
     if coat.get("saddle") is not None and "saddle" in C["marks"]:
         n = K.vnoise(gx, gy, max(2.0, s * .12), 11) * .12
         t = np.clip((bv - (1 - d * .42) + n) / (d * .08), 0, 1) * np.clip((P.T["uc"] - .02 - bu) / .12, 0, 1) \
             * np.clip((bu - P.T["ub"] - .02) / .1, 0, 1)
+        t = _q(t)
         A = A * (1 - t[..., None]) + np.array(coat["saddle"], np.float32) * t[..., None]
     if coat.get("patches") is not None and "patches" in C["marks"]:
         # cow patches: big blobs that wrap the barrel (animal-073 markings follow the form)
