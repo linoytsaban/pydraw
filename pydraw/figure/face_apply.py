@@ -102,6 +102,9 @@ def apply(L, person, spec, cn, Hpx):
     if do_expr or ap:
         M = L.mouth
         M["fx"] = g
+        # aliases the styles lane's design.py reads (board 15:54): the lip gap and the upper-teeth band, px polygons
+        M["open"] = None if g["open_poly"] is None else g["open_poly"].astype(np.float32)
+        M["teeth"] = None if g["teeth_up"] is None else g["teeth_up"].astype(np.float32)
         if g["kind"] == "closed":
             M["line"] = g["slit"].astype(np.float32)
         else:
