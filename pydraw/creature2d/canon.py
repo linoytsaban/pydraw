@@ -47,7 +47,7 @@ def sp(name, parent=None, **kw):
 
 # ---- ungulates
 sp("horse", legs="ungul", head=(.38, .42), body=(1.02, 1.15), clear=(.55, .59), croup=(.98, 1.01), neck=(1.5, 1.75),
-   nang=(42, 52), hang=(40, 52), hock=(.37, .41), carpus=(.27, .3), fore=(.08, .09), cannon=(.034, .038), tuck=(.0, .03),
+   nang=(32, 40), hang=(40, 50), hock=(.37, .41), carpus=(.27, .3), fore=(.08, .09), cannon=(.034, .038), tuck=(.0, .03),
    tail=("hair", (.55, .65), 75), ears=("horse", .3, -5), fur="sleek",
    head_shape=dict(skull=.23, muzzle=.15, jaw=.25, jaw_at=.34, stop=.0, muz_drop=.02),
    marks=["mane", "points", "hoof"],
@@ -95,9 +95,9 @@ sp("goat", legs="ungul", head=(.4, .44), body=(1.0, 1.08), clear=(.48, .52), cro
    marks=["horns_back", "beard", "hoof"],
    coat=dict(base=(232, 226, 214), horn=(150, 136, 116), hoof=(52, 46, 42), nose=(120, 100, 96)))
 sp("pig", legs="ungul", head=(.42, .46), body=(1.3, 1.45), clear=(.27, .32), croup=(1.0, 1.03), neck=(.5, .6),
-   nang=(0, 10), hang=(20, 30), hock=(.2, .23), carpus=(.16, .19), fore=(.07, .08), cannon=(.045, .05),
-   tuck=(-.08, -.04), tail=("curl", (.12, .16), 0), ears=("flop_fwd", .38, 0), fur="sleek",
-   head_shape=dict(skull=.28, muzzle=.17, jaw=.24, jaw_at=.4, stop=.0, muz_drop=-.02),
+   nang=(0, 10), hock=(.2, .23), carpus=(.16, .19), fore=(.085, .095), cannon=(.06, .066),
+   tuck=(-.08, -.04), tail=("curl", (.12, .16), 0), ears=("flop_fwd", .38, 0), fur="sleek", hang=(32, 40),
+   head_shape=dict(skull=.33, muzzle=.2, jaw=.3, jaw_at=.42, stop=.02, muz_drop=.0),
    marks=["snout", "hoof"],
    coat=dict(base=(238, 178, 170), belly=(240, 190, 182), hoof=(150, 110, 100), nose=(222, 146, 142)))
 sp("deer", legs="ungul", head=(.4, .44), body=(1.05, 1.15), clear=(.5, .55), croup=(1.0, 1.04), neck=(1.0, 1.15),
@@ -208,10 +208,10 @@ sp("raccoon", "dog", head=(.42, .46), body=(1.2, 1.3), clear=(.38, .42), croup=(
    coat=dict(base=(128, 124, 118), belly=(176, 170, 160), mask=(30, 28, 30), muzzle=(230, 226, 218)))
 
 # ---- plantigrade
-sp("bear", legs="planti", head=(.44, .5), body=(1.15, 1.3), clear=(.33, .4), croup=(.92, .96), neck=(.9, 1.0),
-   nang=(0, 10), hang=(18, 30), hock=(.09, .12), carpus=(.12, .14), fore=(.13, .145), cannon=(.1, .11),
+sp("bear", legs="planti", head=(.48, .52), body=(1.0, 1.1), clear=(.38, .42), croup=(.92, .96), neck=(.9, 1.0),
+   nang=(-8, 2), hang=(18, 28), hock=(.09, .12), carpus=(.12, .14), fore=(.13, .145), cannon=(.1, .11),
    tuck=(-.03, 0), tail=("stub", (.05, .06), 40), ears=("round", .2, 0), fur="shaggy",
-   head_shape=dict(skull=.28, muzzle=.15, jaw=.18, jaw_at=.45, stop=.04, muz_drop=.03),
+   head_shape=dict(skull=.3, muzzle=.16, jaw=.22, jaw_at=.42, stop=.05, muz_drop=.03),
    marks=["hump", "claws", "muzzle_pale"],
    coat=dict(base=(96, 64, 42), muzzle=(150, 118, 86), nose=(26, 22, 22), claw=(214, 204, 186), eye=(40, 28, 20)))
 sp("polar bear", "bear", head=(.42, .46), neck=(1.2, 1.3), nang=(10, 18), marks=["claws"],
@@ -219,6 +219,14 @@ sp("polar bear", "bear", head=(.42, .46), neck=(1.2, 1.3), nang=(10, 18), marks=
    coat=dict(base=(240, 236, 222), muzzle=(236, 230, 214), claw=(90, 80, 70)))
 sp("panda", "bear", head=(.5, .55), marks=["panda"], coat=dict(base=(244, 242, 236), patch=(28, 26, 30),
                                                                 muzzle=(244, 242, 236)))
+
+sp("elephant", legs="pillar", head=(.4, .44), body=(1.0, 1.1), clear=(.45, .5), croup=(.88, .92), neck=(.35, .45),
+   nang=(5, 15), hang=(62, 70), hock=(.25, .28), carpus=(.22, .25), fore=(.11, .12), cannon=(.095, .105),
+   tuck=(-.04, 0), tail=("tuft", (.35, .4), 85), ears=("elephant", .75, 0), fur="sleek",
+   head_shape=dict(skull=.34, muzzle=.16, jaw=.18, jaw_at=.5, stop=.0, muz_drop=.0),
+   marks=["trunk", "tusks", "toenails"],                               # animal-098: 2.5 heads high, angular, trunk
+   coat=dict(base=(138, 132, 128), tusk=(236, 228, 206), nose=(120, 112, 108), hoof=(170, 162, 150)))
+sp("calf elephant", "elephant", head=(.5, .55), body=(.9, 1.0), marks=["trunk", "toenails"])
 
 # ---- words -> rows (concept names, breeds, young)
 SYN = {"horse": "horse", "stallion": "horse", "mare": "horse", "pony": "pony", "foal": "foal", "colt": "foal",
@@ -238,11 +246,11 @@ SYN = {"horse": "horse", "stallion": "horse", "mare": "horse", "pony": "pony", "
        "leopard": "leopard", "jaguar": "leopard", "cheetah": "cheetah", "panther": "panther", "cougar": "lioness",
        "puma": "lioness",
        "bear": "bear", "grizzly": "bear", "polar bear": "polar bear", "panda": "panda",
-       "rabbit": "rabbit", "bunny": "rabbit", "hare": "rabbit"}
+       "rabbit": "rabbit", "bunny": "rabbit", "hare": "rabbit", "elephant": "elephant"}
 
 # concepts (registry names) whose drawer this package can replace
 CONCEPTS = ("horse", "zebra", "donkey", "cow", "sheep", "goat", "pig", "deer", "moose", "bison", "dog", "wolf", "fox",
-            "cat", "lion", "tiger", "leopard", "hyena", "rabbit", "bear", "polar bear", "raccoon", "panda", "unicorn")
+            "cat", "lion", "tiger", "leopard", "hyena", "rabbit", "bear", "polar bear", "raccoon", "panda", "unicorn", "elephant")
 
 
 def lookup(concept, word):
@@ -280,11 +288,15 @@ def resolve(name, seed=0, cute=False):
     t = row["tail"]
     out["tail"] = (t[0], t[1][0] + (t[1][1] - t[1][0]) * rng.random() if isinstance(t[1], tuple) else t[1], t[2])
     if cute:
-        out["head"] *= 1.45
+        # bigger, ROUNDER head (not a longer one): a bigger cranium, a shorter muzzle (animal-081)
+        out["head"] *= 1.25
         out["body"] *= .85
-        out["clear"] = out["clear"] * .85
+        out["clear"] = out["clear"] * .9
         out["fore"] *= 1.2
         out["cannon"] *= 1.25
-        out["head_shape"]["skull"] *= 1.2
+        hs = out["head_shape"]
+        hs["skull"] = min(.42, hs["skull"] * 1.35)
+        hs["muzzle"] *= .85
+        hs["jaw"] *= 1.1
     out["rng"] = rng
     return out

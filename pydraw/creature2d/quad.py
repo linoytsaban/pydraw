@@ -136,8 +136,8 @@ def _rest_legs(C, T):
     """rest leg chains (standing frame) from the canon: joint heights from animal-011 / research 20 A7"""
     d = T["d"]
     typ = C["legs"]
-    fet = {"ungul": .12, "digi": .055, "planti": .035}[typ]
-    tdx = {"ungul": .055, "digi": .075, "planti": .11}[typ]
+    fet = {"ungul": .12, "digi": .055, "planti": .035, "pillar": .06}[typ]
+    tdx = {"ungul": .055, "digi": .075, "planti": .11, "pillar": .03}[typ]
     uc, ub, cr = T["uc"], T["ub"], T["cr"]
     el = V(uc - .25, 1 - d + .03)
     car = V(el[0] + .015, C["carpus"])
@@ -149,6 +149,12 @@ def _rest_legs(C, T):
     else:
         hk = V(ub + .06, C["hock"])
         hind = [V(ub + .27, cr - .45 * d), st, hk, V(hk[0] + .025, fet), V(hk[0] + .025 + tdx, 0)]
+    if typ == "pillar":
+        # elephant: legs are columns, the joints stacked (animal-098)
+        fore = [V(uc - .14, 1 - .5 * d), V(uc - .17, 1 - d + .02), V(uc - .17, C["carpus"]), V(uc - .17, .06),
+                V(uc - .15, 0)]
+        hind = [V(ub + .2, cr - .45 * d), V(ub + .25, 1 - d + .02), V(ub + .19, C["hock"]), V(ub + .19, .06),
+                V(ub + .21, 0)]
     if C["name"] == "rabbit":
         hk = V(ub + .02, .06)
         hind = [V(ub + .3, cr - .45 * d), V(ub + .5, .35), hk, V(hk[0] + .22, .03), V(hk[0] + .32, 0)]
@@ -174,7 +180,9 @@ def _trunk(C):
     T["loin"] = V(ub + .42 * min(B, 1.4), (1 + cr) * .5 + .005)
     T["back"] = V(-.3 * min(B, 1.3), 1 - .035)
     T["chest_o"] = (V(uc - .25, 1 - .52 * d), .27, .52 * d)
-    T["hip_o"] = (V(ub + .25, cr - .5 * d), .26, .5 * d)
+    tkp = max(tk, 0)
+    T["hip_o"] = (V(ub + .25, cr - (.5 - tkp * .6) * d), .26, (.5 - tkp * 1.1) * d)   # a tucked loin: a higher,
+    # shallower haunch (greyhound, dog, cat) than the barrel
     T["neck_front"] = V(uc - .02, 1 - .42 * d)
     return T
 
@@ -205,6 +213,10 @@ def build_plan(C, pose):
     """landmarks of the animal in its pose (local W units)"""
     P = Plan()
     P.C, P.pose = C, pose
+    if pose in ("sit", "howl") and C["body"] > 1.1:
+        # a sitting cat / fox curls its spine: the trunk reads shorter than standing (copy_animals A9)
+        C = dict(C)
+        C["body"] = 1.1 + (C["body"] - 1.1) * .4
     T = _trunk(C)
     P.T = T
     rest = _rest_legs(C, T)
@@ -218,6 +230,13 @@ def build_plan(C, pose):
         lp = LEGPLAN[gait]
     if pose == "stand" and C["rng"].random() < .5:
         lp = LEGPLAN["stand_b"]
+    if pose == "graze":
+        # the advanced foreleg only as far as the neck can reach past it (short-necked sheep, pigs: barely)
+        reach = C["neck"] * C["head"] + C["head"] * .5
+        k_ = float(np.clip((reach - .45) / .3, 0, 1))
+        lp = dict(lp)
+        lp["fn"] = ("plant", -.04 + .24 * k_, None)
+        lp["ff"] = ("plant", -.04 - .08 * (1 - k_), None)
     P.gait = gait
     piv = rest["h"][0].copy()
     pitch, off = 0.0, V(0, 0)
@@ -430,7 +449,9 @@ def _neck_head(P, C, T, pose):
     elif pose == "leap":
         nang, hang = nang + 5, hang - 5
     elif pose == "crouch":
-        nang, hang = 70, 15
+        nang, hang = 62, 22
+    elif pose == "upright_rabbit":
+        nang, hang = 80, 10
     Ln = C["neck"] * Hd
     W0 = P.withers + V(-.03, 0)
     world_n = nang + P.pitch * (.6 if pose not in ("sit", "howl", "rear", "upright") else 0)
@@ -446,7 +467,7 @@ def _neck_head(P, C, T, pose):
                     low = _head_low(poll, hg, Hd, hs)
                     if -.015 <= low[1] <= .015:
                         reach = (low[0] - toe_u) / Hd
-                        sc_ = -abs(reach - .75) - abs(hg - 68) * .01 - (stretch - 1) * 2
+                        sc_ = -abs(reach - .75) - abs(hg - 68) * .01 - (stretch - 1) * 1.2 - (3 if reach < .3 else 0)
                         if best is None or sc_ > best[0]:
                             best = (sc_, a, stretch, hg)
             if best is not None and best[0] > -.3:
@@ -577,6 +598,49 @@ def build_curl(C):
     return P
 
 
+def build_loaf(C, pose="crouch"):
+    """a rabbit / hare at rest: the loaf - a compact egg, the haunch round at the back over the long flat hind foot,
+    short straight forelegs, the head up on a short neck, the long ears up (research 16 / animal-098: a rabbit rests
+    as a loaf). pose "upright" = alert, sitting up on the haunches"""
+    P = Plan()
+    P.C, P.pose, P.gait = C, "crouch", "crouch"
+    T = _trunk(C)
+    up = pose == "upright"
+    a = 35 if up else 0
+    c0 = V(-.2, .1)
+
+    def Q(u, v):
+        return rot(V(u, v), c0, a)
+    T.update(dict(d=.7, B=1.0, cr=.9, uc=.42, ub=-.78))
+    P.T = T
+    P.Hd = C["head"]
+    P.chest_o = (Q(.12, .52), .34, .42)
+    P.hip_o = (V(-.35, .44), .43, .45)
+    for k, (u, v) in dict(withers=(.15, .9), back=(-.1, .97), loin=(-.35, .95), croup=(-.58, .82),
+                          tailroot=(-.76, .5), buttock=(-.78, .32), flank=(-.4, .06), belly=(-.05, .05),
+                          brisket=(.2, .14), chest=(.42, .45), neck_front=(.38, .62)).items():
+        setattr(P, k, Q(u, v) if k in ("withers", "back", "chest", "neck_front", "brisket") else V(u, v))
+    P.pitch = P.pitch_r = P.pitch_f = 0
+    P.pitch_full = 0
+    P.off, P.piv = V(0, 0), V(0, 0)
+    P.X = lambda p: p
+    legs = {}
+    fr = Q(.3, .45)
+    for k, du in (("fn", 0.0), ("ff", .05)):
+        j = [fr + V(du, 0), V(fr[0] + du + .02, .24), V(fr[0] + du + .03, .1), V(fr[0] + du + .04, .04),
+             V(fr[0] + du + .12, 0)]
+        legs[k] = dict(j=j, near=k == "fn", fore=True, L=[.2, .14, .06, .08], short=0.0, planted=True)
+    for k, du in (("hn", 0.0), ("hf", .04)):
+        j = [V(-.35 + du, .4), V(-.12 + du, .24), V(-.6 + du, .05), V(-.22 + du, .025), V(-.05 + du, 0)]
+        legs[k] = dict(j=j, near=k == "hn", fore=False, L=[.3, .5, .38, .17], short=0.0, planted=True)
+    P.legs = legs
+    _neck_head(P, C, T, "crouch" if not up else "upright_rabbit")
+    P.tail_pts = [P.tailroot]
+    P.tail_w = [C["tail"][1] * .9]
+    P.tail_kind = "pom"
+    return P
+
+
 # ================================================================================================ coat
 def coat_of(C, inst):
     """the coat with the prompt colour (a named colour owns the coat: markings that would fight it go)"""
@@ -621,12 +685,17 @@ def draw(cv, ctx, inst):
         return False
     style = K.style_of(ctx, cv)
     sc = getattr(ctx, "scene", None) or {}
+    if name == "calf" and isinstance(sc, dict):
+        # "an elephant with her calf": the young of the animal it goes with, not a cow calf
+        others = [e.get("concept") for e in sc.get("entities", []) if isinstance(e, dict)]
+        if "elephant" in others:
+            name = "calf elephant"
     text = sc.get("text", "") if isinstance(sc, dict) else ""
     seed = (getattr(inst, "k", 0) or 0) * 131 + int(((sc.get("_director") or {}).get("seed", 0)) if isinstance(sc, dict) else 0)
     C = canon.resolve(name, seed, cute=(style == "cartoon"))
     pose = pose_of(inst, C, text)
     # scale from the STANDING animal (a lying animal keeps its body size); detail tier from it
-    Ps = build_plan(C, "stand")
+    Ps = build_loaf(C) if name == "rabbit" else build_plan(C, "stand")
     top = max(Ps.poll[1] + C["head_shape"]["skull"] * C["head"] * .2, 1.0) + .05
     u0s, u1s = _uext(Ps)
     s = inst.h / max(top, 1e-3)
@@ -639,7 +708,11 @@ def draw(cv, ctx, inst):
         # animal-079: small animals carry a bigger head (+0.05-0.1 W), bigger ears and tail
         C["head"] *= 1.12 if tr == 1 else 1.22
         C["tail"] = (C["tail"][0], C["tail"][1] * 1.1, C["tail"][2])
-    P = build_curl(C) if pose == "curl" else build_plan(C, pose)
+    if name == "rabbit" and pose in ("crouch", "stand", "sit", "lie", "upright", "curl", "lie_sleep"):
+        P = build_loaf(C, "upright" if pose == "upright" else "crouch")
+        pose = P.pose
+    else:
+        P = build_curl(C) if pose == "curl" else build_plan(C, pose)
     import os as _os
     if _os.environ.get("C2D_DEBUG"):
         print("c2d", name, pose, "box", inst.x, inst.y, inst.w, inst.h, "cv", cv.w, cv.h, "s", s, "ext", _uext(Ps))
@@ -782,49 +855,33 @@ def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
         alpha = alpha + m * (1 - alpha)
 
     def leg_mask(L, fore):
+        """the leg as an illustrator draws it: a FRONT edge and a BACK edge offset from the joint chain by per-joint
+        widths (elbow point and forearm, flat knee, thin cannon with the tendon behind, fetlock knob; the hind leg's
+        gaskin wedge from the stifle and the hamstring line down to the point of the hock) - the zig-zag of the
+        chain shows in both edges (animal-024, copy_animals A1)"""
         r = R_()
-        j = [SP(q) for q in L["j"]]
-        rad = _leg_radii(C, fore, s, tr, style)
-        for i in range(4):
-            if i == 0 and L["near"] and P.pose not in ("lie", "side", "lie_sleep", "sit", "howl", "crouch"):
-                continue        # the upper arm / thigh belongs to the body mass (drawn with it, no seam)
-            r.capsule(j[i], j[i + 1], rad[i], rad[i + 1])
-        if not fore and C["legs"] != "planti" and hasattr(P, "buttock"):
-            # the second thigh (gaskin): its back edge runs from under the point of buttock down to the hock, which
-            # is what makes the hind leg read as a zig-zag (stifle forward, hock back; animal-024)
-            bt = np.asarray(SP(P.buttock + (P.X(V(0, -.16)) - P.X(V(0, 0)))), float)
-            st, hk = np.asarray(j[1], float), np.asarray(j[2], float)
-            q = st * .45 + bt * .55
-            if L["near"] or True:
-                r.capsule(q, hk + (st - hk) * .12, rad[1] * .95, rad[2] * 1.05)
-        if not fore and C["legs"] != "planti" and tr >= 2:
-            # the point of the hock (calcaneus) stands out behind the joint
-            hk = np.asarray(j[2])
-            back = np.asarray(j[1]) - hk
-            bn = np.linalg.norm(back) + 1e-6
-            r.circle(hk + back / bn * rad[2] * .4 + np.array([-f * rad[2] * .55, -rad[2] * .2]), rad[2] * .75)
+        whole = not L["near"] or P.pose in ("lie", "side", "lie_sleep", "sit", "howl", "crouch")
+        poly, foot_poly, paw = _leg_outline(C, L, fore, whole, P, tr)
+        r.poly([SP(q) for q in poly])
+        if paw is not None:
+            c_, rx_, ry_, an_ = paw
+            r.ellipse(SP(c_), max(.8, rx_ * s), max(.7, ry_ * s), -f * an_)
         foot = None
-        if C["legs"] == "ungul":
-            t = np.asarray(j[4])
-            fl = np.asarray(j[3])
-            ax = t - fl
-            an = np.linalg.norm(ax) + 1e-6
-            hw = rad[4] * 1.35
-            hh = max(1.0, rad[4] * 1.9)
-            up = -ax / an
-            side = np.array([-up[1], up[0]])
-            fq = [t + side * hw * .8, t - side * hw * 1.05, t - side * hw * .85 + up * hh, t + side * hw * .7 + up * hh]
-            r.poly(fq)
+        if foot_poly is not None:
+            r.poly([SP(q) for q in foot_poly])
             rf = R_()
-            rf.poly(fq)
+            rf.poly([SP(q) for q in foot_poly])
             foot = rf.get()
-        else:
-            t = np.asarray(j[4])
-            fl = np.asarray(j[3])
-            pw = rad[4] * (1.55 if C["legs"] == "digi" else 1.4)
-            r.ellipse(((t[0] + fl[0]) * .5 + f * pw * .25, (t[1] + fl[1]) * .5), max(pw * 1.25, np.linalg.norm(t - fl) * .65),
-                      pw * .8, math.degrees(math.atan2(t[1] - fl[1], t[0] - fl[0])))
-        return r.get(), foot
+        m = r.get()
+        mn = .9 if style == "pixel" else .7
+        if C["cannon"] * s < mn:
+            # animal-079: a leg is never thinner than ~2 px: thicken a too-thin drawing with its own chain
+            r2 = R_()
+            j = [SP(q) for q in L["j"]]
+            for i in range(0 if whole else 1, 4):
+                r2.capsule(j[i], j[i + 1], mn, mn)
+            m = np.maximum(m, r2.get())
+        return m, foot
 
     def paint_leg(k, far):
         L = P.legs[k]
@@ -846,8 +903,20 @@ def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
         if foot is not None:
             hc = np.array(coat.get("hoof", (50, 44, 40)), np.float32)
             A = A * (1 - foot[..., None]) + hc * foot[..., None]
-        if "claws" in C["marks"] and tr >= 2:
-            pass
+        if "toenails" in C["marks"] and tr >= 2 and L["j"][-1][1] < .05:
+            tp = SP(L["j"][-1])
+            for dx in (-.06, 0, .06):
+                q = (tp[0] + f * (dx + .07) * s, tp[1] - .025 * s)
+                tn = np.clip(1 - np.hypot((gx - q[0]) / max(.8, .025 * s), (gy - q[1]) / max(.6, .018 * s)), 0, 1) * 3
+                tn = np.clip(tn, 0, 1)
+                A = A * (1 - tn[..., None]) + np.array(coat.get("hoof", (170, 160, 150)), np.float32) * tn[..., None]
+        if "claws" in C["marks"] and tr >= 2 and L["j"][-1][1] < .05 and fore:
+            tp = SP(L["j"][-1])
+            for dx in (-.04, 0, .04):
+                q = (tp[0] + f * (dx + .1) * s, tp[1] - .01 * s)
+                cl = np.clip(1 - np.hypot((gx - q[0]) / max(.6, .012 * s), (gy - q[1]) / max(.6, .03 * s)), 0, 1) * 3
+                cl = np.clip(cl, 0, 1)
+                A = A * (1 - cl[..., None]) + np.array(coat.get("claw", (210, 200, 180)), np.float32) * cl[..., None]
         if "panda" in C["marks"]:
             A[:] = coat.get("patch", (30, 28, 30))
         kpx = max(1.0, _leg_radii(C, fore, s, tr, style)[2] * 1.3)
@@ -949,6 +1018,88 @@ def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
     K.composite(cv, inst, acc, alpha, x0, y0, part=part, z=zb, nrm=nb, fdir=fd, crisp=(style == "pixel"))
 
 
+# per-joint (front, back) half-widths of the leg in W, before the species scale: root, elbow / stifle, mid upper,
+# carpus / hock, mid cannon, fetlock, pastern (research 20 copy_animals leg widths: forearm 15-20, cannon 7-9 per
+# 100 px W; joints 1.2-1.4x the cannon; Cuyer: the elbow point and the point of the hock stand out behind)
+LEGW = {
+    ("ungul", "f"): [(.1, .1), (.075, .1), (.055, .045), (.04, .038), (.026, .03), (.03, .042), (.026, .03)],
+    ("ungul", "h"): [(.12, .16), (.05, .2), (.05, .09), (.04, .07), (.026, .034), (.03, .042), (.026, .03)],
+    ("digi", "f"): [(.09, .09), (.07, .085), (.05, .04), (.036, .032), (.03, .028), (.03, .03), (.028, .028)],
+    ("digi", "h"): [(.11, .14), (.05, .17), (.05, .08), (.035, .05), (.028, .03), (.028, .03), (.026, .026)],
+    ("planti", "f"): [(.13, .13), (.11, .12), (.1, .09), (.09, .08), (.085, .08), (.08, .08), (.08, .08)],
+    ("planti", "h"): [(.14, .16), (.1, .17), (.1, .12), (.09, .09), (.08, .08), (.07, .07), (.07, .07)],
+    ("pillar", "f"): [(.13, .13), (.12, .12), (.11, .1), (.1, .095), (.1, .095), (.105, .1), (.11, .105)],
+    ("pillar", "h"): [(.14, .15), (.12, .14), (.11, .11), (.1, .1), (.1, .095), (.105, .1), (.11, .105)],
+}
+_REF = {"ungul": (.085, .036), "digi": (.07, .042), "planti": (.135, .105), "pillar": (.115, .1)}
+
+
+def _leg_outline(C, L, fore, whole, P, tr):
+    """(outline polygon, hoof polygon or None, paw ellipse or None) of one leg in local W units"""
+    typ = C["legs"]
+    j = [np.asarray(q, float) for q in L["j"]]
+    W_ = LEGW[(typ, "f" if fore else "h")]
+    fa0, cn0 = _REF[typ]
+    ku, kl = C["fore"] / fa0, C["cannon"] / cn0
+    # the chain with two shaping points: mid upper (elbow -> carpus) and mid cannon (carpus -> fetlock)
+    pts = [j[0], j[1], j[1] * .5 + j[2] * .5, j[2], j[2] * .5 + j[3] * .5, j[3], j[3] * .45 + j[4] * .55]
+    ks = [ku, ku, (ku + kl) * .5, kl, kl, kl, kl]
+    n = len(pts)
+    fronts, backs = [], []
+    for i in range(n):
+        a = pts[max(i - 1, 0)]
+        b = pts[min(i + 1, n - 1)]
+        d = b - a
+        dn = np.linalg.norm(d) + 1e-9
+        nf = np.array([-d[1], d[0]]) / dn          # down -> (+1, 0): the anatomical front
+        wf, wb = W_[i]
+        fronts.append(pts[i] + nf * wf * ks[i])
+        backs.append(pts[i] - nf * wb * ks[i])
+    if not fore and typ != "planti" and hasattr(P, "buttock") and P.pose not in ("sit", "howl", "lie", "side",
+                                                                                 "lie_sleep", "crouch", "curl"):
+        # the gaskin wedge: the back edge runs from the hamstring under the point of buttock down to the hock
+        T = P.T
+        ham = P.X(V(T["ub"] + .05, T["cr"] - .38 * T["d"] - .16))
+        backs[1] = ham + (V(.03, 0) if not L["near"] else 0)
+        backs[2] = backs[2] * .5 + (ham * .45 + backs[3] * .55) * .5
+    i0 = 0 if whole else 1
+    if not whole:
+        # start just inside the body: the leg grows out from under the belly
+        fronts[1] = fronts[1] + (j[0] - j[1]) * .25
+        backs[1] = backs[1] + (j[0] - j[1]) * .25
+    poly = K.spline(fronts[i0:], 4) + K.spline(backs[i0:][::-1], 4)
+    foot, paw = None, None
+    t, fl = j[4], j[3]
+    ax = t - fl
+    an = np.linalg.norm(ax) + 1e-9
+    if typ == "pillar":
+        # an elephant's foot: the pillar ends flat on the ground with toenails (drawn as marks)
+        return poly, None, None
+    if typ == "ungul":
+        # animal-089: the hoof wall at 50-55 deg to the ground, a darker band; flat on the ground when planted
+        up = -ax / an
+        nf = np.array([up[1], -up[0]])
+        if nf[0] < 0 and L.get("planted"):
+            nf = -nf
+        hw = .036 * kl * (1.15 if C["name"] in ("cow", "bull", "bison", "pig") else 1.0)
+        hh = .055 * kl
+        top = t + up * hh
+        if L.get("planted") or t[1] < .02:
+            foot = [t + V(hw * 1.25, 0), t + V(-hw * .95, 0), top - nf * hw * .75, top + nf * hw * .55]
+        else:
+            foot = [t + nf * hw * 1.1, t - nf * hw * .9, top - nf * hw * .75, top + nf * hw * .55]
+    else:
+        # a paw: short and flat on the ground, toes forward (animal-025); bigger and clawed on a bear
+        ln = max(an * .7, .07 if typ == "digi" else .12)
+        c = fl * .35 + t * .65
+        ang = math.degrees(math.atan2(ax[1], ax[0]))
+        if L.get("planted") or t[1] < .02:
+            c = V(t[0] - ln * .25, max(t[1], 0) + .03 * kl)
+            ang = 0
+        paw = (c, ln * .62, .033 * kl * (1.25 if typ == "planti" else 1.0), ang)
+    return poly, foot, paw
+
+
 def _leg_radii(C, fore, s, tr, style):
     fa, cn = C["fore"], C["cannon"]
     if fore:
@@ -1004,8 +1155,7 @@ def _body_masks(P, C, SP, s, f, R_):
     r.ellipse(SP(hc), hrx * s * (C.get("haunch", 1) or 1), hry * s, -f * P.pitch_r)
     top = [P.withers, P.back, P.loin, P.croup, P.tailroot]
     if "hump" in C["marks"]:
-        top = [P.withers + P.X(V(-.08, 1.07)) - P.X(V(0, 1)) + V(0, 0)] + top
-        top = [P.X(V(.02, 1.0)), P.X(V(-.12, 1.08)), P.X(V(-.3, 1.03))] + [P.back, P.loin, P.croup, P.tailroot]
+        top = [P.X(V(.04, 1.0)), P.X(V(-.08, 1.06)), P.X(V(-.3, 1.0)), P.loin, P.croup, P.tailroot]
     if "hips" in C["marks"]:
         hook = P.X(P.T["croup"] + V(.12, .015))
         top = [P.withers, P.back, P.loin, hook, P.croup, P.tailroot]
@@ -1157,20 +1307,21 @@ def _mane_mask(P, C, SP, s, f, R_, tr):
     W0 = P.withers + V(-.04, .0)
     Pl = P.poll
     if "lion_mane" in C["marks"]:
+        # the mane is a shaggy mass framing the face, down the neck to the chest and tapering back over the withers
+        # (animal-098): a ring of overlapping locks round the head + the neck mass
         r = R_()
         sk, rs = P.skull
-        c = sk - P.e * rs * .5 - P.n * rs * .2
-        R0 = rs * 2.3
-        nb = 14
-        pts = []
+        c = sk - P.e * rs * .45 - P.n * rs * .15
+        R0 = rs * 1.9
+        rng = C["rng"]
+        nb = 18
         for i in range(nb):
             t = 2 * math.pi * i / nb
-            rr = R0 * (1.0 + (.18 if i % 2 else 0) * (1 if tr >= 2 else 0))
-            pts.append(SP(c + V(math.cos(t) * rr, math.sin(t) * rr * 1.05)))
-        r.poly(pts)
-        # down the neck to the chest and the withers (the mane tapers back over the withers, animal-098)
-        r.capsule(SP(c), SP(P.neck_front + V(-.05, -.05)), R0 * s * .9, R0 * s * .55)
-        r.capsule(SP(c), SP(W0 + V(-.1, -.02)), R0 * s * .85, R0 * s * .3)
+            rr = R0 * (.78 + .12 * rng.random())
+            r.circle(SP(c + V(math.cos(t) * rr, math.sin(t) * rr)), R0 * s * (.36 + .1 * rng.random()))
+        r.circle(SP(c), R0 * s * .9)
+        r.capsule(SP(c), SP(P.neck_front + V(-.04, -.06)), R0 * s * .85, R0 * s * .5)
+        r.capsule(SP(c), SP(W0 + V(-.12, -.04)), R0 * s * .8, R0 * s * .25)
         return r.get()
     if not any(k in C["marks"] for k in ("mane", "mane_short", "mane_throat")):
         return None
@@ -1218,6 +1369,16 @@ def _head_mask(P, SP, s, R_, C):
     if "snout" in C["marks"]:
         tip = P.nose + P.e * rm * .3
         r.capsule(SP(mc), SP(tip), rm * s, rm * s * 1.05)
+    if "trunk" in C["marks"]:
+        # the trunk hangs from the muzzle almost to the ground, tapering, the tip curling forward
+        M = P.muzzle[0]
+        rm = P.muzzle[1]
+        lo = max(.08, M[1] - P.Hd * 1.5)
+        pts = [M, M + V(.03, -(M[1] - lo) * .35), M + V(.05, -(M[1] - lo) * .7), V(M[0] + .08, lo + .02),
+               V(M[0] + .13, lo + .05)]
+        if P.pose in ("lie", "lie_sleep", "sit"):
+            pts = [M, M + V(.08, -.08), M + V(.18, -.12), M + V(.26, -.1)]
+        r.tube([SP(q) for q in pts], [rm * s * 1.05, rm * s * .8, rm * s * .62, rm * s * .48, rm * s * .4])
     if "beard" in C["marks"]:
         b0 = P.jaw[0] + P.e * P.Hd * .35 - P.n * rj * .7
         r.poly([SP(b0), SP(b0 + P.e * .12 * P.Hd), SP(b0 - P.n * .28 * P.Hd + P.e * .02 * P.Hd)])
@@ -1262,9 +1423,14 @@ def _head_albedo(C, P, coat, gx, gy, SP, s, f, R_, hm):
     if "snout" in C["marks"]:
         r = R_()
         tip = P.nose + P.e * P.muzzle[1] * .3
-        r.ellipse(SP(tip), P.muzzle[1] * s * .35, P.muzzle[1] * s * 1.0, -f * (90 - P.hang) * 0 + (0))
+        ang_ = math.degrees(math.atan2(P.e[1], P.e[0]))
+        r.ellipse(SP(tip), P.muzzle[1] * s * .32, P.muzzle[1] * s * 1.05, -f * ang_)
         m = r.get()
-        A = A * (1 - m[..., None]) + np.array(coat.get("nose", (220, 140, 140)), np.float32) * m[..., None]
+        A = A * (1 - m[..., None]) + np.array(coat.get("nose", (220, 140, 140)), np.float32) * .78 * m[..., None]
+        for dn in (.35, -.35):
+            q = SP(tip + P.n * P.muzzle[1] * dn)
+            nm = np.clip((1 - np.hypot(gx - q[0], gy - q[1]) / max(.6, P.muzzle[1] * s * .2)) * 3, 0, 1) * m
+            A = A * (1 - nm[..., None] * .8) + np.array((110, 60, 60), np.float32) * nm[..., None] * .8
     return A
 
 
@@ -1274,6 +1440,13 @@ def _ear_polys(C, P, far):
     L = ln * Hd
     n, e = P.n, P.e
     b = P.ear_base + (e * .07 * Hd if far else 0)
+    if kind == "elephant":
+        if far:
+            return [("poly", [b + n * .08 * Hd, b - e * .25 * L + n * .1 * Hd, b - e * .2 * L - n * .3 * L])]
+        q = [b + e * .05 * L + n * .06 * Hd, b - e * .45 * L + n * .1 * Hd, b - e * .75 * L - n * .25 * L,
+             b - e * .7 * L - n * .75 * L, b - e * .4 * L - n * 1.05 * L, b - e * .05 * L - n * .85 * L,
+             b + e * .1 * L - n * .4 * L]
+        return [("poly", K.spline(q, 4, closed=True))]
     if kind in ("horse", "prick", "cat", "deer", "long", "rabbit", "round"):
         tilt = math.radians(back + (8 if far else 0))
         dirn = n * math.cos(tilt) - e * math.sin(tilt)
@@ -1306,8 +1479,9 @@ def _ear_polys(C, P, far):
         wd = .2 * Hd
         return [("poly", [bb - e * wd * .4, bb + e * wd * .5, bb + dn * L + e * wd * .35, bb + dn * L * 1.02 - e * wd * .2])]
     if kind == "flop_fwd":
-        bb = b
-        return [("poly", [bb - e * .08 * Hd, bb + n * .12 * Hd + e * .05 * Hd, bb + e * L * .8 - n * .05 * Hd])]
+        bb = b - e * .04 * Hd
+        return [("poly", [bb - e * .1 * Hd + n * .02 * Hd, bb + n * .22 * Hd + e * .12 * Hd, bb + e * .5 * Hd - n * .14 * Hd,
+                          bb + e * .18 * Hd - n * .1 * Hd])]
     return []
 
 
@@ -1391,6 +1565,13 @@ def _horns(C, P, SP, s, f, R_, put, L2, coat, style, shape, tr):
         r.tube([SP(p) for p in beam2], [v * .85 for v in wd])
         any_ = True
         hc = np.array(coat.get("antler", (196, 172, 136)), np.float32)
+    if "tusks" in mk and P.pose != "curl":
+        M = P.muzzle[0]
+        a = M - n * P.muzzle[1] * .2 - e * P.muzzle[1] * .6
+        pts = [a, a + V(.06, -.1), a + V(.15, -.14), a + V(.22, -.1)]
+        r.tube([SP(p) for p in pts], [.035 * Hd * s * 1.2, .03 * Hd * s, .022 * Hd * s, max(.5, .01 * Hd * s)])
+        hc = np.array(coat.get("tusk", (236, 228, 206)), np.float32)
+        any_ = True
     if not any_:
         return
     m = r.get()
