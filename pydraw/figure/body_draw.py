@@ -956,7 +956,7 @@ def hair_and_face(Ly, B, look, sh, style, pixel, line_col):
     for i, e in enumerate(eyes):
         k = 1.0 if i == 0 else .8
         ang = math.atan2(side[1], side[0])
-        if hl >= (26 if pixel else 56):   # pixel heroes: whites + iris from 26 grid px (style_pixel eyes ladder)
+        if hl >= (12 if pixel else 56):   # pixel: a white + dark pupil from 12 grid px, so eyes read on any skin (critic13 12)
             # the eye opening (a softened white, never paper white), iris toward the gaze, upper lid line (human-054/122)
             _paint(Ly, ellipse(e, r * 1.6 * k, r * .78, ang), mix(look["skin"], (246, 242, 236), .6), pixel, "face")
             _paint(Ly, ellipse(e + side * f * r * .3, r * .62 * k, r * .74), dark, pixel, "face")

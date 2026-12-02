@@ -221,6 +221,8 @@ def _verb(cv, ctx, inst, D):
     if any(w in tx for w in (" on his shoulder", " on her shoulder", " on his back", " on her back", " over his shoulder",
                              " over her shoulder", " on their shoulders")) and act in (None, "carry", "hold", "carry_side"):
         act = "carry_back"                # a sack on the shoulder: trunk forward 18-32 deg under the load (copy P1 town)
+    if tact == "lead" and act in (None, "staff", "hold", "cane"):
+        name, act = "walk", "lead"            # leading an animal: walking, the lead hand forward (a tool rides in the far hand)
     if name == "kneel" and act == "pray":
         name = "kneel2"
     if act == "work_at":
@@ -265,9 +267,10 @@ def draw_scene_person(cv, ctx, inst, D):
         over.setdefault("yaw", (66, 86))
     if age >= 60 and pname in ("stand", "walk") and act not in ("reach_up", "cheer", "wave"):
         # age reads from posture: head forward 0.1-0.25 H, knees 5-15 deg, upper back rounded (human-409, human-408)
-        over.setdefault("lean", (5, 10))
-        over.setdefault("bend", (6, 12))
-        over.setdefault("hp", (8, 16))
+        over.setdefault("lean", (2, 6))      # the upper back rounds; the trunk does not tip over the legs
+        over.setdefault("bend", (10, 16))
+        over.setdefault("hp", (6, 12))
+        over.setdefault("kn", (8, 16))       # soft knees (human-409 knee flex 5-15)
     tl = getattr(inst, "tug_lean", None)
     if tl is not None and pname in ("stand", "walk"):
         # contact lane: a pull / tug leans the trunk (+ toward the facing) and braces the legs (phys-008/009)
@@ -311,7 +314,8 @@ def draw_scene_person(cv, ctx, inst, D):
     if os.environ.get("PYDRAW_BODY_DEBUG"):
         print("body2d", name, act, "x,y,h", round(x), round(y), round(h), "seat", seat, "ground", ground_y,
               "bound", getattr(bound, "concept", None), getattr(bound, "y", None), getattr(bound, "h", None),
-              "pelvis", [round(v) for v in B.J["pelvis"]], "an", [round(v) for v in B.J["an_n"]], "build", build)
+              "pelvis", [round(v) for v in B.J["pelvis"]], "an", [round(v) for v in B.J["an_n"]], "build", build,
+              "hand_item", D.get("hand_item"), "holding", D.get("holding"), "style", D.get("style"), "age", age, "N", round(C["N"], 2))
     look = _look(D)
     if astride:
         look["hide_far_leg"] = True       # the mount hides the far leg (drawn before the rider)
@@ -378,8 +382,20 @@ def draw_scene_person(cv, ctx, inst, D):
     if hand_item and not D.get("holding") and hand_item not in ("cane",) or (hand_item == "cane" and act == "cane"):
         _pp(cv, "prop")
         cid = cv.cur_id
-        _draw_hand_item(cv, D["L"], hand_item, inst.hand[0], inst.hand[1], h, f, y, D["shirt"])
+        hx_, hy_ = inst.hand2 if act in ("lead", "leash") else inst.hand
+        _draw_hand_item(cv, D["L"], hand_item, hx_, hy_, h, f, y, D["shirt"])
         cv.cur_id = cid
+    if act == "paint" and not D.get("holding"):
+        # the brush: a short stick from the fist toward the canvas, a dark tip (critic13 16:44: the brush was gone)
+        _pp(cv, "prop")
+        wr_, hd_ = B.J["wr_n"], B.J["hand_n"]
+        ux, uy = hd_[0] - wr_[0], hd_[1] - wr_[1]
+        n_ = math.hypot(ux, uy) or 1.0
+        ux, uy = ux / n_, uy / n_
+        L_ = C["hand"] * B.s * 1.2
+        bx, by = hd_[0] + ux * L_ * .2, hd_[1] + uy * L_ * .2
+        cv.capsule(hd_[0] - ux * L_ * .3, hd_[1] - uy * L_ * .3, bx + ux * L_ * .5, by + uy * L_ * .5, max(.6, h * .006), (150, 100, 55))
+        cv.capsule(bx + ux * L_ * .5, by + uy * L_ * .5, bx + ux * L_ * .7, by + uy * L_ * .7, max(.7, h * .008), (40, 34, 30))
     _pp(cv, None)
     if knob("body2d_fl", "0") == "0":
         inst.form_skip = True     # the designed shadow shapes replace the silhouette relight (copy P7)

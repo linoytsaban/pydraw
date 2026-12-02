@@ -45,7 +45,7 @@ POSES = {
     # run: lean 12-22, knee drive, arms bent near 90 (scale.md P1 stride)
     "run": dict(yaw=(70, 88), lean=(12, 22), bend=(2, 8), hp=(-6, 4),
                 hn=(42, 62), kn=(62, 96), fn=(-5, 15), hf=(-38, -24), kf=(24, 52), ff=(20, 45),
-                sn=(-44, -26), en=(70, 95), sf=(38, 60), ef=(78, 100), bn=(4, 10), bf=(4, 10),
+                sn=(-44, -26), en=(70, 95), sf=(24, 42), ef=(56, 76), bn=(4, 10), bf=(4, 10),
                 support="air", ground="feet", plant=(), swap=True, lift=(.03, .06)),
     # chair / bench: thighs near level, shins near plumb, >= 2 asymmetries (human-045, phys-015 trunk back 5-20)
     "sit": dict(yaw=(24, 60), lean=(-12, 2), bend=(2, 8), pel=(-3, 3), chs=(-4, 4), hp=(0, 12), hr=(-6, 6),
