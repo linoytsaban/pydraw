@@ -493,7 +493,8 @@ def notan(F, lab, key):
     p5, p15, p85, p95 = np.percentile(L, (5, 15, 85, 95))
     if p5 > 15 and key["family"] != "fog" and p15 > p5 + 1:
         lo = L < p15
-        L[lo] = p15 - (p15 - L[lo]) * (p15 - 12.0) / max(1.0, p15 - p5)
+        tgt5 = max(12.0, p5 - 12.0)   # at most 12 L* deeper: a bigger stretch blackened shadow shapes (desert, snowy valley)
+        L[lo] = p15 - (p15 - L[lo]) * (p15 - tgt5) / max(1.0, p15 - p5)
         did.append("p5 %.0f" % p5)
     if not night and p95 < 80 and p95 > p85 + 1:
         hi = L > p85
@@ -569,8 +570,8 @@ def value_break(F, lab, key):
         if share < .05:
             continue
         w = min(1.0, share * 2.0) * (.4 if r_ == -1 else 1.0)
-        L[reg == r_] += sign * amt * .67 * w
-    L[Sm] -= sign * amt * .33
+        L[reg == r_] += sign * amt * w
+    # the subject itself is not moved: darkening a white horse dirtied it and dimmed the fire inside a fireplace (512 sheet)
     np.clip(L, 0, 100, out=L)
     return "%.2f %s%.0f" % (frac, "+" if sign > 0 else "-", amt)
 
