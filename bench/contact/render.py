@@ -27,7 +27,7 @@ if __name__ == "__main__":
     out, exp, size, seed = os.path.abspath(sys.argv[1]), sys.argv[2], int(sys.argv[3]), int(sys.argv[4])
     ids = set(sys.argv[5:])
     os.makedirs(out, exist_ok=True)
-    P = [l.strip().split("|", 1) for l in open(os.path.join(HERE, "prompts.txt")) if "|" in l]
+    P = [l.strip().split("|", 1) for l in open(os.path.join(HERE, os.environ.get("CX_PROMPTS", "prompts.txt"))) if "|" in l]
     jobs = [(p, t, out, exp, size, seed) for p, t in P if not ids or p in ids]
     with Pool(2) as pool:
         for r in pool.imap_unordered(job, jobs):

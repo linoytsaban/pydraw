@@ -40,6 +40,20 @@ class SupportTree(unittest.TestCase):
         self.assertIs(p.bound, h)
         self.assertLess(abs(p.x - h.x), 3.0, "\n".join(tr))
 
+    def test_perched_keep_size_and_seat(self):
+        # critic13 regression (master 8a65ef7): the re-seat scaled a perched owl / sparrow with its perch limb (x0.25)
+        for t in ("an owl perched on a branch at night", "pencil drawing of a small sparrow perched on a twig"):
+            for e in ("fig2d=1", "fig2d=1,c2d=1"):
+                with exp(e):
+                    insts, tr, _ = lay(t)
+                with exp(e + ",cx_follow=0"):
+                    ref, _, _ = lay(t)
+                a = next(o for o in insts if o.bound is not None and o.rel == "on")
+                b = next(o for o in ref if o.bound is not None and o.rel == "on")
+                self.assertAlmostEqual(a.h, b.h, places=3, msg=t)
+                self.assertAlmostEqual(a.x, b.x, places=3, msg=t)
+                self.assertAlmostEqual(a.y, b.y, places=3, msg=t)
+
     def test_knob_off_reproduces_the_bug(self):
         with exp("fig2d=1,cx_follow=0"):
             insts, tr, _ = lay("a knight on a horse in front of a castle, comic illustration")

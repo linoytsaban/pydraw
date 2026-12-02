@@ -1149,34 +1149,37 @@ def move_subtree(host, insts, dx, dy, seen=None):
 
 
 def record_seats(insts):
-    """remember where each carried thing sits on its host, in host-height units (after the seating pass)"""
+    """remember where each carried thing sits on its host, in host-height units (after the seating pass), and where the
+    thing itself was then (so a later deliberate placement of the child - a perch limb, an attach rule - is respected)"""
     for o in insts:
         b = getattr(o, "bound", None)
         if b is None or o.rel != "on" or not hasattr(o, "x") or not hasattr(b, "x") or getattr(o, "attach_kind", None) \
                 or getattr(o, "held_by", None) is not None or getattr(o, "worn_by", None) is not None or b.pose == "flying":
             continue
         hh = max(1e-6, b.h)
-        o._seat_at = (b, (o.x - b.x) / hh, (o.y - b.y) / hh, o.h / hh, b.facing)
+        o._seat_at = (b, (o.x - b.x) / hh, (o.y - b.y) / hh, o.h / hh, b.facing, (o.x, o.y, o.h))
 
 
 def reseat(insts, trace, tol=1.5):
-    """end of layout: a carried thing whose host moved or scaled without it goes back on its seat (scaled with it)"""
+    """end of layout: a carried thing left behind by its host (moved or clamped differently) goes back on its seat.
+    Only the position follows the host; the thing keeps its own size (a perched owl is never scaled with its branch).
+    A host re-laid to fit the thing (perch limb, attach rule) is left as that rule made it."""
     for o in insts:
         sa = getattr(o, "_seat_at", None)
         if sa is None or getattr(o, "bound", None) is not sa[0] or o.rel != "on":
             continue
-        b, fx, fy, fh, bf = sa
+        b, fx, fy, fh, bf, (ox0, oy0, oh0) = sa
+        if getattr(b, "perch", False) or getattr(o, "perch", False) or getattr(o, "attach_kind", None) \
+                or getattr(b, "attach_kind", None):
+            continue   # the host was re-laid to fit the thing (a perch limb drawn under the owl, an attach rule): keep it
         mirror = -1 if (bf in ("left", "right") and b.facing in ("left", "right") and bf != b.facing) else 1
-        wx, wy, wh = b.x + mirror * fx * b.h, b.y + fy * b.h, fh * b.h
-        if abs(o.x - wx) <= tol and abs(o.y - wy) <= tol and abs(o.h - wh) <= tol:
+        wx, wy = b.x + mirror * fx * b.h, b.y + fy * b.h
+        if abs(o.x - wx) <= tol and abs(o.y - wy) <= tol:
             continue
-        k = wh / max(1e-6, o.h)
         dx, dy = wx - o.x, wy - o.y
         o.x, o.y = wx, wy
-        o.h *= k
-        o.w *= k
         move_subtree(o, insts, dx, dy)
-        trace.append("layout: %s re-seated on its host %s (moved %.0f,%.0f px, x%.2f)" % (o.concept, b.concept, dx, dy, k))
+        trace.append("layout: %s re-seated on its host %s (moved %.0f,%.0f px, own size kept)" % (o.concept, b.concept, dx, dy))
 
 
 def project(it, focal, cam, y0):

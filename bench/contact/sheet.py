@@ -13,7 +13,7 @@ def main(a):
         i = rest.index("--")
         rest, ids = rest[:i], rest[i + 1:]
     cols = [(c.split(":")[0], c.split(":")[1] if ":" in c else os.path.basename(c)) for c in rest]
-    P = [l.strip().split("|", 1) for l in open(os.path.join(HERE, "prompts.txt")) if "|" in l]
+    P = [l.strip().split("|", 1) for l in open(os.path.join(HERE, os.environ.get("CX_PROMPTS", "prompts.txt"))) if "|" in l]
     P = [p for p in P if not ids or p[0] in ids]
     lab = 18
     sheet = Image.new("RGB", (colw * len(cols), (colw + lab) * len(P) + lab), (255, 255, 255))
