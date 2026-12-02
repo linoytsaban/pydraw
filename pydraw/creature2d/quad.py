@@ -723,6 +723,9 @@ def draw(cv, ctx, inst):
         # animal-079: small animals carry a bigger head (+0.05-0.1 W), bigger ears and tail
         C["head"] *= 1.12 if tr == 1 else 1.22
         C["tail"] = (C["tail"][0], C["tail"][1] * 1.1, C["tail"][2])
+    elif s < 64 and style != "cartoon" and C["legs"] == "digi":
+        # research 20 A6: under ~64 px withers the head is pushed up a little (+0.03-0.05 W) so the face reads
+        C["head"] *= 1.08
     if name == "rabbit" and pose in ("crouch", "stand", "sit", "lie", "upright", "curl", "lie_sleep"):
         P = build_loaf(C, "upright" if pose == "upright" else "crouch")
         pose = P.pose
@@ -1050,6 +1053,16 @@ def render(cv, ctx, inst, C, P, S, s, f, style, coat, tr, ground):
     put(hm, rgb, nrm, PART["head"], 20.0, fdir=np.array([-f * 1.0, 0]), line=.6)
     _ears(C, P, SP, s, R_, far=False, put=put, L2=L2, coat=coat, style=style, shape=(h, w), gx=gx, gy=gy)
     _horns(C, P, SP, s, f, R_, put, L2, coat, style, (h, w), tr)
+    if "collar" in C["marks"] and P.pose not in ("curl",) and s >= 14:
+        # a pet dog's collar: a band round the neck behind the jaw (the old drawers' strongest 'dog' cue)
+        r = R_()
+        a = P.poll * .62 + P.withers * .38 + V(0, .02)
+        b = P.throat * .62 + P.neck_front * .38 - V(0, .02)
+        r.capsule(SP(a), SP(b), max(.7, .028 * s), max(.7, .028 * s))
+        cm = r.get() * np.clip(body_rgb[2] if body_rgb[2] is not None else 1, 0, 1)
+        cc = np.array(coat.get("collar", (200, 40, 40)), np.float32)
+        crgb, cnrm = _shade_fields(L2, np.broadcast_to(cc, (h, w, 3)).copy(), cm, max(.8, s * .02), style)
+        put(cm, crgb, cnrm, 219, 21.0)
     # ---- near legs over the body
     for k in ("hn", "fn"):
         if k in P.legs:

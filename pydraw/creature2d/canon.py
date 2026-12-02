@@ -125,7 +125,7 @@ sp("dog", legs="digi", head=(.36, .4), body=(1.0, 1.1), clear=(.5, .54), croup=(
    nang=(38, 48), hang=(20, 32), hock=(.25, .29), carpus=(.15, .18), fore=(.07, .078), cannon=(.04, .045),
    tuck=(.06, .1), tail=("sabre", (.5, .6), 20), ears=("drop", .38, 10), fur="medium",
    head_shape=dict(skull=.27, muzzle=.15, jaw=.16, jaw_at=.45, stop=.08, muz_drop=.04),
-   marks=["paw"],
+   marks=["paw", "collar"],
    coat=dict(base=(170, 112, 62), belly=(226, 196, 150), nose=(30, 24, 24)))
 sp("puppy", "dog", head=(.48, .55), body=(.85, .95), clear=(.46, .5), fore=(.085, .095), cannon=(.055, .06),
    tail=("sabre", (.35, .4), 0), head_shape=dict(skull=.32, muzzle=.13, jaw=.16, jaw_at=.45, stop=.1, muz_drop=.04))
@@ -138,7 +138,7 @@ sp("husky", "dog", ears=("prick", .34, 8), tail=("curl_up", (.5, .55), -40), fur
              eye=(110, 175, 235)))
 sp("german shepherd", "dog", ears=("prick", .38, 12), tail=("brush", (.55, .6), 35), croup=(.92, .95),
    marks=["paw", "saddle"], coat=dict(base=(176, 118, 60), saddle=(36, 30, 28), belly=(200, 150, 90)))
-sp("dalmatian", "dog", fur="sleek", marks=["paw", "spots"], coat=dict(base=(242, 240, 234), spots=(28, 26, 28),
+sp("dalmatian", "dog", fur="sleek", marks=["paw", "spots", "collar"], coat=dict(base=(242, 240, 234), spots=(28, 26, 28),
                                                                        belly=None))
 sp("beagle", "dog", clear=(.46, .5), ears=("drop", .48, 0), tail=("sabre", (.45, .5), -40),
    marks=["paw", "saddle", "tail_tip"], coat=dict(base=(196, 128, 60), saddle=(40, 32, 30), belly=(246, 244, 238),
