@@ -250,6 +250,10 @@ def draw_scene_person(cv, ctx, inst, D):
     except Exception:
         build = "normal"
     x, y, h, f = D["x"], D["y"], D["h"], D["f"]
+    if pixel and h > getattr(cv, "h", 1e9) * .85 and knob("body2d_hero", "0") == "0":
+        # a pixel hero crop (the figure taller than the frame): the old drawer's big anime face reads better than this
+        # lane's symbol face at that size (r1c 20 / r2t 05, looked); body2d_hero=1 draws it anyway
+        return False
     astride = name == "ride"
     seed = int(abs(x) * 131 + abs(y) * 17 + getattr(inst, "k", 0) * 7919) & 0xffff
     C = canon(style, age, sex, build, h, seed, book=book)
@@ -315,6 +319,17 @@ def draw_scene_person(cv, ctx, inst, D):
         # the mount hides the far leg below the hip: drawn earlier by the render, so cut it here
         pass
     from ..concepts.people import _ground_shadow, _draw_hat, _draw_hand_item, _pp, PARTS
+    pb = getattr(inst, "picnic_blanket", None)
+    if pb is not None:
+        # the picnic blanket under everyone (the old drawers' rule, kept): gingham in perspective
+        bx0, bx1, by_, bd = pb
+        top_, bot_ = by_ - bd * .5, by_ + bd * .5
+        sk_ = (bx1 - bx0) * .08
+        for i_ in range(8):
+            for j_ in range(3):
+                u0, u1, v0, v1 = i_ / 8, (i_ + 1) / 8, j_ / 3, (j_ + 1) / 3
+                P_ = lambda u, v: (bx0 + sk_ * (1 - v) + (bx1 - bx0 - sk_ * (1 - v) * 2) * u, top_ + (bot_ - top_) * v)
+                cv.poly([P_(u0, v0), P_(u1, v0), P_(u1, v1), P_(u0, v1)], (205, 50, 55) if (i_ + j_) % 2 == 0 else (246, 240, 232))
     if pose.meta.get("ground") in ("feet", "knee") and pose.meta.get("support") != "air":
         _ground_shadow(cv, B.J["pelvis"][0] + f * h * .01, y, h * .15, h * .022)
     body_draw.PART_IDS.update(PARTS)

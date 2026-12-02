@@ -53,7 +53,7 @@ POSES = {
                 sn=(14, 32), en=(48, 80), bn=(4, 10), sf=(4, 22), ef=(40, 70), bf=(6, 12),
                 support="seat", ground="seat", plant=("n", "f")),
     "sit_ground": dict(yaw=(40, 72), lean=(-14, 4), bend=(4, 12), hp=(0, 12),
-                       hn=(70, 86), kn=(40, 80), an=(6, 12), fn=(-10, 5), hf=(76, 88), kf=(8, 30), af=(4, 8),
+                       hn=(58, 76), kn=(80, 115), an=(6, 12), fn=(-10, 5), hf=(72, 86), kf=(25, 55), af=(4, 8),
                        sn=(-40, -26), en=(0, 10), bn=(8, 14), sf=(30, 50), ef=(40, 70), bf=(4, 8),
                        support="pelvis", ground="pelvis", plant=()),
     "cross_legged": dict(yaw=(10, 35), lean=(-2, 6), bend=(2, 8), hp=(2, 12),
