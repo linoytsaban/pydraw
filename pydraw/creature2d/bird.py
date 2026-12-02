@@ -180,7 +180,7 @@ ROWS = {
     # waterfowl (animal-060: boat hull, flat back, short upturned tail point, round head on a short upright neck,
     # flat bill .45-.6 head; mallard drake green head, white collar, chestnut breast, blue speculum;
     # animal-097: walking tilted 10-25 deg, legs set far back; swan S-neck, bill down 30-60 deg)
-    "duck": dict(fam="duck", dep=(.48, .54), head=(.33, .36), neck=(.16, .2), bill=(.55, .3, "spatula"),
+    "duck": dict(fam="duck", dep=(.48, .54), head=(.28, .31), neck=(.16, .2), bill=(.55, .3, "spatula"),
                  tail=(.2, .26), tail_ang=(18, 28), tail_shape="point", leg=(.14, .17), toe="web", wing=(.8, .85),
                  proj=(.02, .06), span=(2.3, 2.5), wingshape="point", post=dict(perch=(12, 18), stand=(12, 22),
                                                                                  swim=(2, 5)), eye=(.08, .09),
@@ -256,7 +256,7 @@ ROWS = {
                     proj=(0, 0), span=(1.8, 2.0), post=dict(perch=(20, 28), stand=(14, 24), swim=(5, 8)),
                     eye=(.09, .1), hang=78, comb=1,
                     col=dict(back=(176, 96, 46), head=(184, 104, 52), belly=(160, 86, 42), wing=(150, 80, 40),
-                             prim=(110, 64, 36), tail=(112, 62, 34), bill=(236, 196, 90), leg=(236, 196, 80),
+                             prim=(110, 64, 36), tail=(140, 76, 38), bill=(236, 196, 90), leg=(236, 196, 80),
                              comb=(214, 40, 40), hackle=(210, 140, 70))),
     "white chicken": dict(parent="chicken", col=dict(back=(246, 244, 236), head=(246, 244, 238),
                                                      belly=(244, 242, 234), wing=(238, 236, 228), prim=(226, 224, 216),
@@ -708,8 +708,8 @@ def build_ground(B, rng, lod):
     elif shape == "fan":
         # hen: a short upright fan that grows out of the back line (no paddle on a stalk)
         rump = rump + u * .12 + n * dep * .1
-        tail = [rump + tn * tw * .7, rump + td * tl * .75 + tn * tw * .85, rump + td * tl * .98 + tn * tw * .25,
-                rump + td * tl * .9 - tn * tw * .35, rump - tn * tw * .9]
+        tail = [rump + tn * tw * .9, rump + td * tl * .7 + tn * tw * .55, rump + td * tl * 1.02 + tn * tw * .05,
+                rump + td * tl * .75 - tn * tw * .3, rump - tn * tw * 1.0]
     elif shape == "sickle":
         tail = [rump + tn * tw * .4, rump + td * tl * .7 + tn * tw * 1.2, rump + td * tl * 1.1 + tn * tw * .4,
                 rump + td * tl * 1.0 - tn * tw * .6, rump + td * tl * .55 - tn * tw * .7, rump - tn * tw * .6]
@@ -852,7 +852,9 @@ def build_ground(B, rng, lod):
     if fam == "duck" and col.get("collar") and lod >= 2 and neck > .1:
         nb_ = outline_at(body, C, a + 38) if neck > .12 else Hh
         cpt = (nb_ + Hh) * .5 + V(0, -.02)
-        B.stroke([cpt + V(-hr * .9, 0), cpt + V(hr * .9, -.02)], hr * .24, col["collar"], 4.3, part="neck")
+        B.mass("collar", [cpt + V(-hr * 2, hr * .1), cpt + V(hr * 2, -hr * .02), cpt + V(hr * 2, -hr * .26),
+                          cpt + V(-hr * 2, -hr * .14)], col["collar"], "neck", 4.3, clip="neck", shade=False,
+               line=False)
     if col.get("neck") and B.name in ("pigeon",) and lod >= 2:
         B.mass("neckshine", ell(Hh + V(-hr * .2, -hr * 1.35), hr * .95, hr * .8), col["neck"], "neck", 4.5,
                clip="body", shade=False, line=False)
@@ -1249,11 +1251,12 @@ def build_fly(B, rng, lod, k=0, land=False):
         d2 = np.array([-.32 - .9 * fold, math.sin(e2), side * math.cos(e2) * (1 - .5 * fold)])
         d2 /= np.linalg.norm(d2)
         tip = wr + d2 * hand
-        lead = [sh, sh + d1 * arm * .5, wr, wr + d2 * hand * .4, wr + d2 * hand * .75, tip]
+        fwd = np.array([chord * .1, 0, 0])      # the leading edge bows forward at the wrist (the patagium)
+        lead = [sh, sh + d1 * arm * .5 + fwd * .6, wr + fwd, wr + d2 * hand * .4 + fwd * .5, wr + d2 * hand * .75, tip]
         if shape in ("point", "gull"):
             cs = [.95, .92, .8, .55, .3, 0.0]
         elif shape in ("owl", "round", "broad"):
-            cs = [.95, .95, .9, .82, .7, .38]
+            cs = [.95, .92, .85, .72, .55, .25]
         else:      # finger
             cs = [.95, .95, .92, .85, .75, .5]
         cs = [c_ * chord * (1 - .3 * fold) for c_ in cs]
