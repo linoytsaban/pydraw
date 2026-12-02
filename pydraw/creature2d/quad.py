@@ -70,7 +70,7 @@ def pose_of(inst, C, text=""):
     g = (at.get("gait") or "") + " " + " ".join(at.get("verbs") or []) + " " + (at.get("action") or "")
     legs = C["legs"]
     low = " %s " % text.lower()
-    if p is None and at.get("char") == "sit" and (" sit" in low or " seated" in low):
+    if p in (None, "standing") and at.get("char") == "sit" and (" sit" in low or " seated" in low):
         p = "sitting"
     if p in ("running", "chasing"):
         if "trot" in g:
@@ -1280,11 +1280,18 @@ def _body_albedo(C, P, coat, gx, gy, U, Vv, s, f, SP, R_, body, tr, style):
         t = ((n * .8 + n2 * .2) > .56).astype(np.float32)
         A = A * (1 - t[..., None]) + np.array(coat["patches"], np.float32) * t[..., None]
     if coat.get("spots") is not None and ("spots" in C["marks"] or "rosettes" in C["marks"]):
-        sc = .055 if "rosettes" not in C["marks"] else .07
-        n = K.vnoise(bu / sc, bv / sc, 1.0, 31)
-        t = (n > .78).astype(np.float32)
         if "rosettes" in C["marks"]:
+            n = K.vnoise(bu / .07, bv / .07, 1.0, 31)
             t = ((n > .72) & (n < .8)).astype(np.float32)
+        else:
+            # round spots on a jittered grid (dalmatian, cheetah): dots, not blobs
+            cs = .075
+            gu, gv = np.floor(bu / cs), np.floor(bv / cs)
+            ju = K.hashn(gu, gv, 3) * .6 + .2
+            jv = K.hashn(gu, gv, 4) * .6 + .2
+            rr = (.18 + .16 * K.hashn(gu, gv, 5)) * cs
+            dd = np.hypot(bu - (gu + ju) * cs, bv - (gv + jv) * cs)
+            t = ((dd < rr) & (K.hashn(gu, gv, 6) > .25)).astype(np.float32)
         A = A * (1 - t[..., None]) + np.array(coat["spots"], np.float32) * t[..., None]
     if coat.get("stripes") is not None and ("stripes" in C["marks"] or "stripes_tiger" in C["marks"]
                                             or "stripes_tabby" in C["marks"]):
@@ -1616,8 +1623,24 @@ def _horns(C, P, SP, s, f, R_, put, L2, coat, style, shape, tr):
             beam.append(a + n * H * t - e * H * .32 * math.sin(t * 2.2) + e * H * .18 * t * t)
         wd = [max(.6, (.045 - .03 * i / 6) * Hd * s) for i in range(7)]
         if "palmate" in mk:
-            c = a + n * H * .5 - e * H * .45
-            r.ellipse(SP(c), H * .55 * s, H * .3 * s, -f * 20)
+            # moose: a broad palm spreading back and up from a short beam, tines along its upper rim
+            Hm = Hd * 1.0
+            n, e = V(0, 1.0), V(float(np.sign(e[0]) or 1), 0)     # the palm spreads back and out, not up the face
+            pal = [a + n * .12 * Hm, a + n * .25 * Hm - e * .3 * Hm, a + n * .3 * Hm - e * .85 * Hm]
+            for i in range(6):
+                t = i / 5
+                base_ = a + n * (.42 + .2 * math.sin(t * math.pi)) * Hm - e * (.85 - 1.05 * t) * Hm
+                pal.append(base_)
+                pal.append(base_ + n * .14 * Hm - e * .03 * Hm)
+                pal.append(base_ - e * .07 * Hm)
+            pal += [a + n * .3 * Hm + e * .3 * Hm, a + n * .1 * Hm + e * .1 * Hm]
+            r.poly([SP(q) for q in pal])
+            hc = np.array(coat.get("antler", (196, 172, 136)), np.float32)
+            m = r.get()
+            A = np.broadcast_to(hc, (h, w, 3)).copy()
+            rgb, nrm = _shade_fields(L2, A, m, max(.8, s * .02), style)
+            put(m, rgb, nrm, PART["horn"], 24.0, line=.6)
+            return
         r.tube([SP(p) for p in beam], wd)
         for i, frac in ((1, .55), (3, .45), (5, .35)):
             q = beam[i]

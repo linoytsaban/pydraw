@@ -115,7 +115,7 @@ sp("reindeer", "deer", clear=(.45, .5), fore=(.065, .072), cannon=(.032, .036), 
    marks=["antlers_big", "mane_throat", "hoof", "belly_pale"],
    coat=dict(base=(120, 100, 84), belly=(214, 206, 190), mane=(222, 214, 198)))
 sp("moose", "deer", head=(.48, .52), body=(.95, 1.05), clear=(.55, .6), croup=(.9, .94), neck=(.75, .85), nang=(25, 35),
-   hang=(40, 50), fore=(.07, .08), cannon=(.034, .038), ears=("deer", .38, 20),
+   hang=(40, 50), fore=(.07, .08), cannon=(.034, .038), ears=("deer", .38, 20), tail=("stub", (.06, .08), 60),
    head_shape=dict(skull=.2, muzzle=.2, jaw=.18, jaw_at=.4, stop=.0, muz_drop=.08),
    marks=["palmate", "hump", "bell", "hoof"],
    coat=dict(base=(64, 48, 38), belly=None, legs=(150, 130, 110), antler=(176, 156, 126)))
@@ -170,7 +170,8 @@ sp("fox", legs="digi", head=(.4, .44), body=(1.35, 1.5), clear=(.5, .54), croup=
    marks=["paw", "stockings", "bib", "tail_tip", "ear_backs"],
    coat=dict(base=(210, 102, 40), belly=(246, 240, 228), mask=(246, 240, 228), points=(40, 30, 28),
              tip=(248, 246, 240), ear_back=(40, 30, 28), nose=(30, 24, 24), eye=(200, 140, 40)))
-sp("cat", legs="digi", head=(.38, .42), body=(1.3, 1.42), clear=(.45, .5), croup=(1.02, 1.06), neck=(.7, .85),
+sp("cat", legs="digi", head=(.42, .47),       # Muybridge cat 0.47 (research 20 table)
+   body=(1.3, 1.42), clear=(.45, .5), croup=(1.02, 1.06), neck=(.7, .85),
    nang=(22, 32), hang=(15, 25), hock=(.25, .28), carpus=(.15, .17), fore=(.055, .06), cannon=(.032, .036),
    tuck=(.07, .1), tail=("cat", (.68, .75), 40), ears=("cat", .38, 4), fur="medium",
    head_shape=dict(skull=.36, muzzle=.13, jaw=.2, jaw_at=.5, stop=.1, muz_drop=.03),
