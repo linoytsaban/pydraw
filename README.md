@@ -6,7 +6,7 @@ PyDraw turns a text prompt into a picture using only code.
 
 This is a work in progress, and we're documenting the progress live. Each round of work is a "wave": its brief is in `WAVE*.md`, its research is in `docs/`, and the running log is in `NOTES.md`.
 
-Try it in the browser: [huggingface.co/spaces/linoyts/pydraw](https://huggingface.co/spaces/linoyts/pydraw)
+Try it in the browser: [huggingface.co/spaces/HuggingFaceSwarms/pydraw](https://huggingface.co/spaces/HuggingFaceSwarms/pydraw)
 
 Or run it locally:
 
