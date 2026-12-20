@@ -267,6 +267,12 @@ class Person:
         P = cls(age=age, sex=sex, build=build, skin=skin, hair_style=hs, hair_color=hc, eye_color=ec,
                 cloth_color=cc, beard=beard, glasses=glasses, seed=seed, expression=expr, wavy=wavy,
                 beard_color=beard_color, fringe=fringe)
+        from . import knob
+        if glasses and knob("astra", "0") == "1":
+            if has("round glasses", "round spectacles", "round frames"):
+                P.round_glasses = True
+            elif has("square glasses", "rectangular glasses", "square frames"):
+                P.round_glasses = False
         P.face_spec = fxs
         P.freckles = has("freckles", "freckled", "freckle")
         return P
@@ -777,7 +783,7 @@ def build(person, pose=None, style="real", size=512, framing="portrait", seed=No
     Lo.glasses = None
     if person.glasses:
         rg = C.rng_for(seed, "glasses")
-        rnd = rg.random() < .5
+        rnd = getattr(person, "round_glasses", rg.random() < .5)
         lens = {}
         for s, sx in (("L", 1.0), ("R", -1.0)):
             c3 = np.array(P3["eye_" + s], F32) + np.array([sx * 0.005, -0.005, 0.07], F32)

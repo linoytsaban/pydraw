@@ -46,7 +46,11 @@ def layout(st):
                 st.has("leaf|leaves") or (obj.kind in ("pear", "apple") and len(items) == 0)
             )
             items.append(obj)
-    for a, rel, b in st.relations:
+    if st.astra:
+        from .drawing import left_to_right
+        order = left_to_right([it.entity for it in items], st.relations)
+        items.sort(key=lambda it: order.index(it.entity))
+    for a, rel, b in (() if st.astra else st.relations):
         if rel not in ("right_of", "left_of"):
             continue
         ia = [k for k, it in enumerate(items) if it.entity == a]
@@ -62,7 +66,9 @@ def layout(st):
         )
         major.x = 0.447 if major.kind == "cup" else 0.491
         ground = 0.693 if major.kind == "teapot" else 0.752
-    elif not major.fruit and all(o.fruit for o in others):
+    elif not major.fruit and all(o.fruit for o in others) and not (
+        st.astra and any(r in ("left_of", "right_of") for _, r, _ in st.relations)
+    ):
         # Behind a crescent of smaller fruit, with room for the spout.
         scale = min(0.148, 0.49 / major.height, 0.46 / len(others))
         major.scale = scale
@@ -93,6 +99,8 @@ def layout(st):
             for it in items:
                 if it.entity in (a, b):
                     it.z = 0.175 if ((it.entity == a) == (rel == "in_front_of")) else -0.14
+    if st.astra:
+        st.notes["centers"] = [float(obj.x) for obj in items]
     st.notes["objects"] = [obj.kind for obj in items]
     return items, ground
 
@@ -132,7 +140,15 @@ def room(st, items, ground):
         wall += panes[..., None] * rgb("e09654") * 0.34
     stone = st.has("marble|stone")
     noise = st.noise(802, 14, 99, 4)
-    if stone:
+    if st.astra and st.has("tablecloth|table cloth"):
+        # Foreshorten a woven check toward the rear edge of the table.
+        repeat = 0.119 + 0.071 * z
+        warp = np.sin(6.283 * (x - 0.5) / repeat)
+        weft = np.sin(47 * z / (1 + 0.31 * z))
+        check = (sstep(-0.12, 0.12, warp) + sstep(-0.12, 0.12, weft)) * 0.5
+        wood = mix(rgb("fff4dd"), rgb("b73537"), check) * (0.87 + 0.025 * noise)[..., None]
+        st.notes["surface"] = "tablecloth"
+    elif stone:
         vein = np.abs(0.6 * np.sin(5 * x + 3 * y) + 0.33 * st.noise(803, 5, 4, 6, 0.56))
         intensity = 0.80 + 0.044 * noise - 0.43 * np.exp(-vein * 28)
         wood = rgb("b9aea4") * intensity[..., None]

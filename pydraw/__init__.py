@@ -41,6 +41,11 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     words, samples = studio_scenes.request(text, style)
     object_words = studio_scenes.object_words(words) if samples else words
     scene, rng, pstyle = prepare(object_words, seed, variation, trace)
+    from . import astra
+    if not samples and style == "pixel" and res is None and astra.enabled():
+        result = astra.direct(text, scene, seed, size, trace)
+        if result is not None:
+            return _claim(result, scene, scene["astra"]["kind"], seed, size)
     if samples:
         result = studio_scenes.draw(words, text, scene, seed, size, samples, trace)
         if result is not None:
@@ -150,6 +155,9 @@ def _render(text, scene, rng, pstyle, trace, seed, size, style, res):
         styles.apply(pstyle, px, seed, trace)
         frames.apply_px(scene, px, trace)
         if renderer == "pixel":
+            if EXP.get("astra") == "1":
+                return _claim(Image(pixelart.resize_rgb(px, size), scene, trace, packed=True),
+                              scene, "still", seed, size)
             pixels = pixelart.upscale(px, max(1, size // _R))
         else:
             pixels = styles.upscale_bilinear(px, size) if _R != size else px
@@ -185,6 +193,9 @@ def _render(text, scene, rng, pstyle, trace, seed, size, style, res):
             restamp(cv, trace)
         styles.apply(pstyle, cv.px, seed, trace)   # rule: tone styles run after the palette snap so it can't undo them
         frames.apply_px(scene, cv.px, trace)       # language shift 2: "a postcard of X"
+        if EXP.get("astra") == "1":
+            return _claim(Image(pixelart.resize_rgb(cv.px, size), scene, trace, packed=True),
+                          scene, "pixel", seed, size, cv=cv)
         pixels = pixelart.upscale(cv.px, max(1, size // R))
         renderer = "pixel"
     else:

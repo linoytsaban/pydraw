@@ -392,7 +392,54 @@ def whiskers(st, color, cx, cy, scale, rotation, nose, yaw, kind):
 
 
 def render(st):
-    obj = st.items("fox", "cat", "rabbit")[0]
+    kinds = {"fox", "cat", "rabbit"}
+    animals = [(i, item) for i, item in enumerate(st.entities)
+               if item["concept"] in kinds for _ in range(item["count"])]
+    scene = backdrop(st)
+    if st.astra and st.has("window"):
+        # Backlit wooden mullions frame the sitter, with the sill in front.
+        rails = np.minimum(abs(abs(st.x - 0.5) - 0.398), abs(st.y - 0.29))
+        scene = mix(scene, rgb("76564c"), sstep(0.029, 0.018, rails))
+        scene = mix(scene, rgb("ffd995"), sstep(0.01, 0.002, abs(rails - 0.017)) * 0.6)
+    if st.astra and st.has("moon|moonlit|moonlight"):
+        # A disc above the eye line, with the bloom behind the silhouettes.
+        d = np.hypot(st.x - (0.5 if len(animals) > 1 else 0.83), st.y - 0.15)
+        scene += np.exp(-9 * d)[..., None] * rgb("719fc7")
+        disk = sstep(0.098, 0.092, d)
+        if st.has("crescent"):
+            disk *= sstep(0.09, 0.096, np.hypot(st.x - (0.53 if len(animals) > 1 else 0.86), st.y - 0.12))
+        scene = mix(scene, rgb("fff2c7"), disk)
+    if len(animals) == 2:
+        from copy import copy
+        from .drawing import left_to_right
+        order = left_to_right([index for index, _ in animals], st.relations)
+        animals.sort(key=lambda pair: order.index(pair[0]))
+        st.notes["animals"] = [obj["concept"] for _, obj in animals]
+        # Individual streams keep paired subjects from looking mirrored.
+        clauses = re.split(r"\b(?:and|beside|next to|(?:to )?(?:the )?(?:left|right) of)\b", st.words)
+        separate = animals[0][0] != animals[1][0] and len(clauses) == 2
+        for k, (index, obj) in enumerate(animals):
+            actor = copy(st)
+            if separate:
+                actor.words = clauses[int(index > min(i for i, _ in animals))]
+            actor.seed = st.seed + k * 1009
+            rabbit = obj["concept"] == "rabbit"
+            scale = 0.207 if rabbit else 0.248
+            cx = 0.265 + 0.47 * k
+            cy = (0.641 if rabbit else 0.536) + 0.041 * k
+            scene = animal(actor, scene, obj, cx, cy, scale, 0.135 * (1 - 2 * k), setting(st))
+    else:
+        scene = single(st, scene, animals[0][1])
+    if st.astra and st.has("window"):
+        grain = st.noise(687, 7, 97, 3)
+        sill = mix(rgb("6f4535"), rgb("ffce8c"), 0.09 * grain + sstep(0.96, 0.953, st.y))
+        scene = mix(scene, sill, sstep(0.916, 0.92, st.y))
+        st.notes["window"] = True
+    vignette = 1 - 0.61 * ((st.x - 0.5) ** 2 + (st.y - 0.43) ** 2)
+    return particles(st, scene * vignette[..., None])
+
+
+def single(st, scene, obj):
     kind = obj["concept"]
     yaw = (
         -0.233
@@ -404,6 +451,11 @@ def render(st):
     scale = 0.266 if kind == "rabbit" else 0.337
     cx, cy = 0.5 - yaw * 0.158, 0.627 if kind == "rabbit" else 0.521
     st.notes.update(animal=kind, turn=yaw)
+    return animal(st, scene, obj, cx, cy, scale, yaw, setting(st))
+
+
+def animal(st, scene, obj, cx, cy, scale, yaw, atmosphere):
+    kind = obj["concept"]
     x, y = (st.x - cx) / scale, (st.y - cy) / scale
     a = np.deg2rad(-3.29 + st.rng(613).uniform(-2.1, 2.1))
     x, y = x * np.cos(a) - y * np.sin(a), x * np.sin(a) + y * np.cos(a)
@@ -411,8 +463,6 @@ def render(st):
     base = coat_color(st, obj)
     color, coverage, u, v, eyes, nose = fur(st, kind, x, y, base, yaw)
     color = blur(color, 0.47)
-    scene = backdrop(st)
-    atmosphere = setting(st)
     if atmosphere in ("night", "neon", "snow"):
         light = (
             rgb("7196e3")
@@ -434,6 +484,4 @@ def render(st):
         color = mix(color, c, mask)
     color = muzzle(st, color, x - nose[0], y - nose[1], kind)
     color = whiskers(st, color, cx, cy, scale, a, nose, yaw, kind)
-    vignette = 1 - 0.61 * ((st.x - 0.5) ** 2 + (st.y - 0.43) ** 2)
-    color *= vignette[..., None]
-    return particles(st, color)
+    return color

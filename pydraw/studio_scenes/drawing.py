@@ -60,6 +60,7 @@ def map_image(image, y, x):
 
 class Study:
     def __init__(self, words, seed, size, samples, scene):
+        self.astra = False
         self.words, self.seed, self.size = words, seed, size
         self.entities = scene["entities"]
         self.relations = scene.get("relations", [])
@@ -164,8 +165,9 @@ def finish(st, color):
             )
             color = mix(rgb("14212e"), rgb("fff4da"), white)
     if st.medium == "pixel":
-        im = Image.fromarray(pixels(color)).resize((112, 112), Image.Resampling.LANCZOS)
-        im = im.quantize(colors=36).convert("RGB").resize((st.size, st.size), Image.Resampling.NEAREST)
+        grid = min(192, max(64, st.size // 2)) if st.astra else 112
+        im = Image.fromarray(pixels(color)).resize((grid, grid), Image.Resampling.LANCZOS)
+        im = im.quantize(colors=48 if st.astra else 36).convert("RGB").resize((st.size, st.size), Image.Resampling.NEAREST)
         return np.asarray(im)
     grain = st.rng(510).standard_normal(st.shape, dtype=F)
     color += grain[..., None] * (0.009 if st.medium == "color" else 0.012)
@@ -173,3 +175,26 @@ def finish(st, color):
     if st.n != st.size:
         image = image.resize((st.size, st.size), Image.Resampling.LANCZOS)
     return np.asarray(image)
+
+
+def left_to_right(indices, relations):
+    """Stable topological ordering by entity, so counted groups stay intact."""
+    original = list(dict.fromkeys(indices))
+    needs = {i: set() for i in original}
+    for a, rel, b in relations:
+        if a not in needs or b not in needs or a == b:
+            continue
+        if rel == "right_of":
+            needs[a].add(b)
+        elif rel == "left_of":
+            needs[b].add(a)
+    result = []
+    while needs:
+        free = next((i for i in needs if not needs[i]), None)
+        if free is None:
+            return original  # inconsistent constraints
+        result.append(free)
+        del needs[free]
+        for remaining in needs.values():
+            remaining.discard(free)
+    return result

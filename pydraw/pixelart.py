@@ -120,8 +120,16 @@ def _orphans(A, ids):
     key = (A[..., 0].astype(np.int64) << 16) | (A[..., 1].astype(np.int64) << 8) | A[..., 2].astype(np.int64)
     out = A.copy()
     n = 0
+    # Evaluate the cheap rejection test on all inner pixels together.
+    # Keep the original tie order and id-aware vote on the sparse candidates.
+    from .astra import enabled
+    fast = enabled()
+    if fast:
+        center = key[1:-1, 1:-1]
+        possible = ((center != key[:-2, 1:-1]) & (center != key[2:, 1:-1]) &
+                    (center != key[1:-1, :-2]) & (center != key[1:-1, 2:]))
     for y in range(1, H - 1):
-        for x in range(1, W - 1):
+        for x in (np.flatnonzero(possible[y - 1]) + 1 if fast else range(1, W - 1)):
             c = key[y, x]
             if c == key[y - 1, x] or c == key[y + 1, x] or c == key[y, x - 1] or c == key[y, x + 1]:
                 continue
@@ -351,3 +359,13 @@ def upscale(px, k):
         for _ in range(k):
             out.append(big)
     return out
+
+
+def resize_rgb(px, size):
+    """Nearest-neighbour export, including non-integral ratios and odd sizes."""
+    import numpy as np
+    from PIL import Image
+    array = np.clip(np.asarray(px), 0, 255).astype(np.uint8)
+    if array.shape[:2] == (size, size):
+        return array
+    return np.asarray(Image.fromarray(array).resize((size, size), Image.Resampling.NEAREST))

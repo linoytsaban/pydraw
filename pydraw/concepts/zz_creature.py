@@ -59,7 +59,10 @@ def _only(name):
 
 def _c2d(cv, ctx, inst):
     """wave 20 (quad / bird lanes, knob c2d, default OFF): the 2D-first drawers in pydraw/creature2d/ go first"""
-    if not _on("c2d", "0") or getattr(inst, "holding", None) or _skip(inst) \
+    # Keep the old attachment points for scenes involving multiple actors.
+    scene = getattr(ctx, "scene", None) or {}
+    solo = _on("astra", "0") and len(scene.get("entities", ())) == 1
+    if not _on("c2d", "1" if solo else "0") or getattr(inst, "holding", None) or _skip(inst) \
             or (getattr(inst, "attrs", None) or {}).get("char") and not _c2d_sit(ctx, inst):
         return False
     from .. import creature2d

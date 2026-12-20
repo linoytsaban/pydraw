@@ -12,7 +12,7 @@ from .kit import knob, on
 
 
 def enabled():
-    return knob("c2d", "0") != "0"
+    return knob("c2d", knob("astra", "0")) != "0"
 
 
 def draw(cv, ctx, inst):

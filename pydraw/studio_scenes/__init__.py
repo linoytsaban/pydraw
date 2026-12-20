@@ -60,7 +60,7 @@ def object_words(words):
     )
 
 
-def route(words, entities):
+def route(words, entities, *, astra=False):
     """Choose a supported composition. Never swallow an unrelated subject."""
     nouns = {obj["concept"] for obj in entities}
     if nouns <= {
@@ -116,7 +116,7 @@ def route(words, entities):
     if (
         nouns & animals
         and nouns <= animals | plants
-        and sum(obj["count"] for obj in entities if obj["concept"] in animals) == 1
+        and sum(obj["count"] for obj in entities if obj["concept"] in animals) in ((1, 2) if astra else (1,))
     ):
         from . import wildlife
 
@@ -175,20 +175,50 @@ def route(words, entities):
         return landscape
 
 
-def draw(words, full_text, scene, seed, size, samples, trace):
+def draw(words, full_text, scene, seed, size, samples, trace, *, astra=False):
     from ..canvas import Image
 
     words = " ".join(words.casefold().split())
-    painter = route(words, scene["entities"])
+    painter = route(words, scene["entities"], astra=astra)
+    # WordNet may promote an adjective/noun combination to its own
+    # concept or turn a descriptor into a separate noun. Only retry when
+    # the normal route declined and the painter implements that detail.
+    if painter is None and knob("studio_alias") != "0":
+        aliases = {"snowy owl": "owl", "cabin": "house"}
+        kinds = {e["concept"] for e in scene["entities"]}
+        projected = []
+        for item in scene["entities"]:
+            kind = item["concept"]
+            if kind == "ring" and "planet" in kinds and re.search(r"\bwith rings\b", words):
+                continue
+            if kind == "fern" and "mushroom" in kinds and re.search(r"\bferns\b", words):
+                continue
+            if kind.startswith("sim fx=steam:host=coffee:") and item["word"] == "mug of coffee":
+                kind = "cup"
+            projected.append(dict(item, concept=aliases.get(kind, kind)))
+        painter = route(words, projected, astra=astra)
+        if painter is not None:
+            trace.append("studio scene: mapped dictionary variants to painter subjects")
+            drawing_scene = dict(scene, entities=projected)
+    else:
+        drawing_scene = scene
     if painter is None:
         return
     from .drawing import Study, finish
 
     kind = painter.__name__.rsplit(".", 1)[-1]
-    study = Study(words, seed, size, samples, scene)
+    # A pixel study only needs a modest supersample of its final grid.
+    work = min(size, 256) if astra else size
+    study = Study(words, seed, work, samples, drawing_scene)
+    if astra:
+        study.size = size
+        study.medium = "pixel"
+        study.astra = True
     color = painter.render(study)
     pixels = finish(study, color)
     recipe = dict(text=typed_prompt(full_text, samples), seed=seed, size=size)
+    if astra:
+        recipe["text"] = full_text
     # The generic parser lacks some lighting, coat, and material terms.
     for i, line in enumerate(trace):
         if line.startswith("understand: not drawn, unknown words:"):
