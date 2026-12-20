@@ -30,17 +30,34 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     """Render `text` into an Image of size x size pixels. Same text + seed -> same image.
     style="pixel": drawn at `res` (default size/2) with crisp edges, outlined, palette-snapped, then upscaled 2x.
     style="smooth": anti-aliased drawing (at size/2, upscaled), used automatically for painterly prompt styles.
+    style="studio": CPU portraits and supported scenes. A "studio scene of ..." prompt also opts in.
+    A phrase such as "studio portrait of a woman" also enables Studio. Replay with plot(**image.scene["studio"]["recipe"]).
+    style="studio-hq": four samples per pixel.
     Style words in the prompt ("watercolor", "sketch", "black and white", "neon", "sepia", "pastel", "oil painting")
     override the default renderer and add a finishing pass.
     variation (0..1): how much the seed may vary what the prompt leaves open (breed, time of day, setting, framing, mood)."""
     trace = []
-    scene, rng, pstyle = prepare(text, seed, variation, trace)
+    from . import studio_scenes
+    words, samples = studio_scenes.request(text, style)
+    object_words = studio_scenes.object_words(words) if samples else words
+    scene, rng, pstyle = prepare(object_words, seed, variation, trace)
+    if samples:
+        result = studio_scenes.draw(words, text, scene, seed, size, samples, trace)
+        if result is not None:
+            return _claim(result, scene, "studio_scene", seed, size)
+        if words != object_words:
+            trace = []
+            scene, rng, pstyle = prepare(words, seed, variation, trace)
+        text = words
+        trace.append("studio scene: outside the supported subjects. Using the general renderer.")
     # wave 18 (fig2d, default OFF): a one-person portrait prompt is drawn 2D-first by pydraw/figure/ in its style
     from .figure import try_portrait as _fig_portrait
     _fig = _fig_portrait(text, scene, seed, size, style, trace)
     if _fig is not None:
         _claim(_fig, scene, "figure", seed, size)
         return _fig
+    if style in ("studio", "studio-hq"):
+        style = "pixel"
     # wave 15 (gbuf): a medium renderer registered for the style word paints from the G-buffer (pydraw/gbuf.py;
     # knob media=0 / media_<name>=0 keeps the old styles.py filter)
     from . import gbuf as _gbuf

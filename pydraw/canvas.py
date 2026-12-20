@@ -5,6 +5,7 @@ wave 15 (gbuf, knob npcanvas): ellipse / poly / capsule compute their sub-sample
 row-major order exactly as before - pixel output is bit-identical (bench/gbuf_pixhash.py). PYDRAW_EXP npcanvas=0 =
 the old per-pixel path. Optional per-pixel backdrop layer tags (cv.layer, cv.cur_layer) feed pydraw/gbuf.py.
 """
+from functools import cached_property
 import math, os, struct, zlib
 try:
     import numpy as np
@@ -230,7 +231,12 @@ class Canvas:
 
 def png_bytes(px, w, h):
     if NPCANVAS:
-        A = np.clip(np.trunc(np.asarray(px, np.float64)), 0, 255).astype(np.uint8).reshape(h, w * 3)
+        # A finished RGB8 raster already has the exact byte values. Avoid
+        # three float copies when exporting large typeset portraits.
+        if isinstance(px, np.ndarray) and px.dtype == np.uint8:
+            A = px.reshape(h, w * 3)
+        else:
+            A = np.clip(np.trunc(np.asarray(px, np.float64)), 0, 255).astype(np.uint8).reshape(h, w * 3)
         raw = np.concatenate([np.zeros((h, 1), np.uint8), A], 1).tobytes()
     else:
         raw = b"".join(b"\x00" + bytes(max(0, min(255, int(v))) for p in row for v in p) for row in px)
@@ -244,9 +250,11 @@ def png_bytes(px, w, h):
 class Image:
     """What plot() returns: pixels plus the parsed scene and the trace of rules that fired."""
 
-    def __init__(self, pixels, scene, trace):
+    def __init__(self, pixels, scene, trace, *, packed=False):
         self.width, self.height = len(pixels[0]), len(pixels)
-        if NPCANVAS:
+        if packed and NPCANVAS and isinstance(pixels, np.ndarray) and pixels.dtype == np.uint8:
+            self._rgb = pixels
+        elif NPCANVAS:
             A = np.clip(np.trunc(np.asarray(pixels, np.float64)), 0, 255).astype(np.int64).tolist()
             self.pixels = [[tuple(p) for p in row] for row in A]
         else:
@@ -254,8 +262,26 @@ class Image:
         self.scene = scene
         self.trace = trace
 
+    @cached_property
+    def pixels(self):
+        """Materialize packed rasters as the usual mutable rows on first access."""
+        return [list(map(tuple, row.tolist())) for row in self._rgb]
+
+    def to_pil(self):
+        """Return a Pillow image without expanding packed RGB into Python tuples."""
+        from PIL import Image as PILImage
+
+        if "pixels" not in vars(self):
+            return PILImage.fromarray(self._rgb)
+        image = PILImage.new("RGB", (self.width, self.height))
+        image.putdata([pixel for row in self.pixels for pixel in row])
+        return image
+
     def to_png(self):
-        return png_bytes(self.pixels, self.width, self.height)
+        # Accessing or replacing .pixels gives the caller ownership of those
+        # rows. Their edits must take precedence over the original bytes.
+        rows = self.pixels if "pixels" in vars(self) else self._rgb
+        return png_bytes(rows, self.width, self.height)
 
     def save(self, path):
         with open(path, "wb") as f:

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Read the portrait · PyDraw Studio</title>
+<style>
+:root {color-scheme:dark; --ink:#f6f2e9; --muted:#b9bac4; --tint:#ffbf87; --line:#35383e; --fixed:ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace; color:var(--ink); background:#101114; font:16px/1.5 -apple-system, BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}
+* {box-sizing:border-box}
+body {width:min(1230px,92%); margin:auto}
+a {color:inherit; text-underline-offset:4px}
+:focus-visible {outline:2px solid var(--tint); outline-offset:4px}
+header, footer, .meta, .topline {display:flex; gap:14px; justify-content:space-between; align-items:center}
+header,footer {padding:24px 0; font-size:.9rem}
+header {border-bottom:1px solid var(--line); letter-spacing:-.03em}
+header strong {font-size:1.11rem}
+header span,footer,.hint {color:var(--muted)}
+header b {color:var(--tint); padding:0 6px}
+a:hover {color:var(--tint)}
+h1 {font-size:clamp(2rem,5.25vw,4.6rem); letter-spacing:-.073em; line-height:1.05; margin:0}
+.topline {padding:34px 0 30px; align-items:flex-end}
+p {max-width:44ch; margin:0; color:var(--muted); line-height:1.5; text-wrap:pretty}
+main {display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:clamp(24px,4.25vw,64px); align-items:start}
+figure {margin:0; min-width:0}
+#plate, #zoom {position:relative; overflow:hidden; background:#060815; border-radius:13px; isolation:isolate}
+#plate {aspect-ratio:1; touch-action:none; cursor:crosshair; user-select:none; -webkit-user-select:none}
+#overview {width:100%; display:block; pointer-events:none}
+#selector {position:absolute; display:block; border:1.5px solid #fff3cc; box-shadow:0 0 0 1.5px #090a13,0 0 16px #0006; border-radius:3px; pointer-events:none; transform:translate(-50%,-50%)}
+#selector::after {content:""; position:absolute; top:50%; left:50%; width:3px; height:3px; background:white; border-radius:50%; transform:translate(-50%,-50%); box-shadow:0 0 0 1px black}
+.hint {margin:12px 0 0; font-size:.84rem}
+aside {min-width:0}
+.meta {margin:0 0 13px; flex-wrap:wrap; gap:6px 12px}
+h2 {font-size:1.8rem; line-height:1.15; letter-spacing:-.05em; margin:0}
+#file {font: .835rem var(--fixed); color:var(--tint)}
+#zoom {height:clamp(165px,17vw,234px); background:#050812; border:1px solid var(--line)}
+#master {position:absolute; max-width:none; max-height:none; pointer-events:none; display:block}
+#reticle {position:absolute; backdrop-filter:brightness(1.5); -webkit-backdrop-filter:brightness(1.5); width:17px; height:23px; left:50%; top:50%; transform:translate(-50%,-50%); border:1.5px solid #ffe98a; border-radius:3px; box-shadow:0 0 0 1.5px #24191c,0 0 0 1300px #0001}
+.source {padding:0; margin:16px 0 20px; background:#191b20; border-radius:11px; overflow:hidden}
+.bar {display:flex; justify-content:space-between; align-items:center; padding:10px 14px; border-bottom:1px solid var(--line); gap:12px; flex-wrap:wrap}
+#fn {font: .92rem var(--fixed); color:#8ee0c3; letter-spacing:-.03em}
+button {font:inherit; cursor:pointer; color:inherit}
+#expand {background:none; font-size:.85rem; border:none; padding:3px; color:var(--muted)}
+#expand:hover {color:var(--ink)}
+pre {margin:0; padding:8px 0; font:13px/23px var(--fixed); overflow:auto; height:135px; scrollbar-width:thin; tab-size:4}
+pre.full {height:min(458px,52vh)}
+details {margin-top:18px;font-size:.9rem;border-top:1px solid var(--line);padding:14px 0 0}
+summary {color:var(--muted);cursor:pointer}
+summary:hover {color:var(--ink)}
+#call,#plain {padding:12px 14px;height:auto;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;border-radius:9px;background:#191b20;margin:13px 0}
+#copy,#copy-words {background:none;border:1px solid #54585e;color:var(--tint);border-radius:7px;padding:8px 13px;margin:0 4px 5px 0}
+.line {display:block; min-width:100%; width:max-content; padding-right:2ch; color:#c2c6ce}
+.ln {position:sticky; left:0; display:inline-block; width:5.5ch; text-align:right; padding:0 1.5ch 0 0; margin-right:0.7ch; background:#191b20; color:#969ca7; user-select:none}
+.line.active,.active .ln {background:#39312c; color:#ffdfbd}
+mark {background:#ffdd87; color:#211718; border-radius:1px}
+nav {display:flex; flex-wrap:wrap; gap:7px}
+nav button {background:transparent; font-size:.875rem; border:1px solid #414349; border-radius:7px; padding:6px 12px}
+nav button:hover {border-color:var(--tint)}
+nav [aria-pressed=true] {color:#241912; border-color:var(--tint); background:var(--tint)}
+footer {margin:34px 0 12px; border-top:1px solid var(--line); font-size:.84rem; align-items:baseline}
+footer p {max-width:73ch}
+#count {white-space:nowrap; font: .84rem var(--fixed)}
+@media(max-width:970px) {
+  body {width:94%} .topline {align-items:start; flex-direction:column; gap:10px; padding:22px 0} p {max-width:64ch}
+  main {grid-template-columns:1fr 1fr; gap:20px} nav {gap:6px} nav button {padding:5px 9px}
+  header {padding:18px 0}
+}
+@media(max-width:745px) {
+  body {width:min(94%,524px)} main {grid-template-columns:1fr}
+  header strong {font-size:1rem} header, footer, .hint {font-size:.78rem}
+  .topline {padding:20px 0; gap:8px} .topline p {font-size:.91rem}
+  #plate {max-width:min(100%,49svh); margin:auto}
+  #zoom {height:150px} .hint {text-align:center; font-size:.78rem; margin-top:8px}
+  .meta {margin-bottom:9px} h2 {font-size:1.4rem}
+  .source {margin:10px 0 15px} nav button {padding:7px 11px}
+  footer {margin-top:22px; flex-direction:column; gap:10px}
+  #fn {font-size:.85rem}
+}
+@media(max-width:378px) { header span {display:none} nav button {padding:6px 9px} }
+</style>
+</head>
+<body>
+<header>
+  <div><strong>PyDraw</strong><span><b>/</b> Studio</span></div>
+  <a id="save" download="one-drop-in-code.webp">Save the full print ↓</a>
+</header>
+<div class="topline">
+  <h1>Read the portrait.</h1>
+  <p>Every letter comes from the Python that draws that part of the portrait. Pick an eye, a strand of hair or the tiny python to find the line behind it.</p>
+</div>
+<main>
+  <figure>
+    <div id="plate" role="group" tabindex="0" aria-label="Source print. Drag or use arrow keys to select a character." aria-describedby="instructions">
+      <img draggable="false" id="overview" alt="A code print of Elizabeth Holmes with a coiled yellow python inside a red drop." src="data:image/webp;base64,__THUMB__">
+      <span id="selector"></span>
+    </div>
+    <figcaption class="hint" id="instructions">Drag or tap to inspect. Arrow keys move one letter. Hold Shift to jump.</figcaption>
+  </figure>
+  <aside>
+    <div class="meta"><h2 id="part">Eyes</h2><span id="file"></span></div>
+    <div id="zoom" aria-hidden="true">
+      <img draggable="false" id="master" alt="" src="data:image/webp;base64,__PRINT__">
+      <span id="reticle"></span>
+    </div>
+    <div class="source">
+      <div class="bar"><span id="fn"></span><button id="expand" aria-controls="code" aria-expanded="false">Full function</button></div>
+      <pre id="code" tabindex="0" aria-label="Python source"></pre>
+    </div>
+    <nav id="choices" aria-label="Jump to a part of the portrait"></nav>
+    <details>
+      <summary>Render the full print in Python</summary>
+      <pre id="call" tabindex="0"></pre>
+      <pre id="plain" tabindex="0" hidden></pre>
+      <button id="copy" aria-live="polite">Copy Python</button>
+      <button id="copy-words" aria-live="polite">Copy prompt</button>
+      <p class="hint">Change the subject and keep “drawn in Python source code” to typeset a different face. Try 512 pixels for a quick proof.</p>
+    </details>
+  </aside>
+</main>
+<footer>
+  <p>PyDraw first traces the scene in 3D, then lights its own lettering. Each region uses excerpts from one of the functions that shapes or shades it. The line numbers match the Studio source files in <code>pydraw/figure/studio/</code>.</p>
+  <span id="count"></span>
+</footer>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const by = id => document.getElementById(id);
+const {rows,cols,parts,labels,offsets,recipe,prompt:words} = JSON.parse(by("data").textContent);
+const ids = atob(labels), address = atob(offsets), names = Object.keys(parts);
+const plate=by("plate"), master=by("master"), code=by("code"), zoom=by("zoom");
+const buttons = [], indexes = [], W=12, H=18;
+const clamp=(a,n)=>Math.max(0,Math.min(n-1,a));
+let x=0,y=0,group=-1,active=null,scrollTo=null;
+for(const [n,key] of names.entries()){
+  const fn=parts[key], table=[];
+  fn.lines.forEach((text,i)=>{
+    const t=text.trim();
+    if(!t.length) return;
+    const first=text.indexOf(t);
+    for(let j=0;j<=t.length;j++) table.push([i,first+j]);
+  });
+  indexes.push(table);
+  const button=document.createElement("button");
+  button.textContent=key;
+  button.onclick=()=>selectCell(...fn.at);
+  buttons.push(button);
+  by("choices").append(button);
+}
+function moveLens(){
+  by("selector").style.cssText="left:"+((x+.5)*100/cols)+"%;top:"+((y+.5)*100/rows)+"%;width:"+(100*zoom.clientWidth/(W*cols))+"%;height:"+(100*zoom.clientHeight/(H*rows))+"%";
+  master.style.left=Math.round(zoom.clientWidth/2-(x+.5)*W)+"px";
+  master.style.top=Math.round(zoom.clientHeight/2-(y+.5)*H)+"px";
+}
+function centerSource(){
+  if(!scrollTo) return;
+  const box=code.getBoundingClientRect(), target=scrollTo.getBoundingClientRect();
+  code.scrollTop+=Math.round(target.top-box.top+target.height/2-code.clientHeight/2);
+  if(target.left<box.left+58 || target.right>box.right-14 || code.scrollLeft){
+    code.scrollLeft+=Math.round(target.left-box.left-code.clientWidth*.52);
+  }
+}
+function selectCell(u,v){
+  x=clamp(u,cols); y=clamp(v,rows);
+  moveLens();
+  const p=y*cols+x, k=ids.charCodeAt(p), key=names[k], fn=parts[key];
+  const offset=address.charCodeAt(2*p)+address.charCodeAt(2*p+1)*256;
+  const [line,column]=indexes[k][offset];
+  if(group!==k){
+    group=k;
+    by("part").textContent=key;
+    by("fn").textContent=fn.name+"()";
+    buttons.forEach((b,i)=>b.setAttribute("aria-pressed",i===k));
+    active=null;
+    const block=document.createDocumentFragment();
+    fn.lines.forEach((text,i)=>{
+      const row=document.createElement("span"), nr=document.createElement("span"), src=document.createElement("span");
+      row.className="line";
+      nr.className="ln";
+      nr.textContent=fn.start+i;
+      src.textContent=text;
+      row.append(nr,src);
+      block.append(row);
+    });
+    code.replaceChildren(block);
+  }
+  by("file").textContent=fn.file+" · line "+(fn.start+line);
+  if(active!==null){
+    code.children[active].classList.remove("active");
+    code.children[active].lastElementChild.textContent=fn.lines[active];
+  }
+  const row=code.children[line], value=fn.lines[line], mark=document.createElement("mark");
+  mark.textContent=value[column]||" ";
+  row.lastElementChild.replaceChildren(value.slice(0,column),mark,value.slice(column+1));
+  row.classList.add("active");
+  active=line; scrollTo=mark;
+  centerSource();
+}
+function pick(e){
+  const box=plate.getBoundingClientRect();
+  selectCell(Math.floor((e.clientX-box.left)/box.width*cols),Math.floor((e.clientY-box.top)/box.height*rows));
+}
+plate.onpointerdown=e=>{
+  if(!e.isPrimary) return;
+  plate.focus({preventScroll:true});
+  plate.setPointerCapture(e.pointerId);
+  pick(e);
+};
+plate.onpointermove=e=>{ if(plate.hasPointerCapture(e.pointerId)) pick(e) };
+plate.onkeydown=e=>{
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(!d) return;
+  e.preventDefault();
+  const step=e.shiftKey?12:1;
+  selectCell(x+d[0]*step,y+d[1]*step);
+};
+by("expand").onclick=()=>{
+  const on=code.classList.toggle("full");
+  by("expand").setAttribute("aria-expanded",on);
+  by("expand").textContent=on?"Excerpt":"Full function";
+  centerSource();
+};
+window.addEventListener("resize",()=>{moveLens();centerSource()});
+master.style.width=(W*cols)+"px";
+master.style.height=(H*rows)+"px";
+by("save").href=master.src;
+by("count").textContent=cols+" × "+rows+" cells · "+(W*cols).toLocaleString("en-US")+" px";
+by("call").textContent=recipe;
+by("plain").textContent=words;
+for(const button of [by("copy"),by("copy-words")])button.onclick=async()=>{
+  const target=button.id==="copy"?by("call"):by("plain");
+  by("plain").hidden=true;
+  try {
+    await navigator.clipboard.writeText(target.textContent);
+    button.textContent="Copied";
+  }catch(e){
+    target.hidden=false;
+    const range=document.createRange();
+    range.selectNodeContents(target);
+    const selection=window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    button.textContent="Text selected";
+  }
+  clearTimeout(button.restoreLabel);
+  button.restoreLabel=setTimeout(()=>button.textContent=button.id==="copy" ? "Copy Python" : "Copy prompt",1600);
+};
+selectCell(...parts.Eyes.at);
+</script>
+</body>
+</html>

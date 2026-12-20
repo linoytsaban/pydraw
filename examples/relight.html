@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Move the light · PyDraw Studio</title>
+<style>
+:root { color:#f7f4ee; background:#111214; font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif }
+body { max-width:1090px; width:90%; margin:0 auto }
+header { padding:23px 0; font-size:20px; letter-spacing:-.6px; border-bottom:1px solid #34363a;
+  display:flex; align-items:center; gap:12px; color:#d1d2d4 }
+header strong { color:#f7f4ee; font-weight:700 }
+header i { display:inline-block; border-left:1px solid #5d5d5d; height:18px; transform:rotate(18deg) }
+main { margin:clamp(26px,7vh,64px) auto }
+.lightboard details{margin-top:18px;color:#c1c1c8;font-size:14px}
+.lightboard summary{cursor:pointer}
+.lightboard pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#101114;border-radius:7px;color:#f7f3eb;font:12px/1.65 ui-monospace,monospace}
+.lightboard .copy{color:var(--amber);font-size:14px;margin-top:12px}
+</style>
+<style id="lighting-style">
+.lightboard,.lightboard * { box-sizing:border-box }
+.lightboard { display:grid; grid-template-columns:1fr .92fr; align-items:center; gap:clamp(32px,6vw,80px);
+  color:#f7f4ee; --amber:#ffc48b }
+.lightboard > * { min-width:0 }
+.lightboard .lighting-image { width:100%; aspect-ratio:1; display:block; border-radius:11px; background:#1a1b20;
+  cursor:ew-resize; user-select:none; touch-action:pan-y; -webkit-user-drag:none }
+.lightboard .lamp-note { color:var(--amber); font:500 12px/1.5 ui-monospace,"SFMono-Regular",Consolas,monospace;
+  text-transform:uppercase; letter-spacing:1.3px; margin-bottom:13px }
+.lightboard h2 { margin:0; font-size:clamp(32px,3.3vw,50px); letter-spacing:-.038em; line-height:1.06; font-weight:650 }
+.lightboard p { font-size:16px; line-height:1.55; margin:16px 0 22px; color:#b0b2b8; max-width:45ch }
+.lightboard .lighting-panel { display:flex; align-items:center; justify-content:space-between; font-size:14px; font-weight:560 }
+.lightboard output { font-variant-numeric:tabular-nums; font-weight:510; color:var(--amber) }
+.lightboard input { width:100%; height:30px; accent-color:var(--amber); cursor:ew-resize; margin:6px 0 17px }
+.lightboard .lighting-modes { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:9px }
+.lightboard button { color:#c0c0c7; min-width:0; font:500 12px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+ cursor:pointer; padding:0; border:0; background:none }
+.lightboard button img { width:100%; aspect-ratio:1.18; object-fit:cover; border-radius:6px; margin:0 0 6px; display:block }
+.lightboard button[aria-pressed=true],.lightboard button:hover { color:var(--amber) }
+.lightboard button[aria-pressed=true] img { outline:2px solid var(--amber); outline-offset:2px }
+.lightboard :focus-visible { outline:2px solid var(--amber); outline-offset:4px }
+.lightboard #lamp-description { font-size:13px; min-height:3.1em; margin:14px 0 0 }
+.lightboard .lamp-save { font-size:13px; color:#eee; display:inline-block; text-underline-offset:4px; margin-top:10px }
+@media(max-width:910px) {
+ .lightboard { gap:24px }
+ .lightboard p { font-size:15px }
+ .lightboard .lighting-modes { gap:8px }
+ .lightboard button { font-size:11px }
+}
+@media(max-width:725px) {
+ .lightboard { grid-template-columns:1fr; max-width:524px; margin-inline:auto; gap:16px }
+ .lightboard .lighting-image { grid-row:2; width:min(100%,47svh); margin:auto }
+ .lightboard .lighting-info { display:contents }
+ .lightboard .lighting-intro { grid-row:1 }
+ .lightboard .lighting-intro p { margin:11px 0 1px }
+ .lightboard .lamp-note { font-size:11px; margin-bottom:10px }
+ .lightboard .lighting-controls { grid-row:3 }
+ .lightboard input { margin:2px 0 14px }
+}
+@media(max-width:364px) {
+ .lightboard .lighting-modes { gap:6px }
+ .lightboard button { font-size:10px }
+}
+.lightboard details{margin-top:18px;color:#c1c1c8;font-size:14px}
+.lightboard summary{cursor:pointer}
+.lightboard pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#101114;border-radius:7px;color:#f7f3eb;font:12px/1.65 ui-monospace,monospace}
+.lightboard .copy{color:var(--amber);font-size:14px;margin-top:12px}
+</style>
+</head>
+<body>
+<header><strong>PyDraw</strong><i></i>Studio</header>
+<main>
+<section class="lightboard" id="lighting">
+  <img id="lamp-photo" class="lighting-image" draggable="false" alt="Studio portrait">
+  <div class="lighting-info">
+    <div class="lighting-intro">
+      <div class="lamp-note">Lighting study &nbsp; / &nbsp; Seed 04</div>
+      <h2>Move the light.</h2>
+      <p>Drag across the face. Watch the shadow under the nose and the reflections in the eyes. The head stays still.</p>
+    </div>
+    <div class="lighting-controls">
+      <div class="lighting-panel">
+        <label for="lamp-angle">Softbox position</label>
+        <output id="lamp-readout" for="lamp-angle"></output>
+      </div>
+      <input type="range" min="-84" max="84" step="6" value="54" id="lamp-angle">
+      <div class="lighting-modes" role="group" aria-label="Surface and lighting views">
+        <button type="button" data-layer="lit"><img alt="">Light</button>
+        <button type="button" data-layer="clay"><img alt="">Clay</button>
+        <button type="button" data-layer="depth"><img alt="">Depth</button>
+        <button type="button" data-layer="normal"><img alt="">Normals</button>
+        <button type="button" data-layer="pigment"><img alt="">Pigment</button>
+      </div>
+      <p id="lamp-description" aria-live="polite"></p>
+      <a id="lamp-export" class="lamp-save">Save view ↓</a>
+      <details><summary>Render this in Python</summary>
+        <button type="button" id="lamp-copy" class="copy" aria-live="polite">Copy Python</button>
+        <button type="button" id="lamp-words" class="copy" aria-live="polite" style="margin-inline-start:16px">Copy prompt</button>
+        <pre id="lamp-plain" tabindex="0" hidden></pre>
+        <pre id="lamp-recipe"></pre>
+      </details>
+    </div>
+  </div>
+  <script id="lamp-frames" type="application/json">__LIGHTS__</script>
+  <script>
+  (() => {
+    const settings=__SETTINGS__;
+    const byId = id => document.getElementById(id);
+    const frames = JSON.parse(byId("lamp-frames").textContent);
+    byId("lamp-frames").remove();
+    const image = byId("lamp-photo"), slider = byId("lamp-angle"), save = byId("lamp-export");
+    const buttons = Array.from(document.querySelectorAll("#lighting button[data-layer]"));
+    const about = {
+      lit: "Python calculated all 29 lighting positions from one 3D render. Select a surface to inspect the same geometry.",
+      clay: "A single matte material reveals the planes of the cheeks, eyelids and chin.",
+      depth: "Brightness encodes distance from the camera. The tip of the nose is closest.",
+      normal: "Each colour records which way a tiny patch of the surface faces. Light uses this direction to find highlights.",
+      pigment: "The colours of the hair, freckles, lips and irises before the studio lights hit them."
+    };
+    const url = key => "data:image/webp;base64," + frames[key];
+    const code=byId("lamp-recipe"), copy=byId("lamp-copy");
+    const words=byId("lamp-words"), plain=byId("lamp-plain");
+    for(const button of [copy,words])button.addEventListener("click",async()=>{
+      const target=button===copy ? code : plain;
+      plain.hidden=true;
+      try {
+        await navigator.clipboard.writeText(target.textContent);
+        button.textContent="Copied";
+      } catch {
+        target.hidden=false;
+        const range=document.createRange();
+        range.selectNodeContents(target);
+        const sel=getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        button.textContent="Text selected";
+      }
+      clearTimeout(button.restoreLabel);
+      button.restoreLabel=setTimeout(()=>button.textContent=button===copy ? "Copy Python" : "Copy prompt",1600);
+    });
+    let selected;
+    function update(mode="lit") {
+      const angle = Number(slider.value);
+      const position = angle===0 ? "Front" : Math.abs(angle)+"° "+(angle<0?"left":"right");
+      const key = mode==="lit" ? "light-"+angle : mode;
+      if (selected!==mode) {
+        buttons.forEach(button => button.setAttribute("aria-pressed",String(button.dataset.layer===mode)));
+        byId("lamp-description").textContent=about[mode];
+        selected=mode;
+      }
+      byId("lamp-readout").textContent = position;
+      slider.setAttribute("aria-valuetext",position);
+      image.src = save.href = url(key);
+      image.alt="Freckled woman with curly hair, "+(mode==="lit" ? "light from "+position : mode+" view");
+      save.download="pydraw-"+key+".webp";
+      code.textContent="from pydraw import plot\n\nplot("+JSON.stringify(settings.prompts[key])+
+        ",\n     seed="+settings.seed+", size="+settings.size+", style="+JSON.stringify(settings.style)+
+        ').save("pydraw-'+key+'.png")';
+      copy.textContent="Copy Python";
+      plain.hidden=true;
+      plain.textContent=settings.prompts[key].replace(/^studio\b/,settings.style);
+      words.textContent="Copy prompt";
+      buttons[0].firstElementChild.src=url("light-"+angle);
+    }
+    slider.addEventListener("input",()=>update());
+    buttons.forEach(button=>{
+      const mode=button.dataset.layer;
+      if(mode!=="lit")button.firstElementChild.src=url(mode);
+      button.addEventListener("click",()=>update(mode));
+    });
+    function drag(event) {
+      const box=image.getBoundingClientRect();
+      const fraction=Math.max(0,Math.min(1,(event.clientX-box.left)/box.width));
+      const next=String(Math.round(28*fraction)*6-84);
+      if(slider.value!==next||selected!=="lit"){slider.value=next;update()}
+    }
+    image.addEventListener("pointerdown",e=>{
+      if(e.button!==0)return;
+      image.setPointerCapture(e.pointerId);
+      drag(e);
+    });
+    image.addEventListener("pointermove",e=>{if(image.hasPointerCapture(e.pointerId))drag(e)});
+    update();
+  })();
+  </script>
+</section>
+</main>
+</body>
+</html>

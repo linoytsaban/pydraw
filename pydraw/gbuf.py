@@ -988,11 +988,12 @@ def _load_media():
     if _LOADED[0]:
         return
     _LOADED[0] = True
-    import glob
     import importlib
-    here = os.path.dirname(__file__)
-    for f in sorted(glob.glob(os.path.join(here, "media_*.py"))):
-        mod = os.path.basename(f)[:-3]
+    from pkgutil import iter_modules
+    # The portable renderer imports PyDraw directly from a source ZIP.
+    # Filesystem globbing would skip both paint and ink in that case.
+    paths = importlib.import_module(__package__).__path__
+    for mod in sorted(m.name for m in iter_modules(paths) if not m.ispkg and m.name.startswith("media_")):
         try:
             importlib.import_module("." + mod, __package__)
         except Exception as ex:   # a broken medium falls back to the old filter, loudly in the trace

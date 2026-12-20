@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Scene Gallery · PyDraw</title>
+<style>
+:root {color-scheme:dark;--bg:#111215;--bar:#202226;--muted:#b4b4bc;--ink:#f7f6f1;--line:#323439;--accent:#ffbf88}
+* {box-sizing:border-box}
+body {margin:0 auto;padding:0 clamp(15px,4.5vw,70px) 32px;max-width:1196px;color:var(--ink);background:var(--bg);
+      font:15px/1.42 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+a,button {font:inherit;color:inherit;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button {border:0;padding:0;background:transparent}
+button:focus-visible,a:focus-visible,summary:focus-visible {outline:3px solid var(--accent);outline-offset:3px}
+button:hover,a:hover,summary:hover {color:var(--accent)}
+[hidden] {display:none!important}
+h1,h2,p,figure {margin:0}
+header,.brand,.bar,.toolbar,.actions,.title,.pager,.compare,.row,figcaption {display:flex;align-items:center}
+header,.bar,figcaption,.row {justify-content:space-between}
+header {border-bottom:1px solid var(--line);min-height:76px;gap:12px;flex-wrap:wrap;padding-block:16px}
+.brand {font-size:20px;font-weight:640;letter-spacing:-.62px;gap:10px}
+.brand svg {width:28px;height:28px;stroke:var(--accent);fill:none;stroke-width:1.6}
+h1 {font-weight:380;font-size:inherit;color:#d3d3d9}
+.brand i {width:1px;height:21px;background:#606067;transform:rotate(20deg);margin-inline:4px}
+header aside {display:flex;align-items:center;gap:15px;color:var(--muted);font-size:13px}
+header a {color:var(--accent)}
+.bar {margin:23px 0 17px;flex-wrap:wrap;gap:14px}
+.title {gap:14px}
+h2 {font-size:clamp(21px,3vw,29px);font-weight:550;letter-spacing:-.6px}
+#count {font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pager,.actions,.toolbar {gap:8px}
+.toolbar {gap:16px;flex-wrap:wrap}
+.pager button {width:39px;height:39px;background:var(--bar);border-radius:50%;font:24px/1 system-ui}
+.compare {gap:3px;background:var(--bar);padding:4px;border-radius:10px}
+.compare button {padding:8px 13px;border-radius:7px;white-space:nowrap;font-size:13px;color:var(--muted);font-weight:530}
+.compare button:hover {color:var(--ink)}
+.compare button[aria-pressed=true] {background:#404348;color:var(--ink)}
+#panels {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,2.5vw,33px);justify-content:center}
+figure {min-width:0}
+.frame {margin:auto;display:block;width:100%;max-width:512px;background:var(--bar);border-radius:11px;aspect-ratio:1;object-fit:cover}
+figcaption {gap:8px;flex-wrap:wrap;margin:12px 0 10px}
+.name {color:var(--accent);font-size:14px;font-weight:560}
+.actions {color:var(--muted);font-size:12px;gap:14px;flex-wrap:wrap;row-gap:0}
+.actions>* {display:inline-flex;align-items:center;min-height:32px;white-space:nowrap}
+.prompt {font:14px/1.54 ui-monospace,"SFMono-Regular",Menlo,monospace;letter-spacing:-.38px;overflow-wrap:anywhere}
+mark {background:#4b382c;color:#ffd2aa;border-radius:3px}
+.row {margin:20px 0 10px;border-top:1px solid var(--line);padding-top:18px;color:#c8c8ce;font-size:13px;gap:8px;flex-wrap:wrap}
+#choices {display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:7px}
+#choices button {border-radius:6px;position:relative}
+#choices img {display:block;width:100%;aspect-ratio:1;border-radius:inherit;opacity:.76}
+#choices button[aria-pressed=true]::after {position:absolute;content:"";inset:-3px;border-radius:8px;border:2px solid var(--accent)}
+#choices button:is([aria-pressed=true],:hover) img {opacity:1}
+footer {line-height:1.57;color:var(--muted);font-size:13px;margin-top:22px}
+summary {cursor:pointer;font-size:14px;color:#dddcda;margin:13px 0 8px}
+pre {background:var(--bar);padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);border-radius:6px}
+#historical {display:flex;gap:20px;margin-top:22px;align-items:center;font-size:14px;color:var(--muted)}
+#historical img {display:block;width:min(32%,186px);border-radius:8px}
+#historical strong {display:block;margin-bottom:6px;color:var(--ink)}
+#status {font-size:13px;color:var(--accent);overflow-wrap:anywhere}
+#manual {display:block;width:100%;height:8em}
+@media(max-width:895px) {
+  #choices {grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
+  .toolbar {gap:10px}
+  .compare button {padding:8px 9px}
+  .actions {gap:11px;row-gap:0}
+  .actions>* {min-height:39px}
+}
+@media(max-width:630px) {
+  .toolbar {display:contents}
+  .compare {order:3;width:100%}
+  .compare button {flex:1 0 auto}
+  .bar {margin:14px 0}
+  .title {gap:8px}
+  .brand {font-size:18px}
+  .brand svg {width:24px;height:24px}
+  figure {display:flex;flex-direction:column}
+  figcaption {display:contents}
+  .name {margin:9px 0 6px}
+  .actions {font-size:12px;order:3;margin-top:6px}
+  .actions>* {min-height:36px}
+  .prompt {font-size:12px;line-height:1.49;flex-grow:1}
+  .row {margin-top:12px}
+  .compare button {min-height:39px}
+  header {gap:9px;padding-block:13px}
+  header aside {width:100%;justify-content:space-between}
+  #choices {gap:8px}
+  #historical {font-size:13px;gap:12px}
+}
+@media(max-width:480px) {
+  #choices {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .compare button {font-size:12px;padding:7px}
+  .actions {flex-direction:column;align-items:stretch}
+  .pager {gap:5px}
+  .pager button {width:36px;height:36px}
+}
+@media(max-width:359px) {
+  h2 {font-size:18px}
+  .bar {gap:10px}
+  .compare {gap:0}
+  .compare button {padding:5px}
+  .prompt {font-size:11px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <g id="petal"><ellipse cx="16" cy="16" rx="6.4" ry="14.3"/></g>
+      <use href="#petal" transform="rotate(45 16 16)"/><use href="#petal" transform="rotate(90 16 16)"/>
+      <use href="#petal" transform="rotate(135 16 16)"/>
+    </svg>PyDraw<i></i><h1>Scene Gallery</h1>
+  </div>
+  <aside><span id="settings"></span>__LAB_LINK__</aside>
+</header>
+<noscript>
+  <style>main,footer {display:none}</style>
+  <img class="frame" src="__FIRST__" alt="A fox in an autumn forest">
+  <p>Open the gallery in a web browser with JavaScript enabled to compare prompts.</p>
+</noscript>
+<main>
+  <div class="bar">
+    <div class="title" aria-live="polite"><h2 id="subject"></h2><span id="count"></span></div>
+    <div class="toolbar">
+      <div class="compare" role="group" aria-label="Prompt comparison">
+        <button>General vs Studio</button><button>Edit A</button><button>Edit B</button>
+      </div>
+      <nav class="pager" aria-label="Browse subjects">
+        <button id="prev" aria-label="Previous subject">‹</button><button id="next" aria-label="Next subject">›</button>
+      </nav>
+    </div>
+  </div>
+  <section id="panels" aria-label="Rendered images"></section>
+  <section id="historical" hidden>
+    <img alt="The earlier reef render with just coral and a jellyfish">
+    <div><strong>Before the underwater parsing fix</strong>The earlier general renderer dropped the octopus when “underwater” came directly after it. The General view above uses the corrected parser.</div>
+  </section>
+  <div class="row"><span id="amount"></span><span id="status" role="status"></span></div>
+  <textarea id="manual" aria-label="Selected text for copying" hidden readonly></textarea>
+  <nav id="choices" aria-label="Choose a subject"></nav>
+</main>
+<footer>
+  <details><summary>Render these prompts in Python</summary>
+    <pre><code id="recipe"></code></pre>
+    <p>__WHERE__, run this command to draw the picture on the right. Try editing the quoted words or changing the seed.</p>
+    <pre id="cmd"></pre>
+  </details>
+  <p>Previews are compressed. Open PNG shows the original render in the adjacent scenes folder.
+     Each new image starts from its text, seed and size. PyDraw draws it with Python on the CPU.</p>
+</footer>
+<template id="study">
+  <figure>
+    <img class="frame" alt="">
+    <figcaption><span class="name"></span>
+      <div class="actions"><button class="copy-prompt">Copy prompt</button>
+        <button class="copy-code">Copy Python</button><a target="_blank" rel="noopener">Open PNG ↗</a></div>
+    </figcaption>
+    <p class="prompt"></p>
+  </figure>
+</template>
+<script type="application/json" id="data">__SCENES__</script>
+<script>
+"use strict";
+const get=id=>document.getElementById(id);
+const {groups,archive}=JSON.parse(get("data").textContent);
+get("data").remove();
+const panel=get("panels");
+const choices=get("choices");
+const modes=Array.from(document.querySelectorAll(".compare button"));
+const manual=get("manual");
+const png=r=>"scenes/"+r.id+".png";
+const render=r=>"plot("+JSON.stringify(r.prompt)+", seed="+r.recipe.seed+", size="+r.recipe.size+").save("+JSON.stringify(r.id+".png")+")";
+let index=0;
+let mode=0;
+function highlight(element,text,reference) {
+  element.replaceChildren();
+  const words=text.split(" ");
+  const baseline=reference.split(" ");
+  let i=0, j=0;
+  while(i<Math.min(words.length,baseline.length) && words[i]===baseline[i])i++;
+  while(j<Math.min(words.length-i,baseline.length-i) && words[words.length-1-j]===baseline[baseline.length-1-j])j++;
+  if(i===words.length-j) {element.textContent=text;return;}
+  const mark=document.createElement("mark");
+  mark.textContent=words.slice(i,words.length-j).join(" ");
+  element.append(words.slice(0,i).join(" ")+(i?" ":""),mark,j?" "+words.slice(-j).join(" "):"");
+}
+async function copy(text,what) {
+  manual.hidden=true;
+  try {
+    await navigator.clipboard.writeText(text);
+    get("status").textContent=what+" copied";
+  } catch {
+    manual.value=text;
+    manual.hidden=false;
+    manual.select();
+    let copied=false;
+    try {copied=document.execCommand("copy");} catch {}
+    manual.hidden=copied;
+    get("status").textContent=copied?what+" copied":"Text selected. Use your usual Copy shortcut.";
+  }
+}
+const frames=["Left","Right"].map(label=>{
+  const figure=get("study").content.firstElementChild.cloneNode(true);
+  panel.append(figure);
+  const name=figure.querySelector(".name");
+  const image=figure.querySelector("img");
+  const open=figure.querySelector("a");
+  const prompt=figure.querySelector(".prompt");
+  for(const action of figure.querySelectorAll(".actions>*"))action.setAttribute("aria-label",action.textContent+" · "+label);
+  figure.querySelector(".copy-prompt").onclick=()=>copy(figure.entry.prompt,"Prompt");
+  figure.querySelector(".copy-code").onclick=()=>copy("from pydraw import plot\n\n"+render(figure.entry),"Python");
+  return (entry,other)=>{
+    figure.entry=entry;
+    name.textContent=["General","Studio","Edit A","Edit B"][entry.version];
+    image.src=entry.src;
+    image.alt=entry.prompt;
+    open.href=png(entry);
+    if(label==="Left")prompt.textContent=entry.prompt;
+    else highlight(prompt,entry.prompt,other.prompt);
+  };
+});
+groups.forEach((group,i)=>{
+  const btn=document.createElement("button");
+  const img=document.createElement("img");
+  btn.title=group[1].subject;
+  btn.setAttribute("aria-label",btn.title);
+  img.alt="";
+  img.src=group[1].src;
+  btn.append(img);
+  btn.onclick=()=>{index=i;show()};
+  choices.append(btn);
+});
+function show() {
+  const rows=groups[index];
+  const a=rows[mode===0?0:1], b=rows[mode+1];
+  frames[0](a,b);
+  frames[1](b,a);
+  get("subject").textContent=a.subject;
+  get("count").textContent=String(index+1).padStart(2,"0")+" / "+groups.length;
+  get("amount").textContent=groups.length+" subjects · "+groups.reduce((sum,g)=>sum+g.length,0)+" renders";
+  get("settings").textContent="Seed "+b.recipe.seed+" · "+b.recipe.size+" × "+b.recipe.size+" px";
+  modes.forEach((node,i)=>node.setAttribute("aria-pressed",String(mode===i)));
+  Array.from(choices.children).forEach((node,i)=>node.setAttribute("aria-pressed",String(index===i)));
+  get("recipe").textContent="from pydraw import plot\n\n"+[render(a),render(b)].join("\n");
+  const quoted="'"+b.prompt.replaceAll("'","'\\''")+"'";
+  get("cmd").textContent="__RUNNER__ "+quoted+" --size "+b.recipe.size+" --seed "+b.recipe.seed+" -o "+b.id+".png";
+  get("historical").hidden=!(archive && a.group==="reef" && mode===0);
+  if(!get("historical").hidden)get("historical").querySelector("img").src=archive;
+  get("status").textContent=mode===0?"Same subject and seed":"Changed words highlighted";
+  manual.hidden=true;
+}
+function step(d) {index=(index+d+groups.length)%groups.length;show()}
+get("next").onclick=()=>step(1);
+get("prev").onclick=()=>step(-1);
+modes.forEach((button,i)=>button.onclick=()=>{mode=i;show()});
+document.addEventListener("keydown",e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||e.target===manual)return;
+  if(e.key==="ArrowLeft"||e.key==="ArrowRight") {
+    e.preventDefault();
+    step(e.key==="ArrowLeft"?-1:1);
+    if(choices.contains(e.target))choices.children[index].focus();
+  }
+});
+show();
+</script>
+</body>
+</html>

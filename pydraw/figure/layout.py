@@ -78,9 +78,10 @@ class Person:
                 % (self.age, self.sex, self.build, self.skin, self.hair_color, self.hair_style, self.beard, self.seed))
 
     @classmethod
-    def from_text(cls, text, seed=0, scene=None):
+    def from_text(cls, text, seed=0, scene=None, *, stable=False):
+        """Studio can hold unspecified features fixed while posing a character."""
         t = " " + " ".join(re.findall(r"[a-z0-9/\-]+", text.lower())) + " "
-        r = C.rng_for(seed, "person", t)
+        r = C.rng_for(seed, "person", "studio" if stable else t)
         has = lambda *ws: any((" " + w + " ") in t for w in ws)
         # sex
         if has("bearded", "beard", "mustache", "moustache") and not has("woman", "girl", "lady"):
@@ -94,6 +95,8 @@ class Person:
         else:
             sex = float(r.random() < .5)
         # age
+        if stable:
+            r = C.rng_for(seed, "studio-age")
         age = float(r.uniform(24, 42))
         for words, a in ((("baby", "infant", "newborn"), 1.0), (("toddler",), 3.0),
                          (("child", "kid", "little girl", "little boy", "schoolgirl", "schoolboy"), 7.0),
@@ -105,6 +108,25 @@ class Person:
                 break
         if has("young woman", "young man", "young lady"):
             age = 23.0
+        if stable:
+            from .face import parse_age
+            explicit_age = parse_age(text)
+            if explicit_age is not None:
+                age = explicit_age
+        # In a portrait, "thin lips" or a "long nose" are local modifiers.
+        if stable:
+            from .studio.grammar import feature_phrases, hair_description, build_description
+            # Join strings such as "long upturned nose" before deciding
+            # whether "long" refers to the hair.
+            t, _ = feature_phrases(t)
+            t = build_description(t)
+            t = re.sub(r"\b(?:short|long|slender|thin|heavy|large|plump)[ -]+"
+                       r"(?:nose|lips|eyes|eyebrows|brows|face|faced|mouth|jaw|chin)\b", "", t)
+            # Keep lipstick colour separate when "red lipstick, blonde
+            # hair" loses its comma during tokenization.
+            t = re.sub(r"\b(?:red|scarlet|crimson|maroon|rose|pink|purple|black) "
+                       r"(?:lipstick|lips)\b", "", t)
+            t = " " + " ".join(t.split()) + " "
         # build
         build = 0.5
         if has("slim", "thin", "skinny", "slender", "petite"):
@@ -131,13 +153,16 @@ class Person:
                 skin = v
                 break
         if skin is None:
+            if stable:
+                r = C.rng_for(seed, "studio-skin")
             skin = float(np.clip(r.choice([0.05, 0.15, 0.25, 0.35, 0.5, 0.65, 0.8, 0.9]) + r.normal(0, .03), 0, 1))
         # hair colour
+        hair_text = hair_description(t) if stable else t
         hc = None
         m = re.search(r"\b(black|dark|brown|brunette|chestnut|auburn|red|ginger|copper|blonde|blond|golden|platinum|"
                       r"grey|gray|silver|white|blue|pink|purple|green|teal|orange)(?:[ -]haired|\s+(?:(?!beard|bearded|skin|eyes|eyed|"
                       r"moustache|mustache|stubble|and|with)[\w-]+\s+){0,2}(?:hair|bob|bun|"
-                      r"ponytail|curls|braid|braids|afro|locks|mane))", t)
+                      r"ponytail|curls|braid|braids|afro|locks|mane))", hair_text)
         if m:
             hc = m.group(1)
         elif has("blonde", "blond"):
@@ -154,7 +179,7 @@ class Person:
                          (("bob", "shoulder-length", "shoulder length", "bobbed"), "bob"),
                          (("buzz", "buzzcut", "buzz cut", "crew cut", "shaved"), "buzz"),
                          (("long",), "long"), (("short",), "short")):
-            if has(*words):
+            if any(" "+w+" " in hair_text for w in words):
                 hs = s
                 break
         # wavy is its own texture (ink lane 14:58: "wavy" drew curls): a length style + Person.wavy
@@ -162,8 +187,14 @@ class Person:
         if hs is None and wavy:
             hs = "short" if sex > .5 else "long"
         if hs is None:
+            if stable:
+                r = C.rng_for(seed, "studio-hair")
             if sex > .5:
-                hs = "bald" if age > 60 and r.random() < .25 else ("short" if r.random() < .85 else "curly")
+                # Keep the same draw order when just the colour changes.
+                bald = age > 60 and r.random() < .25
+                if stable and (hc or has("hair", "haired")):
+                    bald = False
+                hs = "bald" if bald else ("short" if r.random() < .85 else "curly")
             else:
                 hs = ["long", "long", "bob", "ponytail", "bun", "curly", "short"][int(r.integers(0, 7))]
         if age < 2.5 and hs not in ("bald",):
@@ -175,6 +206,8 @@ class Person:
         if m:
             ec = m.group(1) or m.group(2)
         cc = None
+        if stable:
+            t = re.sub(r"\b(?:turtle[ -]?neck|roll[ -]?neck|polo neck|mock neck|knit)\b","sweater",t)
         m = re.search(r"\b(red|blue|navy|green|yellow|white|black|grey|gray|brown|purple|pink|orange|beige|teal)\s+"
                       r"(?:\w+\s+)?(shirt|t-shirt|dress|sweater|jacket|top|coat|hoodie|blouse|suit|jumper|cardigan|"
                       r"robe|tunic|uniform|scarf|kimono)", t)
@@ -188,11 +221,17 @@ class Person:
                 beard = "full"
             elif has("mustache", "moustache", "mustached", "moustached"):
                 beard = "mustache"
+        # A colour attached to a neighbouring noun ("grey sweater,
+        # stubble") belongs only to that noun in the Studio grammar.
+        beard_words = t
+        if stable:
+            from .studio.grammar import END_COLOR
+            beard_words = re.sub(r"\b(?:hair|bob|curls|braids?|locks|bun|ponytail)\b", "|", END_COLOR.sub("|", t))
         m = re.search(r"\b(black|dark|brown|red|ginger|auburn|blonde|blond|golden|grey|gray|silver|white|salt-and-pepper)"
-                      r"\s+(?:[\w-]+\s+)?(?:beard|mustache|moustache|stubble|goatee)", t)
+                      r"\s+(?:[\w-]+\s+)?(?:beard|mustache|moustache|stubble|goatee)", beard_words)
         if beard and m:
             beard_color = {"salt-and-pepper": "grey", "gray": "grey", "blond": "blonde", "ginger": "red"}.get(m.group(1), m.group(1))
-        if hc is None and beard_color is not None and hs != "bald":
+        if not stable and hc is None and beard_color is not None and hs != "bald":
             hc = beard_color          # unprompted hair follows the beard ("an old man with a grey beard")
         # fringe asked for in words (None = the hair layout's style / seed rule decides)
         fringe = None
@@ -262,9 +301,9 @@ class Pose:
         return "Pose(yaw=%.0f, pitch=%.0f, roll=%.0f, torso=%.0f)" % (self.yaw, self.pitch, self.roll, self.torso_yaw)
 
     @classmethod
-    def from_text(cls, text, seed=0):
+    def from_text(cls, text, seed=0, *, stable=False):
         t = " " + " ".join(re.findall(r"[a-z0-9/\-]+", text.lower())) + " "
-        r = C.rng_for(seed, "pose", t)
+        r = C.rng_for(seed, "pose", "studio" if stable else t)
         has = lambda *ws: any((" " + w + " ") in t for w in ws)
         sgn = 1.0 if r.random() < .5 else -1.0
         # the turn direction in the viewer's frame ("turned left" = the face points to the image left), with the
@@ -290,6 +329,8 @@ class Pose:
             yaw = sgn * r.uniform(28, 38)
         elif has("profile", "side view", "side-view", "from the side"):
             yaw = sgn * 70.0           # outside this wave's scope; drawn as a strong turn
+        elif stable and dirn is not None and md.group(0).startswith(("fac", "turn", "head turn", "angled")):
+            yaw = sgn * r.uniform(22, 32)
         elif has("front", "frontal", "facing the viewer", "facing the camera", "front view", "straight on",
                   "looking at the viewer", "looking at the camera", "symmetrical"):
             yaw = r.uniform(-4, 4)

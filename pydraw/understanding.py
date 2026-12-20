@@ -547,6 +547,9 @@ def _compound_first(toks, i, idx):
 
 
 def match_noun(toks, i, fallback=True):
+    # A prompt may end on a quantifier ("a pair of") while editing.
+    if i >= len(toks):
+        return None, 0
     idx = index()
     if fallback and (toks[i],) in idx:
         hit = _compound_first(toks, i, idx)
@@ -1306,8 +1309,10 @@ def parse(text, trace):
         # rule: "crane" near bird words is the bird
         if hit and toks[i] in ("crane", "cranes") and any(w in toks for w in ("flying", "bird", "birds", "lake", "pond", "wings", "marsh", "river")) and "stork" in CONCEPTS:
             hit = ("stork", None, toks[i] == "cranes")
-        # rule: "tulip field" / "flower garden" / "pine forest": a noun right before a place word describes the place
+        # "octopus underwater" locates the animal. Unlike "pine forest",
+        # the second word is an adverb and the subject must survive.
         if hit and i + ln < n and toks[i + ln] in SETTINGS and SETTINGS[toks[i + ln]][0] == "place" and not match_noun(toks, i + ln, fallback=False)[0] \
+                and not (toks[i + ln] == "underwater" and _language.on("underwater")) \
                 and not (toks[i + ln] in ("inside", "outside", "indoors", "outdoors") and _language.on("inside")) \
                 and not (hit[0] in ("windmill", "wind turbine", "cow", "sheep", "horse", "chicken", "pig", "tent", "house", "boat") and toks[i + ln] in ("farm", "field", "camp", "village", "harbor", "marina")):
             if hit[0] in ("flower",):

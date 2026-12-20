@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Portrait Lab · PyDraw</title>
+<style>
+:root {
+  --ground: #111214;
+  --line: #323438;
+  --muted: #a6a6ab;
+  --text: #f4f3ee;
+  --accent: #ffc48b;
+  --control: #1e2023;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-size: 15px;
+  background: var(--ground);
+  color: var(--text);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0 auto; max-width: 1176px; padding: 0 clamp(18px,5vw,70px) 30px }
+button, a {
+  -webkit-tap-highlight-color: transparent;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+}
+button:focus-visible, a:focus-visible, summary:focus-visible, figure:focus-visible,
+.stage:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 4px }
+button:hover, a:hover, summary:hover { color: var(--accent) }
+header, .row, .brand, .tools, .label, .action, .caption, .code-title {
+  display: flex;
+  align-items: center;
+}
+header, .row, .label, .caption, .code-title { justify-content: space-between }
+header { padding-block: 23px; border-bottom: 1px solid var(--line); margin-bottom: clamp(24px,5vh,52px) }
+.brand { gap: 10px; letter-spacing: -.6px; font-weight: 630; font-size: 21px }
+.brand svg { color: var(--accent); margin-right: 1px }
+.brand .divider { height: 19px; margin-inline: 6px; border-left: 1px solid #48494d; transform: rotate(19deg) }
+h1 { font-size: inherit; font-weight: 420; margin: 0; color: #d0d0d4 }
+.tools { gap: 20px }
+.action { justify-content: center; gap: 7px; font-size: 13px; font-weight: 530; min-height: 36px }
+.download { white-space: nowrap; background: var(--text); border-radius: 7px; color: var(--ground); padding: 0 15px }
+.download:hover { color: var(--ground); background: var(--accent) }
+svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+main { display: grid; grid-template-columns: minmax(0,1.27fr) minmax(375px,1fr);
+       gap: clamp(32px,5vw,72px); align-items: center }
+figure { margin: 0; min-width: 0 }
+.stage { --split: 50%; position: relative; border-radius: 10px; overflow: hidden; background: #1a1c20;
+         aspect-ratio: 1; isolation: isolate; user-select: none; -webkit-user-select: none }
+.stage img { position: absolute; width: 100%; height: 100%; display: block; inset: 0; pointer-events: none }
+#baseline { clip-path: inset(0 calc(100% - var(--split)) 0 0) }
+#compare-labels { position: absolute; inset: 0; pointer-events: none; color: white }
+#compare-labels span { position: absolute; top: 15px; background: #111214b5; backdrop-filter: blur(8px);
+                       border-radius: 4px; font-size: 12px; font-weight: 550; padding: 5px 10px }
+#compare-labels span:first-child { left: 15px }
+#compare-labels span:nth-child(2) { right: 15px }
+.handle { position: absolute; top: 0; height: 100%; width: 2px; background: #ffffffe3; left: var(--split);
+          transform: translateX(-50%); box-shadow: 0 0 5px #0004 }
+.handle i { width: 34px; height: 34px; display: grid; place-items: center; background: white; color: #111;
+            position: absolute; top: 50%; left: 50%; border-radius: 50%; transform: translate(-50%,-50%);
+            box-shadow: 0 2px 10px #0003 }
+input[type=range] { appearance: none; position: absolute; margin: 0; inset: 0; width: 100%; height: 100%;
+                    opacity: 0; cursor: ew-resize; touch-action: pan-y }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 2px; height: 44px }
+input[type=range]::-moz-range-thumb { width: 2px; height: 44px }
+.caption { margin-top: 12px; gap: 18px; min-height: 36px; flex-wrap: wrap; row-gap: 2px }
+.caption .action { color: var(--muted) }
+.caption .action:hover, .caption .action[aria-pressed=true] { color: var(--accent) }
+#frame { margin-left: auto; font: 12px ui-monospace, "SFMono-Regular", Consolas, monospace; color: var(--muted) }
+.controls { display: grid; gap: clamp(14px,2.1vh,21px) }
+.label { margin: 0 0 10px; font-size: 14px; letter-spacing: -.15px; font-weight: 550 }
+.label span { font-weight: 410; color: var(--muted); font-size: 13px }
+.group { display: grid; grid-template-columns: repeat(var(--n),minmax(0,1fr)); gap: 6px }
+#ages, #turns { display: flex; border-radius: 8px; background: var(--control); padding: 4px; gap: 3px }
+.group button {
+  min-height: 36px;
+  flex: 1;
+  font-size: 13px;
+  font-weight: 480;
+  white-space: nowrap;
+  border-radius: 6px;
+  background: var(--control);
+  border: 1px solid transparent;
+  font-variant-numeric: tabular-nums;
+  color: #c2c3c7;
+}
+.group button:hover { color: white; background: #2f3135 }
+.group button[aria-pressed=true] { background: #46392f; color: #ffd1a4; border-color: #8b6845 }
+#ages button[aria-pressed=true], #turns button[aria-pressed=true] {
+  background: #424449; color: white; border-color: #55565a; box-shadow: 0 1px 5px #0002;
+}
+#looks { gap: 10px }
+#looks button { border: 0; min-width: 0; display: block; background: none; font-size: 12px; font-weight: 480 }
+#looks img { display: block; width: 100%; aspect-ratio: 2.18; object-fit: cover; object-position: 50% 48%;
+             border-radius: 6px; margin-bottom: 7px }
+#looks button:hover img { outline: 1px solid #aaa; outline-offset: 2px }
+#looks button[aria-pressed=true] { color: var(--accent) }
+#looks button[aria-pressed=true] img { outline: 2px solid var(--accent); outline-offset: 2px }
+footer { margin-top: clamp(22px,4vh,46px); border-top: 1px solid var(--line); padding-top: 17px }
+footer p { color: var(--muted); font-size: 12px; line-height: 1.55; margin: 12px 0 0 }
+details { width: 100% }
+summary { cursor: pointer; font-size: 14px; font-weight: 520; line-height: 30px }
+.code { position: relative; margin: 12px 0; background: #1a1c1f; border-radius: 9px; padding: 12px 18px 18px }
+.code-title { gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 5px }
+.copy-tools { display: flex; gap: 4px 18px; flex-wrap: wrap }
+pre { margin: 0; color: #f6d1ac; white-space: pre-wrap; line-height: 1.65; font-size: 13px; overflow-wrap: anywhere }
+.copy-tools .action { color: var(--text); white-space: nowrap; flex: none; padding-inline: 0 }
+.copy-tools .action:hover { color: var(--accent) }
+@media (max-width: 875px) {
+  body { padding-inline: 24px }
+  main { gap: 26px; grid-template-columns: minmax(0,1fr) minmax(345px,1fr) }
+  #expressions button { font-size: 12px }
+  .controls { gap: 17px }
+}
+@media (max-width: 735px) {
+  body { max-width: 545px; padding-inline: 18px }
+  header { margin-bottom: 18px; padding-block: 14px; gap: 10px }
+  main { display: block }
+  .brand { font-size: 18px; gap: 7px }
+  .brand svg { width: 24px }
+  .brand .divider { margin-inline: 3px }
+  .tools { gap: 10px }
+  .download { padding: 0 11px }
+  #reset span { display: none }
+  #reset { min-width: 30px }
+  .caption { margin: 6px 0 18px }
+  .controls { gap: 19px }
+  .group button { min-height: 40px }
+  #expressions { gap: 5px }
+  #looks { gap: 12px }
+}
+@media (min-width:736px) and (max-width:925px), (max-width:475px) {
+  .caption { gap: 8px; row-gap: 2px }
+  .caption .action { font-size: 12px; gap: 4px }
+  #frame { font-size: 11px }
+}
+@media (max-width: 405px) {
+  body { padding-inline: 14px }
+  .brand { font-size: 16px }
+  .brand svg, .tools .download svg { display: none }
+  #expressions button { font-size: 11px }
+  #frame { font-size: 10px }
+  .caption .action svg { display: none }
+  .tools { gap: 6px }
+  .tools .download { padding-inline: 8px; font-size: 12px }
+}
+@media (max-width: 358px) {
+  .brand { display: grid; gap: 0; font-size: 15px; line-height: 1.15 }
+  .brand .divider { display: none }
+  .tools { gap: 4px }
+  .tools .download { padding-inline: 6px }
+  .code-title { flex-wrap: wrap; gap: 0 }
+}
+@media (max-width: 735px) and (min-height: 500px) {
+  html { scroll-padding-top: calc(46svh + 64px) }
+  figure { position: sticky; top: 0; z-index: 2; background: var(--ground); padding-top: 8px }
+  .stage { width: min(100%,46svh); margin-inline: auto }
+  .caption { padding-bottom: 9px; border-bottom: 1px solid var(--line) }
+}
+#snippet {white-space:pre-wrap;overflow-wrap:anywhere}
+#problem {line-height:1.5;color:var(--accent);overflow-wrap:anywhere}
+#poster {display:block;width:min(100%,480px);margin:1rem auto;border-radius:10px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true">
+      <g id="leaf"><ellipse cx="16" cy="16" rx="6.4" ry="14.3"/></g>
+      <use href="#leaf" transform="rotate(45 16 16)"/>
+      <use href="#leaf" transform="rotate(90 16 16)"/>
+      <use href="#leaf" transform="rotate(135 16 16)"/>
+    </svg>
+    PyDraw<span class="divider"></span><h1>Portrait Lab</h1>
+  </div>
+  <div class="tools">
+    <button class="action" id="reset" aria-label="Reset settings">
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 4v6h6 M3.3 10A9 9 0 1 1 5 18"/>
+      </svg><span>Reset</span>
+    </button>
+    <a class="action download" id="save-base" hidden>Save 24</a>
+    <a class="action download" id="save">
+      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3v12 M7 10l5 5 5-5 M4 16v4h16v-4"/>
+      </svg><span id="save-label">Save frame</span>
+    </a>
+  </div>
+</header>
+<noscript>
+  <style>main,footer,.tools {display:none}</style>
+  <img id="poster" src="__POSTER__" alt="The opening PyDraw portrait">
+  Open this page in Safari, Chrome or Firefox with JavaScript enabled to change the portrait.
+</noscript>
+<p id="problem" role="alert" hidden></p>
+<main>
+  <figure tabindex="0" aria-label="Portrait preview. Use the left and right arrow keys to turn the head.">
+    <div class="stage" id="stage">
+      <img id="portrait" alt="PyDraw portrait">
+      <img id="baseline" alt="" hidden>
+      <div id="compare-labels" hidden>
+        <span id="left-tag">Age 24</span><span id="right-tag">Age 78</span>
+        <div class="handle"><i>
+          <svg width="19" height="19" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M7 6l-4 4 4 4 M13 6l4 4-4 4"/>
+          </svg>
+        </i></div>
+      </div>
+      <input type="range" id="split" aria-label="Portion of the left portrait visible" min="0" max="100" value="50" hidden>
+    </div>
+    <figcaption class="caption">
+      <button class="action" id="compare" aria-pressed="false">
+        <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2v20 M8 5H3v14h5 M16 5h5v14h-5"/>
+        </svg><span>Compare ages</span>
+      </button>
+      <button class="action" id="pin" aria-pressed="false" title="Pin a view on the left, then choose a different setting">
+        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M14 3l7 7-2.7.9-3.8 3.8.4 4L5.3 9.1l4 .4 3.8-3.8zM10 14l-7 7"/>
+        </svg><span>Pin frame</span>
+      </button>
+      <span id="frame"></span>
+    </figcaption>
+  </figure>
+  <section class="controls" aria-label="Portrait settings">
+    <section>
+      <h2 class="label" id="age-title">Age <span id="age-note"></span></h2>
+      <div class="group" role="group" aria-labelledby="age-title" id="ages"></div>
+    </section>
+    <section>
+      <h2 class="label" id="turn-title">Head turn <span id="turn-note"></span></h2>
+      <div class="group" role="group" aria-labelledby="turn-title" id="turns"></div>
+    </section>
+    <section>
+      <h2 class="label" id="expression-title">Expression</h2>
+      <div class="group" role="group" aria-labelledby="expression-title" id="expressions" style="--n:4"></div>
+    </section>
+    <section>
+      <h2 class="label" id="look-title">Light &amp; medium</h2>
+      <div class="group" role="group" aria-labelledby="look-title" id="looks" style="--n:3"></div>
+    </section>
+  </section>
+</main>
+<footer>
+  <details>
+    <summary>Render this in Python</summary>
+    <div class="code">
+      <div class="code-title">
+        <span id="settings"></span>
+        <div class="copy-tools">
+          <button class="action" id="copy" aria-live="polite">Copy Python</button>
+          <button class="action" id="copy-left" aria-live="polite" hidden>Copy left prompt</button>
+          <button class="action" id="copy-words" aria-live="polite">Copy prompt</button>
+        </div>
+      </div>
+      <pre id="plain" tabindex="0" hidden></pre>
+      <pre><code id="snippet"></code></pre>
+    </div>
+  </details>
+  <p id="about"></p>
+</footer>
+<script type="application/json" id="data">__MANIFEST__</script>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const lab = JSON.parse(get("data").textContent);
+get("data").remove();
+const controls = ["ages", "turns", "expressions", "looks"];
+const names = {
+  photo: "Studio", golden: "Golden hour", neon: "Neon rain",
+  window: "Window", ink: "Etching", cel: "Cel", editorial: "Press", paint: "Oil paint", pixel: "Pixel art",
+  "slight smile": "Soft smile", laughing: "Laugh", surprised: "Surprise"
+};
+const original = {ages:24, turns:-22, expressions:"slight smile", looks:"neon"};
+for (const key of controls) if (!lab[key].includes(original[key])) original[key] = lab[key][0];
+let pose = {...original};
+let comparing = false;
+let pinned = null;
+const ready = new Map([[lab.opening,lab.initial]]);
+const loading = new Set();
+function group(view) {
+  return Math.floor(indexOfFrame(view)/lab.looks.length);
+}
+function loadPortrait(key,images) {
+  if (Array.isArray(images) && images.length === lab.looks.length && images.every(Boolean)) {
+    ready.set(key,images);
+  }
+}
+function requestPose(key) {
+  if (loading.has(key)) return;
+  loading.add(key);
+  const file = document.createElement("script");
+  file.src = lab.folder + "/" + lab.bundles[key];
+  file.onload = file.onerror = () => {
+    loading.delete(key);
+    file.remove();
+    if (!needed().has(key)) {
+      // A rapid turn can finish after the next pose has been requested.
+      ready.delete(key);
+    } else if (ready.has(key)) update();
+    else {
+      get("stage").setAttribute("aria-busy","false");
+      get("frame").textContent = "Pose unavailable";
+      get("snippet").textContent = "";
+      get("problem").textContent = "Couldn’t open this pose. Keep the “" + lab.folder +
+        "” folder beside this page. Extract the whole ZIP first, or choose Reset to return to the opening portrait.";
+      get("problem").hidden = false;
+    }
+  };
+  document.head.append(file);
+}
+function needed() {
+  const result = new Set([group(comparing ? {...pose,ages:78} : pose)]);
+  if (comparing) result.add(group({...pose,ages:24}));
+  else if (pinned) result.add(group(pinned));
+  return result;
+}
+
+// Keep the order identical to itertools.product in studio_lab.package.
+function indexOfFrame(value) {
+  return controls.reduce((i,key) => i*lab[key].length + lab[key].indexOf(value[key]), 0);
+}
+function src(value) {
+  const index = indexOfFrame(value);
+  const b64 = lab.folder ? ready.get(group(value))[index % lab.looks.length] : lab.frames[index];
+  return "data:image/webp;base64," + b64;
+}
+function label(key, val) {
+  if (key === "turns") return (val > 0 ? "+" : "") + String(val).replace("-","−") + "°";
+  return names[val] || String(val).replace(/^./, c => c.toUpperCase());
+}
+function filename(value) {
+  return ["pydraw",value.ages,value.turns,value.expressions.replace(/ /g,"-"),value.looks].join("_");
+}
+function download(anchor,value) {
+  anchor.href = src(value);
+  anchor.download = filename(value)+".webp";
+}
+function recipe(value) {
+  const text = lab.prompts[indexOfFrame(value)];
+  return "plot(" + JSON.stringify(text) + ",\n     seed=" + lab.seed +
+    ", size=" + lab.size + ", style=" + JSON.stringify(lab.style) +
+    ').save("' + filename(value) + '.png")';
+}
+
+for (const key of controls) {
+  lab[key].forEach((val,i) => {
+    const button = document.createElement("button");
+    if (key === "looks") {
+      const thumbnail = document.createElement("img");
+      thumbnail.alt = "";
+      button.append(thumbnail);
+    }
+    button.append(label(key,val));
+    button.addEventListener("click",() => {
+      if (key === "ages") comparing = false;
+      pose[key] = val;
+      update();
+    });
+    // Let a keyboard move within each set without leaving the selected group.
+    button.addEventListener("keydown",e => {
+      const keys = {ArrowLeft:-1, ArrowRight:1, Home:-i, End:lab[key].length-1-i};
+      const delta = keys[e.key];
+      if (delta === undefined || e.metaKey || e.altKey || e.ctrlKey) return;
+      e.preventDefault();
+      const next = get(key).children[(i+delta+lab[key].length)%lab[key].length];
+      next.focus();
+      next.click();
+    });
+    get(key).append(button);
+  });
+}
+
+function describe(view) {
+  return ["Freckled woman with curly hair", "age "+view.ages,
+    label("looks",view.looks), view.expressions, label("turns",view.turns)].join(", ");
+}
+function update() {
+  const main = {...pose, ages: comparing ? 78 : pose.ages};
+  const reference = comparing ? {...pose, ages:24} : pinned;
+  const split = Boolean(reference);
+  const same = split && indexOfFrame(reference) === indexOfFrame(main);
+  if (lab.folder) {
+    const keys = needed();
+    const missing = Array.from(keys).filter(k => !ready.has(k));
+    // A late response to a rapid series of clicks must never show a stale
+    // view or cause the user to download a frame from a different pose.
+    const busy = missing.length > 0;
+    get("stage").setAttribute("aria-busy",String(busy));
+    get("problem").hidden = true;
+    for (const button of document.querySelectorAll(".copy-tools button")) button.disabled = busy;
+    if (busy) {
+      get("frame").textContent = "Loading…";
+      get("snippet").textContent = "Loading…";
+      get("plain").hidden = true;
+      get("save").removeAttribute("href");
+      get("save-base").removeAttribute("href");
+      for (const k of missing) requestPose(k);
+      return;
+    }
+    for (const key of ready.keys()) {
+      if (ready.size <= 5) break;
+      if (key !== lab.opening && !keys.has(key)) ready.delete(key);
+    }
+  }
+  get("portrait").src = src(main);
+  get("portrait").alt = describe(main);
+  if (split) {
+    get("baseline").src = src(reference);
+    get("baseline").alt = describe(reference);
+    get("left-tag").textContent = comparing ? "Age 24" : "A · Pinned";
+    get("right-tag").textContent = comparing ? "Age 78" : "B · Current";
+  }
+  ["compare-labels","baseline","save-base","split"].forEach(id => {get(id).hidden = !split;});
+  get("compare").setAttribute("aria-pressed",String(comparing));
+  get("compare").querySelector("span").textContent = comparing ? "Exit comparison" : "Compare ages";
+  get("pin").setAttribute("aria-pressed",String(Boolean(pinned)));
+  get("pin").querySelector("span").textContent = pinned ? "Unpin" : "Pin frame";
+  get("age-note").textContent = split ? (same ? "Choose a second view" : "Drag the divider") : "";
+  const turn = pose.turns;
+  get("turn-note").textContent = turn < 0 ? "Left" : turn > 0 ? "Right" : "Front";
+  const number = v => String(indexOfFrame(v)+1).padStart(String(lab.prompts.length).length,"0");
+  get("frame").textContent = comparing ? "Age 24 / 78" : pinned ? number(reference)+" / "+number(main) :
+    "Frame " + number(main) + " / " + lab.prompts.length;
+  for (const key of controls) {
+    lab[key].forEach((val,i) => {
+      const button = get(key).children[i];
+      const active = key === "ages" && comparing ? val !== 51 : val === pose[key];
+      button.setAttribute("aria-pressed",String(active));
+      if (key === "looks") button.querySelector("img").src = src({...main,looks:val});
+    });
+  }
+  download(get("save"),main);
+  if (split) download(get("save-base"),reference);
+  get("save-base").textContent = comparing ? "Save 24" : "Save A";
+  get("save-label").textContent = comparing ? "Save 78" : pinned ? "Save B" : "Save frame";
+  const values = split && !same ? [reference,main] : [main];
+  get("snippet").textContent = "from pydraw import plot\n\n" + values.map(recipe).join("\n");
+  get("copy").textContent = get("copy").dataset.label = "Copy Python";
+  get("plain").hidden = true;
+  for (const [button,view] of [["copy-words",main],["copy-left",reference]]) {
+    const left = button==="copy-left";
+    const control = get(button);
+    control.hidden = left && values.length===1;
+    if (control.hidden) continue;
+    control.textContent = control.dataset.label = values.length===1 ? "Copy prompt" : left ? "Copy left prompt" : "Copy right prompt";
+    control.dataset.text = lab.prompts[indexOfFrame(view)].replace(/^studio\b/,lab.style);
+  }
+}
+
+function resetSplit() {
+  get("split").value = "50";
+  get("stage").style.setProperty("--split","50%");
+}
+get("reset").addEventListener("click",() => {
+  pose = {...original};
+  pinned = null;
+  comparing = false;
+  resetSplit();
+  update();
+});
+get("compare").addEventListener("click",() => {
+  pinned = null;
+  comparing = !comparing;
+  resetSplit();
+  update();
+  if (comparing) get("split").focus({preventScroll:true});
+});
+get("pin").addEventListener("click",() => {
+  if (comparing) pose.ages = 78;
+  comparing = false;
+  pinned = pinned ? null : {...pose};
+  resetSplit();
+  update();
+});
+get("split").addEventListener("input", e => {
+  get("stage").style.setProperty("--split",e.target.value+"%");
+});
+document.addEventListener("keydown",e => {
+  if (e.key !== "Escape" || !(comparing || pinned)) return;
+  const returnTo = get(comparing ? "compare" : "pin");
+  comparing = false;
+  pinned = null;
+  update();
+  returnTo.focus({preventScroll:true});
+});
+document.querySelector("figure").addEventListener("keydown",e => {
+  if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+  e.preventDefault();
+  const i = lab.turns.indexOf(pose.turns) + (e.key === "ArrowLeft" ? -1 : 1);
+  pose.turns = lab.turns[Math.max(0,Math.min(lab.turns.length-1,i))];
+  update();
+});
+get("settings").textContent = "Seed "+lab.seed+" · "+lab.size+" px";
+for (const button of document.querySelectorAll(".copy-tools button")) button.addEventListener("click",async () => {
+  const code = button.id==="copy" ? get("snippet") : get("plain");
+  if (code===get("plain")) code.textContent = button.dataset.text;
+  get("plain").hidden = true;
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    button.textContent = "Copied";
+  } catch {
+    code.hidden = false;
+    const selection = window.getSelection();
+    selection.selectAllChildren(code);
+    let copied = false;
+    try {copied = document.execCommand("copy");} catch {}
+    if (copied) selection.removeAllRanges();
+    button.textContent = copied ? "Copied" : "Text selected";
+  }
+  clearTimeout(button.restoreLabel);
+  button.restoreLabel = setTimeout(()=>button.textContent=button.dataset.label,1600);
+});
+get("about").textContent = "One face, seed 4. All " + lab.prompts.length +
+  " frames were drawn in Python on the CPU, with no learned models or input images. Previews are compressed for offline viewing. The Python call saves the original PNG.";
+update();
+</script>
+</body>
+</html>

@@ -182,8 +182,27 @@ def render_figure(text, style="pixel", size=512, seed=0, framing=None, variant=N
     return img[..., :3], fig
 
 
+def studio_cue(text):
+    """An explicit renderer request typed into the regular prompt field."""
+    return re.search(r"\b(?:pydraw )?studio(?P<hq>[ -]hq)? (?:portrait|head[ -]?shot|close[ -]?up|bust)\b"
+                     r"|\bpydraw studio\b", text, re.I)
+
+
 def try_portrait(text, scene, seed, size, style_arg, trace):
     """the plot() hook (knob fig2d, default OFF): a pydraw Image for a one-person portrait prompt, else None"""
+    # "Studio portrait" is an explicit opt-in through the text box.
+    # studio=0 still disables this route, and a direct style wins as before.
+    studio = knob("studio", None)
+    cue = studio_cue(text)
+    if style_arg in ("studio", "studio-hq") or studio == "1" or (studio is None and cue):
+        samples = 4 if style_arg == "studio-hq" or (cue and cue.group("hq")) else 1
+        if style_arg in ("studio", "studio-hq"):
+            style_arg = "pixel"
+        from .studio import try_studio
+
+        result = try_studio(text, scene, seed, size, style_arg, trace, samples=samples)
+        if result is not None:
+            return result
     if knob("fig2d", "0") == "0":
         return None
     framing = portrait_framing(text, scene)
