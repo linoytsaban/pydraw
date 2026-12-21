@@ -9,7 +9,9 @@ EXAMPLES = ["a red fox in an autumn forest", "a castle on a hill with a dragon f
             "three yellow ducks swimming on a lake", "a person holding a red umbrella in the rain",
             "a watercolor painting of a lighthouse at night", "a cat sleeping on a bed in the bedroom",
             "an astronaut on the moon", "a pencil sketch of a horse", "a neon city street with a car",
-            "four green apples and a banana on a table", "a dog chasing a ball on the beach", "a snowman next to a pine tree"]
+            "four green apples and a banana on a table", "a dog chasing a ball on the beach", "a snowman next to a pine tree",
+            "extreme macro of a green human iris",
+            "macro of a wet poppy"]
 
 
 SCENES = [
@@ -96,10 +98,6 @@ def build_demo():
                     size = gr.Dropdown([256, 352, 455, 480, 512, 600, 640, 768], value=512, label="Size")
                 btn = gr.Button("Draw", variant="primary")
                 summary = gr.Markdown()
-                with gr.Accordion("Macro, night and surface studies", open=False):
-                    gr.Markdown(studies.HELP)
-                    rows = [[text, number, "pixel", width] for text, number, width in studies.EXAMPLES]
-                    gr.Examples(rows, inputs=[prompt, seed, style, size], cache_examples=False)
                 with gr.Accordion("Studio scenes", open=False):
                     gr.Markdown("Start with **studio scene of** or choose Studio above. Try a fox, a lake, a "
                                 "still life or a rainy street. Edit the words and keep the seed fixed. "
