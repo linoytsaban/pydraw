@@ -40,6 +40,11 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     override the default renderer and add a finishing pass.
     variation (0..1): how much the seed may vary what the prompt leaves open (breed, time of day, setting, framing, mood)."""
     surface_prefix = "surface study of "
+    if style == "pixel" and res is None and ("glass " in text.lower() or "crystal " in text.lower()):
+        from . import optics
+        balls = optics.plan(text)
+        if balls and any(p.design for p in balls):
+            return optics.render(text, seed, size, variation, balls)
     if style == "surface" or text.lower().startswith(surface_prefix):
         from .finish import render
         subject = text[len(surface_prefix):] if text.lower().startswith(surface_prefix) else text

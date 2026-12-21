@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyDraw · Small worlds</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1660px;padding:0 4vw 3em;background:#0a1016;color:#f9efe1;font:16px/1.5 system-ui;color-scheme:dark}
+a,button{color:inherit;font:inherit;text-underline-offset:5px;cursor:pointer}button{background:none;border:1px solid #425161;border-radius:30px;padding:.49em 1em}button:hover,button[aria-pressed=true]{color:#0a1016;background:#f5ca91;border-color:#f5ca91}
+header,footer,.row,nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px}header,footer,.row{justify-content:space-between}header,footer{font:14px monospace;border-bottom:1px solid #304050;padding:18px 0}header strong{font:italic 27px Georgia}header span{letter-spacing:.15em}
+main{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:5vw;align-items:center;margin:4vh 0}figure{width:100%;max-width:74vh;justify-self:center;aspect-ratio:1;position:relative;margin:0}figure img{position:absolute;width:100%;height:100%;object-fit:cover}#old{clip-path:inset(0 50% 0 0)}#wipe{position:absolute;top:0;bottom:0;width:100%;opacity:0;cursor:ew-resize;margin:0}#edge{position:absolute;left:50%;top:0;bottom:0;width:1px;background:white;pointer-events:none}#edge:before{content:'↔';background:#f9efe1;color:black;position:absolute;top:50%;padding:.45em .67em;border-radius:25px;transform:translate(-50%,-50%)}figure:focus-within{outline:2px solid #f5ca91}
+nav{font-size:14px}h1{font:normal clamp(43px,5vw,86px)/1 Georgia;letter-spacing:-.046em;margin:.45em 0 .32em}small{color:#f5ca91;font:13px monospace;letter-spacing:.07em}q{display:block;font:italic clamp(20px,2vw,32px)/1.2 Georgia;margin:1em 0}p{color:#abbccb;max-width:42ch}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#f5ca91;font-size:14px}details{margin:20px 0;padding:14px 0;border-block:1px solid #304050}summary{cursor:pointer}#controls{font-size:14px}#controls div{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}#controls button{padding:.28em .85em}
+section{display:flex;gap:8px;overflow:auto;padding:5px}section button{padding:0;border:0;border-radius:0;min-width:75px;width:9vw;max-width:130px;opacity:.69}section img{width:100%;display:block}section button[aria-current=true],section button:hover{outline:2px solid #f5ca91;opacity:1}
+@media(max-width:850px){main{display:flex;flex-direction:column;gap:14px;margin:2vh 0}article{width:100%}figure{max-width:55vh}header,footer{font-size:12px}header strong{font-size:21px}nav{font-size:13px}nav button{padding:.5em .85em}section{flex-wrap:wrap}section button{min-width:0;width:calc(20% - 7px)}}
+</style>
+<header><strong>PyDraw</strong><span>SMALL WORLDS / 23</span><a href="source.zip">Source ↓</a></header>
+<main><figure><img id="hero" alt=""><img hidden id="old" alt="Previous renderer"><i id="edge" hidden></i><input id="wipe" hidden aria-label="Reveal the previous renderer on the left" type="range"></figure>
+<article><nav><button>Prints</button><button>Transfer lab</button><button>Before &amp; after</button></nav>
+<h1></h1><small></small><p></p><div id="controls"></div><q></q>
+<details><summary>See the Python</summary><pre></pre><a id="full">Open PNG</a></details>
+<div class="row"><button id="back" aria-label="Previous">←</button><span id="count"></span><button id="forward" aria-label="Next">→</button></div></article></main>
+<section aria-label="Study thumbnails"></section>
+<footer><span>Rendered with Python on CPU · Offline gallery</span><a href="contact.jpg">Contact sheet</a><a href="prints.json">Prompts and hashes</a></footer>
+<script>
+const all=__STUDIES__,el=s=>document.querySelector(s),tabs=[...document.querySelectorAll('nav button')],sets=[all.slice(0,6),all.slice(6,30),all.slice(30)],titles=['Glass studies','One motif, four objects','Same words, two renders'];
+if(!sets[2].length)tabs[2].hidden=true;
+let mode=0,index=0;const wipe=el('#wipe');
+function line(){el('#old').style.clipPath='inset(0 '+(100-wipe.value)+'% 0 0)';el('#edge').style.left=wipe.value+'%'}
+wipe.oninput=line;
+function menu(options,chosen,go){const block=document.createElement('div');options.forEach((s,k)=>{let b=document.createElement('button');b.textContent=s;b.onclick=()=>go(k);b.setAttribute('aria-pressed',k===chosen);block.append(b)});el('#controls').append(block)}
+function show(i){
+const a=sets[mode];index=(i+a.length)%a.length;const d=a[index],r=d.recipe;
+el('#hero').src=el('#full').href=d.file;el('#hero').alt=r.text;
+for(const s of ['#old','#edge','#wipe'])el(s).hidden=!d.old;
+if(d.old){el('#old').src=d.old;wipe.value=50;line()}
+el('h1').textContent=d.title;el('small').textContent='SEED '+r.seed+'   /   '+r.size+' PX   /   SURFACE';
+el('q').textContent=r.text;el('pre').textContent='from pydraw import plot\n\nplot('+JSON.stringify(r.text)+',\n     seed='+r.seed+', size='+r.size+', style="surface").save("print.png")';
+el('p').textContent=['Follow the light through both sides of a sphere. Each miniature starts with a prompt.','Choose an object and a design to explore 24 pre-rendered combinations.','Drag the divider. Wave 22 is on the left and Wave 23 is on the right. The prompt, size and seed match.'][mode];
+el('#controls').replaceChildren();
+if(mode===1){menu(['Glass','Porcelain','Cobalt','Copper'],Math.floor(index/6),k=>show(k*6+index%6));menu(['Eye','Wings','Bloom','Orbit','Lighthouse','Fox'],index%6,k=>show(6*Math.floor(index/6)+k))}
+el('#count').textContent=(index+1)+' / '+a.length;
+el('section').replaceChildren();a.forEach((p,k)=>{if(mode===1&&Math.floor(k/6)!==Math.floor(index/6))return;
+let b=document.createElement('button'),img=new Image();b.title=img.alt=p.title;img.src=p.file;b.append(img);b.onclick=()=>show(k);b.setAttribute('aria-current',k===index);el('section').append(b)})}
+function tab(j){mode=j;tabs.forEach((t,k)=>t.setAttribute('aria-pressed',k===j));show(0)}
+tabs.forEach((t,k)=>t.onclick=()=>tab(k));el('#back').onclick=()=>show(index-1);el('#forward').onclick=()=>show(index+1);
+document.onkeydown=e=>{if(e.target===wipe)return;if(e.key==='ArrowRight')show(index+1);if(e.key==='ArrowLeft')show(index-1)};tab(0)
+</script></html>

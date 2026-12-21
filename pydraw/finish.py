@@ -31,11 +31,21 @@ def scopes(text):
 def render(text, seed, size, variation):
     from PIL import Image as PILImage
 
+    from . import optics, ornament
+
+    balls = optics.plan(text)
+    if balls:
+        return optics.render(text, seed, size, variation, balls)
+    clauses = scopes(text)
+    patterns = [ornament.parse(s) for s in clauses]
     clean = body(text)
+    for clause, pattern in zip(clauses, patterns):
+        if pattern.design:
+            clean = clean.replace(body(clause), body(pattern.host), 1)
     g = gbuffer(clean, seed, size, variation)
     out = g.rgb.astype("f") / 255
     base = out.copy()
-    groups = scopes(text)
+    designs = []
     assignments = []
     used = {}
     for oid, o in g.objects.items():
@@ -52,18 +62,20 @@ def render(text, seed, size, variation):
             continue
         names = [o.get("word"), o["concept"]]
         match = [
-            s
-            for s in groups
+            p
+            for p in patterns
             if any(
-                w and re.search(r"\b" + re.escape(w) + r"(?:s|es)?\b", s) for w in names
+                w and re.search(r"\b" + re.escape(w) + r"(?:s|es)?\b", p.host)
+                for w in names
             )
         ]
         k = used.get(o["concept"], 0)
         used[o["concept"]] = k + 1
+        pattern = match[min(k, len(match) - 1)] if match else None
         words = (
-            match[min(k, len(match) - 1)]
-            if match
-            else (text.lower() if len(groups) == 1 else "")
+            pattern.host
+            if pattern
+            else (patterns[0].host if len(patterns) == 1 else "")
         )
         kind = finish(words)
         seed_i = (int(seed) + int(oid) * 65537) % 2**32
@@ -95,16 +107,25 @@ def render(text, seed, size, variation):
             coat = coat * (1 - marks[..., None]) + pigment * marks[..., None]
         if kind == "natural" and not wet(words):
             coat = 0.68 * pigment + 0.32 * coat
+        if pattern and pattern.design:
+            coat, tag = ornament.decorate(pattern, seed_i, dist, normal, coat)
+            if tag:
+                designs.append((o["concept"], pattern.method, tag))
         coat = dew(coat, mask.astype("f"), seed_i, words)
         out[sl][mask] = coat[mask]
         assignments.append((o["concept"], kind, wet(words)))
     recipe = dict(text=text, seed=seed, size=size, style="surface", variation=variation)
-    g.scene["surface"] = dict(recipe=recipe, layers=assignments, layout=clean)
+    g.scene["surface"] = dict(
+        recipe=recipe, layers=assignments, layout=clean, designs=designs
+    )
     pixels = (sat(out) * 255 + 0.5).astype("uint8")
     if len(pixels) != size:
         pixels = np.asarray(
             PILImage.fromarray(pixels).resize((size, size), PILImage.Resampling.LANCZOS)
         )
     return Image(
-        pixels, g.scene, g.trace + ["surface: " + str(assignments)], packed=True
+        pixels,
+        g.scene,
+        g.trace + ["surface: " + str(assignments)] + [str(d) for d in designs],
+        packed=True,
     )
