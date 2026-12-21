@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PyDraw • Natural Histories</title>
+<style>
+*{box-sizing:border-box}html{color-scheme:dark}body{background:#0d1010;color:#f4eedf;font:16px/1.52 system-ui;margin:auto;padding:0 4vw;max-width:1700px}
+a,button{color:inherit;text-underline-offset:.25em}button{cursor:pointer;font:inherit;background:transparent;border:1px solid #495350;border-radius:40px;padding:.48em 1em}button:hover,button[aria-pressed=true]{background:#dff5ab;color:#131b12;border-color:#dff5ab}
+header,nav,footer,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}header,footer{font:13px monospace;letter-spacing:.08em;padding:20px 0;border-bottom:1px solid #38403a}header b{font:italic 26px Georgia}
+main{display:grid;grid-template-columns:minmax(0,1.37fr) minmax(0,1fr);gap:5vw;align-items:center;margin:3vh 0}
+figure{margin:0;position:relative;max-width:72vh;width:100%;aspect-ratio:1;background:#060909;justify-self:center}
+img{display:block;width:100%}figure img{position:absolute;inset:0}#divider{position:absolute;top:0;bottom:0;left:50%;width:1px;background:white;pointer-events:none}#divider:before{content:"↔";position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:100%;background:#fff;color:#141818;padding:6px 12px;font:22px system-ui}
+input{margin:0;width:100%;height:100%;position:absolute;opacity:0;cursor:ew-resize}figure:focus-within{outline:2px solid #dff5ab}
+h1{font:normal clamp(42px,5.4vw,96px)/1 Georgia;letter-spacing:-.055em;margin:.32em 0}p{color:#bfc6bd;max-width:44ch}small{font:13px monospace;letter-spacing:.09em;color:#ddf1b3}
+q{display:block;font:italic clamp(21px,2.2vw,36px)/1.19 Georgia;margin:1em 0}q em{color:#ddf1b3}nav{justify-content:flex-start}nav button{font-size:15px}details{margin:22px 0;border-block:1px solid #38403a;padding:13px 0}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#dff5ab}
+section{display:grid;grid-template-columns:repeat(15,1fr);gap:6px}section button{border-radius:0;border:0;padding:0;opacity:.73}section button:hover,section button[aria-current=true]{opacity:1;outline:2px solid #dff5ab}
+footer{flex-wrap:wrap;letter-spacing:0;line-height:1.6}#count{font:14px monospace}#hint{margin:12px 0;color:#a8b1ae;font-size:13px}
+@media(max-width:800px){main{grid-template-columns:1fr;gap:1.6em}figure{max-width:none}header{font-size:11px}section{grid-template-columns:repeat(5,1fr)}nav button{font-size:14px}body{padding:0 5vw}footer{font-size:12px}header b{font-size:22px}}
+</style>
+<header><b>PyDraw</b><span>NATURAL HISTORIES &nbsp; / &nbsp; 22</span><a href="PyDraw-source.zip">Source ↓</a></header>
+<main><figure><img id="a" alt=""><img id="b" alt=""><div id="divider"></div><input type="range" aria-label="Reveal the first prompt from the left" value="0"></figure>
+<article><small></small><h1></h1><nav><button id="first">Original</button><button id="second">Edit</button><button id="split">Compare</button></nav>
+<div id="hint"></div><q></q><p></p>
+<details><summary>Show the Python</summary><pre></pre><a id="open">Full resolution PNG</a></details>
+<div class="bar"><button id="prev" aria-label="Previous study">←</button><span id="count"></span><button id="next" aria-label="Next study">→</button></div></article></main>
+<section aria-label="All studies"></section><footer><span>Rendered offline with Python on CPU</span><a href="overview.jpg">Contact sheet</a><a href="transfer.jpg">64 material studies</a><a href="studies.json">Prompts and RGB hashes</a></footer>
+<script>
+const data=__DATA__,el=s=>document.querySelector(s),slider=el('input');let i=0;
+data.forEach((d,k)=>{const b=document.createElement('button'),img=new Image();b.title=img.alt=d.title;img.src=d.pair[1].file;b.append(img);b.onclick=()=>show(k);el('section').append(b)});
+function reveal(t){
+ slider.value=t;el('#b').style.clipPath='inset(0 0 0 '+t+'%)';el('#divider').style.left=t+'%';el('#divider').hidden=t==0||t==100;
+ let side=t==100?0:1,p=data[i].pair[side],r=p.recipe;
+ ['#first','#second','#split'].forEach((id,k)=>el(id).setAttribute('aria-pressed',k===(t==100?0:t==0?1:2)));
+ el('small').textContent=r.style.toUpperCase()+'   /   SEED '+r.seed+'   /   '+r.size+' PX';
+ el('q').textContent=r.text;
+ el('#hint').textContent=t>0&&t<100?'Drag the line · original on left, edit on right. Code shows the edit.':'Drag across the image to compare.';
+ el('pre').textContent='from pydraw import plot\n\nplot('+JSON.stringify(r.text)+',\n     style="'+r.style+'", seed='+r.seed+', size='+r.size+').save("study.png")';
+ el('#open').href=p.file;
+}
+function show(n){i=(n+data.length)%data.length;const d=data[i];el('h1').textContent=d.title;el('p').textContent=d.note;el('#count').textContent=(i+1)+' / '+data.length;
+ ['#a','#b'].forEach((s,k)=>{el(s).src=d.pair[k].file;el(s).alt=d.pair[k].recipe.text});
+ document.querySelectorAll('section button').forEach((b,k)=>b.setAttribute('aria-current',k===i));reveal(0)}
+slider.oninput=()=>reveal(+slider.value);el('#first').onclick=()=>reveal(100);el('#second').onclick=()=>reveal(0);el('#split').onclick=()=>reveal(50);
+el('#prev').onclick=()=>show(i-1);el('#next').onclick=()=>show(i+1);
+document.onkeydown=e=>{if(e.target===slider)return;if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1)};show(0)
+</script></html>

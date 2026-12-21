@@ -1,6 +1,7 @@
 """Local playground for pydraw.  python app.py   (then open http://localhost:7860)"""
 import time
 from pydraw import plot, CONCEPTS
+from pydraw import studies
 from pydraw.figure import studio_cue
 from pydraw.studio_scenes import CUE as SCENE_CUE
 
@@ -44,6 +45,8 @@ def run(prompt, seed, style, size):
     img = plot(prompt, seed=int(seed), size=int(size), style=style)
     im = img.to_pil()
     sc = img.scene
+    if study := studies.replay(sc, img.trace, time.time() - t):
+        return im, *study
     summary = "**%s** | place: %s | time: %s | style: %s | %.2fs | %d rules fired" % (
         ", ".join("%d x %s%s" % (e["count"], (e["color"] + " ") if e["color"] else "", e["concept"]) for e in sc["entities"]) or "(nothing drawable)",
         sc["place"], sc["time"], sc.get("style") or style, time.time() - t, len(img.trace))
@@ -87,12 +90,16 @@ def build_demo():
                 prompt = gr.Textbox(label="Prompt", value=EXAMPLES[0], lines=3)
                 with gr.Row():
                     seed = gr.Number(label="Seed", value=0, precision=0)
-                    style = gr.Dropdown(["pixel", "smooth", "studio", "studio-hq"], value="pixel", label="Default renderer")
+                    style = gr.Dropdown(["pixel", "smooth", "studio", "studio-hq", "macro", "night", "surface"], value="pixel", label="Default renderer")
                     # Include the exact sizes used by the prompt book, the
                     # anatomy study and both interactive viewers.
                     size = gr.Dropdown([256, 352, 455, 480, 512, 600, 640, 768], value=512, label="Size")
                 btn = gr.Button("Draw", variant="primary")
                 summary = gr.Markdown()
+                with gr.Accordion("Macro, night and surface studies", open=False):
+                    gr.Markdown(studies.HELP)
+                    rows = [[text, number, "pixel", width] for text, number, width in studies.EXAMPLES]
+                    gr.Examples(rows, inputs=[prompt, seed, style, size], cache_examples=False)
                 with gr.Accordion("Studio scenes", open=False):
                     gr.Markdown("Start with **studio scene of** or choose Studio above. Try a fox, a lake, a "
                                 "still life or a rainy street. Edit the words and keep the seed fixed. "

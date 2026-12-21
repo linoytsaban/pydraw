@@ -32,10 +32,30 @@ def plot(text, seed=0, size=512, style="pixel", res=None, variation=1.0):
     style="smooth": anti-aliased drawing (at size/2, upscaled), used automatically for painterly prompt styles.
     style="studio": CPU portraits and supported scenes. A "studio scene of ..." prompt also opts in.
     A phrase such as "studio portrait of a woman" also enables Studio. Replay with plot(**image.scene["studio"]["recipe"]).
+    style="macro": detailed botanical, fruit, feather and eye studies.
+    style="surface": apply procedural materials to objects in the general scene.
+    style="night": extreme iris close-ups and planetary landscapes.
     style="studio-hq": four samples per pixel.
     Style words in the prompt ("watercolor", "sketch", "black and white", "neon", "sepia", "pastel", "oil painting")
     override the default renderer and add a finishing pass.
     variation (0..1): how much the seed may vary what the prompt leaves open (breed, time of day, setting, framing, mood)."""
+    surface_prefix = "surface study of "
+    if style == "surface" or text.lower().startswith(surface_prefix):
+        from .finish import render
+        subject = text[len(surface_prefix):] if text.lower().startswith(surface_prefix) else text
+        return render(subject, seed, size, variation)
+    if style == "macro" or text.lower().startswith(("macro of ", "extreme macro of ")):
+        from .macro import render
+        image = render(text, seed, size, style)
+        if image is not None:
+            return image
+        style = "pixel"
+    if style == "night" or text.lower().startswith("night study of "):
+        from .night import draw
+        result = draw(text, seed, size)
+        if result is not None:
+            return result
+        style = "pixel"
     trace = []
     from . import studio_scenes
     words, samples = studio_scenes.request(text, style)

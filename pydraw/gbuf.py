@@ -812,7 +812,7 @@ def _still(text, scene, trace, seed, size):
     try:
         # the painter supersamples 2x internally: asking for size/2 gives its buffers at exactly `size` (and the same
         # memory as plot() at this size - at R = size it held ~17 GB at 1024)
-        A = _sl.paint(scene, text, max(32, size // 2), seed, "smooth", trace)
+        A = _sl.paint(scene, text, max(32, (size + 1) // 2), seed, "smooth", trace)
     finally:
         _sl.CAPTURE.pop("on", None)
     if A is None or "GI" not in _sl.CAPTURE:
@@ -828,6 +828,11 @@ _STILL_MAT = ["none", "fruit", "ceramic", "glass", "metal", "cloth", "paper", "f
 def _from_still(text, scene, trace, seed, size, A, C):
     """the still-life painter's world-space G-buffer (y up, z toward the front of the table) -> ours"""
     H = W = size
+    # The still-life painter emits even sides. Crop the extra border consistently
+    # across colour, object IDs, materials and normals at odd output sizes.
+    if np.shape(C["GI"]) == (size + 1, size + 1):
+        for key in ("GI", "GM", "GN", "A", "on_table", "on_wall", "GC", "GD"):
+            C[key] = np.asarray(C[key])[:size, :size]
     SS = max(1, int(np.asarray(C["GI"]).shape[0]) // size)
     sl = (slice(SS // 2, None, SS), slice(SS // 2, None, SS))
 
